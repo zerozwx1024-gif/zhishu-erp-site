@@ -1,0 +1,475 @@
+from io import StringIO
+from unittest.mock import patch
+
+from django.contrib.auth.models import Permission
+from django.core.management import call_command
+from django.db.utils import DatabaseError
+from django.test import SimpleTestCase, override_settings
+from django.urls import reverse
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+from .audit import flush_audit_outbox
+from .models import (
+    Account,
+    AuditLog,
+    AuditOutboxEvent,
+    Department,
+    LoginRateLimit,
+    Organization,
+    Role,
+)
+
+
+class HealthApiTests(SimpleTestCase):
+    @patch("core.views.check_database")
+    def test_health_endpoint_returns_ok(self, check_database):
+        response = self.client.get(reverse("core:health"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["status"], "ok")
+        self.assertEqual(response.data["service"], "zhishu-erp-api")
+        self.assertEqual(response.data["database"]["status"], "ok")
+        self.assertNotIn("name", response.data["database"])
+        check_database.assert_called_once_with()
+
+    @patch(
+        "core.views.check_database",
+        side_effect=DatabaseError("database unavailable"),
+    )
+    def test_health_endpoint_reports_database_error(self, cursor):
+        response = self.client.get(reverse("core:health"))
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+        self.assertEqual(response.data["status"], "error")
+        self.assertEqual(response.data["database"]["status"], "error")
+
+
+class RBACApiTests(APITestCase):
+    def setUp(self):
+        self.super_account = Account.objects.create(
+            username="superadmin",
+            is_super_admin=True,
+        )
+        self.super_account.set_password("StrongPass123!")
+        self.super_account.save()
+
+        self.viewer = Account.objects.create(username="viewer")
+        self.viewer.set_password("StrongPass123!")
+        self.viewer.save()
+        self.viewer_role = Role.objects.create(name="组织查看", code="ORG_VIEWER")
+        self.viewer_role.permissions.add(
+            Permission.objects.get(codename="organization.view")
+        )
+        self.viewer.roles.add(self.viewer_role)
+
+        self.outsider = Account.objects.create(username="outsider")
+        self.outsider.set_password("StrongPass123!")
+        self.outsider.save()
+
+    def test_unauthenticated_request_is_rejected(self):
+        response = self.client.get("/api/organizations/")
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_account_without_permission_is_rejected(self):
+        self.client.force_authenticate(self.outsider)
+        response = self.client.get("/api/organizations/")
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_view_permission_does_not_grant_write_access(self):
+        self.client.force_authenticate(self.viewer)
+        list_response = self.client.get("/api/organizations/")
+        create_response = self.client.post(
+            "/api/organizations/",
+            {"name": "未授权组织", "code": "NOPE"},
+            format="json",
+        )
+
+        self.assertEqual(list_response.status_code, status.HTTP_200_OK)
+        self.assertIn("results", list_response.data)
+        self.assertEqual(
+            create_response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_non_super_admin_cannot_promote_account(self):
+        self.client.force_authenticate(self.viewer)
+        response = self.client.patch(
+            f"/api/accounts/{self.viewer.pk}/",
+            {"is_super_admin": True},
+            format="json",
+        )
+        # The viewer has no account.manage permission, so rejection happens
+        # before serializer validation.
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_last_super_admin_cannot_be_deleted(self):
+        self.client.force_authenticate(self.super_account)
+        response = self.client.delete(f"/api/accounts/{self.super_account.pk}/")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_account_update_can_change_password(self):
+        self.client.force_authenticate(self.super_account)
+        original_token_version = self.viewer.token_version
+        response = self.client.patch(
+            f"/api/accounts/{self.viewer.pk}/",
+            {"password": "AnotherStrong123!"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.viewer.refresh_from_db()
+        self.assertTrue(self.viewer.check_password("AnotherStrong123!"))
+        self.assertFalse(self.viewer.check_password("StrongPass123!"))
+        self.assertFalse(self.viewer.must_change_password)
+        self.assertGreater(self.viewer.token_version, original_token_version)
+
+    def test_authorized_admin_can_reveal_current_password(self):
+        self.client.force_authenticate(self.super_account)
+        response = self.client.post(
+            f"/api/accounts/{self.viewer.pk}/reveal-password/"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["password"], "StrongPass123!")
+        self.assertEqual(response["Cache-Control"], "no-store")
+        flush_audit_outbox()
+        self.assertTrue(
+            AuditLog.objects.filter(
+                action="password_reveal",
+                resource_id=str(self.viewer.pk),
+                success=True,
+            ).exists()
+        )
+
+    def test_legacy_password_without_ciphertext_cannot_be_revealed(self):
+        self.viewer.password_ciphertext = ""
+        self.viewer.save(update_fields=["password_ciphertext"])
+        self.client.force_authenticate(self.super_account)
+        response = self.client.post(
+            f"/api/accounts/{self.viewer.pk}/reveal-password/"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_account_manager_can_edit_non_super_admin(self):
+        self.viewer_role.permissions.add(
+            Permission.objects.get(codename="account.update"),
+            Permission.objects.get(codename="account.view"),
+        )
+        self.client.force_authenticate(self.viewer)
+        response = self.client.patch(
+            f"/api/accounts/{self.outsider.pk}/",
+            {"email": "viewer@example.com", "is_super_admin": False},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_role_permissions_can_be_created_and_returned(self):
+        self.client.force_authenticate(self.super_account)
+        response = self.client.post(
+            "/api/roles/",
+            {
+                "name": "在线查看",
+                "code": "ONLINE_VIEW",
+                "permission_codes": ["online.view"],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            response.data["selected_permission_codes"],
+            ["online.view"],
+        )
+
+    def test_manage_permission_automatically_adds_view_permission(self):
+        self.client.force_authenticate(self.super_account)
+        response = self.client.post(
+            "/api/roles/",
+            {
+                "name": "组织管理",
+                "code": "ORG_MANAGER",
+                "permission_codes": ["organization.manage"],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            response.data["selected_permission_codes"],
+            ["organization.manage", "organization.view"],
+        )
+
+    def test_permission_options_are_grouped_by_navigation(self):
+        self.client.force_authenticate(self.super_account)
+        response = self.client.get("/api/roles/permission-options/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data["groups"]), 3)
+        self.assertEqual(response.data["groups"][0]["label"], "组织管理")
+
+    def test_sensitive_account_columns_require_field_permissions(self):
+        self.outsider.email = "private@example.com"
+        self.outsider.last_login_ip = "127.0.0.1"
+        self.outsider.save(update_fields=["email", "last_login_ip"])
+        self.viewer_role.permissions.add(
+            Permission.objects.get(codename="account.view")
+        )
+        self.client.force_authenticate(self.viewer)
+
+        hidden = self.client.get(f"/api/accounts/{self.outsider.pk}/")
+        self.assertNotIn("email", hidden.data)
+        self.assertNotIn("last_login_ip", hidden.data)
+
+        self.viewer_role.permissions.add(
+            Permission.objects.get(codename="account.field.contact"),
+            Permission.objects.get(codename="account.field.last_login_ip"),
+        )
+        visible = self.client.get(f"/api/accounts/{self.outsider.pk}/")
+        self.assertEqual(visible.data["email"], "private@example.com")
+        self.assertEqual(visible.data["last_login_ip"], "127.0.0.1")
+
+
+class DataIntegrityTests(APITestCase):
+    def setUp(self):
+        self.account = Account.objects.create(
+            username="root",
+            is_super_admin=True,
+        )
+        self.account.set_password("StrongPass123!")
+        self.account.save()
+        self.client.force_authenticate(self.account)
+
+    def test_organization_cycle_is_rejected(self):
+        first = Organization.objects.create(name="A", code="A")
+        second = Organization.objects.create(name="B", code="B", parent=first)
+
+        response = self.client.patch(
+            f"/api/organizations/{first.pk}/",
+            {"parent": second.pk},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_department_parent_must_belong_to_same_organization(self):
+        first = Organization.objects.create(name="A", code="A")
+        second = Organization.objects.create(name="B", code="B")
+        parent = Department.objects.create(
+            organization=first,
+            name="A部门",
+            code="A-DEPT",
+        )
+
+        response = self.client.post(
+            "/api/departments/",
+            {
+                "organization": second.pk,
+                "name": "B部门",
+                "code": "B-DEPT",
+                "parent": parent.pk,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_user_department_must_match_organization(self):
+        first = Organization.objects.create(name="A", code="A")
+        second = Organization.objects.create(name="B", code="B")
+        department = Department.objects.create(
+            organization=first,
+            name="A部门",
+            code="A-DEPT",
+        )
+
+        response = self.client.post(
+            "/api/users/",
+            {
+                "employee_no": "E001",
+                "name": "测试用户",
+                "organization": second.pk,
+                "department": department.pk,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_successful_write_is_audited(self):
+        response = self.client.post(
+            "/api/organizations/",
+            {"name": "审计组织", "code": "AUDIT"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(
+            AuditOutboxEvent.objects.filter(
+                action="create",
+                resource_type="organization",
+                resource_id=str(response.data["id"]),
+            ).exists()
+        )
+        flush_audit_outbox()
+        self.assertTrue(
+            AuditLog.objects.filter(
+                action="create",
+                resource_type="organization",
+                resource_id=str(response.data["id"]),
+            ).exists()
+        )
+
+    def test_outbox_delivery_is_idempotent(self):
+        response = self.client.post(
+            "/api/organizations/",
+            {"name": "幂等审计组织", "code": "AUDIT-IDEMPOTENT"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(flush_audit_outbox(), 1)
+        self.assertEqual(flush_audit_outbox(), 0)
+        self.assertEqual(
+            AuditLog.objects.filter(
+                source_event_id__isnull=False,
+                resource_type="organization",
+                resource_id=str(response.data["id"]),
+            ).count(),
+            1,
+        )
+
+    def test_audit_relay_command_delivers_queued_events(self):
+        response = self.client.post(
+            "/api/organizations/",
+            {"name": "命令审计组织", "code": "AUDIT-COMMAND"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        output = StringIO()
+        call_command("run_audit_relay", once=True, stdout=output)
+
+        self.assertIn("Delivered 1 events", output.getvalue())
+        self.assertTrue(
+            AuditLog.objects.filter(
+                resource_type="organization",
+                resource_id=str(response.data["id"]),
+            ).exists()
+        )
+
+    @patch(
+        "core.models.AuditOutboxEvent.objects.create",
+        side_effect=RuntimeError("outbox unavailable"),
+    )
+    def test_outbox_failure_rolls_back_business_write(self, _create):
+        with self.assertRaises(RuntimeError):
+            self.client.post(
+                "/api/organizations/",
+                {"name": "回滚组织", "code": "ROLLBACK"},
+                format="json",
+            )
+        self.assertFalse(
+            Organization.objects.filter(code="ROLLBACK").exists()
+        )
+
+    def test_audit_log_endpoint_is_readable(self):
+        response = self.client.get("/api/audit-logs/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("results", response.data)
+
+
+class AuthenticationTests(APITestCase):
+    def setUp(self):
+        self.account = Account.objects.create(username="login-user")
+        self.account.set_password("StrongPass123!")
+        self.account.save()
+
+    def test_login_invalidates_token_after_password_change(self):
+        login = self.client.post(
+            "/api/auth/login/",
+            {"username": "login-user", "password": "StrongPass123!"},
+            format="json",
+        )
+        token = login.data["token"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        changed = self.client.post(
+            "/api/auth/change-password/",
+            {
+                "current_password": "StrongPass123!",
+                "new_password": "NewStrongPass456!",
+            },
+            format="json",
+        )
+        self.assertEqual(changed.status_code, status.HTTP_200_OK)
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        me = self.client.get("/api/auth/me/")
+        self.assertEqual(me.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_repeated_failures_lock_account(self):
+        for _ in range(5):
+            response = self.client.post(
+                "/api/auth/login/",
+                {"username": "login-user", "password": "wrong-password"},
+                format="json",
+            )
+            self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        locked = self.client.post(
+            "/api/auth/login/",
+            {"username": "login-user", "password": "StrongPass123!"},
+            format="json",
+        )
+        self.assertEqual(
+            locked.status_code,
+            status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+
+    @override_settings(
+        LOGIN_IP_MAX_ATTEMPTS=2,
+        LOGIN_IDENTITY_MAX_ATTEMPTS=100,
+        LOGIN_RATE_BLOCK_SECONDS=60,
+    )
+    def test_unknown_account_failures_are_rate_limited_by_ip(self):
+        for _ in range(2):
+            response = self.client.post(
+                "/api/auth/login/",
+                {"username": "unknown-user", "password": "wrong-password"},
+                format="json",
+            )
+            self.assertEqual(
+                response.status_code,
+                status.HTTP_401_UNAUTHORIZED,
+            )
+
+        blocked = self.client.post(
+            "/api/auth/login/",
+            {"username": "another-unknown", "password": "wrong-password"},
+            format="json",
+        )
+        self.assertEqual(
+            blocked.status_code,
+            status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+        self.assertIn("Retry-After", blocked)
+        self.assertTrue(
+            LoginRateLimit.objects.filter(scope="ip").exists()
+        )
+        self.assertFalse(
+            LoginRateLimit.objects.filter(key_hash__contains="unknown").exists()
+        )
+
+    def test_temporary_password_account_is_blocked_until_password_change(self):
+        self.account.must_change_password = True
+        self.account.is_super_admin = True
+        self.account.save(update_fields=["must_change_password", "is_super_admin"])
+        login = self.client.post(
+            "/api/auth/login/",
+            {"username": "login-user", "password": "StrongPass123!"},
+            format="json",
+        )
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {login.data['token']}"
+        )
+
+        me = self.client.get("/api/auth/me/")
+        blocked = self.client.get("/api/organizations/")
+        self.assertEqual(me.status_code, status.HTTP_200_OK)
+        self.assertEqual(blocked.status_code, status.HTTP_403_FORBIDDEN)

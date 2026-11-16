@@ -1,0 +1,1150 @@
+<script setup>
+import { WarningFilled } from "@element-plus/icons-vue";
+import { ElMessage, ElMessageBox } from "element-plus";
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  shallowRef,
+  watch,
+} from "vue";
+
+import { useAuthStore } from "@/modules/auth/auth.store";
+import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
+import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
+import { buildFacetedFilterOptions } from "./filter-facets";
+import { mergeFilterState } from "./filter-state";
+import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
+import { onlineStatusMeta } from "./online.status";
+import {
+  fetchAmazonProductFilterOptions,
+  resetAmazonProductUpload,
+  updateAmazonProductUploadData,
+  updateAmazonProductUploadStore,
+} from "./online.api";
+
+const props = defineProps({
+  products: {
+    type: Array,
+    default: () => [],
+  },
+  currentPage: {
+    type: Number,
+    default: 1,
+  },
+  pageSize: {
+    type: Number,
+    default: 20,
+  },
+});
+
+const emit = defineEmits([
+  "refresh",
+  "update:currentPage",
+  "filterChange",
+]);
+const auth = useAuthStore();
+const canManageOnline = computed(() => auth.hasPermission("online.update"));
+const uploadFilterConfig = [
+  { key: "importDate", label: "导入日期", width: "110px" },
+  { key: "ownerName", label: "归属人", width: "90px" },
+  { key: "store", label: "店铺", width: "90px" },
+  { key: "uploadStore", label: "上传开关", width: "90px" },
+  { key: "imageScrape", label: "图片抓取", width: "90px" },
+  { key: "canUpload", label: "上传条件", width: "102px" },
+  { key: "uploadResult", label: "上传记录", width: "102px" },
+  { key: "importStatus", label: "导入状态", width: "90px" },
+];
+const uploadSearchOptions = [
+  { label: "MSKU", value: "msku" },
+  { label: "类目节点", value: "category_node" },
+  { label: "品牌", value: "brand" },
+];
+const filterState = reactive({
+  importDate: "",
+  ownerName: "",
+  store: "",
+  importStatus: "",
+  uploadStore: "",
+  imageScrape: "",
+  canUpload: "",
+  uploadResult: "",
+});
+const searchType = ref("msku");
+const searchText = ref("");
+const batchSearchApplied = ref("");
+const filterOptionCache = reactive(
+  Object.fromEntries(
+    Object.keys(filterState).map((key) => [key, new Set()]),
+  ),
+);
+const remoteFilterRows = shallowRef(null);
+
+async function loadFilterRows() {
+  try {
+    remoteFilterRows.value = await fetchAmazonProductFilterOptions();
+  } catch {
+    remoteFilterRows.value = null;
+  }
+}
+
+onMounted(() => {
+  void loadFilterRows();
+});
+
+function replaceFilterState(nextFilters) {
+  mergeFilterState(filterState, nextFilters);
+}
+let refreshTimer = null;
+const adjustDialogVisible = ref(false);
+const adjustProduct = ref(null);
+const adjustSaving = ref(false);
+const resetUploadLoadingIds = reactive({});
+const adjustTab = ref("attributes");
+const adjustForm = reactive({
+  brand: "",
+  categoryNode: "",
+  price: "",
+  lengthCm: "",
+  widthCm: "",
+  heightCm: "",
+  weightG: "",
+  originalLink: "",
+  imageLinks: ["", "", "", "", "", "", "", "", ""],
+});
+const adjustIsOldProduct = computed(
+  () => adjustProduct.value?.product_type === "老品",
+);
+const hasWaitingImages = computed(() =>
+  props.products.some((row) =>
+    ["pending", "running"].includes(row.image_scrape_status),
+  ),
+);
+const hasWaitingUploads = computed(() =>
+  props.products.some(
+    (row) =>
+      row.upload_store === "开" &&
+      uploadRecordMeta(row).label === "未上传" &&
+      uploadCheck(row).allowed,
+  ),
+);
+
+watch(
+  [hasWaitingImages, hasWaitingUploads],
+  ([waitingImages, waitingUploads]) => {
+    if (refreshTimer) {
+      clearInterval(refreshTimer);
+      refreshTimer = null;
+    }
+    if (waitingImages || waitingUploads) {
+      refreshTimer = setInterval(
+        () => {
+          if (document.visibilityState !== "hidden") emit("refresh");
+        },
+        waitingImages ? 2500 : 5000,
+      );
+    }
+  },
+  { immediate: true },
+);
+
+onBeforeUnmount(() => {
+  if (refreshTimer) clearInterval(refreshTimer);
+});
+
+function text(value) {
+  return value === null || value === undefined ? "" : String(value).trim();
+}
+
+function uploadListing(row) {
+  return row.ai_listing_selected || null;
+}
+
+function bulletsOf(listing) {
+  if (!listing) return [];
+  if (Array.isArray(listing.points)) return listing.points;
+  if (Array.isArray(listing.bullets)) return listing.bullets;
+  return [];
+}
+
+function titleOf(row) {
+  return text(uploadListing(row)?.title);
+}
+
+function bulletOf(row, index) {
+  return text(bulletsOf(uploadListing(row))[index]);
+}
+
+function keywordsOf(row) {
+  const raw = uploadListing(row)?.keywords;
+  if (Array.isArray(raw)) {
+    return raw.map((item) => text(item)).filter(Boolean);
+  }
+  if (typeof raw === "string") {
+    return raw
+      .split(/\r?\n|、|，|,/)
+      .map((item) => text(item))
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function stWordsOf(row) {
+  return keywordsOf(row).join("、");
+}
+
+function numberText(value) {
+  return value === null || value === undefined ? "" : String(value);
+}
+
+function originalLinkOf(row) {
+  const asin = text(row.original_asin);
+  if (!asin) return "";
+  const country = text(row.original_country);
+  const domain = country === "沙特"
+    ? "amazon.sa"
+    : country === "阿联酋"
+      ? "amazon.ae"
+      : country === "美国"
+        ? "amazon.com"
+        : "";
+  return domain ? `https://www.${domain}/dp/${asin}` : asin;
+}
+
+function imageScrapeMeta(row) {
+  return onlineStatusMeta(row.image_scrape_status);
+}
+
+function openAdjustDialog(row) {
+  const images = Array.isArray(row.image_links) ? row.image_links : [];
+  adjustProduct.value = row;
+  adjustTab.value = "attributes";
+  adjustForm.brand = text(row.brand);
+  adjustForm.categoryNode = text(row.category_node);
+  adjustForm.price = numberText(row.price);
+  adjustForm.lengthCm = numberText(row.length_cm);
+  adjustForm.widthCm = numberText(row.width_cm);
+  adjustForm.heightCm = numberText(row.height_cm);
+  adjustForm.weightG = numberText(row.weight_g);
+  adjustForm.originalLink = originalLinkOf(row);
+  adjustForm.imageLinks = Array.from(
+    { length: 9 },
+    (_, index) => text(images[index]),
+  );
+  adjustDialogVisible.value = true;
+}
+
+function normalizeNumber(value, label) {
+  const raw = text(value);
+  if (!raw) return null;
+  const numeric = Number(raw);
+  if (!Number.isFinite(numeric) || numeric < 0) {
+    throw new Error(`${label}必须是大于或等于 0 的数字`);
+  }
+  return numeric;
+}
+
+async function saveAdjustData() {
+  const row = adjustProduct.value;
+  if (!row || adjustSaving.value) return;
+  const oldProduct = row.product_type === "老品";
+  const originalLink = text(adjustForm.originalLink);
+  const imageLinks = adjustForm.imageLinks.map((item) => text(item));
+  if (oldProduct && !originalLink) {
+    ElMessage.warning("老品请填写原商品链接");
+    adjustTab.value = "images";
+    return;
+  }
+  if (!oldProduct && !imageLinks.some(Boolean)) {
+    ElMessage.warning("新品请至少填写 1 个图片链接");
+    adjustTab.value = "images";
+    return;
+  }
+
+  let payload;
+  try {
+    payload = {
+      brand: text(adjustForm.brand),
+      category_node: text(adjustForm.categoryNode),
+      price: normalizeNumber(adjustForm.price, "售价"),
+      length_cm: normalizeNumber(adjustForm.lengthCm, "长"),
+      width_cm: normalizeNumber(adjustForm.widthCm, "宽"),
+      height_cm: normalizeNumber(adjustForm.heightCm, "高"),
+      weight_g: normalizeNumber(adjustForm.weightG, "重量"),
+      ...(oldProduct
+        ? { original_link: originalLink }
+        : { image_links: imageLinks }),
+    };
+  } catch (error) {
+    ElMessage.warning(error.message);
+    adjustTab.value = "attributes";
+    return;
+  }
+
+  adjustSaving.value = true;
+  try {
+    await updateAmazonProductUploadData(row.id, payload);
+    adjustDialogVisible.value = false;
+    ElMessage.success(
+      oldProduct
+        ? "原链接已保存，图片抓取任务已创建"
+        : "新品的图片链接已保存",
+    );
+    emit("refresh");
+  } catch (error) {
+    ElMessage.error(
+      error.response?.data?.detail || error.message || "保存调整数据失败",
+    );
+  } finally {
+    adjustSaving.value = false;
+  }
+}
+
+async function beforeUploadStoreChange(row) {
+  if (row.upload_store === "开") return true;
+  const check = uploadCheck(row);
+  if (!check.allowed) {
+    ElMessage.warning(`当前数据不可上传：${check.reason}`);
+    return false;
+  }
+  return true;
+}
+
+async function changeUploadStore(row, value) {
+  const previous = row.upload_store || "";
+  const next = value ? "开" : "关";
+  if (previous === next || row._upload_store_saving) return;
+  row._upload_store_saving = true;
+  row.upload_store = next;
+  try {
+    await updateAmazonProductUploadStore(row.id, next);
+    ElMessage.success(next === "开" ? "已开启上传" : "已关闭上传");
+    emit("refresh");
+  } catch (error) {
+    row.upload_store = previous;
+    ElMessage.error(
+      error.response?.data?.detail || error.message || "修改上传开关失败",
+    );
+  } finally {
+    row._upload_store_saving = false;
+  }
+}
+
+function canResetUpload(row) {
+  return (
+    canManageOnline.value &&
+    uploadRecordMeta(row).label !== "未上传" &&
+    uploadCheck(row).allowed
+  );
+}
+
+function resetUploadBlockedReason(row) {
+  if (!canManageOnline.value) return "当前账号没有修改上传记录的权限";
+  if (uploadRecordMeta(row).label === "未上传") {
+    return "当前商品尚未上传，无需重新上传";
+  }
+  const check = uploadCheck(row);
+  if (!check.allowed) return `当前数据不可上传：${check.reason}`;
+  return "清空本次上传记录并重新进入待上传状态，实际由影刀 RPA 上传";
+}
+
+async function resetUpload(row) {
+  if (!canResetUpload(row) || resetUploadLoadingIds[row.id]) return;
+  try {
+    await ElMessageBox.confirm(
+      "将清空该商品当前的上传结果、上传时间和上传文件名。确认后商品会重新进入待上传状态，是否继续？",
+      "重新上传",
+      {
+        type: "warning",
+        confirmButtonText: "确认重新上传",
+        cancelButtonText: "取消",
+      },
+    );
+  } catch {
+    return;
+  }
+  resetUploadLoadingIds[row.id] = true;
+  try {
+    await resetAmazonProductUpload(row.id);
+    ElMessage.success("已重置为待上传，影刀 RPA 重新执行时会生成并上传文件");
+    emit("refresh");
+  } catch (error) {
+    ElMessage.error(
+      error.response?.data?.detail || error.message || "重置上传记录失败",
+    );
+  } finally {
+    delete resetUploadLoadingIds[row.id];
+  }
+}
+
+function currencyOf(row) {
+  const country = text(row.country).toUpperCase();
+  if (country.includes("沙特") || country === "SA") return "SAR";
+  if (country.includes("阿联酋") || country === "AE") return "AED";
+  return "";
+}
+
+function priceOf(row) {
+  if (row.price === null || row.price === undefined || row.price === "") {
+    return "";
+  }
+  const value = Number(row.price);
+  return Number.isFinite(value) ? value.toFixed(2) : text(row.price);
+}
+
+function detailHtml(row) {
+  if (!uploadListing(row)) return "";
+  return Array.from(
+    { length: 5 },
+    (_, index) => `<p>${bulletOf(row, index)}</p>`,
+  ).join("<p><br></p>");
+}
+
+function imageOf(row, index) {
+  const images = Array.isArray(row.image_links) ? row.image_links : [];
+  return text(images[index]);
+}
+
+function missingListingFields(row) {
+  const listing = uploadListing(row);
+  const missing = [];
+  if (!listing) {
+    missing.push("Listing 数据");
+  } else {
+    if (!titleOf(row)) missing.push("标题");
+    for (let index = 0; index < 5; index += 1) {
+      if (!bulletOf(row, index)) missing.push(`五点${index + 1}`);
+    }
+    if (!keywordsOf(row).length) missing.push("ST 词");
+  }
+
+  const requiredFields = [
+    [row.date_time, "导入日期"],
+    [row.msku, "MSKU"],
+    [row.owner_name, "归属人"],
+    [row.store, "店铺"],
+    [row.category_node, "类目节点"],
+    [currencyOf(row), "货币"],
+    [priceOf(row), "售价"],
+    [row.brand, "品牌"],
+    [row.length_cm, "长(cm)"],
+    [row.width_cm, "宽(cm)"],
+    [row.height_cm, "高(cm)"],
+    [row.weight_g, "重量(g)"],
+  ];
+  for (const [value, label] of requiredFields) {
+    if (!text(value)) missing.push(label);
+  }
+
+  return missing;
+}
+
+function missingImageIndexes(row) {
+  const missing = [];
+  for (let index = 0; index < 9; index += 1) {
+    if (!imageOf(row, index)) missing.push(index + 1);
+  }
+  return missing;
+}
+
+function uploadCheck(row) {
+  const missingListing = missingListingFields(row);
+  const missingImages = missingImageIndexes(row);
+  const reasons = [];
+
+  if (row.import_status !== "可导入") {
+    reasons.push(`导入校验未通过（当前：${row.import_status || "异常"}）`);
+  }
+
+  if (
+    row.product_type === "老品" &&
+    (!text(row.original_asin) || !text(row.original_country))
+  ) {
+    reasons.push("老品缺少原链接数据，无法抓取图片链接");
+  }
+
+  if (missingListing.includes("Listing 数据")) {
+    const otherFields = missingListing.filter((item) => item !== "Listing 数据");
+    reasons.push(
+      otherFields.length
+        ? `没有 Listing 数据（另缺少${otherFields.join("、")}）`
+        : "没有 Listing 数据",
+    );
+  } else if (missingListing.length) {
+    reasons.push(`Listing 数据不完整（缺少${missingListing.join("、")}）`);
+  }
+
+  if (missingImages.length === 9) {
+    reasons.push("没有图片链接");
+  } else if (missingImages.length) {
+    reasons.push(`图片链接不完整（缺少第${missingImages.join("、")}张）`);
+  }
+
+  return {
+    allowed: reasons.length === 0,
+    reason: reasons.join("；"),
+  };
+}
+
+function uploadRecordMeta(row) {
+  const result = text(row.upload_result);
+  const normalized = result.toLowerCase();
+  if (!result || result === "未上传" || normalized === "idle") {
+    return { label: "未上传", type: "info" };
+  }
+  if (["已上传", "上传成功", "success"].includes(normalized)) {
+    return { label: "已上传", type: "success" };
+  }
+  if (result.includes("失败") || normalized === "failed") {
+    return { label: normalized === "failed" ? "上传失败" : result, type: "danger" };
+  }
+  return { label: result, type: "info" };
+}
+
+function uploadFilterLabel(value) {
+  const label = String(value ?? "").trim();
+  return label || "-";
+}
+
+function uploadFilterResult(value) {
+  const result = text(value).replace(
+    /\s+\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$/,
+    "",
+  );
+  return uploadRecordMeta({ upload_result: result }).label;
+}
+
+const uploadFilterGetters = {
+  importDate: (row) => formatDateOnly(row.date_time),
+  ownerName: (row) => row.owner_name,
+  store: (row) => row.store,
+  importStatus: (row) => row.import_status,
+  uploadStore: (row) => row.upload_store,
+  imageScrape: (row) => imageScrapeMeta(row).label,
+  canUpload: (row) => (uploadCheck(row).allowed ? "可上传" : "不可上传"),
+  uploadResult: (row) => uploadFilterResult(row.upload_result),
+};
+
+watch(
+  () => props.products,
+  (rows) => {
+    for (const row of rows) {
+      for (const [key, getter] of Object.entries(uploadFilterGetters)) {
+        filterOptionCache[key].add(uploadFilterLabel(getter(row)));
+      }
+    }
+  },
+  { immediate: true },
+);
+
+const filterOptions = computed(() => {
+  const remoteRows = remoteFilterRows.value;
+  if (remoteRows === null) {
+    return Object.fromEntries(
+      Object.entries(filterOptionCache).map(([key, values]) => [
+        key,
+        Array.from(values)
+          .filter((value) => value !== "-")
+          .sort((a, b) =>
+            a.localeCompare(b, "zh-CN", { numeric: true }),
+          ),
+      ]),
+    );
+  }
+  const normalizedRemoteRows = remoteRows.map((row) => ({
+    ...row,
+    uploadResult: uploadFilterResult(row.uploadResult),
+  }));
+  return buildFacetedFilterOptions(
+    normalizedRemoteRows,
+    filterState,
+    Object.keys(uploadFilterGetters),
+    {
+      searchType: searchType.value,
+      searchText: searchText.value,
+    },
+  );
+});
+
+const filterSignature = computed(() =>
+  JSON.stringify({
+    ...filterState,
+    searchType: searchType.value,
+    searchText: searchText.value,
+    batchSearchApplied: batchSearchApplied.value,
+  }),
+);
+
+function imageScrapeCode(label) {
+  const legacyCodes = {
+    未抓取: "idle",
+    等待抓取: "pending",
+    抓取中: "running",
+    抓取成功: "success",
+    抓取失败: "failed",
+  };
+  return legacyCodes[label] || String(label || "").trim();
+}
+
+watch(filterSignature, () => {
+  emit("filterChange", {
+    import_date: filterState.importDate || undefined,
+    owner_name: filterState.ownerName || undefined,
+    store: filterState.store || undefined,
+    brand: filterState.brand || undefined,
+    import_status: filterState.importStatus || undefined,
+    upload_store: filterState.uploadStore || undefined,
+    image_scrape: imageScrapeCode(filterState.imageScrape) || undefined,
+    can_upload: filterState.canUpload || undefined,
+    upload_result: filterState.uploadResult || undefined,
+    search_field: searchType.value,
+    search: searchText.value.trim() || undefined,
+    batch_search: batchSearchApplied.value.trim() || undefined,
+  });
+});
+
+function handleSearchInput(value) {
+  if (value) batchSearchApplied.value = "";
+}
+
+function resetFilters() {
+  Object.keys(filterState).forEach((key) => {
+    filterState[key] = "";
+  });
+  searchType.value = "msku";
+  searchText.value = "";
+  batchSearchApplied.value = "";
+}
+
+const pagedRows = computed(() => props.products);
+</script>
+
+<template>
+  <div class="upload-store-sheet">
+    <AmazonListingFilterBar
+      :filters="filterState"
+      :options="filterOptions"
+      :filter-config="uploadFilterConfig"
+      :search-options="uploadSearchOptions"
+      :search-type="searchType"
+      :search-text="searchText"
+      :batch-search-applied="batchSearchApplied"
+      @update:search-type="searchType = $event"
+      @update:search-text="searchText = $event"
+      @update:batch-search-applied="batchSearchApplied = $event"
+      @update:filters="replaceFilterState"
+      @search-input="handleSearchInput"
+      @reset="resetFilters"
+    />
+    <el-table
+      :data="pagedRows"
+      row-key="id"
+      height="100%"
+      scrollbar-always-on
+      border
+      table-layout="fixed"
+      class="upload-store-table"
+      empty-text="暂无商品数据"
+    >
+      <el-table-column label="导入日期" fixed="left">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell
+            :text="formatDateOnly(row.date_time)"
+            :width="180"
+          />
+        </template>
+      </el-table-column>
+      <el-table-column label="MSKU" fixed="left">
+        <template #default="{ row }">
+          <div class="import-status-msku-cell">
+            <AmazonUploadStoreCell
+              class="import-status-msku-text"
+              :text="row.msku"
+              :width="360"
+            />
+            <el-tooltip
+              v-if="row.import_status !== '可导入'"
+              :content="`导入状态：${row.import_status || '异常'}`"
+              placement="top"
+            >
+              <el-icon class="import-status-warning">
+                <WarningFilled />
+              </el-icon>
+            </el-tooltip>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column label="归属人" fixed="left">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell :text="row.owner_name" :width="220" />
+        </template>
+      </el-table-column>
+      <el-table-column label="店铺">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell :text="row.store" :width="300" />
+        </template>
+      </el-table-column>
+      <el-table-column label="货币" align="center">
+        <template #default="{ row }">
+          {{ currencyOf(row) || "-" }}
+        </template>
+      </el-table-column>
+      <el-table-column label="品牌">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell :text="row.brand" :width="260" />
+        </template>
+      </el-table-column>
+      <el-table-column label="标题">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell :text="titleOf(row)" :width="560" />
+        </template>
+      </el-table-column>
+      <el-table-column
+        v-for="index in 5"
+        :key="`bullet-${index}`"
+        :label="`五点${index}`"
+      >
+        <template #default="{ row }">
+          <AmazonUploadStoreCell :text="bulletOf(row, index - 1)" :width="560" />
+        </template>
+      </el-table-column>
+      <el-table-column label="详情页">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell :text="detailHtml(row)" :width="640" mono />
+        </template>
+      </el-table-column>
+      <el-table-column label="ST词">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell :text="stWordsOf(row)" :width="560" />
+        </template>
+      </el-table-column>
+      <el-table-column label="类目节点">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell :text="row.category_node" :width="300" />
+        </template>
+      </el-table-column>
+      <el-table-column label="售价" align="right">
+        <template #default="{ row }">
+          {{ priceOf(row) || "-" }}
+        </template>
+      </el-table-column>
+      <el-table-column label="长(cm)" align="right">
+        <template #default="{ row }">
+          {{ row.length_cm ?? "-" }}
+        </template>
+      </el-table-column>
+      <el-table-column label="宽(cm)" align="right">
+        <template #default="{ row }">
+          {{ row.width_cm ?? "-" }}
+        </template>
+      </el-table-column>
+      <el-table-column label="高(cm)" align="right">
+        <template #default="{ row }">
+          {{ row.height_cm ?? "-" }}
+        </template>
+      </el-table-column>
+      <el-table-column label="重量(g)" align="right">
+        <template #default="{ row }">
+          {{ row.weight_g ?? "-" }}
+        </template>
+      </el-table-column>
+      <el-table-column
+        v-for="index in 9"
+        :key="`image-${index}`"
+        :label="`图片链接${index}`"
+      >
+        <template #default="{ row }">
+          <AmazonUploadStoreCell
+            :text="imageOf(row, index - 1)"
+            :href="imageOf(row, index - 1)"
+            :width="620"
+            mono
+          />
+        </template>
+      </el-table-column>
+      <el-table-column label="新/老品" align="center">
+        <template #default="{ row }">
+          {{ row.product_type || "-" }}
+        </template>
+      </el-table-column>
+      <el-table-column
+        v-if="canManageOnline"
+        label="上传开关"
+        align="center"
+      >
+        <template #default="{ row }">
+          <div class="upload-store-switch-cell">
+            <el-switch
+              :model-value="row.upload_store === '开'"
+              :loading="Boolean(row._upload_store_saving)"
+              :disabled="Boolean(row._upload_store_saving)"
+              :before-change="() => beforeUploadStoreChange(row)"
+              size="small"
+              style="--el-switch-on-color: #3f9c5a"
+              @change="(value) => changeUploadStore(row, value)"
+            />
+            <span
+              class="upload-store-switch-text"
+              :class="{ 'is-on': row.upload_store === '开' }"
+            >
+              {{ row.upload_store || "-" }}
+            </span>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column
+        v-if="canManageOnline"
+        label="数据调整"
+        align="center"
+      >
+        <template #default="{ row }">
+          <el-button
+            link
+            type="primary"
+            size="small"
+            @click="openAdjustDialog(row)"
+          >
+            调整
+          </el-button>
+        </template>
+      </el-table-column>
+      <el-table-column label="图片抓取" align="center">
+        <template #default="{ row }">
+          <span class="table-status-cell">
+            <el-tag :type="imageScrapeMeta(row).type" effect="plain">
+              {{ imageScrapeMeta(row).label }}
+            </el-tag>
+          </span>
+        </template>
+      </el-table-column>
+      <el-table-column label="图片抓取失败原因">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell
+            :text="row.image_scrape_status === 'failed' ? row.image_scrape_error : ''"
+            :width="520"
+          />
+        </template>
+      </el-table-column>
+      <el-table-column label="上传条件">
+        <template #default="{ row }">
+          <div class="upload-store-eligibility-cell">
+            <span
+              class="upload-store-status"
+              :class="uploadCheck(row).allowed ? 'is-allowed' : 'is-blocked'"
+            >
+              {{ uploadCheck(row).allowed ? "可上传" : "不可上传" }}
+            </span>
+            <AmazonUploadStoreCell
+              v-if="!uploadCheck(row).allowed"
+              class="upload-store-block-reason"
+              :text="uploadCheck(row).reason"
+              :width="520"
+            />
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column label="上传文件">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell
+            :text="row.upload_file_name"
+            :width="560"
+            mono
+          />
+        </template>
+      </el-table-column>
+      <el-table-column label="上传记录">
+        <template #default="{ row }">
+          <div class="upload-store-record-cell">
+            <el-tag :type="uploadRecordMeta(row).type" effect="plain">
+              {{ uploadRecordMeta(row).label }}
+            </el-tag>
+            <time
+              v-if="row.upload_time"
+              class="upload-store-record-time"
+              :datetime="row.upload_time"
+            >
+              {{ formatDateTimeSeconds(row.upload_time) }}
+            </time>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column label="重新上传" align="center">
+        <template #default="{ row }">
+          <el-tooltip :content="resetUploadBlockedReason(row)" placement="top">
+            <span>
+              <el-button
+                link
+                :type="canResetUpload(row) ? 'warning' : 'info'"
+                :loading="Boolean(resetUploadLoadingIds[row.id])"
+                :disabled="
+                  Boolean(resetUploadLoadingIds[row.id]) || !canResetUpload(row)
+                "
+                @click="resetUpload(row)"
+              >
+                重新上传
+              </el-button>
+            </span>
+          </el-tooltip>
+        </template>
+      </el-table-column>
+    </el-table>
+    <el-dialog
+      v-model="adjustDialogVisible"
+      :title="`数据调整 · ${adjustProduct?.msku || ''}`"
+      width="920px"
+      class="upload-store-adjust-dialog"
+      align-center
+      :close-on-click-modal="false"
+    >
+      <el-form label-width="88px" class="upload-store-adjust-form">
+        <el-tabs v-model="adjustTab">
+          <el-tab-pane label="上架参数" name="attributes">
+            <div class="upload-store-adjust-grid">
+              <el-form-item label="品牌">
+                <el-input v-model="adjustForm.brand" maxlength="100" />
+              </el-form-item>
+              <el-form-item label="类目节点">
+                <el-input
+                  v-model="adjustForm.categoryNode"
+                  maxlength="500"
+                />
+              </el-form-item>
+              <el-form-item label="售价">
+                <el-input
+                  v-model="adjustForm.price"
+                  inputmode="decimal"
+                  placeholder="0.00"
+                />
+              </el-form-item>
+              <el-form-item label="长(cm)">
+                <el-input v-model="adjustForm.lengthCm" inputmode="decimal" />
+              </el-form-item>
+              <el-form-item label="宽(cm)">
+                <el-input v-model="adjustForm.widthCm" inputmode="decimal" />
+              </el-form-item>
+              <el-form-item label="高(cm)">
+                <el-input v-model="adjustForm.heightCm" inputmode="decimal" />
+              </el-form-item>
+              <el-form-item label="重量(g)">
+                <el-input v-model="adjustForm.weightG" inputmode="decimal" />
+              </el-form-item>
+            </div>
+          </el-tab-pane>
+
+          <el-tab-pane label="图片资料" name="images">
+            <template v-if="adjustIsOldProduct">
+              <el-alert
+                title="保存后会清空当前图片链接，并立即创建图片抓取任务。"
+                type="info"
+                :closable="false"
+                show-icon
+                class="upload-store-image-alert"
+              />
+              <el-form-item label="原链接">
+                <el-input
+                  v-model="adjustForm.originalLink"
+                  clearable
+                  placeholder="https://www.amazon.sa/.../dp/B0XXXXXXXX"
+                />
+              </el-form-item>
+            </template>
+            <template v-else>
+              <el-alert
+                title="新品不上传原链接，请手动填写最终使用的图片链接。"
+                type="info"
+                :closable="false"
+                show-icon
+                class="upload-store-image-alert"
+              />
+              <div class="upload-store-image-grid">
+                <el-form-item
+                  v-for="(_, index) in adjustForm.imageLinks"
+                  :key="`adjust-image-${index}`"
+                  :label="`图片${index + 1}`"
+                >
+                  <el-input
+                    v-model="adjustForm.imageLinks[index]"
+                    clearable
+                    placeholder="https://..."
+                  />
+                </el-form-item>
+              </div>
+            </template>
+          </el-tab-pane>
+        </el-tabs>
+      </el-form>
+
+      <template #footer>
+        <el-button @click="adjustDialogVisible = false">
+          取消
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="adjustSaving"
+          @click="saveAdjustData"
+        >
+          保存调整
+        </el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<style scoped>
+.upload-store-sheet {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.upload-store-table {
+  flex: 1;
+  min-height: 0;
+}
+
+.upload-store-switch-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.upload-store-switch-text {
+  min-width: 12px;
+  color: #8a94a6;
+  font-size: 12px;
+}
+
+.upload-store-switch-text.is-on {
+  color: #3f9c5a;
+}
+
+.upload-store-adjust-form {
+  max-height: 64vh;
+  overflow-y: auto;
+  padding-right: 8px;
+}
+
+.upload-store-adjust-form :deep(.el-form-item:last-child) {
+  margin-bottom: 8px;
+}
+
+.upload-store-adjust-grid,
+.upload-store-image-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 20px;
+}
+
+.upload-store-image-grid {
+  grid-template-columns: 1fr;
+}
+
+.upload-store-image-alert {
+  margin-bottom: 18px;
+}
+
+.upload-store-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 64px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 22px;
+}
+
+.upload-store-status.is-allowed {
+  color: #1f9d55;
+  background: #ecf8f1;
+  border-color: #b7e4c9;
+}
+
+.upload-store-status.is-blocked {
+  color: #7a8699;
+  background: #f5f7fa;
+  border-color: #e4e7ed;
+}
+
+.upload-store-eligibility-cell {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.upload-store-eligibility-cell .upload-store-status {
+  flex: 0 0 auto;
+}
+
+.upload-store-block-reason {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: #8a94a6;
+  font-size: 12px;
+}
+
+.upload-store-record-cell {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  color: #697586;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.upload-store-record-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.import-status-msku-cell {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+}
+
+.import-status-msku-text {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+}
+
+.import-status-warning {
+  flex: 0 0 auto;
+  color: var(--el-color-danger);
+  font-size: 15px;
+  cursor: help;
+}
+</style>
+
+<style>
+.upload-store-cell-popper {
+  max-width: calc(100vw - 32px);
+}
+
+.upload-store-cell-popover-text {
+  max-height: 360px;
+  overflow-y: auto;
+  color: #1f2d3d;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.upload-store-cell-popover-text.is-mono {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12px;
+}
+</style>

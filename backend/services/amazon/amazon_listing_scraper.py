@@ -1,0 +1,317 @@
+from __future__ import annotations
+
+import html
+import os
+import random
+import re
+import time
+from urllib.parse import quote
+
+import requests
+from lxml import etree, html as lxml_html
+
+
+MARKETPLACE_DOMAIN = {
+    "com": "www.amazon.com",
+    "sa": "www.amazon.sa",
+    "ae": "www.amazon.ae",
+}
+MARKETPLACE_LANGUAGE = {
+    "com": "en_US",
+    "sa": "en_SA",
+    "ae": "en_AE",
+}
+COUNTRY_MARKETPLACE = {
+    "沙特": "sa",
+    "阿联酋": "ae",
+    "美国": "com",
+}
+USER_AGENTS = [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+]
+SESSIONS: dict[str, requests.Session] = {}
+LAST_REQUEST_AT = 0.0
+IMAGE_MEDIA_ITEMS_XPATH = (
+    "//ul[contains(@class,'desktop-media-mainView')]"
+    "/li[@data-csa-c-media-type='IMAGE']"
+)
+IMAGE_ITEM_ID_ATTRIBUTE = "data-csa-c-item-id"
+EXCLUDED_IMAGE_ITEM_ID = "01RmK+J4pJL"
+IMAGE_URL_TEMPLATE = "https://m.media-amazon.com/images/I/{item_id}.jpg"
+M3U8_XPATH = (
+    "//div[@id='ATFCriticalFeaturesDataContainer']"
+    "//script[contains(text(),'.jobtemplate.hls.m3u8')]"
+)
+M3U8_URL_PATTERN = re.compile(r"""https://[^"']+\.m3u8""", re.I)
+
+
+class ScrapeError(Exception):
+    pass
+
+
+class ScrapeBlocked(ScrapeError):
+    pass
+
+
+class ScrapeNetworkError(ScrapeError):
+    pass
+
+
+class ScrapeNotFound(ScrapeError):
+    pass
+
+
+def marketplace_for_country(country: str) -> str:
+    return COUNTRY_MARKETPLACE.get(country.strip(), "")
+
+
+def build_listing_url(asin: str, marketplace: str) -> str:
+    domain = MARKETPLACE_DOMAIN.get(marketplace)
+    if not domain:
+        raise ScrapeError(f"不支持的站点：{marketplace}")
+    language = MARKETPLACE_LANGUAGE.get(marketplace, "en_US")
+    return f"https://{domain}/gp/aw/d/{quote(asin)}?language={language}"
+
+
+def get_session(marketplace: str) -> requests.Session:
+    session = SESSIONS.get(marketplace)
+    if session is None:
+        session = requests.Session()
+        session.headers.update(
+            {
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+                "Accept-Language": "en-US,en;q=0.9",
+                "Cache-Control": "no-cache",
+                "Pragma": "no-cache",
+                "DNT": "1",
+                "Upgrade-Insecure-Requests": "1",
+                "Sec-Fetch-Dest": "document",
+                "Sec-Fetch-Mode": "navigate",
+                "Sec-Fetch-Site": "none",
+                "Sec-Fetch-User": "?1",
+            }
+        )
+        SESSIONS[marketplace] = session
+    session.headers["User-Agent"] = random.choice(USER_AGENTS)
+    return session
+
+
+def proxy_config():
+    proxy = os.getenv("AMAZON_PROXY_URL", "").strip()
+    if not proxy:
+        return None
+    return {"http": proxy, "https": proxy}
+
+
+def fetch_listing_html(asin: str, marketplace: str) -> str:
+    global LAST_REQUEST_AT
+    url = build_listing_url(asin, marketplace)
+    session = get_session(marketplace)
+    interval = float(os.getenv("AMAZON_REQUEST_INTERVAL_SECONDS", "1.5"))
+    wait_seconds = interval - (time.monotonic() - LAST_REQUEST_AT)
+    if wait_seconds > 0:
+        time.sleep(wait_seconds + random.uniform(0, 1.0))
+    try:
+        response = session.get(
+            url,
+            timeout=25,
+            allow_redirects=True,
+            proxies=proxy_config(),
+        )
+        LAST_REQUEST_AT = time.monotonic()
+    except requests.RequestException as exc:
+        raise ScrapeNetworkError(f"请求失败：{exc}") from exc
+
+    if response.status_code in {429, 503}:
+        raise ScrapeBlocked(f"站点返回 {response.status_code}，可能触发访问限制")
+    if response.status_code in {404, 410}:
+        raise ScrapeNotFound(f"站点返回 HTTP {response.status_code}，商品可能不存在或已下架")
+    if response.status_code >= 400:
+        raise ScrapeError(f"站点返回 HTTP {response.status_code}")
+
+    text = response.text
+    lowered = text.lower()
+    if len(text) < 5000:
+        raise ScrapeBlocked("返回页面过短，可能被拦截")
+    blocked_markers = (
+        "api-services-support@amazon.com",
+        "enter the characters you see below",
+        "robot check",
+        "captcha",
+        "automated access",
+    )
+    if any(marker in lowered for marker in blocked_markers):
+        raise ScrapeBlocked("页面出现验证码或机器人校验，需要人工处理")
+    return text
+
+
+def clean_text(value: str) -> str:
+    value = re.sub(r"<script\b.*?</script>", " ", value, flags=re.I | re.S)
+    value = re.sub(r"<style\b.*?</style>", " ", value, flags=re.I | re.S)
+    value = re.sub(r"<[^>]+>", " ", value)
+    value = html.unescape(value)
+    return re.sub(r"\s+", " ", value).strip()
+
+
+def normalize_image_url(url: str) -> str:
+    url = html.unescape(url).replace("\\/", "/").strip()
+    url = re.sub(
+        r"\._[A-Z0-9_,]+_\.(jpg|jpeg|png|webp)$",
+        r".\1",
+        url,
+        flags=re.I,
+    )
+    return url
+
+
+def unique_images(urls: list[str]) -> list[str]:
+    result: list[str] = []
+    seen: set[str] = set()
+    for url in urls:
+        normalized = normalize_image_url(url)
+        if not normalized or normalized in seen:
+            continue
+        if "media-amazon.com/images/I/" not in normalized:
+            continue
+        seen.add(normalized)
+        result.append(normalized)
+        if len(result) >= 9:
+            break
+    return result
+
+
+def extract_title(source: str) -> str:
+    match = re.search(
+        r'<span[^>]*id=["\']productTitle["\'][^>]*>(.*?)</span>',
+        source,
+        re.I | re.S,
+    )
+    return clean_text(match.group(1)) if match else ""
+
+
+def clean_brand(value: str) -> str:
+    value = clean_text(value)
+    value = re.sub(r"^Brand:\s*", "", value, flags=re.I)
+    value = re.sub(r"^Visit the\s+", "", value, flags=re.I)
+    value = re.sub(r"\s+Store$", "", value, flags=re.I)
+    return value.strip()
+
+
+def extract_brand(source: str) -> str:
+    patterns = [
+        r'<a[^>]*id=["\']bylineInfo["\'][^>]*>(.*?)</a>',
+        r'<tr[^>]*class=["\'][^"\']*po-brand[^"\']*["\'][^>]*>(.*?)</tr>',
+        r'Brand:\s*</span>\s*<span[^>]*>(.*?)</span>',
+        r'<span[^>]*class=["\'][^"\']*po-brand[^"\']*["\'][^>]*>(.*?)</span>',
+    ]
+    for pattern in patterns:
+        match = re.search(pattern, source, re.I | re.S)
+        if match:
+            brand = clean_brand(match.group(1))
+            if brand:
+                return brand
+    return ""
+
+
+def extract_bullets(source: str) -> list[str]:
+    marker = re.search(r'id=["\']feature-bullets["\']', source, re.I)
+    section = source[marker.start(): marker.start() + 80000] if marker else source
+    spans = re.findall(
+        r'<span[^>]*class=["\'][^"\']*a-list-item[^"\']*["\'][^>]*>(.*?)</span>',
+        section,
+        re.I | re.S,
+    )
+    ignored = {
+        "about this item",
+        "show more",
+        "see more",
+        "product description",
+    }
+    bullets: list[str] = []
+    seen: set[str] = set()
+    for span in spans:
+        text = clean_text(span)
+        if not text:
+            continue
+        normalized = text.lower().strip(" :")
+        if normalized in ignored or normalized in seen:
+            continue
+        if text in {"About this item", "Show more", "See more"}:
+            continue
+        seen.add(normalized)
+        bullets.append(text)
+        if len(bullets) >= 5:
+            break
+    return bullets
+
+
+def extract_images(source: str) -> list[str]:
+    try:
+        document = lxml_html.fromstring(source)
+    except (etree.ParserError, ValueError):
+        return []
+
+    image_item_ids = [
+        item_id.strip()
+        for item in document.xpath(IMAGE_MEDIA_ITEMS_XPATH)
+        if (item_id := item.get(IMAGE_ITEM_ID_ATTRIBUTE))
+    ]
+    image_item_ids = [
+        item_id
+        for item_id in image_item_ids
+        if item_id and item_id != EXCLUDED_IMAGE_ITEM_ID
+    ]
+    return [
+        IMAGE_URL_TEMPLATE.format(item_id=item_id)
+        for item_id in image_item_ids[:9]
+    ]
+
+
+def extract_m3u8_url(source: str) -> str:
+    try:
+        document = lxml_html.fromstring(source)
+    except (etree.ParserError, ValueError):
+        return ""
+    for script in document.xpath(M3U8_XPATH):
+        match = M3U8_URL_PATTERN.search(script.text_content() or "")
+        if match:
+            return html.unescape(match.group(0).replace("\\/", "/")).strip()
+    return ""
+
+
+def looks_arabic(text: str) -> bool:
+    arabic = len(re.findall(r"[\u0600-\u06FF]", text))
+    letters = len(re.findall(r"[A-Za-z\u0600-\u06FF]", text))
+    return letters > 0 and arabic / letters > 0.5
+
+
+def parse_listing_html(source: str) -> dict:
+    title = extract_title(source)
+    brand = extract_brand(source)
+    bullets = extract_bullets(source)
+    images = extract_images(source)
+    m3u8_url = extract_m3u8_url(source)
+    language_mismatch = looks_arabic(" ".join([title, *bullets])) if title or bullets else False
+    return {
+        "brand": brand,
+        "title": title,
+        "bullets": bullets,
+        "images": images,
+        "m3u8_url": m3u8_url,
+        "language_mismatch": language_mismatch,
+    }
+
+
+def scrape_listing(asin: str, marketplace: str) -> dict:
+    source = fetch_listing_html(asin, marketplace)
+    result = parse_listing_html(source)
+    if (
+        not result["title"]
+        and not result["bullets"]
+        and not result["images"]
+        and not result["m3u8_url"]
+    ):
+        raise ScrapeError("页面已返回，但未解析到标题、五点或图片")
+    return result

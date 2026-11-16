@@ -1,0 +1,165 @@
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-zhishu_erp}
+      MYSQL_USER: ${DB_USER:-zhishu}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    env_file:
+      - path: backend/.env
+        required: false
+    environment: &backend-env
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is required}
+      DJANGO_DEBUG: "False"
+      DJANGO_SECURE_SSL_REDIRECT: "False"
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080}
+      TRUST_PROXY_HEADERS: "True"
+      APP_ENVIRONMENT: ${APP_ENVIRONMENT:-production}
+      DB_ENGINE: mysql
+      DB_NAME: ${DB_NAME:-zhishu_erp}
+      DB_USER: ${DB_USER:-zhishu}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      DB_HOST: db
+      DB_PORT: "3306"
+      AI_API_BASE: ${AI_API_BASE:-https://api.openai.com/v1}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-gpt-4.1-mini}
+      AI_ALLOWED_MODELS: ${AI_ALLOWED_MODELS:-}
+      AI_MONTHLY_LIMIT_PER_ACCOUNT: ${AI_MONTHLY_LIMIT_PER_ACCOUNT:-200}
+      AI_LISTING_WORKERS_ENABLED: "False"
+      AMAZON_BLOCKED_COOLDOWN_SECONDS: ${AMAZON_BLOCKED_COOLDOWN_SECONDS:-300}
+      LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:-5}
+      LOGIN_LOCKOUT_MINUTES: ${LOGIN_LOCKOUT_MINUTES:-15}
+      LOGIN_IP_MAX_ATTEMPTS: ${LOGIN_IP_MAX_ATTEMPTS:-30}
+      LOGIN_IP_WINDOW_SECONDS: ${LOGIN_IP_WINDOW_SECONDS:-300}
+      LOGIN_IDENTITY_MAX_ATTEMPTS: ${LOGIN_IDENTITY_MAX_ATTEMPTS:-10}
+      LOGIN_IDENTITY_WINDOW_SECONDS: ${LOGIN_IDENTITY_WINDOW_SECONDS:-900}
+      LOGIN_RATE_BLOCK_SECONDS: ${LOGIN_RATE_BLOCK_SECONDS:-900}
+      LOGIN_RATE_LIMIT_RETENTION_DAYS: ${LOGIN_RATE_LIMIT_RETENTION_DAYS:-7}
+      AUDIT_OUTBOX_RETENTION_DAYS: ${AUDIT_OUTBOX_RETENTION_DAYS:-45}
+      FREE_TRANSLATE_API_URL: ${FREE_TRANSLATE_API_URL:-https://translate.googleapis.com/translate_a/single}
+      FREE_TRANSLATE_TARGET: ${FREE_TRANSLATE_TARGET:-zh-CN}
+      FREE_TRANSLATE_TIMEOUT: ${FREE_TRANSLATE_TIMEOUT:-12}
+      TRANSLATE_MAX_ITEMS: ${TRANSLATE_MAX_ITEMS:-100}
+      TRANSLATE_MAX_CHARS: ${TRANSLATE_MAX_CHARS:-20000}
+      ERP_IMPORT_HOST: 0.0.0.0
+      ERP_IMPORT_PORT: "8003"
+      ERP_IMPORT_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080}
+      ERP_DJANGO_API_BASE: http://backend:8000/api
+    depends_on:
+      db:
+        condition: service_healthy
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    environment: *backend-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  online:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    command: ["python", "services/amazon/amazon_import_service.py"]
+    environment: *backend-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/api/health/', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    command: ["python", "services/amazon/amazon_listing_worker.py"]
+    environment: *backend-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  audit-relay:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    command: ["python", "manage.py", "run_audit_relay"]
+    environment: *backend-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  ai-worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    command: ["python", "services/amazon/amazon_ai_worker.py"]
+    environment: *backend-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+      online:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  mysql_data:

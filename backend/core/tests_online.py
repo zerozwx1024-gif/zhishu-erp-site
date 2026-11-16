@@ -1,0 +1,1566 @@
+import json
+from datetime import datetime
+from io import BytesIO
+from unittest.mock import MagicMock, patch
+
+from django.test import SimpleTestCase
+from openpyxl import Workbook, load_workbook
+from openpyxl.utils import column_index_from_string
+
+from services.amazon.amazon_import_service import (
+    AD_OPEN_FEEDBACK_FIELDS,
+    AD_OPEN_FEEDBACK_TIME_FIELDS,
+    AD_OPEN_SWITCH_FIELDS,
+    AUTH_VERIFY_CACHE,
+    ImportValidationError,
+    AI_LISTING_EXPORT_HEADERS,
+    LISTING_BULLET_EMOJIS,
+    LISTING_TEMPLATES,
+    apply_field_exclusions,
+    apply_listing_length_prompt_rules,
+    build_ai_listing_export_xlsx,
+    build_amazon_product_query,
+    build_row,
+    call_free_translate_text,
+    complete_listing_title_lengths,
+    ensure_listing_bullet_emojis,
+    get_amazon_product_filter_facets,
+    has_permission,
+    normalize_ad_open_campaign_type,
+    normalize_ai_balance_payload,
+    parse_original_amazon_link,
+    product_insert_values,
+    repair_listing_bullet_lengths,
+    repair_listing_keyword_lengths,
+    repair_listing_title_lengths,
+    repair_listing_validation_sections,
+    read_workbook_config,
+    restock_test_can_reset,
+    serialize_product,
+    split_banned_entries,
+    translation_cache_key,
+    upload_video_condition,
+    validate_listing_candidate_sections,
+    validate_row,
+    validate_online_view_permissions,
+    verify_token,
+)
+from services.amazon.amazon_upload_file_builder import write_cell_value
+from services.amazon.amazon_listing_scraper import (
+    build_listing_url,
+    parse_listing_html,
+)
+from services.amazon.amazon_listing_worker import process_own_gallery_job
+from services.amazon.rpa_feedback_history import (
+    RPA_TASK_DEFINITIONS,
+    build_rpa_feedback_snapshot,
+    build_rpa_task_feedback,
+)
+
+
+class RestockTestRuleTests(SimpleTestCase):
+    def test_only_failed_or_retryable_tests_can_be_reset(self):
+        can_reset, reason = restock_test_can_reset(
+            {
+                "restock_test_result": "failed",
+                "restock_test_link_status": "success",
+            }
+        )
+        self.assertTrue(can_reset)
+        self.assertEqual(reason, "")
+
+        can_reset, reason = restock_test_can_reset(
+            {
+                "restock_test_result": "success",
+                "restock_test_link_status": "success",
+            }
+        )
+        self.assertFalse(can_reset)
+        self.assertIn("成功", reason)
+
+    def test_blocked_link_status_cannot_be_retested(self):
+        can_reset, reason = restock_test_can_reset(
+            {
+                "restock_test_result": "failed",
+                "restock_test_link_status": "已禁止显示搜索结果",
+            }
+        )
+        self.assertFalse(can_reset)
+        self.assertIn("已禁止显示搜索结果", reason)
+
+
+class RpaFeedbackHistoryTests(SimpleTestCase):
+    def test_snapshot_contains_all_tasks_and_overall_states(self):
+        row = {
+            "ai_listing": "开",
+            "ai_listing_task_status": "pending",
+            "upload_store": "开",
+            "upload_result": "未上传",
+            "restock_test": "开",
+            "restock_test_result": "idle",
+            "sp_auto_fixed": "开",
+            "sp_auto_pick": "关",
+            "sp_manual_asin": "关",
+            "sp_manual_keyword": "关",
+            "sb_video": "关",
+            "sd_asin": "关",
+            "sd_audience": "关",
+            "owner_name": "张三",
+            "store": "kulsa",
+            "country": "沙特",
+            "chinese_keyword": "测试产品",
+            "date_time": "2026-11-12",
+            "restock_test_asin": "",
+            "has_manual_listing": 0,
+        }
+        snapshot = build_rpa_feedback_snapshot(
+            [row],
+            datetime(2026, 11, 12, 10, 0, 0),
+        )
+
+        self.assertEqual(snapshot["product_count"], 1)
+        self.assertEqual(snapshot["enabled_task_count"], 4)
+        self.assertEqual(snapshot["status_counts"]["running"], 1)
+        self.assertEqual(len(snapshot["task_counts"]), 11)
+
+    def test_missing_asin_waits_for_upstream_restock_test(self):
+        task = next(
+            item
+            for item in RPA_TASK_DEFINITIONS
+            if item["key"] == "spAutoPick"
+        )
+        feedback = build_rpa_task_feedback(
+            {
+                "sp_auto_pick": "开",
+                "restock_test": "开",
+                "restock_test_result": "idle",
+                "upload_result": "未上传",
+                "date_time": "2026-11-12",
+                "owner_name": "张三",
+                "store": "kulsa",
+                "country": "沙特",
+                "chinese_keyword": "测试产品",
+                "has_manual_listing": 1,
+            },
+            task,
+            datetime(2026, 11, 12, 10, 0, 0),
+        )
+
+        self.assertEqual(feedback["state"], "blocked")
+
+    def test_upload_video_requires_old_product_m3u8_and_successful_restock(self):
+        task = next(
+            item
+            for item in RPA_TASK_DEFINITIONS
+            if item["key"] == "uploadVideo"
+        )
+        feedback = build_rpa_task_feedback(
+            {
+                "product_type": "老品",
+                "m3u8_url": "https://video.example.com/jobtemplate.hls.m3u8",
+                "restock_test_result": "success",
+                "upload_video": "开",
+            },
+            task,
+        )
+
+        self.assertEqual(feedback["state"], "waiting")
+
+    def test_upload_video_condition_requires_all_three_inputs(self):
+        missing = upload_video_condition(
+            {
+                "product_type": "老品",
+                "m3u8_url": "",
+                "restock_test_result": "failed",
+                "restock_test_asin": "",
+            }
+        )
+        ready = upload_video_condition(
+            {
+                "product_type": "老品",
+                "m3u8_url": "https://video.example.com/a.m3u8",
+                "restock_test_result": "success",
+            }
+        )
+        new_product = upload_video_condition(
+            {
+                "product_type": "新品",
+            }
+        )
+
+        self.assertFalse(missing["allowed"])
+        self.assertTrue(ready["allowed"])
+        self.assertIn("新品没有视频来源", new_product["reason"])
+
+    def test_restock_success_keeps_ad_and_video_branches_independent(self):
+        row = {
+            "product_type": "老品",
+            "ai_listing": "关",
+            "upload_store": "关",
+            "restock_test": "关",
+            "restock_test_result": "success",
+            "restock_test_asin": "B012345678",
+            "sp_auto_fixed": "开",
+            "sp_auto_fixed_feedback": "创建失败",
+            "upload_video": "开",
+            "upload_video_result": "",
+            "m3u8_url": "https://video.example.com/a.m3u8",
+            "image_scrape_status": "success",
+        }
+        snapshot = build_rpa_feedback_snapshot(
+            [row],
+            datetime(2026, 11, 13, 10, 0, 0),
+        )
+
+        self.assertEqual(snapshot["status_counts"]["failed"], 1)
+
+    @patch(
+        "services.amazon.amazon_import_service.AI_BALANCE_WARNING_THRESHOLD",
+        100,
+    )
+    @patch(
+        "services.amazon.amazon_import_service.AI_BALANCE_CRITICAL_THRESHOLD",
+        20,
+    )
+    def test_ai_balance_payload_uses_warning_levels(self):
+        def balance(value, available=True):
+            return normalize_ai_balance_payload(
+                {
+                    "is_available": available,
+                    "balance_infos": [
+                        {
+                            "currency": "CNY",
+                            "total_balance": str(value),
+                            "granted_balance": "0",
+                            "topped_up_balance": str(value),
+                        }
+                    ],
+                }
+            )
+
+        self.assertEqual(balance(150)["level"], "ok")
+        self.assertEqual(balance(80)["level"], "warning")
+        self.assertEqual(balance(10)["level"], "critical")
+        self.assertEqual(balance(0)["level"], "unavailable")
+
+
+class AdOpenRuleTests(SimpleTestCase):
+    def test_campaign_type_normalization_maps_switches_and_feedback(self):
+        campaign_type = normalize_ad_open_campaign_type(
+            "SP-自动-捡-广告组"
+        )
+
+        self.assertEqual(campaign_type, "SP-自动-捡")
+        self.assertEqual(
+            AD_OPEN_SWITCH_FIELDS[campaign_type],
+            "sp_auto_pick",
+        )
+        self.assertEqual(
+            AD_OPEN_FEEDBACK_FIELDS[campaign_type],
+            "sp_auto_pick_feedback",
+        )
+        self.assertEqual(
+            AD_OPEN_FEEDBACK_TIME_FIELDS[campaign_type],
+            "sp_auto_pick_feedback_time",
+        )
+        self.assertEqual(
+            AD_OPEN_FEEDBACK_FIELDS["整体"],
+            "ad_open_feedback",
+        )
+
+    def test_disabled_sb_type_normalizes_without_suffix(self):
+        self.assertEqual(
+            normalize_ad_open_campaign_type("SB-视频\n\n(禁用)"),
+            "SB-视频",
+        )
+
+    def test_brand_is_available_as_a_high_cardinality_search_field(self):
+        query = build_amazon_product_query({
+            "search_field": ["brand"],
+            "search": ["Acme"],
+        })
+
+        self.assertIn("p.brand LIKE %s", query["where_sql"])
+        self.assertEqual(query["params"], ["%Acme%"])
+
+
+class PromptTemplateTests(SimpleTestCase):
+    def test_server_prompt_templates_are_available(self):
+        self.assertTrue(LISTING_TEMPLATES)
+        self.assertGreaterEqual(len(LISTING_TEMPLATES), 5)
+
+    def test_banned_entries_are_deduplicated_case_insensitively(self):
+        self.assertEqual(
+            split_banned_entries("Power Bank\n\npower bank\nApple\n"),
+            ["Power Bank", "Apple"],
+        )
+
+    def test_listing_length_prompt_rules_are_updated(self):
+        schema = {
+            "stages": {
+                "title": [
+                    {
+                        "id": "title.rule.12",
+                        "type": "rule",
+                        "content": "12、字符限制：商品标题必须为180至195个字符",
+                    },
+                    {
+                        "id": "title.rule.004",
+                        "type": "rule",
+                        "content": "步骤3：字符数验证\n必须运行 Python len()",
+                    },
+                    {
+                        "id": "title.rule.005",
+                        "type": "rule",
+                        "content": "步骤4：检查字符数是否符合要求\n180到195",
+                    },
+                    {
+                        "id": "title.rule.007",
+                        "type": "rule",
+                        "content": "【布局格式】仅包含英文字母和数字",
+                    },
+                ],
+                "bullets": [
+                    {
+                        "id": "bullets.rule.9",
+                        "type": "rule",
+                        "content": "9、长度限制：五点描述",
+                    }
+                ],
+                "keywords": [
+                    {
+                        "id": "keywords.rule.9",
+                        "type": "rule",
+                        "content": "9、长度限制：搜索关键词",
+                    }
+                ],
+            }
+        }
+
+        updated = apply_listing_length_prompt_rules(schema)
+        updated = apply_listing_length_prompt_rules(updated)
+        title_rules = {
+            block["id"]: block["content"]
+            for block in updated["stages"]["title"]
+        }
+        bullet_rules = {
+            block["id"]: block["content"]
+            for block in updated["stages"]["bullets"]
+        }
+
+        self.assertIn("170 至 200", title_rules["title.rule.12"])
+        self.assertNotIn("Python len()", title_rules["title.rule.004"])
+        self.assertIn("185-198", title_rules["title.rule.004"])
+        self.assertIn("170-200", title_rules["title.rule.005"])
+        self.assertIn(
+            "英文逗号",
+            title_rules["title.rule.007"],
+        )
+        self.assertIn(
+            "Emoji开头",
+            bullet_rules["bullets.rule.base_rules"],
+        )
+        self.assertIn(
+            "1000至2000",
+            bullet_rules["bullets.rule.9"],
+        )
+        self.assertIn("200至500", updated["stages"]["keywords"][0]["content"])
+        self.assertEqual(
+            [
+                block.get("id")
+                for block in updated["stages"]["title"]
+            ].count("title.rule.base_rules"),
+            1,
+        )
+        self.assertEqual(
+            [
+                block.get("id")
+                for block in updated["stages"]["bullets"]
+            ].count("bullets.rule.base_rules"),
+            1,
+        )
+
+    def test_ai_listing_export_keeps_empty_result_rows(self):
+        rows = [
+            {
+                "msku": "MSKU-001",
+                "owner_name": "",
+                "store": "Store A",
+                "ai_listing_candidates_json": json.dumps(
+                    [
+                        {
+                            "index": 1,
+                            "title": "A" * 180,
+                            "bullets": [
+                                "✨" + "B" * 199
+                                for _ in range(5)
+                            ],
+                            "keywords": ["K" * 200],
+                        }
+                    ],
+                    ensure_ascii=False,
+                ),
+            },
+            {
+                "msku": "MSKU-002",
+                "owner_name": "",
+                "store": "",
+                "ai_listing_candidates_json": "[]",
+            },
+        ]
+
+        workbook = load_workbook(
+            BytesIO(build_ai_listing_export_xlsx(rows)),
+        )
+        worksheet = workbook["AI Listing"]
+
+        self.assertEqual(
+            [cell.value for cell in worksheet[1]],
+            list(AI_LISTING_EXPORT_HEADERS),
+        )
+        self.assertEqual(worksheet.max_row, 3)
+        self.assertEqual(worksheet.max_column, 11)
+        self.assertEqual(worksheet["A2"].value, "MSKU-001")
+        self.assertIsNone(worksheet["B2"].value)
+        self.assertEqual(worksheet["D2"].value, "A" * 180)
+        self.assertEqual(
+            worksheet["E2"].value,
+            "\n".join(["✨" + "B" * 199 for _ in range(5)]),
+        )
+        self.assertEqual(worksheet["G2"].value, "通过")
+        self.assertEqual(worksheet["A3"].value, "MSKU-002")
+        self.assertIsNone(worksheet["B3"].value)
+        self.assertIsNone(worksheet["C3"].value)
+        self.assertIsNone(worksheet["D3"].value)
+        self.assertIsNone(worksheet["G3"].value)
+        self.assertIsNone(worksheet["H3"].value)
+        self.assertIsNone(worksheet["K3"].value)
+
+    def test_amazon_export_query_reuses_list_filters(self):
+        query = {
+            "owner_name": ["Alice"],
+            "store": ["Store A"],
+            "search_field": ["msku"],
+            "search": ["ABC"],
+        }
+
+        built = build_amazon_product_query(query)
+
+        self.assertIn("p.owner_name=%s", built["where_sql"])
+        self.assertIn("p.store=%s", built["where_sql"])
+        self.assertIn("p.msku LIKE %s", built["where_sql"])
+        self.assertEqual(
+            built["params"],
+            ["Alice", "Store A", "%ABC%"],
+        )
+
+    def test_ad_open_query_supports_store_id_asin_and_country(self):
+        built = build_amazon_product_query(
+            {
+                "store_id": ["3205703656445860"],
+                "asin": ["B0FFSJ8LRD"],
+                "country": ["沙特"],
+                "search_field": ["store_id"],
+                "search": ["3205"],
+            }
+        )
+
+        self.assertIn("adc.store_id=%s", built["where_sql"])
+        self.assertIn("p.restock_test_asin=%s", built["where_sql"])
+        self.assertIn("p.country=%s", built["where_sql"])
+        self.assertIn("adc.store_id LIKE %s", built["where_sql"])
+        self.assertEqual(
+            built["params"],
+            ["沙特", "B0FFSJ8LRD", "3205703656445860", "%3205%"],
+        )
+
+    @patch("services.amazon.amazon_import_service.urllib_request.urlopen")
+    def test_verified_token_is_cached_by_token_hash(self, urlopen):
+        AUTH_VERIFY_CACHE.clear()
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps(
+            {
+                "id": 1,
+                "username": "alice",
+                "permission_codes": ["online.view"],
+            }
+        ).encode("utf-8")
+        urlopen.return_value = response
+        handler = MagicMock()
+        handler.headers.get.return_value = "Bearer cached-test-token"
+
+        first = verify_token(handler)
+        second = verify_token(handler)
+
+        self.assertEqual(first, second)
+        self.assertEqual(urlopen.call_count, 1)
+        AUTH_VERIFY_CACHE.clear()
+
+    @patch("services.amazon.amazon_import_service.connect_db")
+    def test_filter_facets_are_built_from_all_rows(self, connect_db):
+        cursor = MagicMock()
+        cursor.fetchall.return_value = [
+            {
+                "date_time": "2026-10-26 10:00:00",
+                "owner_name": "夏永康",
+                "group_name": "3.2",
+                "store": "lontime",
+                "product_type": "新品",
+                "brand": "Joyzzz",
+                "import_status": "可导入",
+                "ai_listing": "开",
+                "sample_scrape_status": "success",
+                "upload_store": "关",
+                "image_scrape_status": "idle",
+                "upload_result": "",
+                "ai_listing_task_status": "success",
+                "ai_listing_selected_json": None,
+                "has_manual_listing": 0,
+                "upload_eligibility": "不可上传",
+            },
+            {
+                "date_time": "2026-09-28 10:00:00",
+                "owner_name": "米欣",
+                "group_name": "1.1",
+                "store": "kulsa",
+                "product_type": "老品",
+                "brand": "X spring",
+                "import_status": "可导入",
+                "ai_listing": "关",
+                "sample_scrape_status": "failed",
+                "upload_store": "开",
+                "image_scrape_status": "failed",
+                "upload_result": "未上传",
+                "ai_listing_task_status": "failed",
+                "ai_listing_selected_json": '{"title":"A"}',
+                "has_manual_listing": 0,
+                "upload_eligibility": "可上传",
+            },
+        ]
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        connect_db.return_value = connection
+
+        facet_rows = get_amazon_product_filter_facets()
+
+        self.assertEqual(len(facet_rows), 2)
+        self.assertEqual(
+            [row["ownerName"] for row in facet_rows],
+            ["夏永康", "米欣"],
+        )
+        self.assertEqual(
+            [row["store"] for row in facet_rows],
+            ["lontime", "kulsa"],
+        )
+        self.assertEqual(
+            [row["importDate"] for row in facet_rows],
+            ["2026-10-26", "2026-09-28"],
+        )
+        self.assertEqual(
+            [row["uploadResult"] for row in facet_rows],
+            ["未上传", "未上传"],
+        )
+
+    def test_bullet_emojis_are_restored_without_duplication(self):
+        candidates = [
+            {
+                "bullets": [
+                    "【Powerful Suction】- Cleans dust, hair, and debris, "
+                    "works on seats, mats, and floors, saves time, and is easy to use.",
+                    "💡【Compact Design】- Stores easily, reaches tight spaces, "
+                    "and stays ready for daily cleaning.",
+                ]
+            }
+        ]
+
+        ensure_listing_bullet_emojis(candidates)
+        ensure_listing_bullet_emojis(candidates)
+
+        self.assertTrue(
+            candidates[0]["bullets"][0].startswith(LISTING_BULLET_EMOJIS[0])
+        )
+        self.assertTrue(candidates[0]["bullets"][1].startswith("💡"))
+        self.assertFalse(candidates[0]["bullets"][1].startswith("💡💡"))
+
+    def test_title_bullets_and_st_are_validated_independently(self):
+        candidate = {
+            "title": "A" * 180,
+            "bullets": ["✨" + "B" * 199 for _ in range(5)],
+            "keywords": ["K" * 200],
+        }
+
+        self.assertTrue(
+            validate_listing_candidate_sections(candidate)["valid"]
+        )
+
+        candidate["title"] = "A" * 169
+        validation = validate_listing_candidate_sections(candidate)
+        self.assertFalse(validation["title"]["valid"])
+        self.assertTrue(validation["bullets"]["valid"])
+        self.assertTrue(validation["keywords"]["valid"])
+
+        candidate["title"] = "A" * 180
+        candidate["bullets"] = ["✨" + "B" * 100 for _ in range(5)]
+        validation = validate_listing_candidate_sections(candidate)
+        self.assertTrue(validation["title"]["valid"])
+        self.assertFalse(validation["bullets"]["valid"])
+        self.assertTrue(validation["keywords"]["valid"])
+
+        candidate["bullets"] = ["✨" + "B" * 199 for _ in range(5)]
+        candidate["keywords"] = ["K" * 100]
+        validation = validate_listing_candidate_sections(candidate)
+        self.assertTrue(validation["title"]["valid"])
+        self.assertTrue(validation["bullets"]["valid"])
+        self.assertFalse(validation["keywords"]["valid"])
+
+    @patch(
+        "services.amazon.amazon_import_service.call_ai_chat",
+        side_effect=["K" * 120, "K" * 160, "K" * 240],
+    )
+    def test_st_repair_changes_only_st_keywords(self, call_ai_chat):
+        candidate = {
+            "index": 1,
+            "title": "A" * 180,
+            "bullets": ["✨" + "B" * 199 for _ in range(5)],
+            "keywords": ["K" * 120],
+        }
+        original_title = candidate["title"]
+        original_bullets = list(candidate["bullets"])
+
+        repaired = repair_listing_keyword_lengths(
+            {"id": 1, "brand": "Joyzzz", "english_keyword": "pen"},
+            [candidate],
+            "ST rule",
+            [],
+            {},
+        )
+
+        self.assertEqual(call_ai_chat.call_count, 3)
+        self.assertEqual(repaired[0]["keywords"], ["K" * 240])
+        self.assertEqual(repaired[0]["title"], original_title)
+        self.assertEqual(repaired[0]["bullets"], original_bullets)
+
+    @patch("services.amazon.amazon_import_service.call_ai_chat")
+    def test_bullet_repair_allows_three_validation_attempts(
+        self,
+        call_ai_chat,
+    ):
+        call_ai_chat.side_effect = [
+            (
+                "第1份五点描述：\n"
+                + "\n".join("A" * 150 for _ in range(5))
+            ),
+            (
+                "第1份五点描述：\n"
+                + "\n".join("B" * 190 for _ in range(5))
+            ),
+            (
+                "第1份五点描述：\n"
+                + "\n".join("C" * 240 for _ in range(5))
+            ),
+        ]
+        candidates = [
+            {
+                "index": 1,
+                "title": "A" * 180,
+                "bullets": ["Short"] * 5,
+                "keywords": ["K" * 200],
+            }
+        ]
+
+        repaired = repair_listing_bullet_lengths(
+            {"id": 1, "brand": "Joyzzz", "english_keyword": "pen"},
+            candidates,
+            "Bullet rule",
+            [],
+            {},
+        )
+
+        self.assertEqual(call_ai_chat.call_count, 3)
+        self.assertGreaterEqual(
+            sum(len(item) for item in repaired[0]["bullets"]),
+            1000,
+        )
+
+    @patch(
+        "services.amazon.amazon_import_service.call_ai_chat",
+        return_value=f"商品标题 2：\n{'C' * 180}",
+    )
+    def test_only_failed_section_is_retried_and_other_results_are_kept(
+        self,
+        call_ai_chat,
+    ):
+        valid_title = "A" * 180
+        valid_bullets = ["✨" + "B" * 199 for _ in range(5)]
+        valid_keywords = ["K" * 200]
+        candidates = [
+            {
+                "index": 1,
+                "title": valid_title,
+                "bullets": list(valid_bullets),
+                "keywords": list(valid_keywords),
+            },
+            {
+                "index": 2,
+                "title": "Short title",
+                "bullets": list(valid_bullets),
+                "keywords": list(valid_keywords),
+            },
+        ]
+
+        repaired = repair_listing_validation_sections(
+            {"id": 1, "brand": "Joyzzz", "english_keyword": "pen"},
+            candidates,
+            {
+                "title": "Title rule",
+                "bullets": "Bullet rule",
+                "keywords": "ST rule",
+            },
+            [],
+            {},
+        )
+
+        self.assertEqual(call_ai_chat.call_count, 1)
+        self.assertEqual(repaired[0]["title"], valid_title)
+        self.assertEqual(repaired[0]["bullets"], valid_bullets)
+        self.assertEqual(repaired[0]["keywords"], valid_keywords)
+        self.assertEqual(repaired[1]["title"], "C" * 180)
+        self.assertEqual(repaired[1]["bullets"], valid_bullets)
+        self.assertEqual(repaired[1]["keywords"], valid_keywords)
+
+    @patch(
+        "services.amazon.amazon_import_service.call_ai_chat",
+        return_value=(
+            "商品标题 1：\n"
+            + "A" * 185
+            + "\n商品标题 2：\n"
+            + "B" * 190
+        ),
+    )
+    def test_short_titles_get_one_targeted_length_repair(self, _call_ai_chat):
+        candidates = [
+            {"index": 1, "title": "Short title one"},
+            {"index": 2, "title": "Short title two"},
+        ]
+        usage = []
+
+        repaired = repair_listing_title_lengths(
+            {"brand": "Joyzzz", "english_keyword": "mat"},
+            candidates,
+            "Title rule",
+            usage,
+        )
+
+        self.assertEqual(len(repaired[0]["title"]), 185)
+        self.assertEqual(len(repaired[1]["title"]), 190)
+
+    @patch("services.amazon.amazon_import_service.call_ai_chat")
+    def test_title_repair_uses_exact_feedback_for_second_attempt(
+        self,
+        call_ai_chat,
+    ):
+        call_ai_chat.side_effect = [
+            "商品标题 1：\nStill too short\n商品标题 2：\nStill short",
+            (
+                "商品标题 1：\n"
+                + "C" * 186
+                + "\n商品标题 2：\n"
+                + "D" * 187
+            ),
+        ]
+        candidates = [
+            {"index": 1, "title": "Short title one"},
+            {"index": 2, "title": "Short title two"},
+        ]
+
+        repaired = repair_listing_title_lengths(
+            {"id": 1, "brand": "Joyzzz", "english_keyword": "mat"},
+            candidates,
+            "Title rule",
+            [],
+        )
+
+        self.assertEqual(call_ai_chat.call_count, 2)
+        second_prompt = call_ai_chat.call_args_list[1].args[0][1]["content"]
+        self.assertIn("当前精确长度", second_prompt)
+        self.assertIn("至少需要增加", second_prompt)
+        self.assertEqual(len(repaired[0]["title"]), 186)
+        self.assertEqual(len(repaired[1]["title"]), 187)
+
+    def test_short_title_is_completed_from_real_candidate_phrases(self):
+        candidates = [
+            {
+                "index": 1,
+                "title": "Joyzzz Magnetic Pen, Fidget Tool",
+                "bullets": [
+                    "✨【Smooth Writing Refills & Touch Tips】- "
+                    "Smooth ink flow, soft touch tips, refillable core.",
+                    "💡【Drop-Resistant Alloy Build】- "
+                    "Solid metal body, durable plating, secure joints.",
+                    "✅【Complete Gift Box Set】- "
+                    "Ready to give, simple storage, travel friendly.",
+                    "🛡️【Portable Desk Fidget Design】- "
+                    "Quiet focus, compact size, daily desk use.",
+                    "📦【Creative Shape Building Set】- "
+                    "Endless shapes, tactile play, adult stress relief.",
+                ],
+                "keywords": ["magnetic fidget pen adults"],
+            }
+        ]
+
+        complete_listing_title_lengths({"id": 1}, candidates)
+
+        title = candidates[0]["title"]
+        self.assertGreaterEqual(len(title), 170)
+        self.assertLessEqual(len(title), 200)
+        self.assertGreaterEqual(title.count(","), 3)
+        self.assertNotIn("&", title)
+
+    @patch("services.amazon.amazon_import_service.call_ai_chat")
+    def test_title_repair_continues_from_closer_invalid_result(
+        self,
+        call_ai_chat,
+    ):
+        first_invalid = "A" * 160
+        call_ai_chat.side_effect = [
+            f"商品标题 1：\n{first_invalid}",
+            (
+                "商品标题 1：\n"
+                + "B" * 186
+            ),
+        ]
+        candidates = [
+            {
+                "index": 1,
+                "title": "Short title",
+                "bullets": [],
+                "keywords": [],
+            }
+        ]
+
+        repaired = repair_listing_title_lengths(
+            {"id": 1, "brand": "Joyzzz", "english_keyword": "pen"},
+            candidates,
+            "Title rule",
+            [],
+        )
+
+        second_prompt = call_ai_chat.call_args_list[1].args[0][1]["content"]
+        self.assertIn("当前精确长度：160字符", second_prompt)
+        self.assertEqual(len(repaired[0]["title"]), 186)
+
+    @patch("services.amazon.amazon_import_service.call_ai_chat")
+    def test_title_repair_allows_three_validation_attempts(
+        self,
+        call_ai_chat,
+    ):
+        call_ai_chat.side_effect = [
+            f"商品标题 1：\n{'A' * 100}",
+            f"商品标题 1：\n{'B' * 160}",
+            f"商品标题 1：\n{'C' * 186}",
+        ]
+        candidates = [
+            {
+                "index": 1,
+                "title": "Short title",
+                "bullets": [],
+                "keywords": [],
+            }
+        ]
+
+        repaired = repair_listing_title_lengths(
+            {"id": 1, "brand": "Joyzzz", "english_keyword": "pen"},
+            candidates,
+            "Title rule",
+            [],
+        )
+
+        self.assertEqual(call_ai_chat.call_count, 3)
+        third_prompt = call_ai_chat.call_args_list[2].args[0][1]["content"]
+        self.assertIn("当前精确长度：160字符", third_prompt)
+        self.assertEqual(len(repaired[0]["title"]), 186)
+
+    @patch(
+        "services.amazon.amazon_import_service.call_ai_chat",
+        return_value=(
+            "第1份五点描述：\n"
+            + "\n".join("E" * 240 for _ in range(5))
+            + "\n第2份五点描述：\n"
+            + "\n".join("F" * 250 for _ in range(5))
+        ),
+    )
+    def test_bullet_total_gets_targeted_length_repair(self, _call_ai_chat):
+        candidates = [
+            {"index": 1, "bullets": ["Short"] * 5},
+            {"index": 2, "bullets": ["Small"] * 5},
+        ]
+
+        repaired = repair_listing_bullet_lengths(
+            {"id": 1, "brand": "Joyzzz", "english_keyword": "fan"},
+            candidates,
+            "Five bullet rule",
+            [],
+        )
+
+        self.assertEqual(len(repaired[0]["bullets"]), 5)
+        emoji_prefix_chars = sum(
+            len(emoji) + 1 for emoji in LISTING_BULLET_EMOJIS
+        )
+        self.assertEqual(
+            sum(len(item) for item in repaired[0]["bullets"]),
+            1200 + emoji_prefix_chars,
+        )
+        self.assertEqual(
+            sum(len(item) for item in repaired[1]["bullets"]),
+            1250 + emoji_prefix_chars,
+        )
+        self.assertTrue(
+            all(
+                item.startswith(LISTING_BULLET_EMOJIS[index])
+                for index, item in enumerate(repaired[0]["bullets"])
+            )
+        )
+
+    def test_permission_helper_supports_super_admin_and_explicit_codes(self):
+        self.assertTrue(has_permission({"is_super_admin": True}, "any.permission"))
+        self.assertTrue(
+            has_permission(
+                {
+                    "is_super_admin": False,
+                    "permission_codes": ["online.view"],
+                },
+                "online.view",
+            )
+        )
+        self.assertFalse(
+            has_permission(
+                {
+                    "is_super_admin": False,
+                    "permission_codes": ["online.view"],
+                },
+                "online.manage",
+            )
+        )
+
+    def test_sample_detail_paths_require_sample_field_permission(self):
+        view_only = {
+            "is_super_admin": False,
+            "permission_codes": ["online.view"],
+        }
+        with self.assertRaises(ImportValidationError) as raised:
+            validate_online_view_permissions(
+                "/api/amazon-sample-listings/",
+                view_only,
+            )
+        self.assertEqual(raised.exception.status, 403)
+
+        validate_online_view_permissions(
+            "/api/amazon-sample-listings/",
+            {
+                "is_super_admin": False,
+                "permission_codes": [
+                    "online.view",
+                    "online.field.sample",
+                ],
+            },
+        )
+
+    def test_hidden_samples_are_removed_from_raw_product_data(self):
+        row = {
+            "id": 1,
+            "sample_data_json": "[]",
+            "raw_data_json": json.dumps(
+                {
+                    "品牌": "Aputue",
+                    "样本来源": "样本ASIN处抓取",
+                    "样本ASIN1": "B012345678",
+                    "样本五点1": "Sensitive competitor copy",
+                },
+                ensure_ascii=False,
+            ),
+        }
+        serialized = serialize_product(
+            row,
+            include_prompt=False,
+            include_sample=False,
+            include_listing=False,
+        )
+
+        self.assertEqual(serialized["raw_data"], {"品牌": "Aputue"})
+        self.assertNotIn("sample_data", serialized)
+
+    def test_original_product_link_extracts_asin_and_country(self):
+        self.assertEqual(
+            parse_original_amazon_link(
+                "https://www.amazon.sa/example/dp/B012345678?th=1"
+            ),
+            ("B012345678", "沙特"),
+        )
+        self.assertEqual(
+            parse_original_amazon_link(
+                "www.amazon.ae/gp/product/B0ABCDEFGH"
+            ),
+            ("B0ABCDEFGH", "阿联酋"),
+        )
+
+    def test_original_product_link_rejects_unsupported_host(self):
+        with self.assertRaisesMessage(Exception, "仅支持"):
+            parse_original_amazon_link("https://example.com/dp/B012345678")
+
+    def test_new_product_reports_asin_and_country_conflicts_separately(self):
+        row = {
+            "date_time": "2026-10-31",
+            "msku": "TEST-SKU",
+            "owner_name": "Tester",
+            "group_name": "1.1",
+            "store": "peakupo",
+            "country": "沙特",
+            "product_type": "新品",
+            "chinese_keyword": "风扇",
+            "english_keyword": "fan",
+            "brand": "Aputue",
+            "category_node": "",
+            "price": "",
+            "length_cm": "",
+            "width_cm": "",
+            "height_cm": "",
+            "weight_g": "",
+            "quantity": "",
+            "color": "",
+            "capacity": "",
+            "size": "",
+            "product_weight": "",
+            "power": "",
+            "other": "",
+            "original_asin": "B012345678",
+            "original_country": "沙特",
+            "image_links": [],
+            "sample_source": "直接提供样本数据",
+            "sample_brand": "",
+            "sample_title": "",
+            "sample_points": [],
+            "sample_asins": [],
+            "sample_asin_slots": [],
+            "ai_listing": "关",
+            "upload_store": "关",
+            "restock_test": "关",
+            "sp_auto_fixed": "关",
+            "sp_auto_pick": "关",
+            "sp_manual_asin": "关",
+            "sp_manual_keyword": "关",
+            "sb_video": "",
+            "sd_asin": "关",
+            "sd_audience": "关",
+        }
+        errors = validate_row(row)
+        messages = dict(errors)
+
+        self.assertEqual(
+            messages["原链接的ASIN"],
+            "新品不能填写原链接ASIN",
+        )
+        self.assertEqual(
+            messages["原链接ASIN的国家"],
+            "新品不能填写原链接ASIN的国家",
+        )
+
+    def test_exclusive_fields_are_ignored_after_selector_changes(self):
+        raw_data = {
+            "原链接的ASIN": "B012345678",
+            "原链接ASIN的国家": "沙特",
+            "图片链接1": "https://example.com/1.jpg",
+            "样本ASIN1": "B012345678",
+            "样本品牌": "Brand",
+            "样本标题": "Title",
+            "样本五点1": "Bullet",
+        }
+        new_product = {
+            "product_type": "新品",
+            "original_asin": "B012345678",
+            "original_country": "沙特",
+            "image_links": ["https://example.com/1.jpg"],
+            "sample_source": "直接提供样本数据",
+            "sample_asins": [{"asin": "B012345678"}],
+            "sample_asin_slots": [{"asin": "B012345678"}],
+            "sample_brand": "Brand",
+            "sample_title": "Title",
+            "sample_points": ["Bullet"],
+        }
+        apply_field_exclusions(new_product, raw_data)
+
+        self.assertEqual(new_product["original_asin"], "")
+        self.assertEqual(new_product["original_country"], "")
+        self.assertEqual(new_product["sample_asins"], [])
+        self.assertEqual(new_product["sample_brand"], "Brand")
+        self.assertEqual(raw_data["原链接的ASIN"], "")
+        self.assertEqual(raw_data["原链接ASIN的国家"], "")
+        self.assertEqual(raw_data["样本ASIN1"], "")
+
+        old_product = {
+            "product_type": "老品",
+            "original_asin": "B012345678",
+            "image_links": ["https://example.com/1.jpg"],
+            "sample_source": "样本ASIN处抓取",
+            "sample_brand": "Brand",
+            "sample_title": "Title",
+            "sample_points": ["Bullet"],
+        }
+        old_raw = {
+            "图片链接1": "https://example.com/1.jpg",
+            "样本品牌": "Brand",
+            "样本标题": "Title",
+            "样本五点1": "Bullet",
+        }
+        apply_field_exclusions(old_product, old_raw)
+
+        self.assertEqual(old_product["image_links"], [])
+        self.assertEqual(old_product["sample_brand"], "")
+        self.assertEqual(old_product["sample_title"], "")
+        self.assertEqual(old_product["sample_points"], [])
+        self.assertEqual(old_raw["图片链接1"], "")
+        self.assertEqual(old_raw["样本五点1"], "")
+
+
+class AmazonImportManualWorkflowTests(SimpleTestCase):
+    def build_manual_row(self, **overrides):
+        row = {
+            "date_time": "2026-11-14",
+            "msku": "MANUAL-001",
+            "owner_name": "刘琛",
+            "department": "运营一部",
+            "group_name": "1.1",
+            "store": "lumix",
+            "country": "沙特",
+            "site": "sa",
+            "product_type": "新品",
+            "chinese_keyword": "风扇",
+            "english_keyword": "fan",
+            "brand": "Aputue",
+            "category_node": "1:2",
+            "price": "99",
+            "length_cm": "10",
+            "width_cm": "10",
+            "height_cm": "10",
+            "weight_g": "100",
+            "quantity": "",
+            "color": "",
+            "capacity": "",
+            "size": "",
+            "product_weight": "",
+            "power": "",
+            "other": "",
+            "manual_listing": "是",
+            "manual_listing_title": "Manual listing",
+            "manual_listing_point_1": "Point 1",
+            "manual_listing_point_2": "Point 2",
+            "manual_listing_point_3": "Point 3",
+            "manual_listing_point_4": "Point 4",
+            "manual_listing_point_5": "Point 5",
+            "manual_listing_keywords": "fan\ncooling",
+            "sample_source": "",
+            "sample_brand": "",
+            "sample_title": "",
+            "sample_points": [],
+            "sample_asins": [],
+            "sample_asin_slots": [],
+            "manual_upload_store": "是",
+            "manual_image_links": [f"https://example.com/{i}.jpg" for i in range(1, 10)],
+            "original_asin": "",
+            "original_country": "",
+            "image_links": [],
+            "restock_tested": "是",
+            "restock_test_asin": "B012345678",
+            "restock_test_fnsku": "X001234567",
+            "restock_test_storage_type": "标准仓储",
+            "ai_listing": "关",
+            "upload_store": "关",
+            "restock_test": "关",
+            "sp_auto_fixed": "关",
+            "sp_auto_pick": "关",
+            "sp_manual_asin": "关",
+            "sp_manual_keyword": "关",
+            "sb_video": "",
+            "sd_asin": "关",
+            "sd_audience": "关",
+            "owner_config_found": True,
+            "store_config_found": True,
+        }
+        row.update(overrides)
+        return row
+
+    def test_manual_workflow_accepts_complete_causal_chain(self):
+        self.assertEqual(validate_row(self.build_manual_row()), [])
+
+    def test_manual_workflow_blocks_switch_conflicts(self):
+        messages = {
+            field: message
+            for field, message in validate_row(
+                self.build_manual_row(
+                    ai_listing="开",
+                    upload_store="开",
+                    restock_test="开",
+                )
+            )
+        }
+        self.assertIn("AI写listing", messages)
+        self.assertIn("上传店铺", messages)
+        self.assertIn("发补货测试", messages)
+
+    def test_restock_requires_manual_listing_and_store_chain(self):
+        messages = {
+            field: message
+            for field, message in validate_row(
+                self.build_manual_row(
+                    manual_listing="否",
+                    manual_upload_store="是",
+                    restock_tested="是",
+                )
+            )
+        }
+        self.assertIn("是否手动上传到店铺", messages)
+        self.assertIn("是否已进行发补货测试", messages)
+
+    def test_manual_selectors_enable_only_the_matching_sample_branch(self):
+        messages = dict(
+            validate_row(
+                self.build_manual_row(
+                    manual_listing="否",
+                    manual_upload_store="否",
+                    restock_tested="否",
+                    sample_source="直接提供样本数据",
+                    ai_listing="关",
+                    image_links=["https://example.com/1.jpg"],
+                    manual_image_links=[],
+                )
+            )
+        )
+        self.assertIn("样本数据", messages)
+
+    def test_new_product_requires_ordinary_images_without_manual_store(self):
+        messages = dict(
+            validate_row(
+                self.build_manual_row(
+                    product_type="新品",
+                    manual_upload_store="否",
+                    manual_image_links=[],
+                    image_links=[],
+                    original_asin="",
+                    original_country="",
+                )
+            )
+        )
+        self.assertIn("图片链接", messages)
+        self.assertIn("至少填写 1 个图片链接", messages["图片链接"])
+
+    def test_old_product_requires_original_link_without_manual_store(self):
+        messages = dict(
+            validate_row(
+                self.build_manual_row(
+                    product_type="老品",
+                    manual_upload_store="否",
+                    manual_image_links=[],
+                    image_links=[],
+                    original_asin="",
+                    original_country="",
+                )
+            )
+        )
+        self.assertIn("老品需填写原链接ASIN", messages["原链接的ASIN"])
+
+    def test_sample_fields_require_explicit_no_selector(self):
+        messages = dict(
+            validate_row(
+                self.build_manual_row(
+                    manual_listing="",
+                    sample_source="样本ASIN处抓取",
+                )
+            )
+        )
+        self.assertIn("请先选择“是”或“否”", messages["是否手动上传listing数据"])
+
+    def test_config_mapping_fills_department_group_country_and_site(self):
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = "配置表"
+        sheet.append(["姓名", "部门", "小组名", "店铺", "国家", "站点"])
+        sheet.append(["刘琛", "运营一部", "1.1组", "lumix", "沙特", "sa"])
+        config = read_workbook_config(workbook)
+        values = [""] * 93
+        values[1] = "刘琛"
+        values[4] = "lumix"
+
+        row = build_row(5, values, config)
+
+        self.assertEqual(row["department"], "运营一部")
+        self.assertEqual(row["group_name"], "1.1")
+        self.assertEqual(row["country"], "沙特")
+        self.assertEqual(row["site"], "sa")
+
+    def test_manual_images_precede_original_and_regular_images(self):
+        values = [""] * 93
+        values[column_index_from_string("Y") - 1] = "是"
+        values[column_index_from_string("AV") - 1] = "是"
+        for index, letter in enumerate(
+            ["AW", "AX", "AY", "AZ", "BA", "BB", "BC", "BD", "BE"],
+            start=1,
+        ):
+            values[column_index_from_string(letter) - 1] = (
+                f"https://manual.example.com/{index}.jpg"
+            )
+        values[column_index_from_string("BF") - 1] = "B012345678"
+        values[column_index_from_string("BG") - 1] = "美国"
+        for index, letter in enumerate(
+            ["BH", "BI", "BJ", "BK", "BL", "BM", "BN", "BO", "BP"],
+            start=1,
+        ):
+            values[column_index_from_string(letter) - 1] = (
+                f"https://regular.example.com/{index}.jpg"
+            )
+
+        manual_row = build_row(5, values, {"owners": {}, "stores": {}})
+        self.assertEqual(len(manual_row["manual_image_links"]), 9)
+        self.assertEqual(manual_row["image_links"], [])
+        self.assertEqual(manual_row["original_asin"], "")
+
+        values[column_index_from_string("AV") - 1] = "否"
+        regular_row = build_row(5, values, {"owners": {}, "stores": {}})
+        self.assertEqual(regular_row["manual_image_links"], [])
+        self.assertEqual(len(regular_row["image_links"]), 9)
+        self.assertTrue(regular_row["image_links"][0].startswith("https://regular."))
+        self.assertEqual(regular_row["original_asin"], "B012345678")
+
+    def test_manual_listing_is_serialized_into_the_insert_payload(self):
+        row = self.build_manual_row()
+        row["row_number"] = 5
+        row["raw_data"] = {}
+        fields, values = product_insert_values(
+            row,
+            batch_id=1,
+            now=datetime(2026, 11, 14, 12, 0, 0),
+        )
+        payload = dict(zip(fields, values))
+
+        manual_listing = json.loads(payload["manual_listing_json"])
+        manual_images = json.loads(payload["manual_image_links_json"])
+        self.assertEqual(payload["date_time"], "2026-11-14")
+        self.assertEqual(payload["manual_listing"], "是")
+        self.assertEqual(manual_listing["title"], "Manual listing")
+        self.assertEqual(manual_listing["keywords"], ["fan", "cooling"])
+        self.assertEqual(len(manual_images), 9)
+
+    def test_serialized_manual_listing_keeps_selector_and_payload_separate(self):
+        serialized = serialize_product(
+            {
+                "manual_listing": "是",
+                "manual_listing_json": json.dumps(
+                    {
+                        "title": "Manual listing",
+                        "bullets": ["1", "2", "3", "4", "5"],
+                        "keywords": ["fan"],
+                    },
+                    ensure_ascii=False,
+                ),
+                "manual_image_links_json": "[]",
+                "sample_data_json": "[]",
+                "raw_data_json": "{}",
+            }
+        )
+
+        self.assertEqual(serialized["manual_listing"], "是")
+        self.assertEqual(
+            serialized["manual_listing_data"]["title"],
+            "Manual listing",
+        )
+        self.assertTrue(serialized["has_manual_listing"])
+
+
+class AmazonScraperParserTests(SimpleTestCase):
+    def test_listing_url_is_limited_to_supported_marketplaces(self):
+        self.assertEqual(
+            build_listing_url("B012345678", "sa"),
+            "https://www.amazon.sa/gp/aw/d/B012345678?language=en_SA",
+        )
+        with self.assertRaisesMessage(Exception, "不支持的站点"):
+            build_listing_url("B012345678", "unsupported")
+
+    def test_parser_extracts_core_listing_fields(self):
+        source = """
+        <html>
+          <span id="productTitle">Portable USB Fan</span>
+          <a id="bylineInfo">Visit the Aputue Store</a>
+          <div id="feature-bullets">
+            <span class="a-list-item">Quiet cooling airflow</span>
+            <span class="a-list-item">USB powered</span>
+          </div>
+          <ul class="a-unordered-list desktop-media-mainView">
+            <li data-csa-c-media-type="IMAGE" data-csa-c-item-id=" 01RmK+J4pJL "></li>
+            <li data-csa-c-media-type="IMAGE" data-csa-c-item-id=" 71Example01 "></li>
+            <li data-csa-c-media-type="IMAGE" data-csa-c-item-id="71Example02"></li>
+          </ul>
+        </html>
+        """
+        parsed = parse_listing_html(source)
+
+        self.assertEqual(parsed["title"], "Portable USB Fan")
+        self.assertEqual(parsed["brand"], "Aputue")
+        self.assertEqual(
+            parsed["bullets"],
+            ["Quiet cooling airflow", "USB powered"],
+        )
+        self.assertEqual(
+            parsed["images"],
+            [
+                "https://m.media-amazon.com/images/I/71Example01.jpg",
+                "https://m.media-amazon.com/images/I/71Example02.jpg",
+            ],
+        )
+        self.assertFalse(parsed["language_mismatch"])
+
+    def test_gallery_images_are_limited_to_nine_after_exclusion(self):
+        items = "".join(
+            (
+                '<li data-csa-c-media-type="IMAGE" '
+                f'data-csa-c-item-id=" item-{index:02d} "></li>'
+            )
+            for index in range(11)
+        )
+        source = (
+            '<html><ul class="desktop-media-mainView custom-class">'
+            '<li data-csa-c-media-type="IMAGE" '
+            'data-csa-c-item-id="01RmK+J4pJL"></li>'
+            '<li data-csa-c-media-type="VIDEO" '
+            'data-csa-c-item-id="video-item"></li>'
+            f"{items}</ul></html>"
+        )
+
+        images = parse_listing_html(source)["images"]
+
+        self.assertEqual(len(images), 9)
+        self.assertEqual(
+            images[0],
+            "https://m.media-amazon.com/images/I/item-00.jpg",
+        )
+        self.assertNotIn(
+            "https://m.media-amazon.com/images/I/01RmK+J4pJL.jpg",
+            images,
+        )
+        self.assertNotIn(
+            "https://m.media-amazon.com/images/I/video-item.jpg",
+            images,
+        )
+
+    def test_gallery_without_image_items_returns_empty_list(self):
+        source = '<html><ul class="desktop-media-mainView"></ul></html>'
+
+        self.assertEqual(parse_listing_html(source)["images"], [])
+
+    def test_parser_extracts_m3u8_from_critical_features_script(self):
+        source = """
+        <html>
+          <div id="ATFCriticalFeaturesDataContainer">
+            <script>
+              window.videoTemplate =
+                "https://video.example.com/01.jobtemplate.hls.m3u8";
+            </script>
+          </div>
+        </html>
+        """
+
+        self.assertEqual(
+            parse_listing_html(source)["m3u8_url"],
+            "https://video.example.com/01.jobtemplate.hls.m3u8",
+        )
+
+    @patch("services.amazon.amazon_listing_worker.log")
+    @patch("services.amazon.amazon_listing_worker.finish_job")
+    @patch("services.amazon.amazon_listing_worker.update_own_image_status")
+    @patch("services.amazon.amazon_listing_worker.save_listing_cache")
+    @patch("services.amazon.amazon_listing_worker.scrape_listing")
+    @patch("services.amazon.amazon_listing_worker.load_listing_cache")
+    @patch("services.amazon.amazon_listing_worker.connect_db")
+    def test_own_gallery_without_images_fails_with_clear_reason(
+        self,
+        connect_db,
+        load_listing_cache,
+        scrape_listing,
+        save_listing_cache,
+        update_own_image_status,
+        finish_job,
+        _log,
+    ):
+        cursor = MagicMock()
+        cursor.fetchone.return_value = {
+            "id": 7,
+            "product_type": "老品",
+            "original_asin": "B012345678",
+            "original_country": "沙特",
+        }
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        connect_db.return_value = connection
+        load_listing_cache.return_value = None
+        scrape_listing.return_value = {
+            "brand": "Brand",
+            "title": "Title",
+            "bullets": ["Bullet"],
+            "images": [],
+        }
+
+        job = {
+            "id": 11,
+            "product_id": 7,
+            "asin": "B012345678",
+            "marketplace": "sa",
+        }
+        process_own_gallery_job(job)
+
+        error = "原链接没有图片，且没有可复用的历史图片链接"
+        update_own_image_status.assert_called_with(7, "failed", error)
+        finish_job.assert_called_with(job, "failed", error=error)
+        save_listing_cache.assert_called_once()
+
+
+class TranslationAndExportTests(SimpleTestCase):
+    def test_translation_cache_key_is_deterministic(self):
+        first = translation_cache_key("Portable USB fan")
+        second = translation_cache_key("Portable USB fan")
+        self.assertEqual(first, second)
+        self.assertEqual(len(first), 64)
+
+    @patch(
+        "services.amazon.amazon_import_service.urllib_request.urlopen",
+    )
+    def test_free_translation_parses_google_web_response(self, urlopen):
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.read.return_value = json.dumps(
+            [
+                [
+                    ["便携 USB 风扇 &amp; 支架", "Portable USB fan & stand"],
+                    ["。", ""],
+                ],
+                None,
+                "en",
+            ]
+        ).encode("utf-8")
+        urlopen.return_value = response
+
+        result = call_free_translate_text("Portable USB fan & stand")
+
+        self.assertEqual(result, "便携 USB 风扇 & 支架。")
+        request = urlopen.call_args.args[0]
+        self.assertIn("translate.googleapis.com", request.full_url)
+        self.assertIn("client=gtx", request.full_url)
+
+    def test_export_writer_forces_strings_to_safe_cell_type(self):
+        workbook = Workbook()
+        worksheet = workbook.active
+        write_cell_value(worksheet, 1, 1, "=HYPERLINK(\"https://example.com\")")
+        output = BytesIO()
+        workbook.save(output)
+
+        output.seek(0)
+        reloaded = load_workbook(output, data_only=False)
+        cell = reloaded.active.cell(1, 1)
+        self.assertEqual(cell.data_type, "s")
+        self.assertTrue(cell.value.startswith("=HYPERLINK"))
