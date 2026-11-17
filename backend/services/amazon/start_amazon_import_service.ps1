@@ -18,7 +18,7 @@ $aiWorkerLog = Join-Path $PSScriptRoot '.amazon_ai_worker.log'
 $aiWorkerErr = Join-Path $PSScriptRoot '.amazon_ai_worker.err.log'
 $auditRelayLog = Join-Path $PSScriptRoot '.audit_relay.log'
 $auditRelayErr = Join-Path $PSScriptRoot '.audit_relay.err.log'
-$backendDir = Join-Path $PSScriptRoot '..\..'
+$backendDir = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 
 $backendEnvPath = Join-Path $backendDir '.env'
 $envImportPort = if (Test-Path -LiteralPath $backendEnvPath) {
@@ -45,7 +45,8 @@ function Get-PythonWorkerProcesses([string]$ScriptName) {
     Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
       Where-Object {
         $_.Name -match '^python' -and
-        $_.CommandLine -like "*$ScriptName*"
+        $_.CommandLine -like "*$ScriptName*" -and
+        $_.CommandLine -like "*$backendDir*"
       }
   )
 }
@@ -114,7 +115,8 @@ if (-not $listener) {
 $auditRelay = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
   Where-Object {
     $_.Name -match '^python' -and
-    $_.CommandLine -match 'manage\.py\s+run_audit_relay'
+    $_.CommandLine -match 'manage\.py\s+run_audit_relay' -and
+    $_.CommandLine -like "*$backendDir*"
   }
 if (-not $auditRelay) {
   Start-Process -FilePath $python -ArgumentList @('manage.py', 'run_audit_relay') -WorkingDirectory $backendDir -WindowStyle Hidden -RedirectStandardOutput $auditRelayLog -RedirectStandardError $auditRelayErr

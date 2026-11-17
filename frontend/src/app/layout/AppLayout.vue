@@ -204,7 +204,14 @@ watch(
       </el-header>
 
       <el-main class="app-main">
-        <router-view />
+        <router-view v-slot="{ Component, route: viewRoute }">
+          <KeepAlive :max="20">
+            <component
+              :is="Component"
+              :key="viewRoute.fullPath"
+            />
+          </KeepAlive>
+        </router-view>
       </el-main>
       <TableTextPopover />
     </el-container>

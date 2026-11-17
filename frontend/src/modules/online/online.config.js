@@ -21,7 +21,12 @@ export const onlineTables = [
           { prop: "fileName", label: "文件名" },
           { prop: "totalCount", label: "总行数", align: "right" },
           { prop: "importableCount", label: "可导入", align: "right" },
-          { prop: "failedCount", label: "失败", align: "right" },
+          {
+            prop: "failedCount",
+            label: "失败",
+            align: "right",
+            dangerWhenPositive: true,
+          },
           { prop: "createdCount", label: "新增", align: "right" },
           { prop: "updatedCount", label: "更新", align: "right" },
           { prop: "operator", label: "操作人" },
@@ -50,19 +55,6 @@ export const onlineTables = [
         layout: "custom",
         pagination: false,
         columns: [],
-        rows: [],
-      },
-      {
-        key: "import-errors",
-        name: "异常数据",
-        placement: "dialog",
-        columns: [
-          { prop: "rowNumber", label: "行号", align: "center" },
-          { prop: "msku", label: "新MSKU" },
-          { prop: "store", label: "店铺" },
-          { prop: "field", label: "错误字段" },
-          { prop: "message", label: "错误原因" },
-        ],
         rows: [],
       },
       {

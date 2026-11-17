@@ -6,6 +6,7 @@ import {
   distributeColumnWidths,
   findTruncatedElement,
   getCellDisplayText,
+  protectShortHeaderWidth,
   selectTableColumnWidth,
 } from "./tableTextOverflow";
 import {
@@ -86,7 +87,9 @@ function handleMouseOver(event) {
     cancelClose();
     return;
   }
-  const cell = event.target.closest("td.el-table__cell");
+  const cell = event.target.closest(
+    "td.el-table__cell, th.el-table__cell",
+  );
   if (!cell) return;
   applyStructuredCellClass(cell);
   if (cell.querySelector("[data-rich-preview]")) return;
@@ -103,7 +106,9 @@ function handleMouseOut(event) {
     }
     return;
   }
-  const cell = event.target.closest("td.el-table__cell");
+  const cell = event.target.closest(
+    "td.el-table__cell, th.el-table__cell",
+  );
   if (!cell) return;
 
   const related = event.relatedTarget;
@@ -257,15 +262,6 @@ function getColumnWidth(table, columnIndex, headerCells, rows) {
   let hasTag = false;
   let hasStatusDetail = false;
 
-  headerCells.forEach((headerCell, index) => {
-    if (index !== columnIndex) return;
-    const content = headerCell.querySelector(":scope > .cell") || headerCell;
-    requiredWidth = Math.max(
-      requiredWidth,
-      getMeasuredTextWidth(content, getCellDisplayText(headerCell)),
-    );
-  });
-
   rows.forEach((row) => {
     const cell = row.cells[columnIndex];
     if (!cell) return;
@@ -291,12 +287,23 @@ function getColumnWidth(table, columnIndex, headerCells, rows) {
     );
   });
 
+  const selectedWidth = selectTableColumnWidth(Math.ceil(requiredWidth));
+  const headerCell = headerCells[columnIndex];
+  let headerRequiredWidth = 0;
+  if (headerCell) {
+    const headerContent =
+      headerCell.querySelector(":scope > .cell") || headerCell;
+    headerRequiredWidth = getMeasuredTextWidth(
+      headerContent,
+      getCellDisplayText(headerCell),
+    );
+  }
   return {
     hasTag: hasTag && !hasStatusDetail,
-    width:
-      hasTag && !hasStatusDetail
-        ? Math.max(100, Math.ceil(requiredWidth))
-        : selectTableColumnWidth(requiredWidth),
+    width: protectShortHeaderWidth(
+      selectedWidth,
+      headerRequiredWidth,
+    ),
   };
 }
 

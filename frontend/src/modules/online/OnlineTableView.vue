@@ -1,19 +1,22 @@
 <script setup>
 import { ElMessage } from "element-plus";
 import zhCn from "element-plus/es/locale/lang/zh-cn";
+import { Download, UploadFilled } from "@element-plus/icons-vue";
 import {
   computed,
   defineAsyncComponent,
   nextTick,
   onBeforeUnmount,
   onMounted,
+  reactive,
   ref,
   shallowRef,
   watch,
 } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useRouter } from "vue-router";
 
 import AmazonAdOpenTable from "./AmazonAdOpenTable.vue";
+import AmazonImportBatchDetail from "./AmazonImportBatchDetail.vue";
 import AmazonListingTable from "./AmazonListingTable.vue";
 import AmazonRestockTestTable from "./AmazonRestockTestTable.vue";
 import AmazonUploadStoreTable from "./AmazonUploadStoreTable.vue";
@@ -23,7 +26,6 @@ import { normalizeAmazonImportRecord } from "./import-record";
 import { onlineTables } from "./online.config";
 import {
   fetchAmazonBatches,
-  fetchAmazonErrors,
   fetchAmazonImportView,
   fetchLingxingAdConfigs,
   uploadAmazonImportFile,
@@ -42,12 +44,59 @@ const RpaFeedbackCharts = defineAsyncComponent(
   () => import("./RpaFeedbackCharts.vue"),
 );
 
-const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
+const props = defineProps({
+  tableKey: {
+    type: String,
+    default: "",
+  },
+  sheetKey: {
+    type: String,
+    default: "",
+  },
+});
+const DEFAULT_PAGE_SIZE = 200;
+const SHEET_PAGE_SIZES = [100, 200, 500, 1000];
+const SHEET_PAGINATION_STORAGE_KEY =
+  "erp:amazon-automation:sheet-pagination:v1";
+
+function normalizeSheetPagination(value) {
+  const currentPage = Math.max(
+    1,
+    Number.parseInt(value?.currentPage, 10) || 1,
+  );
+  const requestedPageSize = Number.parseInt(value?.pageSize, 10);
+  const pageSize = SHEET_PAGE_SIZES.includes(requestedPageSize)
+    ? requestedPageSize
+    : DEFAULT_PAGE_SIZE;
+  return { currentPage, pageSize };
+}
+
+function readSheetPagination() {
+  if (typeof window === "undefined") return {};
+  try {
+    const stored = JSON.parse(
+      window.sessionStorage.getItem(SHEET_PAGINATION_STORAGE_KEY) || "{}",
+    );
+    if (!stored || typeof stored !== "object" || Array.isArray(stored)) {
+      return {};
+    }
+    return Object.fromEntries(
+      Object.entries(stored).map(([sheetKey, value]) => [
+        sheetKey,
+        normalizeSheetPagination(value),
+      ]),
+    );
+  } catch {
+    return {};
+  }
+}
+
+const paginationBySheet = reactive(readSheetPagination());
 const activeSheetKey = ref("");
 const currentPage = ref(1);
-const pageSize = ref(20);
+const pageSize = ref(DEFAULT_PAGE_SIZE);
 const fileInput = ref(null);
 const rowsBySheet = shallowRef({});
 const loading = ref(false);
@@ -55,31 +104,66 @@ const uploading = ref(false);
 const resultDialogVisible = ref(false);
 const uploadResult = ref(null);
 const uploadFailureMessage = ref("");
-const dialogVisible = ref(false);
-const activeDialogSheetKey = ref("");
-const dialogPage = ref(1);
-const dialogPageSize = ref(20);
-const dialogTotals = ref({});
 const listingTotal = ref(0);
 const productCount = ref(0);
 const importRecordCount = ref(0);
+const batchDetailVisible = ref(false);
+const activeImportBatch = ref(null);
 const listingFilterQuery = ref({});
 const uploadStoreFilterQuery = ref({});
 const restockTestFilterQuery = ref({});
 const adOpenFilterQuery = ref({});
 const uploadVideoFilterQuery = ref({});
+const rpaSummaryFilterQuery = ref({});
 const adConfigs = shallowRef([]);
-const TEXT_FILTER_QUERY_DELAY_MS = 280;
+const TEXT_FILTER_QUERY_DELAY_MS = 0;
 const SELECT_FILTER_QUERY_DELAY_MS = 0;
 const FILTER_FIRST_RENDER_ROWS = 8;
 let filterReloadTimer = null;
 let importRequestSequence = 0;
 let filterRenderPending = false;
+let lastProductResponseSignature = "";
 let adConfigsPromise = null;
+let restoringSheetPagination = false;
+let paginationRestoreVersion = 0;
+
+function persistSheetPagination() {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(
+      SHEET_PAGINATION_STORAGE_KEY,
+      JSON.stringify(paginationBySheet),
+    );
+  } catch {
+    // Session storage is optional; keep the in-memory state when unavailable.
+  }
+}
+
+function rememberSheetPagination(sheetKey = activeSheetKey.value) {
+  if (!sheetKey) return;
+  paginationBySheet[sheetKey] = normalizeSheetPagination({
+    currentPage: currentPage.value,
+    pageSize: pageSize.value,
+  });
+  persistSheetPagination();
+}
+
+function restoreSheetPagination(sheetKey) {
+  const state = normalizeSheetPagination(paginationBySheet[sheetKey]);
+  const restoreVersion = ++paginationRestoreVersion;
+  restoringSheetPagination = true;
+  currentPage.value = state.currentPage;
+  pageSize.value = state.pageSize;
+  void nextTick(() => {
+    if (restoreVersion === paginationRestoreVersion) {
+      restoringSheetPagination = false;
+    }
+  });
+}
 
 const table = computed(
   () =>
-    onlineTables.find((item) => item.key === route.meta.onlineTableKey) || null,
+    onlineTables.find((item) => item.key === props.tableKey) || null,
 );
 const activeSheet = computed(() => {
   if (!table.value) return null;
@@ -89,11 +173,6 @@ const activeSheet = computed(() => {
     null
   );
 });
-const dialogSheets = computed(
-  () =>
-    table.value?.sheets.filter((sheet) => sheet.placement === "dialog") ??
-    [],
-);
 const tableRows = computed(() => {
   if (!activeSheet.value) return [];
   if (activeSheet.value.key === "product-data") {
@@ -148,24 +227,6 @@ const pagedRows = computed(() => {
   const start = (currentPage.value - 1) * pageSize.value;
   return tableRows.value.slice(start, start + pageSize.value);
 });
-const dialogSheet = computed(
-  () =>
-    dialogSheets.value.find(
-      (sheet) => sheet.key === activeDialogSheetKey.value,
-    ) || null,
-);
-const dialogRows = computed(() => {
-  if (!dialogSheet.value) return [];
-  return (
-    rowsBySheet.value[dialogSheet.value.key] ??
-    dialogSheet.value.rows ??
-    []
-  );
-});
-const totalDialogRows = computed(
-  () => dialogTotals.value[dialogSheet.value?.key] ?? dialogRows.value.length,
-);
-const pagedDialogRows = computed(() => dialogRows.value);
 const resultDialogTitle = computed(() =>
   uploadFailureMessage.value ? "上传失败" : "上传结果",
 );
@@ -185,17 +246,15 @@ const resultAlertTitle = computed(() => {
 watch(
   [
     () => table.value?.key,
-    () => route.params.sheetKey,
-    () => route.meta.onlineSheetKey,
+    () => props.sheetKey,
   ],
   () => {
     if (!table.value) {
       activeSheetKey.value = "";
       return;
     }
-    const requestedKey = String(
-      route.meta.onlineSheetKey || route.params.sheetKey || "",
-    );
+    rememberSheetPagination();
+    const requestedKey = String(props.sheetKey || "");
     const nextSheet =
       table.value.sheets.find((sheet) => sheet.key === requestedKey) ||
       table.value.sheets[0];
@@ -207,40 +266,30 @@ watch(
     ) {
       router.replace(`/online/${table.value.key}/${nextSheet.key}`);
     }
-    currentPage.value = 1;
+    restoreSheetPagination(nextSheet?.key);
   },
   { immediate: true },
 );
 
 watch(
   () => activeSheet.value?.key,
-  (_value, oldValue) => {
-    const pageChanged = currentPage.value !== 1;
-    if (pageChanged) currentPage.value = 1;
-    if (
-      oldValue &&
-      !pageChanged &&
-      activeSheet.value?.key !== "rpa-charts"
-    ) {
-      cancelScheduledImport();
-      loadImportData({ silent: true, refreshLayout: true });
-    }
+  (value, oldValue) => {
+    if (!oldValue || !value || value === "rpa-charts") return;
+    cancelScheduledImport();
+    loadImportData({ silent: true, refreshLayout: true });
   },
 );
 
 watch(pageSize, () => {
+  if (restoringSheetPagination) return;
   currentPage.value = 1;
 });
 
 watch([currentPage, pageSize], () => {
+  if (restoringSheetPagination) return;
+  rememberSheetPagination();
   loadImportData({ silent: true, refreshLayout: true });
 });
-
-watch(dialogPageSize, () => {
-  dialogPage.value = 1;
-});
-
-watch([dialogPage, dialogPageSize], loadDialogData);
 
 onMounted(() => {
   if (activeSheet.value?.key !== "rpa-charts") {
@@ -250,45 +299,9 @@ onMounted(() => {
 
 onBeforeUnmount(cancelScheduledImport);
 
-async function openDataDialog(sheet) {
-  activeDialogSheetKey.value = sheet.key;
-  dialogPage.value = 1;
-  dialogVisible.value = true;
-  await loadDialogData();
-}
-
-async function loadDialogData() {
-  const sheet = dialogSheet.value;
-  if (!sheet || !dialogVisible.value) return;
-  loading.value = true;
-  try {
-    const page =
-      sheet.key === "import-errors"
-          ? await fetchAmazonErrors({
-              page: dialogPage.value,
-              pageSize: dialogPageSize.value,
-            })
-          : { count: dialogRows.value.length, results: dialogRows.value };
-    const rows =
-      sheet.key === "import-errors"
-          ? page.results.map((row) => ({
-              ...row,
-              rowNumber: row.excel_row ?? row.row_number,
-            }))
-          : page.results;
-    rowsBySheet.value = {
-      ...rowsBySheet.value,
-      [sheet.key]: rows,
-    };
-    dialogTotals.value = {
-      ...dialogTotals.value,
-      [sheet.key]: page.count,
-    };
-  } catch {
-    ElMessage.warning("当前数据暂时无法加载");
-  } finally {
-    loading.value = false;
-  }
+function openImportBatchDetail(batch) {
+  activeImportBatch.value = batch;
+  batchDetailVisible.value = true;
 }
 
 async function downloadTemplate() {
@@ -437,7 +450,12 @@ async function loadImportData({
             : activeSheet.value?.key === "ad-open"
               ? adOpenFilterQuery.value
               : activeSheet.value?.key === "upload-video"
-                ? uploadVideoFilterQuery.value
+                ? {
+                    ...uploadVideoFilterQuery.value,
+                    upload_video: "开",
+                  }
+                : activeSheet.value?.key === "rpa-summary"
+                  ? rpaSummaryFilterQuery.value
                 : {};
     const { products, productCount: totalProducts } = await fetchAmazonImportView({
       page: currentPage.value,
@@ -447,14 +465,25 @@ async function loadImportData({
     if (requestSequence !== importRequestSequence) return;
     productCount.value = totalProducts;
     listingTotal.value = totalProducts;
+    const responseSignature = JSON.stringify(products);
+    const currentProductRows = rowsBySheet.value["product-data"] || [];
+    if (
+      responseSignature === lastProductResponseSignature &&
+      currentProductRows.length === products.length
+    ) {
+      return;
+    }
+    lastProductResponseSignature = responseSignature;
     const previousRows = rowsBySheet.value;
-    const productRows = products.map((row, index) => ({
-      ...row,
-      serial: index + 1,
-      newOld: row.product_type,
-      importStatus: row.import_status,
-      updatedAt: row.updated_at,
-    }));
+    const productRows = [...products]
+      .sort((left, right) => Number(left.id) - Number(right.id))
+      .map((row, index) => ({
+        ...row,
+        serial: index + 1,
+        newOld: row.product_type,
+        importStatus: row.import_status,
+        updatedAt: row.updated_at,
+      }));
     const firstRenderRows =
       renderFilterFirst &&
       productRows.length > FILTER_FIRST_RENDER_ROWS
@@ -463,7 +492,6 @@ async function loadImportData({
     rowsBySheet.value = {
       ...previousRows,
       "product-data": firstRenderRows,
-      "import-errors": previousRows["import-errors"] || [],
     };
     await nextTick();
     syncTableScrollPositions();
@@ -568,6 +596,10 @@ function handleAdOpenFilterChange(filters) {
 function handleUploadVideoFilterChange(filters) {
   applyProductFilters(uploadVideoFilterQuery, filters);
 }
+
+function handleRpaSummaryFilterChange(filters) {
+  applyProductFilters(rpaSummaryFilterQuery, filters);
+}
 </script>
 
 <template>
@@ -579,30 +611,25 @@ function handleUploadVideoFilterChange(filters) {
           class="online-toolbar"
         >
           <div class="online-actions">
-            <el-button @click="downloadTemplate">
-              下载模板
+            <el-button
+              class="online-action-button online-template-button"
+              @click="downloadTemplate"
+            >
+              <el-icon>
+                <Download />
+              </el-icon>
+              <span>下载模板</span>
             </el-button>
             <el-button
               v-if="auth.hasPermission('online.import')"
+              class="online-action-button online-upload-button"
               :loading="uploading"
               @click="triggerUpload"
             >
-              {{ uploading ? "正在上传" : "上传文件" }}
-            </el-button>
-          </div>
-          <div
-            v-if="dialogSheets.length"
-            class="sheet-tags online-view-tabs"
-            role="group"
-            aria-label="导入数据详情"
-          >
-            <el-button
-              v-for="sheet in dialogSheets"
-              :key="sheet.key"
-              class="online-view-button"
-              @click="openDataDialog(sheet)"
-            >
-              {{ sheet.name }}
+              <el-icon v-if="!uploading">
+                <UploadFilled />
+              </el-icon>
+              <span>{{ uploading ? "正在上传" : "上传文件" }}</span>
             </el-button>
           </div>
           <input
@@ -617,6 +644,7 @@ function handleUploadVideoFilterChange(filters) {
         <el-table
           v-if="activeSheet?.columns?.length"
           :key="activeSheet.key"
+          v-online-row-selection
           v-loading="loading"
           :data="pagedRows"
           row-key="id"
@@ -631,66 +659,92 @@ function handleUploadVideoFilterChange(filters) {
             :align="column.align"
           >
             <template #default="{ row }">
-              {{
-                row[column.prop] ?? "-"
-              }}
+              <span
+                :class="{
+                  'is-positive-danger':
+                    column.dangerWhenPositive &&
+                    Number(row[column.prop] || 0) > 0,
+                }"
+              >
+                {{ row[column.prop] ?? "-" }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column
+            v-if="activeSheet.key === 'product-data'"
+            label="详情"
+            width="86"
+            align="center"
+            fixed="right"
+          >
+            <template #default="{ row }">
+              <el-button
+                link
+                type="primary"
+                @click="openImportBatchDetail(row)"
+              >
+                查看
+              </el-button>
             </template>
           </el-table-column>
         </el-table>
-        <AmazonListingTable
-          v-else-if="activeSheet?.key === 'temp-sheet'"
-          v-model:current-page="currentPage"
-          :page-size="pageSize"
-          :products="rowsBySheet['product-data'] || []"
-          @refresh="loadImportData({ silent: true })"
-          @filter-change="handleListingFilterChange"
-        />
-        <RpaSummaryTable
-          v-else-if="activeSheet?.key === 'rpa-summary'"
-          :products="rowsBySheet['product-data'] || []"
-          @refresh="loadImportData({ silent: true })"
-        />
-        <RpaFeedbackCharts
-          v-else-if="activeSheet?.key === 'rpa-charts'"
-        />
-        <AmazonUploadStoreTable
-          v-else-if="activeSheet?.key === 'upload-store'"
-          v-model:current-page="currentPage"
-          :page-size="pageSize"
-          :products="rowsBySheet['product-data'] || []"
-          @refresh="loadImportData({ silent: true })"
-          @filter-change="handleUploadStoreFilterChange"
-        />
-        <AmazonRestockTestTable
-          v-else-if="activeSheet?.key === 'restock-test'"
-          v-model:current-page="currentPage"
-          :page-size="pageSize"
-          :products="rowsBySheet['product-data'] || []"
-          @refresh="loadImportData({ silent: true })"
-          @filter-change="handleRestockTestFilterChange"
-        />
-        <AmazonAdOpenTable
-          v-else-if="activeSheet?.key === 'ad-open'"
-          :products="rowsBySheet['product-data'] || []"
-          :ad-configs="adConfigs"
-          @refresh="loadImportData({ silent: true })"
-          @filter-change="handleAdOpenFilterChange"
-        />
-        <AmazonUploadVideoTable
-          v-else-if="activeSheet?.key === 'upload-video'"
-          :products="rowsBySheet['product-data'] || []"
-          @refresh="loadImportData({ silent: true })"
-          @filter-change="handleUploadVideoFilterChange"
-        />
-        <div
-          v-else-if="activeSheet"
-          class="online-custom-sheet"
-          :data-sheet-key="activeSheet.key"
-        >
-          <el-empty
-            :description="`${activeSheet.name}：待添加排版布局`"
+        <KeepAlive v-else-if="activeSheet?.layout === 'custom'">
+          <AmazonListingTable
+            v-if="activeSheet?.key === 'temp-sheet'"
+            v-model:current-page="currentPage"
+            :page-size="pageSize"
+            :products="rowsBySheet['product-data'] || []"
+            @refresh="loadImportData({ silent: true })"
+            @filter-change="handleListingFilterChange"
           />
-        </div>
+          <RpaSummaryTable
+            v-else-if="activeSheet?.key === 'rpa-summary'"
+            :products="rowsBySheet['product-data'] || []"
+            @refresh="loadImportData({ silent: true })"
+            @filter-change="handleRpaSummaryFilterChange"
+          />
+          <RpaFeedbackCharts
+            v-else-if="activeSheet?.key === 'rpa-charts'"
+          />
+          <AmazonUploadStoreTable
+            v-else-if="activeSheet?.key === 'upload-store'"
+            v-model:current-page="currentPage"
+            :page-size="pageSize"
+            :products="rowsBySheet['product-data'] || []"
+            @refresh="loadImportData({ silent: true })"
+            @filter-change="handleUploadStoreFilterChange"
+          />
+          <AmazonRestockTestTable
+            v-else-if="activeSheet?.key === 'restock-test'"
+            v-model:current-page="currentPage"
+            :page-size="pageSize"
+            :products="rowsBySheet['product-data'] || []"
+            @refresh="loadImportData({ silent: true })"
+            @filter-change="handleRestockTestFilterChange"
+          />
+          <AmazonAdOpenTable
+            v-else-if="activeSheet?.key === 'ad-open'"
+            :products="rowsBySheet['product-data'] || []"
+            :ad-configs="adConfigs"
+            @refresh="loadImportData({ silent: true })"
+            @filter-change="handleAdOpenFilterChange"
+          />
+          <AmazonUploadVideoTable
+            v-else-if="activeSheet?.key === 'upload-video'"
+            :products="rowsBySheet['product-data'] || []"
+            @refresh="loadImportData({ silent: true })"
+            @filter-change="handleUploadVideoFilterChange"
+          />
+          <div
+            v-else
+            class="online-custom-sheet"
+            :data-sheet-key="activeSheet.key"
+          >
+            <el-empty
+              :description="`${activeSheet.name}：待添加排版布局`"
+            />
+          </div>
+        </KeepAlive>
         <el-empty v-else description="暂无 Sheet 数据" />
 
         <div v-if="showPagination" class="online-table-footer">
@@ -700,7 +754,7 @@ function handleUploadVideoFilterChange(filters) {
                 v-model:current-page="currentPage"
                 v-model:page-size="pageSize"
                 :total="totalRows"
-                :page-sizes="[20, 50, 100, 200]"
+                :page-sizes="SHEET_PAGE_SIZES"
                 :pager-count="7"
                 :hide-on-single-page="false"
                 layout="total, prev, pager, next, sizes"
@@ -781,8 +835,13 @@ function handleUploadVideoFilterChange(filters) {
                 label="行号"
                 align="center"
               />
-              <el-table-column prop="msku" label="新MSKU" />
+              <el-table-column prop="msku" label="MSKU" />
               <el-table-column prop="store" label="店铺" />
+              <el-table-column
+                prop="column"
+                label="错误列"
+                align="center"
+              />
               <el-table-column prop="field" label="字段" />
               <el-table-column
                 prop="message"
@@ -805,60 +864,10 @@ function handleUploadVideoFilterChange(filters) {
       </template>
     </el-dialog>
 
-    <el-dialog
-      v-model="dialogVisible"
-      :title="dialogSheet?.name || '数据详情'"
-      width="1100px"
-      class="online-data-dialog"
-      align-center
-      :close-on-click-modal="false"
-    >
-      <div v-if="dialogSheet" class="online-data-dialog-body">
-        <el-table
-          v-loading="loading"
-          :data="pagedDialogRows"
-          row-key="id"
-          scrollbar-always-on
-          border
-          max-height="58vh"
-          empty-text="暂无数据"
-        >
-          <el-table-column
-            v-for="column in dialogSheet.columns"
-            :key="column.prop"
-            :prop="column.prop"
-            :label="column.label"
-            :align="column.align"
-          >
-            <template #default="{ row }">
-              {{
-                row[column.prop] ?? "-"
-              }}
-            </template>
-          </el-table-column>
-        </el-table>
-
-        <div class="online-data-dialog-footer">
-          <el-config-provider :locale="zhCn">
-            <el-pagination
-              v-model:current-page="dialogPage"
-              v-model:page-size="dialogPageSize"
-              :total="totalDialogRows"
-              :page-sizes="[20, 50, 100, 200]"
-              :pager-count="7"
-              :hide-on-single-page="false"
-              layout="total, prev, pager, next, sizes"
-              background
-            />
-          </el-config-provider>
-        </div>
-      </div>
-      <template #footer>
-        <el-button @click="dialogVisible = false">
-          关闭
-        </el-button>
-      </template>
-    </el-dialog>
+    <AmazonImportBatchDetail
+      v-model="batchDetailVisible"
+      :batch="activeImportBatch"
+    />
   </section>
 </template>
 
@@ -878,47 +887,81 @@ function handleUploadVideoFilterChange(filters) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
 }
 
 .online-actions .el-button + .el-button {
   margin-left: 0;
 }
 
-.online-actions .el-button {
-  border-color: #d3e8f7;
-  background: #eff7fd;
-  color: #4384ad;
+.online-actions .online-action-button {
+  display: inline-flex;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 14px;
+  border-radius: 6px;
+  box-shadow: none;
+  font-size: 13px;
   font-weight: 500;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    color 160ms ease;
 }
 
-.online-actions .el-button:hover,
-.online-actions .el-button:focus-visible {
-  border-color: #b9dcf3;
-  background: #e5f2fc;
-  color: #34779f;
+.online-actions .online-action-button .el-icon {
+  width: 15px;
+  height: 15px;
+  color: #667085;
+  font-size: 15px;
 }
 
-.online-view-tabs {
-  flex: 0 0 auto;
-  gap: 6px;
-  padding: 0;
-  overflow: visible;
+.online-actions .online-template-button {
+  border-color: #d8dee8;
+  background: #ffffff;
+  color: #475467;
 }
 
-.online-view-button.el-button {
-  margin-left: 0;
-  border-color: #d3eadc;
-  background: #eff9f3;
-  color: #4b8d6c;
-  font-weight: 500;
+.online-actions .online-template-button:hover,
+.online-actions .online-template-button:focus-visible {
+  border-color: #b8c2d0;
+  background: #f7f9fc;
+  color: #344054;
 }
 
-.online-view-button.el-button:hover,
-.online-view-button.el-button:focus-visible {
-  border-color: #badfc9;
-  background: #e5f5ec;
-  color: #3a7f5d;
+.online-actions .online-upload-button {
+  border-color: #c8d8e8;
+  background: #f7fafc;
+  color: #315f85;
+}
+
+.online-actions .online-upload-button .el-icon {
+  color: #527a9c;
+}
+
+.online-actions .online-upload-button:hover,
+.online-actions .online-upload-button:focus-visible {
+  border-color: #adc5da;
+  background: #eef5fa;
+  color: #254e70;
+}
+
+.online-actions .online-upload-button:active,
+.online-actions .online-template-button:active {
+  background: #eef2f7;
+}
+
+.online-actions .online-upload-button.is-loading {
+  border-color: #d5e1ec;
+  background: #f2f6f9;
+  color: #6c879e;
+}
+
+.is-positive-danger {
+  color: #d93025;
+  font-weight: 600;
 }
 
 .online-file-input {
@@ -934,12 +977,6 @@ function handleUploadVideoFilterChange(filters) {
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid #eef2f7;
-}
-
-.online-table-footer .sheet-tags {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 0;
 }
 
 .online-custom-sheet {
@@ -970,16 +1007,6 @@ function handleUploadVideoFilterChange(filters) {
   white-space: nowrap;
 }
 
-.online-data-dialog-body {
-  min-width: 0;
-}
-
-.online-data-dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 12px;
-}
-
 @media (max-width: 960px) {
   .online-table-footer {
     flex-wrap: wrap;
@@ -993,10 +1020,6 @@ function handleUploadVideoFilterChange(filters) {
 
 <style>
 .import-result-dialog {
-  max-width: calc(100vw - 32px);
-}
-
-.online-data-dialog {
   max-width: calc(100vw - 32px);
 }
 

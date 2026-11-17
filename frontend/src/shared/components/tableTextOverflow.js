@@ -15,9 +15,15 @@ const STRUCTURED_CONTENT_SELECTOR = [
   ".el-tag",
 ].join(",");
 
-export const TABLE_COLUMN_WIDTHS = [
-  60, 80, 100, 120, 140, 160, 180, 200, 220, 240,
-];
+export const TABLE_COLUMN_WIDTH_START = 60
+export const TABLE_COLUMN_WIDTH_STEP = 20
+export const TABLE_COLUMN_WIDTH_COUNT = 8
+
+export const TABLE_COLUMN_WIDTHS = Array.from(
+  { length: TABLE_COLUMN_WIDTH_COUNT },
+  (_, index) =>
+    TABLE_COLUMN_WIDTH_START + index * TABLE_COLUMN_WIDTH_STEP,
+)
 
 export function selectTableColumnWidth(requiredWidth) {
   return (
@@ -55,6 +61,20 @@ export function hasDirectTextContent(element) {
       node.nodeType === Node.TEXT_NODE &&
       Boolean(String(node.textContent || "").trim()),
   )
+}
+
+export function protectShortHeaderWidth(
+  selectedWidth,
+  headerRequiredWidth,
+) {
+  const shortWidths = TABLE_COLUMN_WIDTHS.slice(0, 3)
+  if (
+    shortWidths.includes(selectedWidth) &&
+    headerRequiredWidth > selectedWidth
+  ) {
+    return TABLE_COLUMN_WIDTHS[3]
+  }
+  return selectedWidth
 }
 
 export function hasTextOnlyContent(element) {

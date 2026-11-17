@@ -7,6 +7,7 @@ import {
   adOpenFeedbackMeta,
   adOpenKeywords,
   adOpenKeywordsText,
+  adOpenRowHasFeedback,
   adStoreId,
   AD_OPEN_CAMPAIGNS,
   buildAdConfigLookup,
@@ -90,16 +91,17 @@ describe("ad-open helpers", () => {
   it("keeps the first five unique listing keywords", () => {
     expect(
       adOpenKeywords({
+        ad_open_keywords: [
+          "Yoga Strap",
+          "Yoga Strap",
+          "حزام اليوغا",
+          "yoga strap 6ft",
+          "polyester strap",
+          "adjustable strap",
+          "ignored",
+        ],
         ai_listing_selected: {
-          keywords: [
-            "Yoga Strap",
-            "Yoga Strap",
-            "حزام اليوغا",
-            "yoga strap 6ft",
-            "polyester strap",
-            "adjustable strap",
-            "ignored",
-          ],
+          keywords: ["listing keyword must be ignored"],
         },
       }),
     ).toEqual([
@@ -120,11 +122,23 @@ describe("ad-open helpers", () => {
     ).toBe("3205703656445860");
     expect(
       adOpenKeywordsText({
-        ai_listing_selected: {
-          keywords: ["one", "two", "three", "four", "five", "six"],
-        },
+        ad_open_keywords: ["one", "two", "three", "four", "five", "six"],
       }),
     ).toBe("one、two、three、four、five");
+  });
+
+  it("detects feedback from every ad type for whole-row reset", () => {
+    expect(adOpenRowHasFeedback({})).toBe(false);
+    expect(
+      adOpenRowHasFeedback({
+        sb_video_feedback: "创建成功",
+      }),
+    ).toBe(true);
+    expect(
+      adOpenRowHasFeedback({
+        ad_open_feedback: "整体创建失败",
+      }),
+    ).toBe(true);
   });
 
   it("builds creation conditions and reset eligibility like test progress", () => {
@@ -162,5 +176,14 @@ describe("ad-open helpers", () => {
     expect(created.label).toBe("已经创建");
     expect(created.type).toBe("primary");
     expect(adOpenCanReset(row, autoPick)).toBe(false);
+
+    row.sp_auto_pick_feedback = "success";
+    expect(adOpenFeedbackMeta(row, autoPick).label).toBe("成功");
+    row.sp_auto_pick_feedback = "partial";
+    expect(adOpenFeedbackMeta(row, autoPick).label).toBe("部分成功");
+    row.sp_auto_pick_feedback = "failed";
+    expect(adOpenFeedbackMeta(row, autoPick).label).toBe("失败");
+    row.sp_auto_pick_feedback = "idle";
+    expect(adOpenFeedbackMeta(row, autoPick).label).toBe("未开始");
   });
 });

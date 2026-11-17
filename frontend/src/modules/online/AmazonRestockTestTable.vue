@@ -2,7 +2,9 @@
 import { ElMessage } from "element-plus";
 import {
   computed,
+  onActivated,
   onBeforeUnmount,
+  onDeactivated,
   onMounted,
   reactive,
   ref,
@@ -12,6 +14,7 @@ import {
 
 import { useAuthStore } from "@/modules/auth/auth.store";
 import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
+import { productFilterConfig } from "./filter-config";
 import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
@@ -57,20 +60,18 @@ const loadingFilterRows = ref(false);
 const toggleLoadingIds = reactive({});
 const resetLoadingIds = reactive({});
 const now = ref(Date.now());
+const componentActive = ref(true);
 const filterState = reactive(emptyFilters());
 const searchType = ref("msku");
 const searchText = ref("");
 const batchSearchApplied = ref("");
 
-const filterConfig = [
-  { key: "importDate", label: "导入日期", width: "110px" },
-  { key: "ownerName", label: "归属人", width: "90px" },
-  { key: "store", label: "店铺", width: "90px" },
+const filterConfig = productFilterConfig([
   { key: "storageType", label: "仓储类型", width: "104px" },
-  { key: "testSwitch", label: "测试开关", width: "90px" },
+  { key: "testSwitch", label: "发补货开关", width: "104px" },
   { key: "linkStatus", label: "链接状态", width: "94px" },
-  { key: "testResult", label: "测试记录", width: "94px" },
-];
+  { key: "testResult", label: "发补货结果", width: "108px" },
+]);
 const searchOptions = [
   { label: "MSKU", value: "msku" },
   { label: "ASIN", value: "asin" },
@@ -79,7 +80,10 @@ const searchOptions = [
 const filterGetters = {
   importDate: (row) => formatDateOnly(row.date_time),
   ownerName: (row) => row.owner_name,
+  department: (row) => row.department,
+  groupName: (row) => row.group_name,
   store: (row) => row.store,
+  country: (row) => row.country,
   testSwitch: (row) => row.restock_test || "关",
   linkStatus: (row) => restockLinkStatusText(row.restock_test_link_status),
   testResult: (row) => restockFilterResult(row.restock_test_result),
@@ -110,7 +114,10 @@ const filterOptions = computed(() => {
   const normalizedRows = remoteRows.map((row) => ({
     importDate: row.importDate,
     ownerName: row.ownerName,
+    department: row.department,
+    groupName: row.groupName,
     store: row.store,
+    country: row.country,
     testSwitch: row.restockTest || "关",
     linkStatus: restockLinkStatusText(row.restockLinkStatus),
     testResult: restockFilterResult(row.restockTestResult),
@@ -162,7 +169,10 @@ watch(filterSignature, () => {
   emit("filterChange", {
     import_date: filterState.importDate || undefined,
     owner_name: filterState.ownerName || undefined,
+    department: filterState.department || undefined,
+    group_name: filterState.groupName || undefined,
     store: filterState.store || undefined,
+    country: filterState.country || undefined,
     restock_test: filterState.testSwitch || undefined,
     restock_link_status: filterState.linkStatus || undefined,
     restock_test_result:
@@ -178,7 +188,10 @@ function emptyFilters() {
   return {
     importDate: "",
     ownerName: "",
+    department: "",
+    groupName: "",
     store: "",
+    country: "",
     testSwitch: "",
     linkStatus: "",
     testResult: "",
@@ -210,12 +223,12 @@ async function changeRestockTest(row, enabled) {
   toggleLoadingIds[row.id] = true;
   try {
     await updateAmazonProductRestockTest(row.id, next);
-    ElMessage.success(next === "开" ? "已开启发补货测试" : "已关闭发补货测试");
+    ElMessage.success(next === "开" ? "已开启发补货" : "已关闭发补货");
     emit("refresh");
   } catch (error) {
     row.restock_test = previous;
     ElMessage.error(
-      error?.response?.data?.detail || "修改发补货测试开关失败",
+      error?.response?.data?.detail || "修改发补货开关失败",
     );
   } finally {
     delete toggleLoadingIds[row.id];
@@ -269,16 +282,16 @@ let clockTimer = null;
 let refreshTimer = null;
 
 watch(
-  hasPendingRestockUpdates,
-  (pending) => {
+  [hasPendingRestockUpdates, componentActive],
+  ([pending, isActive]) => {
     if (refreshTimer) {
       window.clearInterval(refreshTimer);
       refreshTimer = null;
     }
-    if (pending) {
+    if (isActive && pending) {
       refreshTimer = window.setInterval(() => {
         if (document.visibilityState !== "hidden") emit("refresh");
-      }, 5000);
+      }, 10000);
     }
   },
   { immediate: true },
@@ -289,6 +302,23 @@ onMounted(() => {
   clockTimer = window.setInterval(() => {
     now.value = Date.now();
   }, 60000);
+});
+
+onActivated(() => {
+  componentActive.value = true;
+  if (!clockTimer) {
+    clockTimer = window.setInterval(() => {
+      now.value = Date.now();
+    }, 60000);
+  }
+});
+
+onDeactivated(() => {
+  componentActive.value = false;
+  if (clockTimer) {
+    window.clearInterval(clockTimer);
+    clockTimer = null;
+  }
 });
 
 onBeforeUnmount(() => {
@@ -316,6 +346,7 @@ onBeforeUnmount(() => {
     />
 
     <el-table
+      v-online-row-selection
       :data="products"
       row-key="id"
       height="100%"
@@ -325,6 +356,11 @@ onBeforeUnmount(() => {
       class="restock-test-table"
       empty-text="暂无发补货测试数据"
     >
+      <el-table-column label="ID" width="72" fixed="left" align="center">
+        <template #default="{ row }">
+          {{ row.id }}
+        </template>
+      </el-table-column>
       <el-table-column label="导入日期" fixed="left">
         <template #default="{ row }">
           {{ formatDateOnly(row.date_time) || "-" }}
@@ -340,9 +376,29 @@ onBeforeUnmount(() => {
           <AmazonUploadStoreCell :text="row.owner_name" :width="220" />
         </template>
       </el-table-column>
+      <el-table-column label="部门">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell :text="row.department" :width="220" />
+        </template>
+      </el-table-column>
+      <el-table-column label="组名" align="center">
+        <template #default="{ row }">
+          {{ row.group_name || "-" }}
+        </template>
+      </el-table-column>
       <el-table-column label="店铺">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.store" :width="300" />
+        </template>
+      </el-table-column>
+      <el-table-column label="国家">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell :text="row.country" :width="180" />
+        </template>
+      </el-table-column>
+      <el-table-column label="站点" align="center">
+        <template #default="{ row }">
+          {{ row.site || "-" }}
         </template>
       </el-table-column>
       <el-table-column label="ASIN">
@@ -371,7 +427,7 @@ onBeforeUnmount(() => {
           />
         </template>
       </el-table-column>
-      <el-table-column label="测试开关" align="center">
+      <el-table-column label="发补货开关" align="center">
         <template #default="{ row }">
           <el-switch
             :model-value="row.restock_test === '开'"
@@ -383,7 +439,7 @@ onBeforeUnmount(() => {
           />
         </template>
       </el-table-column>
-      <el-table-column label="测试进度" align="center">
+      <el-table-column label="发补货进度" align="center">
         <template #default="{ row }">
           <span class="table-status-cell">
             <el-tag :type="restockCondition(row).type" effect="plain">
@@ -397,7 +453,7 @@ onBeforeUnmount(() => {
           {{ restockLinkStatusText(row.restock_test_link_status) || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="测试记录">
+      <el-table-column label="发补货结果">
         <template #default="{ row }">
           <div class="restock-test-record-cell">
             <el-tag

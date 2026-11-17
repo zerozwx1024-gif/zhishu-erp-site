@@ -3,7 +3,9 @@ import { WarningFilled } from "@element-plus/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   computed,
+  onActivated,
   onBeforeUnmount,
+  onDeactivated,
   onMounted,
   reactive,
   ref,
@@ -13,6 +15,7 @@ import {
 
 import { useAuthStore } from "@/modules/auth/auth.store";
 import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
+import { productFilterConfig } from "./filter-config";
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { onlineStatusMeta } from "./online.status";
@@ -103,7 +106,10 @@ const sampleForm = reactive({
 });
 let pollTimer = null;
 let balanceTimer = null;
+let filterRowsLoadTimer = null;
+let filterOptionsTimer = null;
 let dialogTranslationRunId = 0;
+const componentActive = ref(true);
 const aiProviderBalance = ref(null);
 
 const aiBalanceAlert = computed(() => {
@@ -145,6 +151,13 @@ async function loadFilterRows() {
   }
 }
 
+function scheduleFilterRowsLoad() {
+  filterRowsLoadTimer = window.setTimeout(() => {
+    filterRowsLoadTimer = null;
+    void loadFilterRows();
+  }, 200);
+}
+
 async function loadAiProviderBalance() {
   if (!canGenerateAi.value) return;
   try {
@@ -156,9 +169,22 @@ async function loadAiProviderBalance() {
 
 onMounted(() => {
   void loadValidationConfig();
-  void loadFilterRows();
+  scheduleFilterRowsLoad();
   void loadAiProviderBalance();
-  balanceTimer = window.setInterval(loadAiProviderBalance, 15 * 60 * 1000);
+  if (componentActive.value) {
+    balanceTimer = window.setInterval(
+      loadAiProviderBalance,
+      15 * 60 * 1000,
+    );
+  }
+});
+
+onActivated(() => {
+  componentActive.value = true;
+});
+
+onDeactivated(() => {
+  componentActive.value = false;
 });
 
 const productAttributeColumns = [
@@ -210,20 +236,35 @@ const dialogEmptyText = computed(() => {
 });
 
 watch(
-  [hasWaitingSample, hasWaitingGeneration],
-  ([sampleWaiting, generationWaiting]) => {
+  [hasWaitingSample, hasWaitingGeneration, componentActive],
+  ([sampleWaiting, generationWaiting, isActive]) => {
     if (pollTimer) {
       clearInterval(pollTimer);
       pollTimer = null;
     }
-    if (sampleWaiting || generationWaiting) {
+    if (isActive && (sampleWaiting || generationWaiting)) {
       pollTimer = setInterval(() => {
-        emit("refresh");
-      }, sampleWaiting ? 2000 : 5000);
+        if (document.visibilityState !== "hidden") emit("refresh");
+      }, sampleWaiting ? 5000 : 10000);
     }
   },
   { immediate: true },
 );
+
+watch(componentActive, (isActive) => {
+  if (!isActive) {
+    if (balanceTimer) clearInterval(balanceTimer);
+    balanceTimer = null;
+    return;
+  }
+  void loadAiProviderBalance();
+  if (!balanceTimer) {
+    balanceTimer = window.setInterval(
+      loadAiProviderBalance,
+      15 * 60 * 1000,
+    );
+  }
+});
 
 watch(dialogVisible, (visible) => {
   if (!visible) dialogTranslationRunId += 1;
@@ -255,9 +296,14 @@ watch(
 onBeforeUnmount(() => {
   if (pollTimer) clearInterval(pollTimer);
   if (balanceTimer) clearInterval(balanceTimer);
+  if (filterRowsLoadTimer) clearTimeout(filterRowsLoadTimer);
+  if (filterOptionsTimer) clearTimeout(filterOptionsTimer);
 });
 
-function getDecision(row) {
+const decisionCache = new WeakMap();
+const selectionStateCache = new WeakMap();
+
+function computeDecision(row) {
   if (row.import_status !== "可导入") {
     return {
       canStart: "否",
@@ -353,6 +399,15 @@ function getDecision(row) {
     reason: "缺少可用的样本数据，无法生成 AI Listing",
     canContinue: "否",
   };
+}
+
+function getDecision(row) {
+  let decision = decisionCache.get(row);
+  if (!decision) {
+    decision = computeDecision(row);
+    decisionCache.set(row, decision);
+  }
+  return decision;
 }
 
 function productSampleSourceLabel(row) {
@@ -593,7 +648,7 @@ function selectedListing(row) {
   return row.ai_listing_selected || null;
 }
 
-function selectionCellState(row) {
+function computeSelectionCellState(row) {
   if (["pending", "running"].includes(row.ai_listing_task_status)) {
     return {
       label: "等待中",
@@ -640,6 +695,15 @@ function selectionCellState(row) {
     disabled: true,
     action: "",
   };
+}
+
+function selectionCellState(row) {
+  let state = selectionStateCache.get(row);
+  if (!state) {
+    state = computeSelectionCellState(row);
+    selectionStateCache.set(row, state);
+  }
+  return state;
 }
 
 function handleSelectionAction(row) {
@@ -824,25 +888,28 @@ function hasListingData(row) {
 }
 
 function listingDataLabel(row) {
-  return hasListingData(row) ? "有" : "无";
+  return hasListingData(row) ? "已确认" : "未确认";
 }
 
-const listingFilterConfig = [
-  { key: "importDate", label: "导入日期", width: "120px" },
-  { key: "ownerName", label: "归属人", width: "100px" },
-  { key: "department", label: "部门", width: "110px" },
-  { key: "groupName", label: "组名", width: "100px" },
-  { key: "store", label: "店铺", width: "110px" },
-  { key: "site", label: "站点", width: "90px" },
+function onlineStatusFilterCode(label) {
+  return {
+    未开始: "idle",
+    等待中: "pending",
+    进行中: "running",
+    成功: "success",
+    部分成功: "partial",
+    失败: "failed",
+  }[label] || "";
+}
+
+const listingFilterConfig = productFilterConfig([
   { key: "productType", label: "新/老品", width: "100px" },
-  { key: "aiListing", label: "生成开关", width: "100px" },
   { key: "sampleStatus", label: "样本抓取", width: "120px" },
-  { key: "taskStatus", label: "Listing生成", width: "130px" },
-  { key: "listingData", label: "Listing数据", width: "120px" },
-  { key: "importStatus", label: "导入状态", width: "110px" },
-];
+  { key: "taskStatus", label: "AI生成结果", width: "130px" },
+  { key: "listingData", label: "确认结果", width: "120px" },
+]);
 const listingSearchOptions = [
-  { label: "新MSKU", value: "msku" },
+  { label: "MSKU", value: "msku" },
   { label: "中文核心关键词", value: "chinese_keyword" },
   { label: "英文核心关键词", value: "english_keyword" },
   { label: "品牌", value: "brand" },
@@ -854,10 +921,8 @@ const filterState = reactive({
   department: "",
   groupName: "",
   store: "",
-  site: "",
+  country: "",
   productType: "",
-  importStatus: "",
-  aiListing: "",
   sampleStatus: "",
   taskStatus: "",
   listingData: "",
@@ -885,11 +950,11 @@ function filterOptionsOf(values) {
 const filterGetters = {
   importDate: (row) => formatDateOnly(row.date_time),
   ownerName: (row) => row.owner_name,
+  department: (row) => row.department,
   groupName: (row) => row.group_name,
   store: (row) => row.store,
+  country: (row) => row.country,
   productType: (row) => row.product_type,
-  importStatus: (row) => row.import_status,
-  aiListing: (row) => row.ai_listing,
   sampleStatus: (row) => onlineStatusMeta(row.sample_scrape_status).label,
   taskStatus: (row) => generationStatusMeta(row).label,
   listingData: (row) => listingDataLabel(row),
@@ -915,10 +980,19 @@ watch(
   { immediate: true },
 );
 
-const filterOptions = computed(() => {
+const filterFacetSignature = computed(() =>
+  JSON.stringify({
+    ...filterState,
+    searchType: searchType.value,
+    searchText: searchText.value,
+  }),
+);
+const filterOptions = shallowRef({});
+
+function rebuildFilterOptions() {
   const remoteRows = remoteFilterRows.value;
   if (remoteRows === null) {
-    return Object.fromEntries(
+    filterOptions.value = Object.fromEntries(
       Object.entries(filterOptionCache).map(([key, values]) => [
         key,
         filterOptionsOf(
@@ -926,9 +1000,18 @@ const filterOptions = computed(() => {
         ),
       ]),
     );
+    return;
   }
-  return buildFacetedFilterOptions(
-    remoteRows,
+  const normalizedRows = remoteRows.map((row) => ({
+    ...row,
+    department: row.department,
+    groupName: row.groupName,
+    country: row.country,
+    sampleStatus: onlineStatusMeta(row.sampleStatus).label,
+    taskStatus: onlineStatusMeta(row.taskStatus).label,
+  }));
+  filterOptions.value = buildFacetedFilterOptions(
+    normalizedRows,
     filterState,
     Object.keys(filterGetters),
     {
@@ -936,6 +1019,26 @@ const filterOptions = computed(() => {
       searchText: searchText.value,
     },
   );
+}
+
+function scheduleFilterOptionsRebuild() {
+  if (filterOptionsTimer) clearTimeout(filterOptionsTimer);
+  filterOptionsTimer = window.setTimeout(
+    () => {
+      filterOptionsTimer = null;
+      rebuildFilterOptions();
+    },
+    String(searchText.value || "").trim() ? 180 : 40,
+  );
+}
+
+watch(
+  [remoteFilterRows, filterFacetSignature],
+  scheduleFilterOptionsRebuild,
+  { immediate: true },
+);
+watch(tableRows, () => {
+  if (remoteFilterRows.value === null) scheduleFilterOptionsRebuild();
 });
 
 const pagedRows = computed(() => {
@@ -959,13 +1062,13 @@ function buildFilterQuery() {
       department: filterState.department || undefined,
       group_name: filterState.groupName || undefined,
       store: filterState.store || undefined,
-      site: filterState.site || undefined,
+      country: filterState.country || undefined,
       product_type: filterState.productType || undefined,
       brand: filterState.brand || undefined,
-      import_status: filterState.importStatus || undefined,
-      ai_listing: filterState.aiListing || undefined,
-      sample_status: filterState.sampleStatus || undefined,
-      task_status: filterState.taskStatus || undefined,
+      sample_status:
+        onlineStatusFilterCode(filterState.sampleStatus) || undefined,
+      task_status:
+        onlineStatusFilterCode(filterState.taskStatus) || undefined,
       listing_data: filterState.listingData || undefined,
       search_field: searchType.value,
       search: searchText.value.trim() || undefined,
@@ -1288,6 +1391,7 @@ async function applyListingSelection() {
 
     <el-table
       ref="tableRef"
+      v-online-row-selection
       :data="pagedRows"
       row-key="id"
       height="100%"
@@ -1298,6 +1402,13 @@ async function applyListingSelection() {
       empty-text="暂无商品数据"
     >
       <el-table-column
+        prop="id"
+        label="ID"
+        width="72"
+        fixed="left"
+        align="center"
+      />
+      <el-table-column
         label="导入日期"
         fixed="left"
         align="center"
@@ -1306,7 +1417,7 @@ async function applyListingSelection() {
           {{ formatDateOnly(row.date_time) || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="新MSKU" fixed="left">
+      <el-table-column label="MSKU" fixed="left">
         <template #default="{ row }">
           <div class="import-status-msku-cell">
             <span class="import-status-msku-text">
@@ -1644,10 +1755,7 @@ async function applyListingSelection() {
           </el-popover>
         </template>
       </el-table-column>
-      <el-table-column
-        label="Listing生成"
-        align="center"
-      >
+      <el-table-column label="AI生成结果" align="center">
         <template #default="{ row }">
           <span class="table-status-cell">
             <el-tag :type="generationStatusMeta(row).type" effect="plain">
@@ -1771,7 +1879,7 @@ async function applyListingSelection() {
 
       <el-table-column
         v-if="canViewListing"
-        label="Listing 数据"
+        label="确认结果"
         align="center"
       >
         <template #default="{ row }">

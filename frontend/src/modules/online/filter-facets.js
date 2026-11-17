@@ -10,6 +10,20 @@ const collator = new Intl.Collator('zh-CN', {
   sensitivity: 'base',
 })
 
+const rowValueCache = new WeakMap()
+
+function facetValue(row, key) {
+  let values = rowValueCache.get(row)
+  if (!values) {
+    values = new Map()
+    rowValueCache.set(row, values)
+  }
+  if (!values.has(key)) {
+    values.set(key, String(row?.[key] ?? '').trim())
+  }
+  return values.get(key)
+}
+
 export function buildFacetedFilterOptions(
   rows,
   filters,
@@ -17,38 +31,44 @@ export function buildFacetedFilterOptions(
   { searchType = 'msku', searchText = '' } = {},
 ) {
   const source = Array.isArray(rows) ? rows : []
-  const activeFilters = Object.entries(filters || {}).filter(
-    ([key, value]) => keys.includes(key) && String(value || '').trim(),
-  )
+  const activeFilters = Object.entries(filters || {})
+    .filter(([key, value]) => keys.includes(key) && String(value || '').trim())
+    .map(([key, value]) => [key, String(value).trim()])
   const normalizedSearch = String(searchText || '').trim().toLocaleLowerCase()
   const searchKey = SEARCH_FACET_KEYS[searchType]
+  const valuesByKey = Object.fromEntries(keys.map((key) => [key, new Set()]))
+
+  for (const row of source) {
+    if (
+      normalizedSearch &&
+      searchKey &&
+      !facetValue(row, searchKey).toLocaleLowerCase().includes(normalizedSearch)
+    ) {
+      continue
+    }
+
+    let mismatchedKey = ''
+    let mismatchCount = 0
+    for (const [filterKey, filterValue] of activeFilters) {
+      if (facetValue(row, filterKey) !== filterValue) {
+        mismatchedKey = filterKey
+        mismatchCount += 1
+        if (mismatchCount > 1) break
+      }
+    }
+    if (mismatchCount > 1) continue
+
+    for (const key of keys) {
+      if (mismatchedKey && mismatchedKey !== key) continue
+      const value = facetValue(row, key)
+      if (value) valuesByKey[key].add(value)
+    }
+  }
 
   return Object.fromEntries(
-    keys.map((key) => {
-      const otherFilters = activeFilters.filter(([filterKey]) => filterKey !== key)
-      const values = new Set()
-      for (const row of source) {
-        if (
-          otherFilters.some(
-            ([filterKey, value]) =>
-              String(row?.[filterKey] ?? '') !== String(value),
-          )
-        ) {
-          continue
-        }
-        if (
-          normalizedSearch &&
-          searchKey &&
-          !String(row?.[searchKey] ?? '')
-            .toLocaleLowerCase()
-            .includes(normalizedSearch)
-        ) {
-          continue
-        }
-        const value = String(row?.[key] ?? '').trim()
-        if (value) values.add(value)
-      }
-      return [key, Array.from(values).sort(collator.compare)]
-    }),
+    keys.map((key) => [
+      key,
+      Array.from(valuesByKey[key]).sort(collator.compare),
+    ]),
   )
 }

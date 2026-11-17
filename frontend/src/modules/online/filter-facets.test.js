@@ -38,4 +38,38 @@ describe('filter facets', () => {
 
     expect(options.groupName).toEqual(['1.1', '3.2'])
   })
+
+  it('handles multiple active filters in one pass', () => {
+    const options = buildFacetedFilterOptions(
+      rows,
+      { ownerName: '夏永康', store: 'lontime' },
+      keys,
+    )
+
+    expect(options.ownerName).toEqual(['夏永康'])
+    expect(options.groupName).toEqual(['3.2'])
+    expect(options.store).toEqual(['lontime'])
+  })
+
+  it('applies search before building every facet', () => {
+    const searchRows = [
+      ...rows,
+      {
+        msku: 'B-002',
+        ownerName: '夏永康',
+        groupName: '2.2',
+        store: 'amazon',
+      },
+    ]
+    const options = buildFacetedFilterOptions(
+      searchRows,
+      { ownerName: '夏永康' },
+      keys,
+      { searchType: 'msku', searchText: 'B-00' },
+    )
+
+    expect(options.ownerName).toEqual(['米欣', '夏永康'])
+    expect(options.groupName).toEqual(['2.2'])
+    expect(options.store).toEqual(['amazon'])
+  })
 })

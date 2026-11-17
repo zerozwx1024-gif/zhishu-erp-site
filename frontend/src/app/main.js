@@ -10,6 +10,7 @@ import { installAuthGuard } from '@/modules/auth/auth.guard'
 import dashboardRoutes from '@/modules/dashboard/dashboard.routes'
 import homeRoutes from '@/modules/home/home.routes'
 import onlineRoutes from '@/modules/online/online.routes'
+import { onlineRowSelection } from '@/modules/online/row-selection'
 import organizationRoutes from '@/modules/organization/organization.routes'
 import systemRoutes from '@/modules/system/system.routes'
 import router from './router'
@@ -19,6 +20,7 @@ installAuthGuard(router)
 
 const app = createApp(App)
 
+app.directive('online-row-selection', onlineRowSelection)
 app.use(createPinia())
 app.use(router)
 app.mount('#app')

@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  TABLE_COLUMN_WIDTHS,
   distributeColumnWidths,
   hasTagContent,
   hasDirectTextContent,
@@ -10,10 +11,17 @@ import {
   hasTextOnlyContent,
   getCellDisplayText,
   isElementTextTruncated,
+  protectShortHeaderWidth,
   selectTableColumnWidth,
 } from "./tableTextOverflow";
 
 describe("table text overflow", () => {
+  it("uses eight width buckets from 60 in steps of 20", () => {
+    expect(TABLE_COLUMN_WIDTHS).toEqual([
+      60, 80, 100, 120, 140, 160, 180, 200,
+    ]);
+  });
+
   it("detects content wider than its visible box", () => {
     const element = document.createElement("div");
     element.textContent = "Long cell content";
@@ -55,13 +63,25 @@ describe("table text overflow", () => {
     expect(hasTextOnlyContent(container)).toBe(true);
   });
 
-  it("chooses the first ten-level width bucket that fits", () => {
+  it("chooses the first width bucket that fits", () => {
     expect(selectTableColumnWidth(50)).toBe(60);
+    expect(selectTableColumnWidth(60)).toBe(60);
+    expect(selectTableColumnWidth(61)).toBe(80);
     expect(selectTableColumnWidth(80)).toBe(80);
     expect(selectTableColumnWidth(81)).toBe(100);
-    expect(selectTableColumnWidth(201)).toBe(220);
-    expect(selectTableColumnWidth(221)).toBe(240);
-    expect(selectTableColumnWidth(700)).toBe(240);
+    expect(selectTableColumnWidth(101)).toBe(120);
+    expect(selectTableColumnWidth(181)).toBe(200);
+    expect(selectTableColumnWidth(200)).toBe(200);
+    expect(selectTableColumnWidth(700)).toBe(200);
+  });
+
+  it("promotes only short columns when their header would be truncated", () => {
+    expect(protectShortHeaderWidth(60, 90)).toBe(120);
+    expect(protectShortHeaderWidth(80, 100)).toBe(120);
+    expect(protectShortHeaderWidth(100, 105)).toBe(120);
+    expect(protectShortHeaderWidth(60, 55)).toBe(60);
+    expect(protectShortHeaderWidth(100, 500)).toBe(120);
+    expect(protectShortHeaderWidth(120, 500)).toBe(120);
   });
 
   it("fills remaining container width proportionally", () => {

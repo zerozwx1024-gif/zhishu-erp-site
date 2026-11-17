@@ -6,6 +6,11 @@ function onlinePath(path) {
   return `${ONLINE_API_BASE}${path}`
 }
 
+const FILTER_OPTIONS_CACHE_TTL_MS = 15000
+let filterOptionsCache = null
+let filterOptionsCacheTime = 0
+let filterOptionsRequest = null
+
 export function uploadAmazonImportFile(file) {
   const formData = new FormData()
   formData.append('file', file)
@@ -50,18 +55,20 @@ export async function fetchAmazonBatches({ page = 1, pageSize = 20 } = {}) {
   return pagedData(response)
 }
 
-export async function fetchAmazonErrors({
+export async function fetchAmazonImportItems({
+  batchId,
+  result = 'all',
   page = 1,
-  pageSize = 20,
-  batchId = null,
+  pageSize = 50,
 } = {}) {
-  const response = await http.get(onlinePath('/amazon-import-errors/'), {
+  const response = await http.get(onlinePath('/amazon-import-items/'), {
     params: {
+      batch_id: batchId,
+      result,
       page,
       page_size: pageSize,
-      batch_id: batchId || undefined,
     },
-    timeout: 20000,
+    timeout: 30000,
   })
   return pagedData(response)
 }
@@ -173,10 +180,10 @@ export function updateAmazonProductAdOpenFeedback(productId, payload) {
   )
 }
 
-export function resetAmazonProductAdOpenFeedback(productId, campaignType) {
+export function resetAmazonProductAdOpenFeedback(productId) {
   return http.post(
     onlinePath(`/amazon-products/${productId}/ad-open-reset/`),
-    { campaign_type: campaignType },
+    {},
     { timeout: 20000 },
   )
 }
@@ -185,6 +192,30 @@ export function updateAmazonProductUploadData(productId, payload) {
   return http.post(
     onlinePath(`/amazon-products/${productId}/upload-data/`),
     payload,
+    { timeout: 30000 },
+  )
+}
+
+export function updateAmazonProductAdOpenKeywords(productId, keywords) {
+  return http.post(
+    onlinePath(`/amazon-products/${productId}/ad-open-keywords/`),
+    { keywords },
+    { timeout: 30000 },
+  )
+}
+
+export function updateAmazonProductSummary(productId, payload) {
+  return http.post(
+    onlinePath(`/amazon-products/${productId}/edit/`),
+    payload,
+    { timeout: 30000 },
+  )
+}
+
+export function deleteAmazonProductSummary(productId) {
+  return http.post(
+    onlinePath(`/amazon-products/${productId}/delete/`),
+    {},
     { timeout: 30000 },
   )
 }
@@ -219,10 +250,30 @@ export async function fetchAiProviderBalance() {
 }
 
 export async function fetchAmazonProductFilterOptions() {
-  const response = await http.get(onlinePath('/amazon-product-filter-options/'), {
-    timeout: 30000,
-  })
-  return Array.isArray(response.data?.rows) ? response.data.rows : []
+  const now = Date.now()
+  if (
+    filterOptionsCache &&
+    now - filterOptionsCacheTime < FILTER_OPTIONS_CACHE_TTL_MS
+  ) {
+    return filterOptionsCache
+  }
+  if (filterOptionsRequest) return filterOptionsRequest
+
+  filterOptionsRequest = http
+    .get(onlinePath('/amazon-product-filter-options/'), {
+      timeout: 30000,
+    })
+    .then((response) => {
+      filterOptionsCache = Array.isArray(response.data?.rows)
+        ? response.data.rows
+        : []
+      filterOptionsCacheTime = Date.now()
+      return filterOptionsCache
+    })
+    .finally(() => {
+      filterOptionsRequest = null
+    })
+  return filterOptionsRequest
 }
 
 export async function fetchLingxingAdConfigs() {

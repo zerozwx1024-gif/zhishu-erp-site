@@ -35,7 +35,10 @@ from services.amazon.amazon_import_service import (
     repair_listing_title_lengths,
     repair_listing_validation_sections,
     read_workbook_config,
+    reset_product_ad_open_feedback,
     restock_test_can_reset,
+    save_product_upload_data,
+    save_product_ad_open_keywords,
     serialize_product,
     split_banned_entries,
     translation_cache_key,
@@ -89,7 +92,229 @@ class RestockTestRuleTests(SimpleTestCase):
         self.assertIn("已禁止显示搜索结果", reason)
 
 
+class OnlineProductUpdateRuleTests(SimpleTestCase):
+    @patch("services.amazon.amazon_import_service.connect_db")
+    def test_reset_ad_open_feedback_clears_every_campaign(self, connect_db):
+        cursor = MagicMock()
+        cursor.fetchone.return_value = {
+            "id": 42,
+            "ad_open_feedback": "",
+            "sp_auto_pick_feedback": "创建失败",
+        }
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        connect_db.return_value = connection
+
+        result = reset_product_ad_open_feedback(42)
+
+        self.assertEqual(result["campaign_type"], "全部")
+        self.assertEqual(len(result["cleared_campaign_types"]), 7)
+        update_sql = cursor.execute.call_args_list[1].args[0]
+        self.assertIn("sp_auto_pick_feedback=''", update_sql)
+        self.assertIn("sd_audience_feedback=''", update_sql)
+        self.assertIn("ad_open_feedback_time=NULL", update_sql)
+        connection.commit.assert_called_once()
+
+    @patch("services.amazon.amazon_import_service.connect_db")
+    def test_upload_data_update_persists_adjusted_selected_listing(
+        self,
+        connect_db,
+    ):
+        cursor = MagicMock()
+        cursor.fetchone.return_value = {
+            "id": 43,
+            "product_type": "新品",
+            "country": "沙特",
+            "ai_listing_selected_json": json.dumps(
+                {
+                    "brand": "Bolivia's",
+                    "title": "旧标题",
+                    "bullets": ["旧五点"],
+                    "keywords": ["old keyword"],
+                },
+                ensure_ascii=False,
+            ),
+        }
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        connect_db.return_value = connection
+
+        save_product_upload_data(
+            43,
+            {
+                "brand": "Bolivia's",
+                "category_node": "123",
+                "price": "10",
+                "length_cm": "1",
+                "width_cm": "2",
+                "height_cm": "3",
+                "weight_g": "4",
+                "image_links": ["https://example.com/1.jpg"],
+                "listing": {
+                    "title": "新标题",
+                    "bullets": ["一", "二", "三", "四", "五"],
+                    "keywords": ["keyword one", "keyword two"],
+                },
+            },
+        )
+
+        update_call = next(
+            call
+            for call in cursor.execute.call_args_list
+            if "ai_listing_selected_json=%s" in call.args[0]
+        )
+        selected_json = update_call.args[1][-3]
+        selected_listing = json.loads(selected_json)
+        self.assertEqual(selected_listing["title"], "新标题")
+        self.assertEqual(
+            selected_listing["bullets"],
+            ["一", "二", "三", "四", "五"],
+        )
+        self.assertEqual(
+            selected_listing["keywords"],
+            ["keyword one", "keyword two"],
+        )
+        self.assertEqual(selected_listing["brand"], "Bolivia's")
+        connection.commit.assert_called_once()
+
+    @patch("services.amazon.amazon_import_service.connect_db")
+    def test_upload_data_update_can_create_listing_without_existing_data(
+        self,
+        connect_db,
+    ):
+        cursor = MagicMock()
+        cursor.fetchone.return_value = {
+            "id": 44,
+            "product_type": "新品",
+            "country": "沙特",
+            "brand": "Bolivia's",
+            "ai_listing_selected_json": None,
+        }
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        connect_db.return_value = connection
+
+        save_product_upload_data(
+            44,
+            {
+                "brand": "Bolivia's",
+                "category_node": "123",
+                "price": "10",
+                "length_cm": "1",
+                "width_cm": "2",
+                "height_cm": "3",
+                "weight_g": "4",
+                "image_links": ["https://example.com/1.jpg"],
+                "listing": {
+                    "brand": "Bolivia's",
+                    "title": "新建标题",
+                    "bullets": ["一", "二", "三", "四", "五"],
+                    "keywords": ["keyword one"],
+                },
+            },
+        )
+
+        update_call = next(
+            call
+            for call in cursor.execute.call_args_list
+            if "ai_listing_selected_json=%s" in call.args[0]
+        )
+        selected_listing = json.loads(update_call.args[1][-3])
+        self.assertEqual(selected_listing["title"], "新建标题")
+        self.assertEqual(selected_listing["brand"], "Bolivia's")
+        self.assertEqual(selected_listing["keywords"], ["keyword one"])
+        connection.commit.assert_called_once()
+
+    @patch("services.amazon.amazon_import_service.connect_db")
+    def test_ad_open_keywords_are_stored_separately_from_listing_data(
+        self,
+        connect_db,
+    ):
+        cursor = MagicMock()
+        cursor.fetchone.return_value = {
+            "id": 45,
+            "brand": "Bolivia's",
+            "ai_listing_selected_json": json.dumps(
+                {
+                    "title": "原标题",
+                    "bullets": ["一", "二", "三", "四", "五"],
+                    "keywords": ["old keyword"],
+                },
+                ensure_ascii=False,
+            ),
+        }
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        connect_db.return_value = connection
+
+        save_product_ad_open_keywords(
+            45,
+            ["new keyword one", "new keyword two"],
+        )
+
+        update_call = next(
+            call
+            for call in cursor.execute.call_args_list
+            if "ad_open_keywords_json=%s" in call.args[0]
+        )
+        self.assertEqual(
+            json.loads(update_call.args[1][0]),
+            ["new keyword one", "new keyword two"],
+        )
+        self.assertNotIn("ai_listing_selected_json", update_call.args[0])
+        connection.commit.assert_called_once()
+
+
 class RpaFeedbackHistoryTests(SimpleTestCase):
+    def test_ai_listing_feedback_matches_generation_stage(self):
+        task = next(
+            item
+            for item in RPA_TASK_DEFINITIONS
+            if item["key"] == "aiListing"
+        )
+        cases = (
+            (
+                {
+                    "ai_listing": "开",
+                    "sample_scrape_status": "failed",
+                },
+                "manual",
+            ),
+            (
+                {
+                    "ai_listing": "开",
+                    "ai_listing_task_status": "failed",
+                },
+                "failed",
+            ),
+            (
+                {
+                    "ai_listing": "开",
+                    "ai_listing_task_status": "success",
+                },
+                "manual",
+            ),
+            (
+                {
+                    "ai_listing": "开",
+                    "ai_listing_candidates_json": '[{"title": "候选"}]',
+                },
+                "manual",
+            ),
+            (
+                {
+                    "ai_listing": "开",
+                    "ai_listing_selected_json": '{"title": "已选"}',
+                },
+                "success",
+            ),
+        )
+
+        for row, expected_state in cases:
+            with self.subTest(expected_state=expected_state, row=row):
+                feedback = build_rpa_task_feedback(row, task)
+                self.assertEqual(feedback["state"], expected_state)
+
     def test_snapshot_contains_all_tasks_and_overall_states(self):
         row = {
             "ai_listing": "开",
@@ -120,7 +345,8 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
 
         self.assertEqual(snapshot["product_count"], 1)
         self.assertEqual(snapshot["enabled_task_count"], 4)
-        self.assertEqual(snapshot["status_counts"]["running"], 1)
+        self.assertEqual(snapshot["status_counts"]["waiting"], 1)
+        self.assertEqual(snapshot["task_counts"]["aiListing"]["waiting"], 1)
         self.assertEqual(len(snapshot["task_counts"]), 11)
 
     def test_missing_asin_waits_for_upstream_restock_test(self):
@@ -473,6 +699,57 @@ class PromptTemplateTests(SimpleTestCase):
             built["params"],
             ["沙特", "B0FFSJ8LRD", "3205703656445860", "%3205%"],
         )
+
+    def test_ad_open_query_filters_campaign_creation_results(self):
+        built = build_amazon_product_query(
+            {
+                "ad_result_sp_auto_fixed": ["失败"],
+                "ad_result_sb_video": ["禁用"],
+            }
+        )
+
+        self.assertIn("p.sp_auto_fixed_feedback LIKE %s", built["where_sql"])
+        self.assertEqual(built["params"], ["%失败%", "%错误%"])
+
+    def test_ad_open_query_filters_uncreated_campaign_results(self):
+        built = build_amazon_product_query(
+            {"ad_result_sp_auto_pick": ["未创建"]}
+        )
+
+        self.assertIn(
+            "TRIM(COALESCE(p.sp_auto_pick_feedback, '')) = ''",
+            built["where_sql"],
+        )
+        self.assertEqual(built["params"], [])
+
+    def test_batch_search_caps_keywords_at_one_thousand(self):
+        built = build_amazon_product_query(
+            {
+                "search_field": ["msku"],
+                "batch_search": [
+                    "\n".join(f"MSKU-{index}" for index in range(1001))
+                ],
+            }
+        )
+
+        self.assertEqual(len(built["params"]), 1000)
+        self.assertEqual(built["params"][0], "%MSKU-0%")
+        self.assertEqual(built["params"][-1], "%MSKU-999%")
+
+    def test_upload_result_filter_accepts_translated_labels(self):
+        uploaded = build_amazon_product_query(
+            {"upload_result": ["已上传"]}
+        )
+        failed = build_amazon_product_query(
+            {"upload_result": ["上传失败"]}
+        )
+
+        self.assertIn(
+            "p.upload_result IN ('已上传', '上传成功', 'success')",
+            uploaded["where_sql"],
+        )
+        self.assertIn("upload_result LIKE %s", failed["where_sql"])
+        self.assertEqual(failed["params"], ["%失败%"])
 
     @patch("services.amazon.amazon_import_service.urllib_request.urlopen")
     def test_verified_token_is_cached_by_token_hash(self, urlopen):
@@ -1453,6 +1730,33 @@ class AmazonScraperParserTests(SimpleTestCase):
         source = '<html><ul class="desktop-media-mainView"></ul></html>'
 
         self.assertEqual(parse_listing_html(source)["images"], [])
+
+    def test_parser_extracts_images_from_color_images_payload(self):
+        source = r"""
+        <html>
+          <script>
+            colorImages': { 'initial': A.$.parseJSON('[{
+              \"hiRes\":\"https://m.media-amazon.com/images/I/71Example01._AC_SL1500_.jpg\",
+              \"physicalIdForMedia\":\"71Example01\",
+              \"variant\":\"MAIN\",\"extension\":\"\"
+            },{
+              \"physicalIdForMedia\":\"71Example02\",
+              \"variant\":\"PT01\",\"extension\":\"\"
+            },{
+              \"physicalIdForMedia\":\"video-id\",
+              \"variant\":\"VIDEO\",\"extension\":\"mp4\"
+            }]') }
+          </script>
+        </html>
+        """
+
+        self.assertEqual(
+            parse_listing_html(source)["images"],
+            [
+                "https://m.media-amazon.com/images/I/71Example01.jpg",
+                "https://m.media-amazon.com/images/I/71Example02.jpg",
+            ],
+        )
 
     def test_parser_extracts_m3u8_from_critical_features_script(self):
         source = """

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import json
 import os
 import random
 import re
@@ -40,6 +41,11 @@ IMAGE_MEDIA_ITEMS_XPATH = (
 IMAGE_ITEM_ID_ATTRIBUTE = "data-csa-c-item-id"
 EXCLUDED_IMAGE_ITEM_ID = "01RmK+J4pJL"
 IMAGE_URL_TEMPLATE = "https://m.media-amazon.com/images/I/{item_id}.jpg"
+COLOR_IMAGES_INITIAL_PATTERN = re.compile(
+    r"colorImages['\"]?\s*:\s*\{\s*['\"]initial['\"]\s*:\s*"
+    r"(?:A\.\$\.parseJSON\()?\s*'(?P<data>.*?)'\s*\)?",
+    re.S,
+)
 M3U8_XPATH = (
     "//div[@id='ATFCriticalFeaturesDataContainer']"
     "//script[contains(text(),'.jobtemplate.hls.m3u8')]"
@@ -263,6 +269,34 @@ def extract_images(source: str) -> list[str]:
         for item_id in image_item_ids
         if item_id and item_id != EXCLUDED_IMAGE_ITEM_ID
     ]
+    color_images_match = COLOR_IMAGES_INITIAL_PATTERN.search(source)
+    if color_images_match:
+        raw_images = color_images_match.group("data").replace(
+            '\\"',
+            '"',
+        ).replace("\\/", "/")
+        try:
+            color_images = json.loads(raw_images)
+        except (TypeError, ValueError):
+            color_images = []
+        if isinstance(color_images, list):
+            for item in color_images:
+                if not isinstance(item, dict):
+                    continue
+                if str(item.get("variant") or "").upper() == "VIDEO":
+                    continue
+                extension = str(item.get("extension") or "").lower()
+                if extension not in {"", "jpg", "jpeg", "png"}:
+                    continue
+                item_id = str(
+                    item.get("physicalIdForMedia") or ""
+                ).strip()
+                if (
+                    item_id
+                    and item_id != EXCLUDED_IMAGE_ITEM_ID
+                    and item_id not in image_item_ids
+                ):
+                    image_item_ids.append(item_id)
     return [
         IMAGE_URL_TEMPLATE.format(item_id=item_id)
         for item_id in image_item_ids[:9]

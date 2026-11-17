@@ -40,16 +40,16 @@ try:
     from .ai_provider import call_ai_chat as provider_call_ai_chat
     from .ai_provider import generate_listing_outputs as provider_generate_listing_outputs
     from .rpa_feedback_history import (
-        build_rpa_feedback_snapshot,
-        rpa_task_catalog,
+        build_grouped_rpa_feedback_snapshot,
+        rpa_summary_task_catalog,
     )
 except ImportError:
     from ai_provider import AIProviderError
     from ai_provider import call_ai_chat as provider_call_ai_chat
     from ai_provider import generate_listing_outputs as provider_generate_listing_outputs
     from rpa_feedback_history import (
-        build_rpa_feedback_snapshot,
-        rpa_task_catalog,
+        build_grouped_rpa_feedback_snapshot,
+        rpa_summary_task_catalog,
     )
 
 
@@ -62,7 +62,8 @@ MAX_IMPORT_ROWS = 20000
 MAX_ERRORS_IN_RESPONSE = 500
 MAX_JSON_BODY_SIZE = 1 * 1024 * 1024
 DEFAULT_PAGE_SIZE = 200
-MAX_PAGE_SIZE = 500
+MAX_PAGE_SIZE = 1000
+MAX_BATCH_SEARCH_KEYWORDS = 1000
 SAMPLE_DETAIL_API_PATHS = {
     "/api/amazon-listing-jobs/",
     "/api/amazon-sample-listings/",
@@ -186,7 +187,7 @@ AMAZON_PRODUCT_LIST_COLUMNS = """
     p.sample_total_count, p.sample_success_count,
     p.ai_listing_candidates_json, p.ai_listing_selected_json,
     p.ai_listing_selected_variant, p.ai_listing_generated_at,
-    p.ad_open_feedback, p.ad_open_feedback_time,
+    p.ad_open_keywords_json, p.ad_open_feedback, p.ad_open_feedback_time,
     p.sp_auto_fixed_feedback, p.sp_auto_pick_feedback,
     p.sp_manual_asin_feedback, p.sp_manual_keyword_feedback,
     p.sb_video_feedback, p.sd_asin_feedback, p.sd_audience_feedback,
@@ -338,6 +339,10 @@ AD_OPEN_FEEDBACK_TIME_FIELDS = {
     campaign_type: f"{field}_time"
     for campaign_type, field in AD_OPEN_FEEDBACK_FIELDS.items()
     if campaign_type != "整体"
+}
+AD_OPEN_RESULT_FILTER_FIELDS = {
+    f"ad_result_{field}": f"p.{field}_feedback"
+    for field in AD_OPEN_SWITCH_FIELDS.values()
 }
 
 ALLOWED_GROUPS = {"1.1", "1.2", "2.1", "2.2", "3.1", "3.2"}
@@ -1097,18 +1102,38 @@ def connect_db(database_name: str | None = None):
 
 
 RPA_FEEDBACK_SNAPSHOT_TABLE_DDL = """
-CREATE TABLE IF NOT EXISTS erp_rpa_feedback_snapshot (
+CREATE TABLE IF NOT EXISTS erp_rpa_feedback_snapshot_v3 (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     snapshot_hour DATETIME NOT NULL,
     captured_at DATETIME(6) NOT NULL,
+    import_date DATE NOT NULL,
+    owner_name VARCHAR(100) NOT NULL,
+    department VARCHAR(100) NOT NULL DEFAULT '',
+    group_name VARCHAR(20) NOT NULL DEFAULT '',
     product_count INT NOT NULL DEFAULT 0,
     enabled_task_count INT NOT NULL DEFAULT 0,
-    status_counts_json LONGTEXT NOT NULL,
-    task_counts_json LONGTEXT NOT NULL,
+    success_count INT NOT NULL DEFAULT 0,
+    failed_count INT NOT NULL DEFAULT 0,
+    manual_count INT NOT NULL DEFAULT 0,
+    waiting_count INT NOT NULL DEFAULT 0,
+    ai_listing_waiting_count INT NOT NULL DEFAULT 0,
+    upload_store_waiting_count INT NOT NULL DEFAULT 0,
+    restock_test_waiting_count INT NOT NULL DEFAULT 0,
+    ad_waiting_count INT NOT NULL DEFAULT 0,
+    upload_video_waiting_count INT NOT NULL DEFAULT 0,
+    no_feedback_count INT NOT NULL DEFAULT 0,
+    waiting_over_5d_count INT NOT NULL DEFAULT 0,
+    manual_over_3d_count INT NOT NULL DEFAULT 0,
     created_at DATETIME(6) NOT NULL,
     updated_at DATETIME(6) NOT NULL,
-    UNIQUE KEY uq_rpa_feedback_snapshot_hour (snapshot_hour),
-    KEY idx_rpa_feedback_snapshot_captured (captured_at)
+    UNIQUE KEY uq_rpa_feedback_snapshot_v3_scope (
+        snapshot_hour, import_date, owner_name
+    ),
+    KEY idx_rpa_feedback_snapshot_v3_captured (captured_at),
+    KEY idx_rpa_feedback_snapshot_v3_date (import_date),
+    KEY idx_rpa_feedback_snapshot_v3_department (department),
+    KEY idx_rpa_feedback_snapshot_v3_group (group_name),
+    KEY idx_rpa_feedback_snapshot_v3_owner (owner_name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 """
 
@@ -1147,6 +1172,22 @@ def init_db(database_name: str | None = None) -> None:
             created_at DATETIME(6) NOT NULL,
             KEY idx_amazon_import_error_batch (batch_id),
             KEY idx_amazon_import_error_row (excel_row)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS erp_amazon_import_item (
+            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+            batch_id BIGINT NOT NULL,
+            product_id BIGINT NULL,
+            excel_row INT NOT NULL DEFAULT 0,
+            outcome VARCHAR(20) NOT NULL,
+            msku VARCHAR(200) NOT NULL DEFAULT '',
+            store VARCHAR(100) NOT NULL DEFAULT '',
+            row_json LONGTEXT NOT NULL,
+            created_at DATETIME(6) NOT NULL,
+            KEY idx_amazon_import_item_batch (batch_id),
+            KEY idx_amazon_import_item_outcome (batch_id, outcome),
+            KEY idx_amazon_import_item_row (batch_id, excel_row)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         """,
         """
@@ -1220,6 +1261,7 @@ def init_db(database_name: str | None = None) -> None:
             upload_video_result VARCHAR(50) NOT NULL DEFAULT '未上传',
             upload_video_file_name VARCHAR(255) NOT NULL DEFAULT '',
             upload_video_time DATETIME(6) NULL,
+            ad_open_keywords_json LONGTEXT NULL,
             ad_open_feedback VARCHAR(1000) NOT NULL DEFAULT '',
             ad_open_feedback_time DATETIME(6) NULL,
             sp_auto_fixed_feedback VARCHAR(500) NOT NULL DEFAULT '',
@@ -1363,6 +1405,8 @@ def init_db(database_name: str | None = None) -> None:
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         """,
         RPA_FEEDBACK_SNAPSHOT_TABLE_DDL,
+        "DROP TABLE IF EXISTS erp_rpa_feedback_snapshot",
+        "DROP TABLE IF EXISTS erp_rpa_feedback_snapshot_v2",
     ]
     connection = connect_db(database_name)
     try:
@@ -1432,6 +1476,7 @@ def init_db(database_name: str | None = None) -> None:
                 ("restock_test_time", "DATETIME(6) NULL"),
                 ("restock_test_updated_at", "DATETIME(6) NULL"),
                 ("ad_open_feedback", "VARCHAR(1000) NOT NULL DEFAULT ''"),
+                ("ad_open_keywords_json", "LONGTEXT NULL"),
                 ("ad_open_feedback_time", "DATETIME(6) NULL"),
                 ("sp_auto_fixed_feedback", "VARCHAR(500) NOT NULL DEFAULT ''"),
                 ("sp_auto_pick_feedback", "VARCHAR(500) NOT NULL DEFAULT ''"),
@@ -1467,6 +1512,7 @@ def verify_online_schema() -> None:
     required_tables = {
         "erp_amazon_import_batch",
         "erp_amazon_import_error",
+        "erp_amazon_import_item",
         "erp_amazon_product",
         "erp_lingxing_ad_config",
         "erp_amazon_listing_job",
@@ -1474,7 +1520,7 @@ def verify_online_schema() -> None:
         "erp_amazon_sample_listing",
         "erp_amazon_listing_cache",
         "erp_ai_prompt_config",
-        "erp_rpa_feedback_snapshot",
+        "erp_rpa_feedback_snapshot_v3",
         "erp_audit_log",
         "erp_audit_outbox",
         "erp_translation_cache",
@@ -1525,6 +1571,7 @@ def verify_online_schema() -> None:
         "upload_video_file_name",
         "upload_video_time",
         "ad_open_feedback",
+        "ad_open_keywords_json",
         "ad_open_feedback_time",
         "sp_auto_fixed_feedback",
         "sp_auto_pick_feedback",
@@ -1557,6 +1604,85 @@ def verify_online_schema() -> None:
             "在线商品表结构尚未完成迁移；缺少字段："
             + ", ".join(missing_columns)
         )
+
+
+def backfill_amazon_import_items() -> dict[str, int]:
+    connection = connect_db()
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO erp_amazon_import_item
+                    (batch_id, product_id, excel_row, outcome, msku,
+                     store, row_json, created_at)
+                SELECT
+                    p.batch_id,
+                    p.id,
+                    p.excel_row,
+                    CASE
+                        WHEN ABS(
+                            TIMESTAMPDIFF(
+                                SECOND, p.created_at, b.created_at
+                            )
+                        ) <= 10
+                        THEN 'created'
+                        ELSE 'updated'
+                    END,
+                    p.msku,
+                    p.store,
+                    p.raw_data_json,
+                    b.created_at
+                FROM erp_amazon_product p
+                INNER JOIN erp_amazon_import_batch b
+                    ON b.id = p.batch_id
+                WHERE p.batch_id IS NOT NULL
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM erp_amazon_import_item i
+                      WHERE i.batch_id = p.batch_id
+                        AND i.excel_row = p.excel_row
+                  )
+                """
+            )
+            product_items = max(int(cursor.rowcount or 0), 0)
+            cursor.execute(
+                """
+                INSERT INTO erp_amazon_import_item
+                    (batch_id, product_id, excel_row, outcome, msku,
+                     store, row_json, created_at)
+                SELECT
+                    e.batch_id,
+                    NULL,
+                    e.excel_row,
+                    'failed',
+                    MAX(e.msku),
+                    MAX(e.store),
+                    JSON_OBJECT(
+                        'MSKU', MAX(e.msku),
+                        '店铺', MAX(e.store)
+                    ),
+                    MIN(e.created_at)
+                FROM erp_amazon_import_error e
+                WHERE NOT EXISTS (
+                    SELECT 1
+                    FROM erp_amazon_import_item i
+                    WHERE i.batch_id = e.batch_id
+                      AND i.excel_row = e.excel_row
+                )
+                GROUP BY e.batch_id, e.excel_row
+                """
+            )
+            failed_items = max(int(cursor.rowcount or 0), 0)
+        connection.commit()
+        return {
+            "product_items": product_items,
+            "failed_items": failed_items,
+        }
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
 
 
 def normalize_prompt_config_text(value) -> str:
@@ -3160,6 +3286,42 @@ def build_row(row_number: int, values: list, config: dict | None = None):
     return mapped
 
 
+def excel_column_for_field(field: str) -> str:
+    label = str(field or "").strip()
+    exact_columns = {
+        item[2]: item[0]
+        for item in DATA_COLUMNS
+    }
+    if label in exact_columns:
+        return exact_columns[label]
+
+    fixed_ranges = {
+        "图片链接": "BH-BP",
+        "手动上传图片链接": "AW-BE",
+        "样本ASIN": "AH-AN",
+        "样本数据": "AO-AU",
+        "唯一键": "A/E",
+        "原链接的ASIN": "BF",
+        "原链接ASIN的国家": "BG",
+        "发补货测试ASIN": "BR",
+    }
+    if label in fixed_ranges:
+        return fixed_ranges[label]
+
+    sample_asin = re.fullmatch(r"样本(?:/竞品)?ASIN(\d+)", label)
+    if sample_asin:
+        index = int(sample_asin.group(1)) - 1
+        if 0 <= index < len(SAMPLE_ASIN_COLUMNS):
+            return SAMPLE_ASIN_COLUMNS[index]
+
+    sample_point = re.fullmatch(r"样本五点(\d+)", label)
+    if sample_point:
+        index = int(sample_point.group(1)) - 1
+        if 0 <= index < len(SAMPLE_DATA_POINT_COLUMNS):
+            return SAMPLE_DATA_POINT_COLUMNS[index]
+    return ""
+
+
 def apply_field_exclusions(row: dict, raw_data: dict) -> None:
     product_type = row.get("product_type")
     manual_upload_store = row.get("manual_upload_store")
@@ -3532,6 +3694,13 @@ def product_insert_values(row: dict, batch_id: int, now: datetime):
         now,
     ])
     return PRODUCT_FIELDS, values
+
+
+def import_item_row_json(row: dict) -> str:
+    detail = dict(row.get("raw_data") or {})
+    for _letter, field, label in DATA_COLUMNS:
+        detail[label] = row.get(field, "")
+    return json.dumps(detail, ensure_ascii=False, default=str)
 
 
 def make_content_hash(brand: str, title: str, bullets: list[str]) -> str:
@@ -4290,6 +4459,9 @@ def save_batch(
     operator_name = operator.get("user_name") or operator.get("username") or ""
     errors: list[dict] = []
     valid_rows: list[dict] = []
+    prepared_rows: list[dict] = []
+    row_outcomes: dict[int, str] = {}
+    row_product_ids: dict[int, int] = {}
     seen_keys: set[tuple[str, str]] = set()
 
     try:
@@ -4313,6 +4485,7 @@ def save_batch(
                     row_errors.append(("唯一键", "MSKU+店铺在文件内重复"))
                 if row["msku"] and row["store"]:
                     seen_keys.add(key)
+                prepared_rows.append({"row": row, "errors": row_errors})
 
                 if row_errors:
                     for field, message in row_errors:
@@ -4320,6 +4493,7 @@ def save_batch(
                             "row_number": row_number,
                             "msku": row["msku"],
                             "store": row["store"],
+                            "column": excel_column_for_field(field),
                             "field": field,
                             "message": message,
                         })
@@ -4395,6 +4569,10 @@ def save_batch(
                     )
                     jobs_created_total += sync_result["jobs_created"]
                     sync_upload_video_switch(cursor, product_id, now)
+                    row_outcomes[row["row_number"]] = (
+                        "updated" if existing else "created"
+                    )
+                    row_product_ids[row["row_number"]] = product_id
                 cursor.execute(
                     """
                     UPDATE erp_amazon_product
@@ -4416,6 +4594,35 @@ def save_batch(
                     (
                         batch_id, item["row_number"], item["msku"], item["store"],
                         item["field"], item["message"][:500], error_now,
+                    ),
+                )
+
+            for prepared in prepared_rows:
+                row = prepared["row"]
+                row_number = row["row_number"]
+                outcome = (
+                    "failed"
+                    if prepared["errors"]
+                    else row_outcomes.get(row_number, "")
+                )
+                if not outcome:
+                    continue
+                cursor.execute(
+                    """
+                    INSERT INTO erp_amazon_import_item
+                        (batch_id, product_id, excel_row, outcome, msku,
+                         store, row_json, created_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        batch_id,
+                        row_product_ids.get(row_number),
+                        row_number,
+                        outcome,
+                        row.get("msku", ""),
+                        row.get("store", ""),
+                        import_item_row_json(row),
+                        error_now,
                     ),
                 )
 
@@ -4503,6 +4710,7 @@ def serialize_product(
         ("image_links_json", "image_links"),
         ("manual_image_links_json", "manual_image_links"),
         ("raw_data_json", "raw_data"),
+        ("ad_open_keywords_json", "ad_open_keywords"),
     ]
     if include_prompt:
         field_pairs.append(("ai_listing_prompt_json", "ai_listing_prompt"))
@@ -4589,6 +4797,50 @@ def build_amazon_product_query(query: dict) -> dict:
             product_clauses.append(f"{column}=%s")
             product_params.append(value)
 
+    for key, column in AD_OPEN_RESULT_FILTER_FIELDS.items():
+        value = query.get(key, [""])[0].strip()
+        if not value:
+            continue
+        normalized_value = value.casefold()
+        normalized_column = f"LOWER(TRIM(COALESCE({column}, '')))"
+        if normalized_value == "未创建":
+            product_clauses.append(
+                f"TRIM(COALESCE({column}, '')) = ''"
+            )
+        elif normalized_value == "禁用":
+            if not key.endswith("_sb_video"):
+                raise ImportValidationError("广告类型不支持禁用筛选")
+        elif normalized_value in {"已创建", "成功"}:
+            product_clauses.append(
+                f"({normalized_column} IN ('success', '成功', '完成', '已创建') "
+                f"OR {column} LIKE %s)"
+            )
+            product_params.append("%成功%")
+        elif normalized_value == "部分成功":
+            product_clauses.append(
+                f"({normalized_column} IN ('partial', '部分成功') "
+                f"OR {column} LIKE %s)"
+            )
+            product_params.append("%部分成功%")
+        elif normalized_value in {"失败", "创建失败"}:
+            product_clauses.append(
+                f"({normalized_column}='failed' OR {column} LIKE %s "
+                f"OR {column} LIKE %s)"
+            )
+            product_params.extend(("%失败%", "%错误%"))
+        elif normalized_value in {"进行中", "运行中", "处理中"}:
+            product_clauses.append(
+                f"({normalized_column} IN ('pending', 'running') "
+                f"OR {column} LIKE %s OR {column} LIKE %s "
+                f"OR {column} LIKE %s)"
+            )
+            product_params.extend(("%运行中%", "%处理中%", "%等待%"))
+        elif normalized_value == "未开始":
+            product_clauses.append(f"{normalized_column} IN ('idle', '未开始')")
+        else:
+            product_clauses.append(f"{column}=%s")
+            product_params.append(value)
+
     asin = query.get("asin", [""])[0].strip()
     if asin:
         product_clauses.append("p.restock_test_asin=%s")
@@ -4642,6 +4894,19 @@ def build_amazon_product_query(query: dict) -> dict:
         product_clauses.append(
             "(p.upload_result IS NULL OR p.upload_result IN ('', '未上传'))"
         )
+    elif upload_result == "已上传":
+        product_clauses.append(
+            "p.upload_result IN ('已上传', '上传成功', 'success')"
+        )
+    elif upload_result == "部分成功":
+        product_clauses.append(
+            "p.upload_result IN ('部分成功', 'partial')"
+        )
+    elif upload_result in {"上传失败", "失败"}:
+        product_clauses.append(
+            "(p.upload_result='failed' OR p.upload_result LIKE %s)"
+        )
+        product_params.append("%失败%")
     elif upload_result:
         product_clauses.append("p.upload_result=%s")
         product_params.append(upload_result)
@@ -4702,11 +4967,11 @@ def build_amazon_product_query(query: dict) -> dict:
         "p.ai_listing_selected_json IS NOT NULL "
         "AND p.ai_listing_selected_json NOT IN ('', 'null', '{}')"
     )
-    if listing_data == "有":
+    if listing_data in {"有", "已确认"}:
         product_clauses.append(
             f"({selected_listing_sql} OR {manual_listing_sql})"
         )
-    elif listing_data == "无":
+    elif listing_data in {"无", "未确认"}:
         product_clauses.append(
             f"NOT ({selected_listing_sql} OR {manual_listing_sql})"
         )
@@ -4745,7 +5010,7 @@ def build_amazon_product_query(query: dict) -> dict:
         item.strip()
         for item in batch_search.splitlines()
         if item.strip()
-    ][:100]
+    ][:MAX_BATCH_SEARCH_KEYWORDS]
     if batch_keywords:
         if search_field == "store_id":
             product_clauses.append(
@@ -4821,6 +5086,10 @@ def get_amazon_product_filter_facets() -> list[dict]:
                        p.restock_test_fnsku, p.restock_test_storage_type,
                        p.restock_test_link_status, p.restock_test_result,
                        p.restock_test_count, p.restock_test_error,
+                       p.sp_auto_fixed_feedback, p.sp_auto_pick_feedback,
+                       p.sp_manual_asin_feedback, p.sp_manual_keyword_feedback,
+                       p.sb_video_feedback, p.sd_asin_feedback,
+                       p.sd_audience_feedback,
                        p.ai_listing_selected_json,
                        g.status AS ai_listing_task_status,
                        CASE
@@ -4936,7 +5205,7 @@ def get_amazon_product_filter_facets() -> list[dict]:
                     row.get("sample_scrape_status") or ""
                 ).strip(),
                 "taskStatus": task_status or "idle",
-                "listingData": "有" if has_listing else "无",
+                "listingData": "已确认" if has_listing else "未确认",
                 "uploadStore": str(
                     row.get("upload_store") or ""
                 ).strip(),
@@ -4971,6 +5240,10 @@ def get_amazon_product_filter_facets() -> list[dict]:
                     str(row.get("restock_test_result") or "").strip()
                     or "idle"
                 ),
+                "adFeedback": {
+                    field: str(row.get(f"{field}_feedback") or "").strip()
+                    for field in AD_OPEN_SWITCH_FIELDS.values()
+                },
             }
         )
     return facets
@@ -5911,8 +6184,6 @@ def save_ai_listing_candidates(product_id: int, candidates: list[dict]) -> None:
                 """
                 UPDATE erp_amazon_product
                 SET ai_listing_candidates_json=%s,
-                    ai_listing_selected_json=NULL,
-                    ai_listing_selected_variant=NULL,
                     ai_listing_generated_at=%s
                 WHERE id=%s
                 """,
@@ -6080,8 +6351,8 @@ def upload_video_condition(row: dict) -> dict:
         image_status = text_value(row.get("image_scrape_status"))
         reasons.append(
             {
-                "pending": "等待原链接抓取 m3u8_url",
-                "running": "正在原链接抓取 m3u8_url",
+                "pending": "等待原链接抓取视频链接",
+                "running": "正在原链接抓取视频链接",
                 "failed": "原链接抓取失败，无法确认视频来源",
             }.get(image_status, "原链接抓取尚未完成")
         )
@@ -6302,7 +6573,7 @@ def save_product_restock_test(
     audit_callback=None,
 ) -> dict:
     if value not in {"开", "关"}:
-        raise ImportValidationError("发补货测试开关只能是“开”或“关”")
+        raise ImportValidationError("发补货开关只能是“开”或“关”")
     connection = connect_db()
     try:
         with connection.cursor() as cursor:
@@ -6323,7 +6594,7 @@ def save_product_restock_test(
                 and str(product.get("restock_tested") or "").strip() == "是"
             ):
                 raise ImportValidationError(
-                    "已标记进行了发补货测试，发补货测试开关必须保持“关”"
+                    "已标记进行了发补货测试，发补货开关必须保持“关”"
                 )
             cursor.execute(
                 """
@@ -6469,22 +6740,37 @@ def save_product_ad_open_feedback(
 
 def reset_product_ad_open_feedback(
     product_id: int,
-    campaign_type: str,
+    campaign_type: str | None = None,
     audit_callback=None,
 ) -> dict:
     normalized_type = normalize_ad_open_campaign_type(campaign_type)
-    field = AD_OPEN_FEEDBACK_FIELDS.get(normalized_type)
-    time_field = AD_OPEN_FEEDBACK_TIME_FIELDS.get(normalized_type)
-    if not field or not time_field:
+    campaign_fields = [
+        (
+            key,
+            AD_OPEN_FEEDBACK_FIELDS[key],
+            AD_OPEN_FEEDBACK_TIME_FIELDS[key],
+        )
+        for key in AD_OPEN_FEEDBACK_FIELDS
+        if key != "整体"
+    ]
+    if normalized_type:
+        campaign_fields = [
+            item for item in campaign_fields if item[0] == normalized_type
+        ]
+    if not campaign_fields:
         raise ImportValidationError("广告类型不支持重新创建")
 
+    selected_columns = [
+        field
+        for _key, field, _time_field in campaign_fields
+    ]
     now = datetime.now()
     connection = connect_db()
     try:
         with connection.cursor() as cursor:
             cursor.execute(
                 f"""
-                SELECT id, {field}, {time_field}
+                SELECT id, ad_open_feedback, {", ".join(selected_columns)}
                 FROM erp_amazon_product
                 WHERE id=%s
                 FOR UPDATE
@@ -6494,23 +6780,34 @@ def reset_product_ad_open_feedback(
             product = cursor.fetchone()
             if not product:
                 raise ImportValidationError("商品不存在或已被删除", 404)
-            feedback = str(product.get(field) or "").strip()
-            if not feedback:
-                raise ImportValidationError("当前广告类型尚无创建记录", 409)
-            if "成功" in feedback and "失败" not in feedback:
-                raise ImportValidationError("创建成功后不能重新创建", 409)
-            if "运行中" in feedback or "等待运行" in feedback:
-                raise ImportValidationError("广告正在创建中，不能重新创建", 409)
+            has_records = any(
+                str(product.get(field) or "").strip()
+                for field in selected_columns
+            ) or bool(str(product.get("ad_open_feedback") or "").strip())
+            if not has_records:
+                raise ImportValidationError("当前商品尚无广告创建记录", 409)
+            clear_fields = []
+            for _key, field, time_field in campaign_fields:
+                clear_fields.extend(
+                    [
+                        f"{field}=''",
+                        f"{time_field}=NULL",
+                    ]
+                )
+            clear_fields.extend(
+                [
+                    "ad_open_feedback=''",
+                    "ad_open_feedback_time=NULL",
+                    "updated_at=%s",
+                ]
+            )
             cursor.execute(
                 f"""
                 UPDATE erp_amazon_product
-                SET {field}='',
-                    {time_field}=NULL,
-                    ad_open_feedback_time=%s,
-                    updated_at=%s
+                SET {", ".join(clear_fields)}
                 WHERE id=%s
                 """,
-                (now, now, product_id),
+                (now, product_id),
             )
             if audit_callback:
                 audit_callback(cursor)
@@ -6522,7 +6819,10 @@ def reset_product_ad_open_feedback(
         connection.close()
     return {
         "id": product_id,
-        "campaign_type": normalized_type,
+        "campaign_type": normalized_type or "全部",
+        "cleared_campaign_types": [
+            key for key, _field, _time_field in campaign_fields
+        ],
         "feedback": "",
         "feedback_time": None,
     }
@@ -6844,6 +7144,57 @@ def save_product_upload_data(
             if len(category_node) > 500:
                 raise ImportValidationError("类目节点不能超过 500 字符")
 
+            selected_listing_json = product.get("ai_listing_selected_json")
+            listing_payload = payload.get("listing")
+            if listing_payload is not None:
+                if not isinstance(listing_payload, dict):
+                    raise ImportValidationError("Listing 调整数据格式错误")
+                try:
+                    selected_listing = json.loads(
+                        selected_listing_json or "{}"
+                    )
+                except (TypeError, json.JSONDecodeError):
+                    selected_listing = {}
+                if not isinstance(selected_listing, dict):
+                    selected_listing = {}
+                listing_title = text_value(listing_payload.get("title"))
+                if not listing_title:
+                    raise ImportValidationError("Listing 标题不能为空")
+                raw_bullets = listing_payload.get("bullets")
+                if not isinstance(raw_bullets, list):
+                    raise ImportValidationError("Listing 五点格式错误")
+                listing_bullets = [
+                    text_value(item) for item in raw_bullets[:5]
+                ]
+                listing_bullets.extend(
+                    [""] * (5 - len(listing_bullets))
+                )
+                raw_keywords = listing_payload.get("keywords")
+                if not isinstance(raw_keywords, list):
+                    raise ImportValidationError("Listing ST 词格式错误")
+                listing_keywords = [
+                    text_value(item)
+                    for item in raw_keywords
+                    if text_value(item)
+                ]
+                selected_listing.update(
+                    {
+                        "brand": (
+                            text_value(listing_payload.get("brand"))
+                            or text_value(selected_listing.get("brand"))
+                            or brand
+                        ),
+                        "title": listing_title,
+                        "bullets": listing_bullets,
+                        "keywords": listing_keywords,
+                    }
+                )
+                selected_listing.pop("points", None)
+                selected_listing_json = json.dumps(
+                    selected_listing,
+                    ensure_ascii=False,
+                )
+
             def decimal_value(value):
                 return (
                     to_decimal(str(value))
@@ -6882,6 +7233,7 @@ def save_product_upload_data(
                     upload_video_result='未上传',
                     upload_video_file_name='',
                     upload_video_time=NULL,
+                    ai_listing_selected_json=%s,
                     updated_at=%s
                 WHERE id=%s
                 """,
@@ -6899,6 +7251,7 @@ def save_product_upload_data(
                     image_scrape_status,
                     image_scraped_at,
                     image_scrape_error,
+                    selected_listing_json,
                     now,
                     product_id,
                 ),
@@ -6931,6 +7284,231 @@ def save_product_upload_data(
         "upload_file_name": "",
         "upload_time": None,
         "updated_at": now.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
+
+def save_product_ad_open_keywords(
+    product_id: int,
+    raw_keywords,
+    audit_callback=None,
+) -> dict:
+    if isinstance(raw_keywords, str):
+        keyword_values = re.split(r"\r?\n|、|，|,", raw_keywords)
+    elif isinstance(raw_keywords, list):
+        keyword_values = raw_keywords
+    else:
+        raise ImportValidationError("广告关键词格式错误")
+    keywords = [
+        text_value(item)
+        for item in keyword_values
+        if text_value(item)
+    ]
+    if len(keywords) > 100:
+        raise ImportValidationError("广告关键词最多 100 个")
+    if any(len(item) > 200 for item in keywords):
+        raise ImportValidationError("单个广告关键词不能超过 200 字符")
+
+    now = datetime.now()
+    connection = connect_db()
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT id
+                FROM erp_amazon_product
+                WHERE id=%s
+                FOR UPDATE
+                """,
+                (product_id,),
+            )
+            product = cursor.fetchone()
+            if not product:
+                raise ImportValidationError("商品不存在或已被删除", 404)
+            cursor.execute(
+                """
+                UPDATE erp_amazon_product
+                SET ad_open_keywords_json=%s,
+                    updated_at=%s
+                WHERE id=%s
+                """,
+                (
+                    json.dumps(keywords, ensure_ascii=False),
+                    now,
+                    product_id,
+                ),
+            )
+            if audit_callback:
+                audit_callback(cursor)
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+    return {
+        "id": product_id,
+        "keywords": keywords,
+        "updated_at": now.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
+
+def save_product_summary_data(
+    product_id: int,
+    payload: dict,
+    audit_callback=None,
+) -> dict:
+    if not isinstance(payload, dict):
+        raise ImportValidationError("商品编辑数据格式错误")
+    editable_fields = [
+        item[1]
+        for item in DATA_COLUMNS[:24]
+    ]
+    values: dict[str, object] = {}
+    for field in editable_fields:
+        raw = payload.get(field)
+        value = "" if raw is None else str(raw).strip()
+        limit = TEXT_LIMITS.get(field)
+        if limit and len(value) > limit:
+            raise ImportValidationError(f"{field} 超过 {limit} 个字符")
+        if field in NUMERIC_FIELDS:
+            if not value:
+                values[field] = None
+                continue
+            parsed = to_decimal(value)
+            if parsed is None:
+                raise ImportValidationError(
+                    f"{NUMERIC_FIELDS[field]}必须填写数字"
+                )
+            values[field] = parsed
+        elif field in INTEGER_FIELDS:
+            if not value:
+                values[field] = None
+                continue
+            parsed = to_int(value)
+            if parsed is None:
+                raise ImportValidationError(
+                    f"{INTEGER_FIELDS[field]}必须填写整数"
+                )
+            values[field] = parsed
+        else:
+            values[field] = value
+
+    if not values["msku"]:
+        raise ImportValidationError("MSKU 不能为空")
+    if not values["store"]:
+        raise ImportValidationError("店铺不能为空")
+    if values["product_type"] not in {"", "新品", "老品"}:
+        raise ImportValidationError("新/老品只能填写新品或老品")
+
+    now = datetime.now()
+    connection = connect_db()
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT id FROM erp_amazon_product WHERE id=%s FOR UPDATE",
+                (product_id,),
+            )
+            if not cursor.fetchone():
+                raise ImportValidationError("商品不存在或已被删除", 404)
+            assignments = ", ".join(
+                f"{field}=%s" for field in editable_fields
+            )
+            cursor.execute(
+                f"""
+                UPDATE erp_amazon_product
+                SET {assignments}, updated_at=%s
+                WHERE id=%s
+                """,
+                (
+                    *(values[field] for field in editable_fields),
+                    now,
+                    product_id,
+                ),
+            )
+            if audit_callback:
+                audit_callback(cursor)
+        connection.commit()
+    except pymysql.err.IntegrityError as exc:
+        connection.rollback()
+        if "uq_amazon_product_msku_store" in str(exc):
+            raise ImportValidationError(
+                "MSKU + 店铺已存在，不能重复",
+                409,
+            ) from exc
+        raise
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+    return {
+        "id": product_id,
+        **{
+            field: (
+                float(value)
+                if isinstance(value, Decimal)
+                else value
+            )
+            for field, value in values.items()
+        },
+        "updated_at": now.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
+
+def delete_product_summary(
+    product_id: int,
+    audit_callback=None,
+) -> dict:
+    connection = connect_db()
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT id, msku, store
+                FROM erp_amazon_product
+                WHERE id=%s
+                FOR UPDATE
+                """,
+                (product_id,),
+            )
+            product = cursor.fetchone()
+            if not product:
+                raise ImportValidationError("商品不存在或已被删除", 404)
+            for table in (
+                "erp_amazon_listing_job",
+                "erp_amazon_listing_generation",
+                "erp_amazon_sample_listing",
+                "erp_amazon_listing_cache",
+            ):
+                cursor.execute(
+                    f"DELETE FROM {table} WHERE product_id=%s",
+                    (product_id,),
+                )
+            cursor.execute(
+                """
+                UPDATE erp_amazon_import_item
+                SET product_id=NULL
+                WHERE product_id=%s
+                """,
+                (product_id,),
+            )
+            cursor.execute(
+                "DELETE FROM erp_amazon_product WHERE id=%s",
+                (product_id,),
+            )
+            if audit_callback:
+                audit_callback(cursor)
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+    return {
+        "id": product_id,
+        "msku": product["msku"],
+        "store": product["store"],
+        "deleted": True,
     }
 
 
@@ -7825,6 +8403,8 @@ def create_pending_ai_listing_tasks() -> int:
                 FROM erp_amazon_product p
                 WHERE p.import_status='可导入'
                   AND p.ai_listing='开'
+                  AND p.ai_listing_candidates_json IS NULL
+                  AND p.ai_listing_selected_json IS NULL
                   AND p.sample_scrape_status IN ('success', 'partial')
                   AND (
                       EXISTS (
@@ -7976,8 +8556,6 @@ def finish_ai_listing_task(
                     """
                     UPDATE erp_amazon_product
                     SET ai_listing_candidates_json=%s,
-                        ai_listing_selected_json=NULL,
-                        ai_listing_selected_variant=NULL,
                         ai_listing_generated_at=%s
                     WHERE id=%s
                     """,
@@ -8247,8 +8825,6 @@ def retry_ai_listing_task(
                 """
                 UPDATE erp_amazon_product
                 SET ai_listing_candidates_json=NULL,
-                    ai_listing_selected_json=NULL,
-                    ai_listing_selected_variant=NULL,
                     ai_listing_generated_at=NULL
                 WHERE id=%s
                 """,
@@ -8342,7 +8918,10 @@ def capture_rpa_feedback_snapshot(
                     p.restock_test_asin,
                     p.restock_test_result,
                     p.date_time,
+                    COALESCE(b.created_at, p.created_at) AS import_at,
                     p.owner_name,
+                    p.department,
+                    p.group_name,
                     p.store,
                     p.country,
                     p.chinese_keyword,
@@ -8384,6 +8963,8 @@ def capture_rpa_feedback_snapshot(
                         )
                     ) AS has_manual_listing
                 FROM erp_amazon_product p
+                LEFT JOIN erp_amazon_import_batch b
+                    ON b.id=p.batch_id
                 LEFT JOIN (
                     SELECT current_task.*
                     FROM erp_amazon_listing_generation current_task
@@ -8397,54 +8978,77 @@ def capture_rpa_feedback_snapshot(
                 """
             )
             rows = cursor.fetchall()
-            payload = build_rpa_feedback_snapshot(rows, current)
+            groups = build_grouped_rpa_feedback_snapshot(rows, current)
             snapshot_hour = current.replace(
                 minute=0,
                 second=0,
                 microsecond=0,
             )
-            status_counts_json = json.dumps(
-                payload["status_counts"],
-                ensure_ascii=False,
-            )
-            task_counts_json = json.dumps(
-                payload["task_counts"],
-                ensure_ascii=False,
-            )
             cursor.execute(
                 """
-                INSERT INTO erp_rpa_feedback_snapshot (
-                    snapshot_hour, captured_at, product_count,
-                    enabled_task_count, status_counts_json,
-                    task_counts_json, created_at, updated_at
-                )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                ON DUPLICATE KEY UPDATE
-                    captured_at=VALUES(captured_at),
-                    product_count=VALUES(product_count),
-                    enabled_task_count=VALUES(enabled_task_count),
-                    status_counts_json=VALUES(status_counts_json),
-                    task_counts_json=VALUES(task_counts_json),
-                    updated_at=VALUES(updated_at)
+                DELETE FROM erp_rpa_feedback_snapshot_v3
+                WHERE snapshot_hour=%s
                 """,
-                (
-                    snapshot_hour,
-                    current,
-                    payload["product_count"],
-                    payload["enabled_task_count"],
-                    status_counts_json,
-                    task_counts_json,
-                    current,
-                    current,
-                ),
+                (snapshot_hour,),
             )
+            for group in groups:
+                status_counts = group["status_counts"]
+                waiting_counts = group["task_waiting_counts"]
+                cursor.execute(
+                    """
+                    INSERT INTO erp_rpa_feedback_snapshot_v3 (
+                        snapshot_hour, captured_at, import_date,
+                        owner_name, department, group_name,
+                        product_count, enabled_task_count,
+                        success_count, failed_count, manual_count,
+                        waiting_count, ai_listing_waiting_count,
+                        upload_store_waiting_count,
+                        restock_test_waiting_count, ad_waiting_count,
+                        upload_video_waiting_count, no_feedback_count,
+                        waiting_over_5d_count, manual_over_3d_count,
+                        created_at, updated_at
+                    )
+                    VALUES (
+                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+                    )
+                    """,
+                    (
+                        snapshot_hour,
+                        current,
+                        group["import_date"],
+                        group["owner_name"],
+                        group["department"],
+                        group["group_name"],
+                        group["product_count"],
+                        group["enabled_task_count"],
+                        status_counts["success"],
+                        status_counts["failed"],
+                        status_counts["manual"],
+                        status_counts["waiting"],
+                        waiting_counts["aiListing"],
+                        waiting_counts["uploadStore"],
+                        waiting_counts["restockTest"],
+                        waiting_counts["adOpen"],
+                        waiting_counts["uploadVideo"],
+                        group["no_feedback_count"],
+                        group["waiting_over_5d_count"],
+                        group["manual_over_3d_count"],
+                        current,
+                        current,
+                    ),
+                )
         connection.commit()
     finally:
         connection.close()
     return {
         "snapshot_hour": snapshot_hour.strftime("%Y-%m-%d %H:%M:%S"),
         "captured_at": current.strftime("%Y-%m-%d %H:%M:%S"),
-        **payload,
+        "scope_count": len(groups),
+        "product_count": sum(item["product_count"] for item in groups),
+        "enabled_task_count": sum(
+            item["enabled_task_count"] for item in groups
+        ),
     }
 
 
@@ -8498,12 +9102,18 @@ def list_rpa_feedback_history(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT snapshot_hour, captured_at, product_count,
-                       enabled_task_count, status_counts_json,
-                       task_counts_json
-                FROM erp_rpa_feedback_snapshot
+                SELECT snapshot_hour, captured_at, import_date,
+                       owner_name, department, group_name,
+                       product_count, enabled_task_count,
+                       success_count, failed_count, manual_count,
+                       waiting_count, ai_listing_waiting_count,
+                       upload_store_waiting_count,
+                       restock_test_waiting_count, ad_waiting_count,
+                       upload_video_waiting_count, no_feedback_count,
+                       waiting_over_5d_count, manual_over_3d_count
+                FROM erp_rpa_feedback_snapshot_v3
                 WHERE captured_at >= %s AND captured_at <= %s
-                ORDER BY captured_at
+                ORDER BY captured_at, import_date, owner_name
                 """,
                 (start, end),
             )
@@ -8513,14 +9123,6 @@ def list_rpa_feedback_history(
 
     snapshots = []
     for row in rows:
-        try:
-            status_counts = json.loads(row.get("status_counts_json") or "{}")
-        except (TypeError, ValueError):
-            status_counts = {}
-        try:
-            task_counts = json.loads(row.get("task_counts_json") or "{}")
-        except (TypeError, ValueError):
-            task_counts = {}
         snapshots.append(
             {
                 "snapshotHour": (
@@ -8537,15 +9139,51 @@ def list_rpa_feedback_history(
                 "enabledTaskCount": int(
                     row.get("enabled_task_count") or 0
                 ),
-                "statusCounts": status_counts,
-                "taskCounts": task_counts,
+                "importDate": (
+                    row["import_date"].strftime("%Y-%m-%d")
+                    if hasattr(row.get("import_date"), "strftime")
+                    else str(row.get("import_date") or "")
+                ),
+                "ownerName": str(row.get("owner_name") or ""),
+                "department": str(row.get("department") or ""),
+                "groupName": str(row.get("group_name") or ""),
+                "statusCounts": {
+                    "success": int(row.get("success_count") or 0),
+                    "failed": int(row.get("failed_count") or 0),
+                    "manual": int(row.get("manual_count") or 0),
+                    "waiting": int(row.get("waiting_count") or 0),
+                },
+                "taskWaitingCounts": {
+                    "aiListing": int(
+                        row.get("ai_listing_waiting_count") or 0
+                    ),
+                    "uploadStore": int(
+                        row.get("upload_store_waiting_count") or 0
+                    ),
+                    "restockTest": int(
+                        row.get("restock_test_waiting_count") or 0
+                    ),
+                    "adOpen": int(row.get("ad_waiting_count") or 0),
+                    "uploadVideo": int(
+                        row.get("upload_video_waiting_count") or 0
+                    ),
+                },
+                "noFeedbackCount": int(
+                    row.get("no_feedback_count") or 0
+                ),
+                "waitingOver5dCount": int(
+                    row.get("waiting_over_5d_count") or 0
+                ),
+                "manualOver3dCount": int(
+                    row.get("manual_over_3d_count") or 0
+                ),
             }
         )
     return {
         "start": start.strftime("%Y-%m-%d %H:%M:%S"),
         "end": end.strftime("%Y-%m-%d %H:%M:%S"),
         "snapshots": snapshots,
-        "tasks": rpa_task_catalog(),
+        "tasks": rpa_summary_task_catalog(),
     }
 
 
@@ -8866,7 +9504,7 @@ class Handler(BaseHTTPRequestHandler):
                                    p.ai_listing_candidates_json
                             {product_from}
                             {product_where}
-                            ORDER BY p.id DESC
+                            ORDER BY p.id ASC
                             """,
                             product_params,
                         )
@@ -8910,7 +9548,7 @@ class Handler(BaseHTTPRequestHandler):
                                    g.last_error AS ai_listing_task_error
                             {product_from}
                             {product_where}
-                            ORDER BY p.id DESC
+                            ORDER BY p.id ASC
                             LIMIT %s OFFSET %s
                             """,
                             (*product_params, page_size, offset),
@@ -8973,6 +9611,116 @@ class Handler(BaseHTTPRequestHandler):
                         )
                         self._send_json(200, [serialize_sample_listing(row) for row in cursor.fetchall()])
                         return
+                    if path == "/api/amazon-import-items/":
+                        raw_batch_id = query.get("batch_id", [""])[0].strip()
+                        if not raw_batch_id.isdigit():
+                            raise ImportValidationError("批次 ID 格式错误")
+                        batch_id = int(raw_batch_id)
+                        result_filter = query.get(
+                            "result", ["all"]
+                        )[0].strip()
+                        result_filter = {
+                            "全部": "all",
+                            "新增": "created",
+                            "更新": "updated",
+                            "失败": "failed",
+                        }.get(result_filter, result_filter)
+                        if result_filter not in {
+                            "all",
+                            "created",
+                            "updated",
+                            "failed",
+                        }:
+                            raise ImportValidationError("导入明细类型不支持")
+
+                        clauses = ["batch_id=%s"]
+                        params = [batch_id]
+                        if result_filter != "all":
+                            clauses.append("outcome=%s")
+                            params.append(result_filter)
+                        where = " AND ".join(clauses)
+                        cursor.execute(
+                            f"""
+                            SELECT COUNT(*)
+                            FROM erp_amazon_import_item
+                            WHERE {where}
+                            """,
+                            params,
+                        )
+                        total = int(cursor.fetchone()["COUNT(*)"] or 0)
+                        cursor.execute(
+                            f"""
+                            SELECT id, batch_id, product_id, excel_row,
+                                   outcome, msku, store, row_json, created_at
+                            FROM erp_amazon_import_item
+                            WHERE {where}
+                            ORDER BY excel_row ASC, id ASC
+                            LIMIT %s OFFSET %s
+                            """,
+                            (*params, page_size, offset),
+                        )
+                        item_rows = cursor.fetchall()
+                        failed_row_numbers = [
+                            int(row["excel_row"])
+                            for row in item_rows
+                            if row["outcome"] == "failed"
+                        ]
+                        error_map: dict[int, list[dict]] = {}
+                        if failed_row_numbers:
+                            placeholders = ", ".join(
+                                ["%s"] * len(failed_row_numbers)
+                            )
+                            cursor.execute(
+                                f"""
+                                SELECT excel_row, field, message
+                                FROM erp_amazon_import_error
+                                WHERE batch_id=%s
+                                  AND excel_row IN ({placeholders})
+                                ORDER BY id ASC
+                                """,
+                                (batch_id, *failed_row_numbers),
+                            )
+                            for error in cursor.fetchall():
+                                error_map.setdefault(
+                                    int(error["excel_row"]), []
+                                ).append({
+                                    "column": excel_column_for_field(
+                                        error["field"]
+                                    ),
+                                    "field": error["field"],
+                                    "message": error["message"],
+                                })
+                        results = []
+                        for item in item_rows:
+                            try:
+                                import_data = json.loads(
+                                    item.get("row_json") or "{}"
+                                )
+                            except (TypeError, ValueError):
+                                import_data = {}
+                            results.append({
+                                "id": item["id"],
+                                "batch_id": item["batch_id"],
+                                "product_id": item["product_id"],
+                                "row_number": item["excel_row"],
+                                "outcome": item["outcome"],
+                                "msku": item["msku"],
+                                "store": item["store"],
+                                "data": import_data,
+                                "errors": error_map.get(
+                                    int(item["excel_row"]), []
+                                ),
+                            })
+                        self._send_json(
+                            200,
+                            {
+                                "count": total,
+                                "page": page,
+                                "page_size": page_size,
+                                "results": results,
+                            },
+                        )
+                        return
                     if path == "/api/amazon-import-batches/":
                         cursor.execute("SELECT COUNT(*) FROM erp_amazon_import_batch")
                         total = int(cursor.fetchone()["COUNT(*)"] or 0)
@@ -9010,7 +9758,15 @@ class Handler(BaseHTTPRequestHandler):
                                 "SELECT * FROM erp_amazon_import_error ORDER BY id DESC LIMIT %s OFFSET %s",
                                 (page_size, offset),
                             )
-                        rows = cursor.fetchall()
+                        rows = [
+                            {
+                                **row,
+                                "column": excel_column_for_field(
+                                    row["field"]
+                                ),
+                            }
+                            for row in cursor.fetchall()
+                        ]
                         self._send_json(
                             200,
                             {
@@ -9174,6 +9930,53 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(200, task)
                 return
 
+            if path.startswith("/api/amazon-products/") and path.endswith("/edit/"):
+                operator = require_permission(self, "online.update")
+                raw_product_id = path[
+                    len("/api/amazon-products/") : -len("/edit/")
+                ].strip("/")
+                if not raw_product_id.isdigit():
+                    raise ImportValidationError("商品 ID 格式错误")
+                product_id = int(raw_product_id)
+                payload = read_json_body(self, "未收到商品编辑数据")
+                result = save_product_summary_data(
+                    product_id,
+                    payload,
+                    lambda cursor: enqueue_online_audit(
+                        cursor,
+                        self,
+                        operator,
+                        "online_product_edit",
+                        "amazon_product",
+                        product_id,
+                    ),
+                )
+                self._send_json(200, result)
+                return
+
+            if path.startswith("/api/amazon-products/") and path.endswith("/delete/"):
+                operator = require_permission(self, "online.update")
+                raw_product_id = path[
+                    len("/api/amazon-products/") : -len("/delete/")
+                ].strip("/")
+                if not raw_product_id.isdigit():
+                    raise ImportValidationError("商品 ID 格式错误")
+                product_id = int(raw_product_id)
+                result = delete_product_summary(
+                    product_id,
+                    lambda cursor: enqueue_online_audit(
+                        cursor,
+                        self,
+                        operator,
+                        "online_product_delete",
+                        "amazon_product",
+                        product_id,
+                        detail=raw_product_id,
+                    ),
+                )
+                self._send_json(200, result)
+                return
+
             if path.startswith("/api/amazon-products/") and path.endswith("/sample-source/"):
                 operator = require_permission(self, "online.update")
                 raw_product_id = path[
@@ -9301,7 +10104,7 @@ class Handler(BaseHTTPRequestHandler):
                 ].strip("/")
                 if not raw_product_id.isdigit():
                     raise ImportValidationError("商品 ID 格式错误")
-                payload = read_json_body(self, "未收到发补货测试开关值")
+                payload = read_json_body(self, "未收到发补货开关值")
                 value = str(
                     payload.get("restock_test")
                     or payload.get("value")
@@ -9449,7 +10252,31 @@ class Handler(BaseHTTPRequestHandler):
                         "online_ad_open_reset",
                         "amazon_product",
                         raw_product_id,
-                        detail=campaign_type,
+                        detail=campaign_type or "全部",
+                    ),
+                )
+                self._send_json(200, result)
+                return
+
+            if path.startswith("/api/amazon-products/") and path.endswith("/ad-open-keywords/"):
+                operator = require_permission(self, "online.update")
+                raw_product_id = path[
+                    len("/api/amazon-products/") : -len("/ad-open-keywords/")
+                ].strip("/")
+                if not raw_product_id.isdigit():
+                    raise ImportValidationError("商品 ID 格式错误")
+                product_id = int(raw_product_id)
+                payload = read_json_body(self, "未收到 Listing 关键词")
+                result = save_product_ad_open_keywords(
+                    product_id,
+                    payload.get("keywords"),
+                    lambda cursor: enqueue_online_audit(
+                        cursor,
+                        self,
+                        operator,
+                        "online_ad_open_keywords_update",
+                        "amazon_product",
+                        product_id,
                     ),
                 )
                 self._send_json(200, result)
@@ -9696,6 +10523,17 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     init_db()
     verify_online_schema()
+    try:
+        backfilled_items = backfill_amazon_import_items()
+        if any(backfilled_items.values()):
+            print(
+                "Backfilled import items: "
+                f"{backfilled_items['product_items']} product row(s), "
+                f"{backfilled_items['failed_items']} failed row(s)",
+                flush=True,
+            )
+    except Exception:
+        traceback.print_exc()
     try:
         queued_m3u8_jobs = backfill_missing_m3u8_jobs()
         if queued_m3u8_jobs:

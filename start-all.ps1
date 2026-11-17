@@ -24,6 +24,17 @@ function Test-HttpReady([string]$Url) {
   }
 }
 
+function Wait-HttpReady([string]$Url, [int]$TimeoutSeconds = 30) {
+  $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+  while ((Get-Date) -lt $deadline) {
+    if (Test-HttpReady $Url) {
+      return $true
+    }
+    Start-Sleep -Milliseconds 500
+  }
+  return $false
+}
+
 function Stop-ProcessOnPort(
   [int]$Port,
   [string]$CommandLinePattern,
@@ -62,6 +73,7 @@ function Read-KeyValueFile([string]$Path) {
 $backendEnv = Read-KeyValueFile (Join-Path $backendDir ".env")
 $dbHost = if ($backendEnv["DB_HOST"]) { $backendEnv["DB_HOST"] } else { "127.0.0.1" }
 $dbPort = if ($backendEnv["DB_PORT"]) { [int]$backendEnv["DB_PORT"] } else { 3306 }
+$onlinePort = if ($backendEnv["ERP_IMPORT_PORT"]) { [int]$backendEnv["ERP_IMPORT_PORT"] } else { 8003 }
 $dbIsLocal = $dbHost -in @("127.0.0.1", "localhost", "::1")
 if ($dbIsLocal -and $dbPort -ne 3306 -and -not (Test-PortListening $dbPort)) {
   Write-Host "Database tunnel is required on 127.0.0.1:$dbPort."
@@ -113,21 +125,20 @@ if (-not (Test-PortListening 5173)) {
 
 $env:SKIP_ONLINE_MIGRATE = '1'
 if (
-  (Test-PortListening 8003) -and
-  -not (Test-HttpReady "http://127.0.0.1:8003/api/health/")
+  (Test-PortListening $onlinePort) -and
+  -not (Test-HttpReady "http://127.0.0.1:$onlinePort/api/health/")
 ) {
-  Stop-ProcessOnPort 8003 "*amazon_import_service.py*" "online service"
+  Stop-ProcessOnPort $onlinePort "*amazon_import_service.py*" "online service"
 }
 & (Join-Path $backendDir 'services\amazon\start_amazon_import_service.ps1')
 Remove-Item Env:SKIP_ONLINE_MIGRATE -ErrorAction SilentlyContinue
 
-Start-Sleep -Seconds 2
 $services = @(
   [PSCustomObject]@{ Name = 'Backend'; Port = 8000; Url = 'http://127.0.0.1:8000/api/health/' },
   [PSCustomObject]@{ Name = 'Frontend'; Port = 5173; Url = 'http://127.0.0.1:5173' },
-  [PSCustomObject]@{ Name = 'Online service'; Port = 8003; Url = 'http://127.0.0.1:8003/api/health/' }
+  [PSCustomObject]@{ Name = 'Online service'; Port = $onlinePort; Url = "http://127.0.0.1:$onlinePort/api/health/" }
 )
 foreach ($service in $services) {
-  $state = if (Test-HttpReady $service.Url) { 'healthy' } else { 'failed' }
+  $state = if (Wait-HttpReady $service.Url) { 'healthy' } else { 'failed' }
   Write-Output ("{0} {1}: {2}" -f $service.Name, $service.Url, $state)
 }

@@ -2,7 +2,9 @@
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   computed,
+  onActivated,
   onBeforeUnmount,
+  onDeactivated,
   onMounted,
   reactive,
   ref,
@@ -11,6 +13,7 @@ import {
 } from "vue";
 
 import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
+import { productFilterConfig } from "./filter-config";
 import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
@@ -40,17 +43,15 @@ const searchText = ref("");
 const batchSearchApplied = ref("");
 const switchLoading = reactive({});
 const resetLoading = reactive({});
+const componentActive = ref(true);
 let refreshTimer = null;
 
-const filterConfig = [
-  { key: "importDate", label: "导入日期", width: "110px" },
-  { key: "ownerName", label: "归属人", width: "90px" },
-  { key: "store", label: "店铺", width: "100px" },
+const filterConfig = productFilterConfig([
   { key: "productType", label: "新/老品", width: "90px" },
   { key: "uploadVideo", label: "上传视频开关", width: "112px" },
-  { key: "m3u8Status", label: "m3u8", width: "88px" },
+  { key: "m3u8Status", label: "视频链接", width: "88px" },
   { key: "restockResult", label: "发补货结果", width: "105px" },
-];
+]);
 const searchOptions = [
   { label: "MSKU", value: "msku" },
   { label: "ASIN", value: "asin" },
@@ -58,7 +59,10 @@ const searchOptions = [
 const filterGetters = {
   importDate: (row) => formatDateOnly(row.date_time),
   ownerName: (row) => row.owner_name,
+  department: (row) => row.department,
+  groupName: (row) => row.group_name,
   store: (row) => row.store,
+  country: (row) => row.country,
   productType: (row) => row.product_type,
   uploadVideo: (row) => row.upload_video || "关",
   m3u8Status: (row) => (text(row.m3u8_url) ? "有" : "无"),
@@ -89,7 +93,10 @@ const filterOptions = computed(() => {
     rows.map((row) => ({
       importDate: row.importDate,
       ownerName: row.ownerName,
+      department: row.department,
+      groupName: row.groupName,
       store: row.store,
+      country: row.country,
       productType: row.productType,
       uploadVideo: row.uploadVideo || "关",
       m3u8Status: row.m3u8Status || "无",
@@ -118,7 +125,10 @@ function emptyFilters() {
   return {
     importDate: "",
     ownerName: "",
+    department: "",
+    groupName: "",
     store: "",
+    country: "",
     productType: "",
     uploadVideo: "",
     m3u8Status: "",
@@ -163,6 +173,9 @@ function uploadVideoRecordMeta(row) {
   ) {
     return { label: "已上传", type: "success" };
   }
+  if (normalized === "partial") {
+    return { label: "部分成功", type: "warning" };
+  }
   if (result.includes("失败") || normalized === "failed") {
     return {
       label: normalized === "failed" ? "上传失败" : result,
@@ -177,11 +190,11 @@ function imageScrapeLabel(value) {
   return (
     {
       idle: "未抓取",
-      pending: "等待抓取",
+      pending: "待抓取",
       running: "抓取中",
-      success: "抓取成功",
+      success: "成功",
       partial: "部分成功",
-      failed: "抓取失败",
+      failed: "失败",
     }[status] || status || "未抓取"
   );
 }
@@ -222,8 +235,8 @@ function videoCondition(row) {
   if (!text(row.m3u8_url)) {
     reasons.push(
       {
-        pending: "等待原链接抓取 m3u8_url",
-        running: "正在原链接抓取 m3u8_url",
+        pending: "等待原链接抓取视频链接",
+        running: "正在原链接抓取视频链接",
         failed: "原链接抓取失败，无法确认视频来源",
       }[row.image_scrape_status] || "原链接抓取尚未完成",
     );
@@ -368,7 +381,10 @@ watch(filterSignature, () => {
   emit("filterChange", {
     import_date: filterState.importDate || undefined,
     owner_name: filterState.ownerName || undefined,
+    department: filterState.department || undefined,
+    group_name: filterState.groupName || undefined,
     store: filterState.store || undefined,
+    country: filterState.country || undefined,
     product_type: filterState.productType || undefined,
     upload_video: filterState.uploadVideo || undefined,
     m3u8_status: filterState.m3u8Status || undefined,
@@ -381,8 +397,8 @@ watch(filterSignature, () => {
 });
 
 watch(
-  () => props.products,
-  (rows) => {
+  [() => props.products, componentActive],
+  ([rows, isActive]) => {
     if (refreshTimer) {
       clearInterval(refreshTimer);
       refreshTimer = null;
@@ -393,14 +409,22 @@ watch(
         (row.restock_test === "开" &&
           restockResultLabel(row) === "未测试"),
     );
-    if (waiting) {
+    if (isActive && waiting) {
       refreshTimer = setInterval(() => {
         if (document.visibilityState !== "hidden") emit("refresh");
-      }, 5000);
+      }, 10000);
     }
   },
   { immediate: true },
 );
+
+onActivated(() => {
+  componentActive.value = true;
+});
+
+onDeactivated(() => {
+  componentActive.value = false;
+});
 
 onMounted(async () => {
   try {
@@ -434,6 +458,7 @@ onBeforeUnmount(() => {
     />
 
     <el-table
+      v-online-row-selection
       :data="products"
       row-key="id"
       height="100%"
@@ -443,6 +468,11 @@ onBeforeUnmount(() => {
       class="upload-video-table"
       empty-text="暂无上传视频数据"
     >
+      <el-table-column label="ID" width="72" fixed="left" align="center">
+        <template #default="{ row }">
+          {{ row.id }}
+        </template>
+      </el-table-column>
       <el-table-column label="导入日期" fixed="left">
         <template #default="{ row }">
           {{ formatDateOnly(row.date_time) || "-" }}
@@ -458,9 +488,29 @@ onBeforeUnmount(() => {
           <AmazonUploadStoreCell :text="row.owner_name" :width="220" />
         </template>
       </el-table-column>
+      <el-table-column label="部门">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell :text="row.department" :width="220" />
+        </template>
+      </el-table-column>
+      <el-table-column label="组名" align="center">
+        <template #default="{ row }">
+          {{ row.group_name || "-" }}
+        </template>
+      </el-table-column>
       <el-table-column label="店铺">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.store" :width="300" />
+        </template>
+      </el-table-column>
+      <el-table-column label="国家">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell :text="row.country" :width="180" />
+        </template>
+      </el-table-column>
+      <el-table-column label="站点" align="center">
+        <template #default="{ row }">
+          {{ row.site || "-" }}
         </template>
       </el-table-column>
       <el-table-column label="英文核心关键词">
@@ -474,6 +524,15 @@ onBeforeUnmount(() => {
       <el-table-column label="新/老品">
         <template #default="{ row }">
           {{ row.product_type || "-" }}
+        </template>
+      </el-table-column>
+      <el-table-column label="ASIN">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell
+            :text="row.restock_test_asin"
+            :width="260"
+            mono
+          />
         </template>
       </el-table-column>
       <el-table-column label="原链接网址">
@@ -496,7 +555,7 @@ onBeforeUnmount(() => {
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="m3u8_url">
+      <el-table-column label="视频链接">
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="row.m3u8_url"
@@ -520,15 +579,6 @@ onBeforeUnmount(() => {
           >
             {{ restockResultLabel(row) }}
           </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="发补货 ASIN">
-        <template #default="{ row }">
-          <AmazonUploadStoreCell
-            :text="row.restock_test_asin"
-            :width="260"
-            mono
-          />
         </template>
       </el-table-column>
       <el-table-column label="自动开启条件">
@@ -578,7 +628,7 @@ onBeforeUnmount(() => {
           />
         </template>
       </el-table-column>
-      <el-table-column label="上传记录">
+      <el-table-column label="上传结果">
         <template #default="{ row }">
           <div class="upload-video-record-cell">
             <el-tag

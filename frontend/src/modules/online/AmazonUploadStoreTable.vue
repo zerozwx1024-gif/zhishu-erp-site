@@ -3,7 +3,9 @@ import { WarningFilled } from "@element-plus/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   computed,
+  onActivated,
   onBeforeUnmount,
+  onDeactivated,
   onMounted,
   reactive,
   ref,
@@ -13,6 +15,7 @@ import {
 
 import { useAuthStore } from "@/modules/auth/auth.store";
 import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
+import { productFilterConfig } from "./filter-config";
 import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
@@ -47,16 +50,13 @@ const emit = defineEmits([
 ]);
 const auth = useAuthStore();
 const canManageOnline = computed(() => auth.hasPermission("online.update"));
-const uploadFilterConfig = [
-  { key: "importDate", label: "导入日期", width: "110px" },
-  { key: "ownerName", label: "归属人", width: "90px" },
-  { key: "store", label: "店铺", width: "90px" },
+const uploadFilterConfig = productFilterConfig([
   { key: "uploadStore", label: "上传开关", width: "90px" },
   { key: "imageScrape", label: "图片抓取", width: "90px" },
   { key: "canUpload", label: "上传条件", width: "102px" },
-  { key: "uploadResult", label: "上传记录", width: "102px" },
+  { key: "uploadResult", label: "上传结果", width: "102px" },
   { key: "importStatus", label: "导入状态", width: "90px" },
-];
+]);
 const uploadSearchOptions = [
   { label: "MSKU", value: "msku" },
   { label: "类目节点", value: "category_node" },
@@ -65,7 +65,10 @@ const uploadSearchOptions = [
 const filterState = reactive({
   importDate: "",
   ownerName: "",
+  department: "",
+  groupName: "",
   store: "",
+  country: "",
   importStatus: "",
   uploadStore: "",
   imageScrape: "",
@@ -113,9 +116,16 @@ const adjustForm = reactive({
   weightG: "",
   originalLink: "",
   imageLinks: ["", "", "", "", "", "", "", "", ""],
+  listingTitle: "",
+  listingBullets: ["", "", "", "", ""],
+  listingKeywords: "",
 });
 const adjustIsOldProduct = computed(
   () => adjustProduct.value?.product_type === "老品",
+);
+const adjustListing = computed(() => uploadListing(adjustProduct.value));
+const adjustHasListing = computed(() =>
+  Boolean(adjustListing.value),
 );
 const hasWaitingImages = computed(() =>
   props.products.some((row) =>
@@ -130,25 +140,34 @@ const hasWaitingUploads = computed(() =>
       uploadCheck(row).allowed,
   ),
 );
+const componentActive = ref(true);
 
 watch(
-  [hasWaitingImages, hasWaitingUploads],
-  ([waitingImages, waitingUploads]) => {
+  [hasWaitingImages, hasWaitingUploads, componentActive],
+  ([waitingImages, waitingUploads, isActive]) => {
     if (refreshTimer) {
       clearInterval(refreshTimer);
       refreshTimer = null;
     }
-    if (waitingImages || waitingUploads) {
+    if (isActive && (waitingImages || waitingUploads)) {
       refreshTimer = setInterval(
         () => {
           if (document.visibilityState !== "hidden") emit("refresh");
         },
-        waitingImages ? 2500 : 5000,
+        waitingImages ? 5000 : 10000,
       );
     }
   },
   { immediate: true },
 );
+
+onActivated(() => {
+  componentActive.value = true;
+});
+
+onDeactivated(() => {
+  componentActive.value = false;
+});
 
 onBeforeUnmount(() => {
   if (refreshTimer) clearInterval(refreshTimer);
@@ -219,6 +238,8 @@ function imageScrapeMeta(row) {
 
 function openAdjustDialog(row) {
   const images = Array.isArray(row.image_links) ? row.image_links : [];
+  const listing = uploadListing(row);
+  const listingPoints = bulletsOf(listing);
   adjustProduct.value = row;
   adjustTab.value = "attributes";
   adjustForm.brand = text(row.brand);
@@ -233,6 +254,12 @@ function openAdjustDialog(row) {
     { length: 9 },
     (_, index) => text(images[index]),
   );
+  adjustForm.listingTitle = text(listing?.title);
+  adjustForm.listingBullets = Array.from(
+    { length: 5 },
+    (_, index) => text(listingPoints[index]),
+  );
+  adjustForm.listingKeywords = keywordsOf(row).join("、");
   adjustDialogVisible.value = true;
 }
 
@@ -262,6 +289,25 @@ async function saveAdjustData() {
     adjustTab.value = "images";
     return;
   }
+  const listingTitle = text(adjustForm.listingTitle);
+  const listingBullets = adjustForm.listingBullets.map((item) =>
+    text(item),
+  );
+  const listingKeywords = adjustForm.listingKeywords
+    .split(/\r?\n|、|，|,/)
+    .map((item) => text(item))
+    .filter(Boolean);
+  const hasListingInput =
+    Boolean(listingTitle) ||
+    listingBullets.some(Boolean) ||
+    listingKeywords.length > 0;
+  const shouldSaveListing =
+    adjustHasListing.value || hasListingInput;
+  if (shouldSaveListing && !listingTitle) {
+    ElMessage.warning("Listing 标题不能为空");
+    adjustTab.value = "listing";
+    return;
+  }
 
   let payload;
   try {
@@ -276,6 +322,16 @@ async function saveAdjustData() {
       ...(oldProduct
         ? { original_link: originalLink }
         : { image_links: imageLinks }),
+      ...(shouldSaveListing
+        ? {
+            listing: {
+              brand: text(adjustForm.brand),
+              title: listingTitle,
+              bullets: listingBullets,
+              keywords: listingKeywords,
+            },
+          }
+        : {}),
     };
   } catch (error) {
     ElMessage.warning(error.message);
@@ -289,8 +345,8 @@ async function saveAdjustData() {
     adjustDialogVisible.value = false;
     ElMessage.success(
       oldProduct
-        ? "原链接已保存，图片抓取任务已创建"
-        : "新品的图片链接已保存",
+        ? "调整数据已保存，图片抓取任务已创建"
+        : "调整数据已保存",
     );
     emit("refresh");
   } catch (error) {
@@ -497,6 +553,9 @@ function uploadRecordMeta(row) {
   if (["已上传", "上传成功", "success"].includes(normalized)) {
     return { label: "已上传", type: "success" };
   }
+  if (normalized === "partial") {
+    return { label: "部分成功", type: "warning" };
+  }
   if (result.includes("失败") || normalized === "failed") {
     return { label: normalized === "failed" ? "上传失败" : result, type: "danger" };
   }
@@ -519,7 +578,10 @@ function uploadFilterResult(value) {
 const uploadFilterGetters = {
   importDate: (row) => formatDateOnly(row.date_time),
   ownerName: (row) => row.owner_name,
+  department: (row) => row.department,
+  groupName: (row) => row.group_name,
   store: (row) => row.store,
+  country: (row) => row.country,
   importStatus: (row) => row.import_status,
   uploadStore: (row) => row.upload_store,
   imageScrape: (row) => imageScrapeMeta(row).label,
@@ -555,6 +617,12 @@ const filterOptions = computed(() => {
   }
   const normalizedRemoteRows = remoteRows.map((row) => ({
     ...row,
+    department: row.department,
+    groupName: row.groupName,
+    country: row.country,
+    imageScrape: imageScrapeMeta({
+      image_scrape_status: row.imageScrape,
+    }).label,
     uploadResult: uploadFilterResult(row.uploadResult),
   }));
   return buildFacetedFilterOptions(
@@ -592,7 +660,10 @@ watch(filterSignature, () => {
   emit("filterChange", {
     import_date: filterState.importDate || undefined,
     owner_name: filterState.ownerName || undefined,
+    department: filterState.department || undefined,
+    group_name: filterState.groupName || undefined,
     store: filterState.store || undefined,
+    country: filterState.country || undefined,
     brand: filterState.brand || undefined,
     import_status: filterState.importStatus || undefined,
     upload_store: filterState.uploadStore || undefined,
@@ -639,6 +710,7 @@ const pagedRows = computed(() => props.products);
       @reset="resetFilters"
     />
     <el-table
+      v-online-row-selection
       :data="pagedRows"
       row-key="id"
       height="100%"
@@ -648,6 +720,11 @@ const pagedRows = computed(() => props.products);
       class="upload-store-table"
       empty-text="暂无商品数据"
     >
+      <el-table-column label="ID" width="72" fixed="left" align="center">
+        <template #default="{ row }">
+          {{ row.id }}
+        </template>
+      </el-table-column>
       <el-table-column label="导入日期" fixed="left">
         <template #default="{ row }">
           <AmazonUploadStoreCell
@@ -681,9 +758,29 @@ const pagedRows = computed(() => props.products);
           <AmazonUploadStoreCell :text="row.owner_name" :width="220" />
         </template>
       </el-table-column>
+      <el-table-column label="部门">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell :text="row.department" :width="220" />
+        </template>
+      </el-table-column>
+      <el-table-column label="组名" align="center">
+        <template #default="{ row }">
+          {{ row.group_name || "-" }}
+        </template>
+      </el-table-column>
       <el-table-column label="店铺">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.store" :width="300" />
+        </template>
+      </el-table-column>
+      <el-table-column label="国家">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell :text="row.country" :width="180" />
+        </template>
+      </el-table-column>
+      <el-table-column label="站点" align="center">
+        <template #default="{ row }">
+          {{ row.site || "-" }}
         </template>
       </el-table-column>
       <el-table-column label="货币" align="center">
@@ -854,7 +951,7 @@ const pagedRows = computed(() => props.products);
           />
         </template>
       </el-table-column>
-      <el-table-column label="上传记录">
+      <el-table-column label="上传结果">
         <template #default="{ row }">
           <div class="upload-store-record-cell">
             <el-tag :type="uploadRecordMeta(row).type" effect="plain">
@@ -972,6 +1069,50 @@ const pagedRows = computed(() => props.products);
                 </el-form-item>
               </div>
             </template>
+          </el-tab-pane>
+
+          <el-tab-pane label="Listing 数据" name="listing">
+            <el-alert
+              v-if="!adjustHasListing"
+              title="当前商品尚无 Listing 数据，可在本页补充并保存。"
+              type="info"
+              :closable="false"
+              show-icon
+            />
+            <el-alert
+              v-else
+              title="保存后会使用调整后的 Listing 数据，并清空当前上传结果和视频上传结果。"
+              type="info"
+              :closable="false"
+              show-icon
+              class="upload-store-listing-alert"
+            />
+            <el-form-item label="标题">
+              <el-input
+                v-model="adjustForm.listingTitle"
+                type="textarea"
+                :rows="2"
+              />
+            </el-form-item>
+            <el-form-item
+              v-for="(_, index) in adjustForm.listingBullets"
+              :key="`adjust-bullet-${index}`"
+              :label="`五点${index + 1}`"
+            >
+              <el-input
+                v-model="adjustForm.listingBullets[index]"
+                type="textarea"
+                :rows="2"
+              />
+            </el-form-item>
+            <el-form-item label="ST 词">
+              <el-input
+                v-model="adjustForm.listingKeywords"
+                type="textarea"
+                :rows="3"
+                placeholder="多个关键词可用顿号、逗号或换行分隔"
+              />
+            </el-form-item>
           </el-tab-pane>
         </el-tabs>
       </el-form>

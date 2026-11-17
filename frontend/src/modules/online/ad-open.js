@@ -164,6 +164,15 @@ export function adOpenFeedbackTime(row, campaign) {
 export function adOpenFeedbackMeta(row, campaign) {
   const feedback = adOpenFeedback(row, campaign);
   if (!feedback) return { label: "", type: "info", hasValue: false };
+  const englishLabel = {
+    success: { label: "成功", type: "success" },
+    partial: { label: "部分成功", type: "warning" },
+    failed: { label: "失败", type: "danger" },
+    idle: { label: "未开始", type: "info" },
+  }[feedback.toLowerCase()];
+  if (englishLabel) {
+    return { ...englishLabel, hasValue: true };
+  }
   if (/失败|错误/.test(feedback)) {
     return { label: feedback, type: "danger", hasValue: true };
   }
@@ -174,6 +183,14 @@ export function adOpenFeedbackMeta(row, campaign) {
     return { label: feedback, type: "success", hasValue: true };
   }
   return { label: feedback, type: "info", hasValue: true };
+}
+
+export function adOpenRowHasFeedback(row) {
+  return (
+    AD_OPEN_CAMPAIGNS.some(
+      (campaign) => adOpenFeedbackMeta(row, campaign).hasValue,
+    ) || Boolean(String(row?.ad_open_feedback || "").trim())
+  );
 }
 
 export function adOpenCanReset(row, campaign) {
@@ -267,9 +284,8 @@ export function buildAdOpenCondition(
 }
 
 export function adOpenKeywords(row) {
-  const selected = row?.ai_listing_selected;
-  const source = Array.isArray(selected?.keywords)
-    ? selected.keywords
+  const source = Array.isArray(row?.ad_open_keywords)
+    ? row.ad_open_keywords
     : [];
   const keywords = [];
   const seen = new Set();

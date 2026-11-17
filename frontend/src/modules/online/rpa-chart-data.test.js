@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   aggregateTaskStatusCounts,
+  aggregateFeedbackSnapshotRows,
   buildTaskStatusTotals,
   percentage,
+  summarizeFeedbackStatusCounts,
   sumOverallStatusCounts,
   sumTaskStateTotal,
 } from "./rpa-chart-data";
@@ -74,5 +76,67 @@ describe("RPA chart data", () => {
     ).toBe(7);
     expect(percentage(2, 8)).toBe(25);
     expect(percentage(2, 0)).toBe(0);
+  });
+
+  it("maps legacy chart states to the four visible feedback values", () => {
+    expect(
+      summarizeFeedbackStatusCounts({
+        manual: 2,
+        failed: 3,
+        blocked: 4,
+        running: 5,
+        waiting: 6,
+        success: 7,
+        disabled: 8,
+      }),
+    ).toEqual({
+      manual: 2,
+      failed: 3,
+      waiting: 15,
+      success: 7,
+    });
+  });
+
+  it("aggregates date-owner snapshots by hour", () => {
+    const result = aggregateFeedbackSnapshotRows([
+      {
+        snapshotHour: "2026-11-16 20:00:00",
+        capturedAt: "2026-11-16 20:01:00",
+        productCount: 2,
+        enabledTaskCount: 4,
+        statusCounts: { success: 1, failed: 1 },
+        taskWaitingCounts: { aiListing: 1, adOpen: 2 },
+        noFeedbackCount: 1,
+        waitingOver5dCount: 1,
+        manualOver3dCount: 0,
+      },
+      {
+        snapshotHour: "2026-11-16 20:00:00",
+        capturedAt: "2026-11-16 20:02:00",
+        productCount: 3,
+        enabledTaskCount: 6,
+        statusCounts: { manual: 1, waiting: 2 },
+        taskWaitingCounts: { aiListing: 2, adOpen: 1 },
+        noFeedbackCount: 2,
+        waitingOver5dCount: 2,
+        manualOver3dCount: 1,
+      },
+    ]);
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      productCount: 5,
+      enabledTaskCount: 10,
+      statusCounts: {
+        success: 1,
+        failed: 1,
+        manual: 1,
+        waiting: 2,
+      },
+      taskWaitingCounts: { aiListing: 3, adOpen: 3 },
+      noFeedbackCount: 3,
+      waitingOver5dCount: 3,
+      manualOver3dCount: 1,
+    });
   });
 });

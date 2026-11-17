@@ -111,6 +111,67 @@ RPA_TASK_DEFINITIONS = (
     },
 )
 
+SUMMARY_FEEDBACK_STATES = ("success", "failed", "manual", "waiting")
+SUMMARY_AD_TASK_KEYS = (
+    "spAutoFixed",
+    "spAutoPick",
+    "spManualAsin",
+    "spManualKeyword",
+    "sbVideo",
+    "sdAsin",
+    "sdAudience",
+)
+SUMMARY_TASK_GROUPS = (
+    {
+        "key": "aiListing",
+        "label": "AI生成Listing",
+        "task_keys": ("aiListing",),
+    },
+    {
+        "key": "uploadStore",
+        "label": "上传店铺",
+        "task_keys": ("uploadStore",),
+    },
+    {
+        "key": "restockTest",
+        "label": "发补货测试",
+        "task_keys": ("restockTest",),
+    },
+    {
+        "key": "adOpen",
+        "label": "广告",
+        "task_keys": SUMMARY_AD_TASK_KEYS,
+    },
+    {
+        "key": "uploadVideo",
+        "label": "视频-自动开启",
+        "task_keys": ("uploadVideo",),
+    },
+)
+SUMMARY_STATE_PRIORITY = ("manual", "failed", "waiting", "success")
+WAITING_RISK_HOURS = 5 * 24
+MANUAL_RISK_HOURS = 3 * 24
+
+
+def _summary_feedback_state(state: str) -> str | None:
+    if state == "success":
+        return "success"
+    if state == "failed":
+        return "failed"
+    if state == "manual":
+        return "manual"
+    if state in {"waiting", "running", "blocked", "disabled"}:
+        return "waiting"
+    return None
+
+
+def _combine_summary_states(states: list[str]) -> str | None:
+    available = set(states)
+    for state in SUMMARY_STATE_PRIORITY:
+        if state in available:
+            return state
+    return None
+
 
 def _text(value) -> str:
     return "" if value is None else str(value).strip()
@@ -166,14 +227,22 @@ def _has_listing_data(row: dict) -> bool:
 def _ai_listing_feedback(row: dict) -> dict:
     task_status = _text(row.get("ai_listing_task_status")).lower()
     selected = _parse_json(row.get("ai_listing_selected_json"))
-    if selected is not None:
-        return _result("success")
-    if task_status == "failed":
-        return _result("manual")
-    if task_status in {"pending", "running"}:
-        return _result("running")
+    sample_status = _text(row.get("sample_scrape_status")).lower()
+    candidates = _parse_json(row.get("ai_listing_candidates_json"))
     if _text(row.get("ai_listing")) != "开":
         return _result("disabled")
+    if selected is not None:
+        return _result("success")
+    if sample_status == "failed":
+        return _result("manual")
+    if task_status == "failed":
+        return _result("failed")
+    if task_status in {"pending", "running"}:
+        return _result("running")
+    if task_status == "success" or (
+        isinstance(candidates, list) and bool(candidates)
+    ):
+        return _result("manual")
     return _result("waiting")
 
 
@@ -443,14 +512,147 @@ def _summarize_row_workflow(
     )
 
 
+def _summary_feedback_for_groups(row, task_feedback):
+    definitions = {
+        task["key"]: task
+        for task in RPA_TASK_DEFINITIONS
+    }
+    group_states = {}
+    for group in SUMMARY_TASK_GROUPS:
+        states = []
+        for task_key in group["task_keys"]:
+            task = definitions.get(task_key)
+            if not task or not rpa_task_enabled(row, task):
+                continue
+            state = _summary_feedback_state(
+                task_feedback[task_key]["state"]
+            )
+            if state:
+                states.append(state)
+        combined = _combine_summary_states(states)
+        if combined:
+            group_states[group["key"]] = combined
+    return group_states
+
+
+def _comprehensive_summary_state(group_states):
+    ordered = [
+        group_states[group["key"]]
+        for group in SUMMARY_TASK_GROUPS
+        if group_states.get(group["key"])
+    ]
+    if not ordered:
+        return None
+    return next(
+        (state for state in ordered if state != "success"),
+        "success",
+    )
+
+
+def build_grouped_rpa_feedback_snapshot(
+    rows: list[dict],
+    now: datetime | None = None,
+) -> list[dict]:
+    current = now or datetime.now()
+    groups = {}
+    for row in rows:
+        task_feedback = {
+            task["key"]: build_rpa_task_feedback(row, task, current)
+            for task in RPA_TASK_DEFINITIONS
+        }
+        enabled_task_count = sum(
+            1
+            for task in RPA_TASK_DEFINITIONS
+            if rpa_task_enabled(row, task)
+        )
+        feedback_by_group = _summary_feedback_for_groups(
+            row,
+            task_feedback,
+        )
+        comprehensive_state = _comprehensive_summary_state(
+            feedback_by_group
+        )
+
+        import_at = _parse_datetime(row.get("import_at"))
+        raw_import_date = _text(row.get("date_time"))
+        import_date = (
+            raw_import_date[:10].replace("/", "-")
+            if raw_import_date
+            else (
+                import_at.strftime("%Y-%m-%d")
+                if import_at
+                else current.strftime("%Y-%m-%d")
+            )
+        )
+        owner_name = _text(row.get("owner_name")) or "未分配"
+        key = (import_date, owner_name)
+        group = groups.get(key)
+        if not group:
+            group = {
+                "import_date": import_date,
+                "owner_name": owner_name,
+                "department": _text(row.get("department")) or "未分配",
+                "group_name": _text(row.get("group_name")) or "未分配",
+                "product_count": 0,
+                "enabled_task_count": 0,
+                "status_counts": {
+                    state: 0 for state in SUMMARY_FEEDBACK_STATES
+                },
+                "task_waiting_counts": {
+                    item["key"]: 0 for item in SUMMARY_TASK_GROUPS
+                },
+                "no_feedback_count": 0,
+                "waiting_over_5d_count": 0,
+                "manual_over_3d_count": 0,
+            }
+            groups[key] = group
+
+        group["enabled_task_count"] += enabled_task_count
+        if not comprehensive_state:
+            continue
+        group["product_count"] += 1
+        group["status_counts"][comprehensive_state] += 1
+        for task_key, state in feedback_by_group.items():
+            if state == "waiting":
+                group["task_waiting_counts"][task_key] += 1
+
+        concrete_states = list(feedback_by_group.values())
+        if concrete_states and all(
+            state == "waiting" for state in concrete_states
+        ):
+            group["no_feedback_count"] += 1
+
+        elapsed_hours = (
+            (current - import_at).total_seconds() / 3600
+            if import_at
+            else 0
+        )
+        if (
+            comprehensive_state == "waiting"
+            and elapsed_hours > WAITING_RISK_HOURS
+        ):
+            group["waiting_over_5d_count"] += 1
+        if (
+            comprehensive_state == "manual"
+            and elapsed_hours > MANUAL_RISK_HOURS
+        ):
+            group["manual_over_3d_count"] += 1
+
+    return [
+        group
+        for _key, group in sorted(groups.items())
+        if group["product_count"] > 0
+    ]
+
+
 def build_rpa_feedback_snapshot(
     rows: list[dict],
     now: datetime | None = None,
 ) -> dict:
     current = now or datetime.now()
-    status_counts = {state: 0 for state in FEEDBACK_STATE_ORDER}
+    status_counts = {state: 0 for state in SUMMARY_FEEDBACK_STATES}
     task_counts = {
-        task["key"]: {state: 0 for state in FEEDBACK_STATE_ORDER}
+        task["key"]: {state: 0 for state in SUMMARY_FEEDBACK_STATES}
         for task in RPA_TASK_DEFINITIONS
     }
     enabled_task_count = 0
@@ -460,11 +662,15 @@ def build_rpa_feedback_snapshot(
         for task in RPA_TASK_DEFINITIONS:
             feedback = build_rpa_task_feedback(row, task, current)
             feedbacks[task["key"]] = feedback
-            task_counts[task["key"]][feedback["state"]] += 1
             if rpa_task_enabled(row, task):
                 enabled_task_count += 1
+                summary_state = _summary_feedback_state(feedback["state"])
+                if summary_state:
+                    task_counts[task["key"]][summary_state] += 1
         overall_state = _summarize_row_workflow(row, feedbacks)
-        status_counts[overall_state] += 1
+        summary_state = _summary_feedback_state(overall_state)
+        if summary_state:
+            status_counts[summary_state] += 1
 
     return {
         "product_count": len(rows),
@@ -482,4 +688,14 @@ def rpa_task_catalog() -> list[dict]:
             "disabled": bool(task.get("disabled")),
         }
         for task in RPA_TASK_DEFINITIONS
+    ]
+
+
+def rpa_summary_task_catalog() -> list[dict]:
+    return [
+        {
+            "key": item["key"],
+            "label": item["label"],
+        }
+        for item in SUMMARY_TASK_GROUPS
     ]

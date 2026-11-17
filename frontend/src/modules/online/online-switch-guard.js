@@ -196,8 +196,8 @@ export function validateRpaSwitchChange(row, task) {
         allowed: false,
         message:
           {
-            pending: "等待原链接抓取 m3u8_url，不能开启上传视频",
-            running: "正在原链接抓取 m3u8_url，不能开启上传视频",
+            pending: "等待原链接抓取视频链接，不能开启上传视频",
+            running: "正在原链接抓取视频链接，不能开启上传视频",
             failed: "原链接抓取失败，无法确认视频来源",
           }[row.image_scrape_status] ||
           "原链接抓取尚未完成，不能开启上传视频",

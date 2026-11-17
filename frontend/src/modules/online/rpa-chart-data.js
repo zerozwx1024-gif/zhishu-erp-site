@@ -12,9 +12,101 @@ export const RPA_CHART_DEFAULT_STATUS_KEYS = RPA_CHART_STATUSES
   .filter((item) => item.key !== "disabled")
   .map((item) => item.key);
 
+export const RPA_SUMMARY_CHART_STATUSES = [
+  {
+    key: "manual",
+    label: "人工介入",
+    color: "#f79009",
+    sourceKeys: ["manual"],
+  },
+  {
+    key: "failed",
+    label: "运行失败",
+    color: "#ef4444",
+    sourceKeys: ["failed"],
+  },
+  {
+    key: "waiting",
+    label: "等待运行",
+    color: "#3b82f6",
+    sourceKeys: ["waiting", "running", "blocked"],
+  },
+  {
+    key: "success",
+    label: "运行成功",
+    color: "#22a06b",
+    sourceKeys: ["success"],
+  },
+];
+
 function count(value) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
+}
+
+export function summarizeFeedbackStatusCounts(counts = {}) {
+  return Object.fromEntries(
+    RPA_SUMMARY_CHART_STATUSES.map((status) => [
+      status.key,
+      status.sourceKeys.reduce(
+        (total, key) => total + count(counts?.[key]),
+        0,
+      ),
+    ]),
+  );
+}
+
+export function aggregateFeedbackSnapshotRows(rows = []) {
+  const snapshots = new Map();
+  for (const row of rows) {
+    const hour = String(row?.snapshotHour || "");
+    let snapshot = snapshots.get(hour);
+    if (!snapshot) {
+      snapshot = {
+        snapshotHour: hour,
+        capturedAt: row?.capturedAt || "",
+        productCount: 0,
+        enabledTaskCount: 0,
+        statusCounts: {
+          success: 0,
+          failed: 0,
+          manual: 0,
+          waiting: 0,
+        },
+        taskWaitingCounts: {
+          aiListing: 0,
+          uploadStore: 0,
+          restockTest: 0,
+          adOpen: 0,
+          uploadVideo: 0,
+        },
+        noFeedbackCount: 0,
+        waitingOver5dCount: 0,
+        manualOver3dCount: 0,
+      };
+      snapshots.set(hour, snapshot);
+    }
+    snapshot.capturedAt =
+      String(row?.capturedAt || "") > snapshot.capturedAt
+        ? row.capturedAt
+        : snapshot.capturedAt;
+    snapshot.productCount += count(row?.productCount);
+    snapshot.enabledTaskCount += count(row?.enabledTaskCount);
+    for (const key of Object.keys(snapshot.statusCounts)) {
+      snapshot.statusCounts[key] += count(row?.statusCounts?.[key]);
+    }
+    for (const key of Object.keys(snapshot.taskWaitingCounts)) {
+      snapshot.taskWaitingCounts[key] += count(
+        row?.taskWaitingCounts?.[key],
+      );
+    }
+    snapshot.noFeedbackCount += count(row?.noFeedbackCount);
+    snapshot.waitingOver5dCount += count(row?.waitingOver5dCount);
+    snapshot.manualOver3dCount += count(row?.manualOver3dCount);
+  }
+  return Array.from(snapshots.values()).sort((left, right) =>
+    left.snapshotHour.localeCompare(right.snapshotHour),
+  );
 }
 
 export function aggregateTaskStatusCounts(

@@ -36,6 +36,10 @@ export default [
         path: `/online/${table.key}/${sheet.key}`,
         name: `online-${table.key}-${sheet.key}`,
         component: () => import('./OnlineTableView.vue'),
+        props: {
+          tableKey: table.key,
+          sheetKey: sheet.key,
+        },
         meta: {
           title: `${table.title} · ${sheet.name}`,
           description: sheet.description || table.description,

@@ -7,7 +7,9 @@ import { fileURLToPath, URL } from 'node:url'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const backendTarget =
-    env.VITE_BACKEND_PROXY_TARGET || 'http://127.0.0.1:8010'
+    env.VITE_BACKEND_PROXY_TARGET || 'http://127.0.0.1:8000'
+  const onlineTarget =
+    env.VITE_ONLINE_PROXY_TARGET || 'http://127.0.0.1:8013'
 
   return {
     plugins: [
@@ -29,7 +31,7 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       proxy: {
         '/api/online': {
-          target: 'http://127.0.0.1:8013',
+          target: onlineTarget,
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/api\/online/, '/api'),
         },

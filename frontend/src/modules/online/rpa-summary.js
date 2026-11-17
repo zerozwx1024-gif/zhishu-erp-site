@@ -39,6 +39,37 @@ export const RPA_TASKS = [
   },
 ];
 
+export const RPA_SUMMARY_TASKS = RPA_TASKS.filter(
+  (task) => !task.campaign?.disabled,
+);
+
+export const RPA_IMPORT_DATA_COLUMNS = [
+  { letter: "A", prop: "msku", label: "MSKU" },
+  { letter: "B", prop: "owner_name", label: "归属人" },
+  { letter: "C", prop: "department", label: "部门" },
+  { letter: "D", prop: "group_name", label: "组名" },
+  { letter: "E", prop: "store", label: "店铺" },
+  { letter: "F", prop: "country", label: "国家" },
+  { letter: "G", prop: "site", label: "站点" },
+  { letter: "H", prop: "product_type", label: "新/老品" },
+  { letter: "I", prop: "chinese_keyword", label: "中文核心关键词" },
+  { letter: "J", prop: "english_keyword", label: "英文核心关键词" },
+  { letter: "K", prop: "brand", label: "品牌" },
+  { letter: "L", prop: "category_node", label: "类目节点" },
+  { letter: "M", prop: "price", label: "售价" },
+  { letter: "N", prop: "length_cm", label: "长(cm)" },
+  { letter: "O", prop: "width_cm", label: "宽(cm)" },
+  { letter: "P", prop: "height_cm", label: "高(cm)" },
+  { letter: "Q", prop: "weight_g", label: "重量(g)" },
+  { letter: "R", prop: "quantity", label: "数量" },
+  { letter: "S", prop: "color", label: "颜色" },
+  { letter: "T", prop: "capacity", label: "容量" },
+  { letter: "U", prop: "size", label: "尺寸" },
+  { letter: "V", prop: "product_weight", label: "产品重量" },
+  { letter: "W", prop: "power", label: "功率" },
+  { letter: "X", prop: "other", label: "其他" },
+];
+
 export const RPA_FEEDBACK_STATES = {
   MANUAL: "manual",
   WAITING: "waiting",
@@ -48,6 +79,55 @@ export const RPA_FEEDBACK_STATES = {
   DISABLED: "disabled",
   BLOCKED: "blocked",
 };
+
+export function rpaSummaryFeedbackLabel(feedback, taskEnabled = true) {
+  if (!taskEnabled) return "";
+  if (feedback?.state === RPA_FEEDBACK_STATES.SUCCESS) return "运行成功";
+  if (feedback?.state === RPA_FEEDBACK_STATES.FAILED) return "运行失败";
+  if (feedback?.state === RPA_FEEDBACK_STATES.MANUAL) return "人工介入";
+  return "等待运行";
+}
+
+export function rpaSummaryFeedbackClass(label) {
+  if (label === "运行成功") return "is-success";
+  if (label === "运行失败") return "is-failed";
+  if (label === "人工介入") return "is-manual";
+  return "is-waiting";
+}
+
+export function rpaSummaryOverallFeedback(
+  feedbackValues = {},
+  tasks = RPA_SUMMARY_TASKS,
+) {
+  const values = tasks
+    .map((task) => feedbackValues[task.key])
+    .filter(Boolean);
+  if (!values.length) return "";
+
+  const problemIndex = values.findIndex(
+    (value) => value !== "运行成功",
+  );
+  if (problemIndex < 0) {
+    return `运行成功(${values.length}/${values.length})`;
+  }
+  return `${values[problemIndex]}(${problemIndex + 1}/${values.length})`;
+}
+
+export function rpaSummaryListing(row = {}) {
+  const listing =
+    row.manual_listing_data ||
+    row.ai_listing_selected ||
+    null;
+  return listing && typeof listing === "object" ? listing : {};
+}
+
+export function rpaSummaryImages(row = {}) {
+  const images =
+    row.manual_upload_store === "是"
+      ? row.manual_image_links
+      : row.image_links;
+  return Array.isArray(images) ? images : [];
+}
 
 function text(value) {
   return value === null || value === undefined
@@ -167,22 +247,37 @@ function restockFeedback(row, nowValue) {
 function aiListingFeedback(row) {
   const taskStatus = text(row.ai_listing_task_status).toLowerCase();
   const selected = row.ai_listing_selected;
+  const sampleStatus = text(row.sample_scrape_status).toLowerCase();
+  const candidates = Array.isArray(row.ai_listing_candidates)
+    ? row.ai_listing_candidates
+    : [];
+  if (row.ai_listing !== "开") return disabledResult();
   if (selected && typeof selected === "object") {
     return result(RPA_FEEDBACK_STATES.SUCCESS, "成功");
   }
-  if (taskStatus === "failed") {
+  if (sampleStatus === "failed") {
     return result(
       RPA_FEEDBACK_STATES.MANUAL,
       "人工处理",
+      text(row.sample_scrape_error) || "样本抓取失败，请人工处理",
+    );
+  }
+  if (taskStatus === "failed") {
+    return result(
+      RPA_FEEDBACK_STATES.FAILED,
+      "失败",
       row.ai_listing_task_error,
     );
   }
   if (["pending", "running"].includes(taskStatus)) {
     return result(RPA_FEEDBACK_STATES.RUNNING, "运行中");
   }
-  if (row.ai_listing !== "开") return disabledResult();
-  if (taskStatus === "success") {
-    return result(RPA_FEEDBACK_STATES.WAITING, "等待选择结果");
+  if (taskStatus === "success" || candidates.length) {
+    return result(
+      RPA_FEEDBACK_STATES.MANUAL,
+      "人工处理",
+      "AI Listing 已生成，等待运营选择或微调",
+    );
   }
   return result(RPA_FEEDBACK_STATES.WAITING, "等待运行");
 }
@@ -278,7 +373,7 @@ function uploadVideoFeedback(row) {
     return result(
       RPA_FEEDBACK_STATES.BLOCKED,
       "",
-      "等待原链接抓取任务获取 m3u8_url",
+      "等待原链接抓取任务获取视频链接",
     );
   }
   const restockResult = restockResultMeta(row.restock_test_result);
