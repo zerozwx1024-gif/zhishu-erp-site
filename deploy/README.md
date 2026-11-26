@@ -21,6 +21,19 @@ virtual environment managed by systemd.
 
 Backend ports listen on loopback only. Nginx is the only public HTTP entry.
 
+## HTTPS
+
+The production hostname uses the DNS-only `sslip.io` name mapped to the
+server's public IPv4 address. Certbot manages the certificate and renewal:
+
+```bash
+certbot --nginx \
+  -d 101.200.165.68.sslip.io \
+  --agree-tos \
+  --register-unsafely-without-email \
+  --redirect
+```
+
 ## Update
 
 ```bash
@@ -33,6 +46,15 @@ systemctl restart zhishu-worker zhishu-ai-worker zhishu-audit-relay
 
 Build frontend artifacts outside the 2 GB server, then replace
 `/var/www/zhishu-erp` and reload Nginx.
+
+For GitHub Pages, build with:
+
+```powershell
+$env:VITE_BASE_PATH = "/zhishu-erp-site/"
+$env:VITE_API_BASE_URL = "https://101.200.165.68.sslip.io/api"
+npm.cmd run build
+Copy-Item dist/index.html dist/404.html -Force
+```
 
 ## Backup
 
