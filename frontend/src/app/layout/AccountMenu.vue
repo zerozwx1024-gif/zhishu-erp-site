@@ -6,6 +6,8 @@ import { useRouter } from 'vue-router'
 
 import { authApi } from '@/modules/auth/auth.api'
 import { useAuthStore } from '@/modules/auth/auth.store'
+import { invalidateAmazonImportViewCache } from '@/modules/online/online.api'
+import { clearColumnWidthCache } from '@/shared/ui/columnResize'
 import { useTabsStore } from './tabs.store'
 
 const router = useRouter()
@@ -241,6 +243,8 @@ async function submitPasswordChange() {
   passwordDialogOpen.value = false
   ElMessage.success('密码已修改，请使用新密码重新登录')
   auth.clearSession()
+  invalidateAmazonImportViewCache()
+  clearColumnWidthCache()
   tabs.reset()
   router.replace('/login')
 }
@@ -262,6 +266,8 @@ async function handleLogout() {
     // Local cleanup still makes the browser session unusable if the service is offline.
   }
   auth.clearSession()
+  invalidateAmazonImportViewCache()
+  clearColumnWidthCache()
   tabs.reset()
   ElMessage.success('已退出登录')
   router.replace('/login')

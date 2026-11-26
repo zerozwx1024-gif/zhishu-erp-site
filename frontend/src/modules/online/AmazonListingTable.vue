@@ -52,6 +52,10 @@ const props = defineProps({
     type: Number,
     default: 20,
   },
+  autoRefresh: {
+    type: Boolean,
+    default: true,
+  },
 });
 
 const emit = defineEmits(["refresh", "update:currentPage", "filterChange"]);
@@ -236,13 +240,22 @@ const dialogEmptyText = computed(() => {
 });
 
 watch(
-  [hasWaitingSample, hasWaitingGeneration, componentActive],
-  ([sampleWaiting, generationWaiting, isActive]) => {
+  [
+    hasWaitingSample,
+    hasWaitingGeneration,
+    componentActive,
+    () => props.autoRefresh,
+  ],
+  ([sampleWaiting, generationWaiting, isActive, autoRefresh]) => {
     if (pollTimer) {
       clearInterval(pollTimer);
       pollTimer = null;
     }
-    if (isActive && (sampleWaiting || generationWaiting)) {
+    if (
+      autoRefresh &&
+      isActive &&
+      (sampleWaiting || generationWaiting)
+    ) {
       pollTimer = setInterval(() => {
         if (document.visibilityState !== "hidden") emit("refresh");
       }, sampleWaiting ? 5000 : 10000);
@@ -422,7 +435,9 @@ function openSampleDialog(row) {
   for (const slot of sampleSlots) {
     sampleForm.asins[slot.index] = "";
   }
-  const sampleAsins = Array.isArray(row.sample_asins) ? row.sample_asins : [];
+  const sampleAsins = Array.isArray(row.sample_asins)
+    ? row.sample_asins
+    : [];
   for (const item of sampleAsins) {
     const sampleIndex = Number(item.sample_index);
     if (sampleForm.asins[sampleIndex] !== undefined) {
@@ -1392,6 +1407,7 @@ async function applyListingSelection() {
     <el-table
       ref="tableRef"
       v-online-row-selection
+      v-online-column-resize
       :data="pagedRows"
       row-key="id"
       height="100%"

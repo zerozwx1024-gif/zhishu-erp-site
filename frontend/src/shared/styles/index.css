@@ -589,6 +589,40 @@ select {
   min-height: 0;
 }
 
+.el-table {
+  position: relative;
+}
+
+.online-column-resize-guide {
+  position: absolute;
+  z-index: 30;
+  top: 0;
+  bottom: 12px;
+  width: 2px;
+  background: #168b60;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.65);
+  pointer-events: none;
+}
+
+.el-table[data-column-resizing="true"] th.el-table__cell {
+  cursor: col-resize !important;
+}
+
+.el-table.online-column-resize-enabled th.el-table__cell {
+  position: relative;
+}
+
+.el-table.online-column-resize-enabled th.el-table__cell::after {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  right: 0;
+  width: 12px;
+  height: 100%;
+  content: "";
+  cursor: col-resize;
+}
+
 .el-table tr {
   white-space: nowrap;
 }
@@ -596,6 +630,21 @@ select {
 .el-table .el-table__body tr.el-table__row {
   height: 32px;
   max-height: 32px;
+}
+
+.el-table--enable-row-transition
+  .el-table__body
+  td.el-table__cell {
+  transition: none;
+}
+
+.el-table
+  .el-table__body-wrapper
+  .el-table-fixed-column--left.is-last-column::before,
+.el-table
+  .el-table__body-wrapper
+  .el-table-fixed-column--right.is-first-column::before {
+  box-shadow: none !important;
 }
 
 .el-table thead tr {
@@ -805,23 +854,6 @@ select {
 .el-table .el-scrollbar__wrap {
   overscroll-behavior: contain;
   scroll-behavior: auto !important;
-  will-change: scroll-position;
-}
-
-/* 拖动期间暂停单元格悬停和固定列阴影重绘 */
-.el-table:has(.el-scrollbar__thumb:active) .el-table__body {
-  pointer-events: none;
-}
-
-.el-table:has(.el-scrollbar__thumb:active) .el-table__body td.el-table__cell {
-  transition: none !important;
-}
-
-.el-table:has(.el-scrollbar__thumb:active)
-  .el-table-fixed-column--left.is-last-column::before,
-.el-table:has(.el-scrollbar__thumb:active)
-  .el-table-fixed-column--right.is-first-column::before {
-  box-shadow: none !important;
 }
 
 .table-toolbar {

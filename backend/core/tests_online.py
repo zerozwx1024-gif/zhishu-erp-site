@@ -39,6 +39,8 @@ from services.amazon.amazon_import_service import (
     restock_test_can_reset,
     save_product_upload_data,
     save_product_ad_open_keywords,
+    amazon_product_list_columns,
+    UPLOAD_ELIGIBLE_SQL,
     serialize_product,
     split_banned_entries,
     translation_cache_key,
@@ -263,6 +265,61 @@ class OnlineProductUpdateRuleTests(SimpleTestCase):
         )
         self.assertNotIn("ai_listing_selected_json", update_call.args[0])
         connection.commit.assert_called_once()
+
+    def test_product_serialization_can_omit_heavy_view_fields(self):
+        serialized = serialize_product(
+            {
+                "id": 46,
+                "ai_listing_candidates_json": "[]",
+                "ai_listing_selected_json": '{"title":"Selected"}',
+                "ai_listing_prompt_json": '{"title":"Prompt"}',
+                "manual_listing_json": None,
+                "sample_asins_json": "[]",
+                "sample_data_json": "[]",
+                "raw_data_json": '{"raw":true}',
+                "upload_listing_json": '{"title":"Upload"}',
+                "image_links_json": "[]",
+                "manual_image_links_json": "[]",
+                "ad_open_keywords_json": '["manual keyword"]',
+            },
+            include_prompt=False,
+            include_sample=False,
+            include_listing=True,
+            include_listing_candidates=False,
+            include_raw_data=False,
+        )
+
+        self.assertNotIn("ai_listing_candidates", serialized)
+        self.assertNotIn("ai_listing_prompt", serialized)
+        self.assertNotIn("sample_asins", serialized)
+        self.assertNotIn("sample_data", serialized)
+        self.assertNotIn("raw_data", serialized)
+        self.assertNotIn("upload_listing", serialized)
+        self.assertEqual(
+            serialized["ai_listing_selected"],
+            {"title": "Selected"},
+        )
+        self.assertEqual(
+            serialized["ad_open_keywords"],
+            ["manual keyword"],
+        )
+
+    def test_product_view_projection_removes_heavy_columns(self):
+        light_columns = amazon_product_list_columns("ad-open")
+        temp_columns = amazon_product_list_columns("temp-sheet")
+
+        self.assertNotIn("p.sample_data_json", light_columns)
+        self.assertNotIn("p.ai_listing_candidates_json", light_columns)
+        self.assertNotIn("p.ai_listing_prompt_json", light_columns)
+        self.assertNotIn("p.raw_data_json", light_columns)
+        self.assertIn("p.sample_data_json", temp_columns)
+        self.assertIn("p.ai_listing_candidates_json", temp_columns)
+
+    def test_upload_eligibility_accepts_one_to_nine_images(self):
+        normalized_sql = " ".join(UPLOAD_ELIGIBLE_SQL.split())
+
+        self.assertNotIn(") = 9", normalized_sql)
+        self.assertIn(") >= 1", normalized_sql)
 
 
 class RpaFeedbackHistoryTests(SimpleTestCase):

@@ -401,6 +401,7 @@ function resetFilters() {
 
     <el-table
       v-online-row-selection
+      v-online-column-resize
       :data="products"
       row-key="id"
       height="100%"

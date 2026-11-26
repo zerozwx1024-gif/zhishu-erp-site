@@ -124,7 +124,7 @@ UPLOAD_ELIGIBLE_SQL = """
                 p.manual_upload_store = '是'
                 AND JSON_LENGTH(
                     COALESCE(p.manual_image_links_json, '[]')
-                ) = 9
+                ) >= 1
                 AND NOT JSON_CONTAINS(
                     COALESCE(p.manual_image_links_json, '[]'), '""'
                 )
@@ -134,7 +134,7 @@ UPLOAD_ELIGIBLE_SQL = """
                 p.manual_upload_store <> '是'
                 AND JSON_LENGTH(
                     COALESCE(p.image_links_json, '[]')
-                ) = 9
+                ) >= 1
                 AND NOT JSON_CONTAINS(
                     COALESCE(p.image_links_json, '[]'), '""'
                 )
@@ -202,6 +202,33 @@ AMAZON_PRODUCT_LIST_COLUMNS = """
     p.upload_video, p.upload_video_result, p.upload_video_file_name,
     p.upload_video_time
 """
+
+VIEW_OPTIONAL_PRODUCT_COLUMNS = {
+    "sample": (
+        "p.sample_asins_json,",
+        "p.sample_data_json,",
+    ),
+    "listing_candidates": (
+        "p.ai_listing_candidates_json,",
+    ),
+}
+
+
+def amazon_product_list_columns(view: str = "") -> str:
+    columns = AMAZON_PRODUCT_LIST_COLUMNS.replace(
+        "p.ai_listing_prompt_json,",
+        "",
+    ).replace("p.raw_data_json,", "").replace(
+        "p.upload_listing_json,",
+        "",
+    )
+    if view and view not in {"temp-sheet", "rpa-summary"}:
+        for token in (
+            *VIEW_OPTIONAL_PRODUCT_COLUMNS["sample"],
+            *VIEW_OPTIONAL_PRODUCT_COLUMNS["listing_candidates"],
+        ):
+            columns = columns.replace(token, "")
+    return columns
 
 DATA_COLUMNS = [
     ("A", "msku", "MSKU"),
@@ -1017,6 +1044,9 @@ AUTH_VERIFY_CACHE_SECONDS = max(
 )
 AUTH_VERIFY_CACHE: dict[str, tuple[float, dict]] = {}
 AUTH_VERIFY_CACHE_LOCK = Lock()
+FILTER_FACETS_CACHE_SECONDS = 10
+FILTER_FACETS_CACHE_LOCK = Lock()
+FILTER_FACETS_CACHE: tuple[float, list[dict]] | None = None
 DB_CONNECTION_POOL_SIZE = max(
     1,
     int(os.getenv("DB_CONNECTION_POOL_SIZE", "6")),
@@ -4671,6 +4701,8 @@ def serialize_product(
     include_prompt: bool = True,
     include_sample: bool = True,
     include_listing: bool = True,
+    include_listing_candidates: bool = True,
+    include_raw_data: bool = True,
 ):
     result = dict(row)
     try:
@@ -4709,9 +4741,12 @@ def serialize_product(
     field_pairs = [
         ("image_links_json", "image_links"),
         ("manual_image_links_json", "manual_image_links"),
-        ("raw_data_json", "raw_data"),
         ("ad_open_keywords_json", "ad_open_keywords"),
     ]
+    if include_raw_data:
+        field_pairs.append(("raw_data_json", "raw_data"))
+    else:
+        result.pop("raw_data_json", None)
     if include_prompt:
         field_pairs.append(("ai_listing_prompt_json", "ai_listing_prompt"))
     else:
@@ -4726,11 +4761,16 @@ def serialize_product(
         result.pop("sample_data_json", None)
     if include_listing:
         field_pairs.extend([
-            ("ai_listing_candidates_json", "ai_listing_candidates"),
             ("ai_listing_selected_json", "ai_listing_selected"),
             ("manual_listing_json", "manual_listing_data"),
-            ("upload_listing_json", "upload_listing"),
         ])
+        result.pop("upload_listing_json", None)
+        if include_listing_candidates:
+            field_pairs.append(
+                ("ai_listing_candidates_json", "ai_listing_candidates")
+            )
+        else:
+            result.pop("ai_listing_candidates_json", None)
     else:
         result.pop("ai_listing_candidates_json", None)
         result.pop("ai_listing_selected_json", None)
@@ -4743,7 +4783,11 @@ def serialize_product(
             result[target] = json.loads(raw) if raw else None
         except (TypeError, ValueError):
             result[target] = None
-    if not include_sample and isinstance(result.get("raw_data"), dict):
+    if (
+        include_raw_data
+        and not include_sample
+        and isinstance(result.get("raw_data"), dict)
+    ):
         result["raw_data"] = {
             key: value
             for key, value in result["raw_data"].items()
@@ -5068,7 +5112,7 @@ def build_amazon_product_query(query: dict) -> dict:
     }
 
 
-def get_amazon_product_filter_facets() -> list[dict]:
+def _load_amazon_product_filter_facets() -> list[dict]:
     connection = connect_db()
     try:
         with connection.cursor() as cursor:
@@ -5247,6 +5291,20 @@ def get_amazon_product_filter_facets() -> list[dict]:
             }
         )
     return facets
+
+
+def get_amazon_product_filter_facets() -> list[dict]:
+    global FILTER_FACETS_CACHE
+    with FILTER_FACETS_CACHE_LOCK:
+        now = time.monotonic()
+        if (
+            FILTER_FACETS_CACHE
+            and now - FILTER_FACETS_CACHE[0] < FILTER_FACETS_CACHE_SECONDS
+        ):
+            return FILTER_FACETS_CACHE[1]
+        facets = _load_amazon_product_filter_facets()
+        FILTER_FACETS_CACHE = (now, facets)
+        return facets
 
 
 def list_lingxing_ad_configs() -> list[dict]:
@@ -9414,6 +9472,9 @@ class Handler(BaseHTTPRequestHandler):
             include_ai_listing_prompt = can_view_ai_listing_prompt(account)
             include_sample = has_permission(account, "online.field.sample")
             include_listing = has_permission(account, "online.field.listing")
+            product_view = ""
+            include_listing_candidates = True
+            include_raw_data = True
             prompt_path_match = re.fullmatch(
                 r"/api/amazon-products/(\d+)/ai-listing-prompt/",
                 path,
@@ -9474,6 +9535,20 @@ class Handler(BaseHTTPRequestHandler):
             from urllib.parse import parse_qs, urlparse
 
             query = parse_qs(urlparse(self.path).query)
+            product_view = query.get("view", [""])[0].strip()
+            if product_view:
+                include_sample = (
+                    include_sample
+                    and product_view in {"temp-sheet", "rpa-summary"}
+                )
+                include_listing = include_listing and product_view in {
+                    "temp-sheet",
+                    "upload-store",
+                    "rpa-summary",
+                }
+                include_listing_candidates = product_view == "temp-sheet"
+                include_raw_data = False
+            product_list_columns = amazon_product_list_columns(product_view)
             page_size = query_int(
                 query, "page_size", DEFAULT_PAGE_SIZE, 1, MAX_PAGE_SIZE
             )
@@ -9542,7 +9617,7 @@ class Handler(BaseHTTPRequestHandler):
                         total = int(cursor.fetchone()["COUNT(*)"] or 0)
                         cursor.execute(
                             f"""
-                            SELECT {AMAZON_PRODUCT_LIST_COLUMNS},
+                            SELECT {product_list_columns},
                                    g.id AS ai_listing_task_id,
                                    g.status AS ai_listing_task_status,
                                    g.last_error AS ai_listing_task_error
@@ -9557,9 +9632,13 @@ class Handler(BaseHTTPRequestHandler):
                         serialized_rows = [
                             serialize_product(
                                 row,
-                                include_prompt=include_ai_listing_prompt,
+                                include_prompt=False,
                                 include_sample=include_sample,
                                 include_listing=include_listing,
+                                include_listing_candidates=(
+                                    include_listing_candidates
+                                ),
+                                include_raw_data=include_raw_data,
                             )
                             for row in rows
                         ]

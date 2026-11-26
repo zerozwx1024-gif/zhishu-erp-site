@@ -497,17 +497,19 @@ function missingListingFields(row) {
   return missing;
 }
 
-function missingImageIndexes(row) {
-  const missing = [];
-  for (let index = 0; index < 9; index += 1) {
-    if (!imageOf(row, index)) missing.push(index + 1);
-  }
-  return missing;
+function uploadImageCount(row) {
+  const images =
+    row.manual_upload_store === "是"
+      ? row.manual_image_links
+      : row.image_links;
+  return Array.isArray(images)
+    ? images.filter((item) => text(item)).length
+    : 0;
 }
 
 function uploadCheck(row) {
   const missingListing = missingListingFields(row);
-  const missingImages = missingImageIndexes(row);
+  const imageCount = uploadImageCount(row);
   const reasons = [];
 
   if (row.import_status !== "可导入") {
@@ -532,10 +534,8 @@ function uploadCheck(row) {
     reasons.push(`Listing 数据不完整（缺少${missingListing.join("、")}）`);
   }
 
-  if (missingImages.length === 9) {
+  if (imageCount === 0) {
     reasons.push("没有图片链接");
-  } else if (missingImages.length) {
-    reasons.push(`图片链接不完整（缺少第${missingImages.join("、")}张）`);
   }
 
   return {
@@ -711,6 +711,7 @@ const pagedRows = computed(() => props.products);
     />
     <el-table
       v-online-row-selection
+      v-online-column-resize
       :data="pagedRows"
       row-key="id"
       height="100%"

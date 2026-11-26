@@ -1,0 +1,23 @@
+[Unit]
+Description=Zhishu Amazon listing worker
+After=network.target docker.service zhishu-online.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=zhishu
+Group=zhishu
+WorkingDirectory=/opt/zhishu-erp/backend
+EnvironmentFile=/opt/zhishu-erp/backend/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/zhishu-erp/backend/.venv/bin/python services/amazon/amazon_listing_worker.py
+Restart=always
+RestartSec=10
+MemoryHigh=280M
+MemoryMax=400M
+CPUQuota=80%
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
+

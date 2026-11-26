@@ -7,9 +7,12 @@ function onlinePath(path) {
 }
 
 const FILTER_OPTIONS_CACHE_TTL_MS = 15000
+const IMPORT_VIEW_CACHE_TTL_MS = 30000
 let filterOptionsCache = null
 let filterOptionsCacheTime = 0
 let filterOptionsRequest = null
+const importViewCache = new Map()
+const importViewRequests = new Map()
 
 export function uploadAmazonImportFile(file) {
   const formData = new FormData()
@@ -28,23 +31,80 @@ function pagedData(response) {
   }
 }
 
+function normalizedCacheValue(value) {
+  if (Array.isArray(value)) {
+    return value.map(normalizedCacheValue)
+  }
+  if (!value || typeof value !== 'object') return value
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort()
+      .map((key) => [key, normalizedCacheValue(value[key])]),
+  )
+}
+
+function importViewCacheKey({ page, pageSize, filters, view }) {
+  return JSON.stringify(
+    normalizedCacheValue({
+      page,
+      pageSize,
+      filters: filters || {},
+      view: view || '',
+    }),
+  )
+}
+
+export function getCachedAmazonImportView(options = {}) {
+  const key = importViewCacheKey(options)
+  const entry = importViewCache.get(key)
+  if (!entry || Date.now() - entry.cachedAt > IMPORT_VIEW_CACHE_TTL_MS) {
+    importViewCache.delete(key)
+    return null
+  }
+  return entry.value
+}
+
+export function invalidateAmazonImportViewCache() {
+  importViewCache.clear()
+}
+
 export async function fetchAmazonImportView({
   page = 1,
   pageSize = 20,
   filters = {},
+  view = '',
 } = {}) {
+  const requestOptions = { page, pageSize, filters, view }
+  const cacheKey = importViewCacheKey(requestOptions)
+  const pending = importViewRequests.get(cacheKey)
+  if (pending) return pending
+
   const common = { page, page_size: pageSize, paged: 1 }
-  const products = await http.get(onlinePath('/amazon-products/'), {
-    params: { ...common, ...filters },
-    timeout: 20000,
-  })
-  const productPage = pagedData(products)
-  return {
-    products: productPage.results,
-    productCount: productPage.count,
-    batches: [],
-    errors: [],
-  }
+  if (view) common.view = view
+  const request = http
+    .get(onlinePath('/amazon-products/'), {
+      params: { ...common, ...filters },
+      timeout: 20000,
+    })
+    .then((response) => {
+      const productPage = pagedData(response)
+      const value = {
+        products: productPage.results,
+        productCount: productPage.count,
+        batches: [],
+        errors: [],
+      }
+      importViewCache.set(cacheKey, {
+        value,
+        cachedAt: Date.now(),
+      })
+      return value
+    })
+    .finally(() => {
+      importViewRequests.delete(cacheKey)
+    })
+  importViewRequests.set(cacheKey, request)
+  return request
 }
 
 export async function fetchAmazonBatches({ page = 1, pageSize = 20 } = {}) {

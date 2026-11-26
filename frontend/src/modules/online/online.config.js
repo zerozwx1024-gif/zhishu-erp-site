@@ -35,6 +35,18 @@ export const onlineTables = [
         rows: [],
       },
       {
+        key: "rpa-charts",
+        name: "反馈数据看板",
+        description:
+          "查看每小时反馈快照、状态走势、占比和任务分布。",
+        placement: "footer",
+        showImportToolbar: false,
+        layout: "custom",
+        pagination: false,
+        columns: [],
+        rows: [],
+      },
+      {
         key: "rpa-summary",
         name: "总表",
         description:
@@ -42,18 +54,6 @@ export const onlineTables = [
         placement: "footer",
         showImportToolbar: false,
         layout: "custom",
-        columns: [],
-        rows: [],
-      },
-      {
-        key: "rpa-charts",
-        name: "反馈图表",
-        description:
-          "查看每小时反馈快照、状态走势、占比和任务分布。",
-        placement: "footer",
-        showImportToolbar: false,
-        layout: "custom",
-        pagination: false,
         columns: [],
         rows: [],
       },

@@ -12,6 +12,7 @@ export default defineConfig(({ mode }) => {
     env.VITE_ONLINE_PROXY_TARGET || 'http://127.0.0.1:8013'
 
   return {
+    base: env.VITE_BASE_PATH || '/',
     plugins: [
       vue(),
       Components({

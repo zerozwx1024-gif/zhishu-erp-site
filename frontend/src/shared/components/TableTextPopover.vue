@@ -13,8 +13,14 @@ import {
   TABLE_LAYOUT_REFRESH_EVENT,
   TABLE_SCROLL_SYNC_EVENT,
 } from "@/shared/ui/tableLayout";
+import {
+  applyCachedColumnWidths,
+  cacheColumnWidths,
+  cachedColumnWidthsOf,
+} from "@/shared/ui/columnResize";
 
 const OPEN_DELAY = 260;
+const MAX_MEASURED_ROWS = 40;
 
 const visible = ref(false);
 const text = ref("");
@@ -25,8 +31,9 @@ let openTimer = null;
 let closeTimer = null;
 let scanFrame = 0;
 let measureContext = null;
+let scrollingUntil = 0;
 const tableColumnWidths = new WeakMap();
-const scrollLayoutFrames = new WeakMap();
+const tableLayoutSignatures = new WeakMap();
 
 function clearOpenTimer() {
   if (!openTimer) return;
@@ -91,6 +98,8 @@ function handleMouseOver(event) {
     "td.el-table__cell, th.el-table__cell",
   );
   if (!cell) return;
+  if (cell === activeCell || cell === pendingCell) return;
+  if (performance.now() < scrollingUntil) return;
   applyStructuredCellClass(cell);
   if (cell.querySelector("[data-rich-preview]")) return;
   handleCellEnter(cell);
@@ -123,18 +132,12 @@ function handleMouseOut(event) {
 }
 
 function handleScroll(event) {
-  if (
-    event.target instanceof Element &&
-    event.target.closest(".table-cell-text-popover")
-  ) {
+  if (!(event.target instanceof Element)) return;
+  if (event.target.closest(".table-cell-text-popover")) {
     return;
   }
-  if (event.target instanceof Element) {
-    const table = event.target.closest(".el-table");
-    if (table && tableColumnWidths.has(table)) {
-      scheduleScrolledTableLayout(table);
-    }
-  }
+  if (!event.target.closest(".el-table")) return;
+  scrollingUntil = performance.now() + 120;
   if (visible.value || pendingCell) closePopover();
 }
 
@@ -155,9 +158,27 @@ function handleTableScrollSync() {
   });
 }
 
+function tableLayoutSignature(table) {
+  const rows = table.querySelectorAll(
+    ".el-table__body-wrapper tr.el-table__row",
+  );
+  if (!rows.length) return "empty";
+  const first = rows[0];
+  const last = rows[rows.length - 1];
+  return [
+    rows.length,
+    first.dataset.rowKey || "",
+    last.dataset.rowKey || "",
+    first.cells.length,
+  ].join(":");
+}
+
 function scanStructuredCells() {
   const tables = document.querySelectorAll(".el-table");
   tables.forEach((table) => {
+    const signature = tableLayoutSignature(table);
+    if (tableLayoutSignatures.get(table) === signature) return;
+    tableLayoutSignatures.set(table, signature);
     table
       .querySelectorAll("td.el-table__cell")
       .forEach((cell) => applyStructuredCellClass(cell));
@@ -168,12 +189,21 @@ function scanStructuredCells() {
 function scheduleStructuredCellScan() {
   if (scanFrame) return;
   scanFrame = window.requestAnimationFrame(() => {
-    scanStructuredCells();
     scanFrame = window.requestAnimationFrame(() => {
       scanFrame = 0;
       scanStructuredCells();
     });
   });
+}
+
+function sampleRowsForMeasurement(rows) {
+  if (rows.length <= MAX_MEASURED_ROWS) return rows;
+  const sampled = [];
+  const step = (rows.length - 1) / (MAX_MEASURED_ROWS - 1);
+  for (let index = 0; index < MAX_MEASURED_ROWS; index += 1) {
+    sampled.push(rows[Math.round(index * step)]);
+  }
+  return sampled;
 }
 
 function getTagCellRequiredWidth(cell) {
@@ -354,11 +384,6 @@ function setTableColumnWidths(table, widths) {
     });
   applyFixedColumnOffsets(table, widths);
   syncTableScrollPosition(table);
-  window.requestAnimationFrame(() => {
-    if (!table.isConnected) return;
-    applyFixedColumnOffsets(table, widths, true);
-    syncTableScrollPosition(table);
-  });
 }
 
 function syncTableScrollPosition(table) {
@@ -373,66 +398,71 @@ function syncTableScrollPosition(table) {
   }
 }
 
-function scheduleScrolledTableLayout(table) {
-  if (scrollLayoutFrames.has(table)) return;
-  const frame = window.requestAnimationFrame(() => {
-    scrollLayoutFrames.delete(table);
-    const widths = tableColumnWidths.get(table);
-    syncTableScrollPosition(table);
-    if (table.isConnected && widths) {
-      applyFixedColumnOffsets(table, widths, true);
-    }
-  });
-  scrollLayoutFrames.set(table, frame);
-}
-
 function applyFixedColumnOffsets(table, widths, useRenderedWidths = false) {
-  const headerCells = Array.from(
-    table.querySelectorAll(
-      ".el-table__header-wrapper tr:first-child th.el-table__cell",
-    ),
-  );
+  const headerCells = useRenderedWidths
+    ? Array.from(
+        table.querySelectorAll(
+          ".el-table__header-wrapper tr:first-child th.el-table__cell",
+        ),
+      )
+    : [];
   const offsetWidths = useRenderedWidths
     ? widths.map((width, index) => {
         const renderedWidth = headerCells[index]?.getBoundingClientRect().width;
         return renderedWidth > 0 ? renderedWidth : width;
       })
     : widths;
+  const offsetSignature = [
+    offsetWidths.join(","),
+    tableLayoutSignature(table),
+  ].join("|");
+  if (table.dataset.fixedOffsetSignature === offsetSignature) return;
+  table.dataset.fixedOffsetSignature = offsetSignature;
 
-  table
-    .querySelectorAll(
-      ".el-table__header-wrapper tr, .el-table__body-wrapper tr, .el-table__footer-wrapper tr",
-    )
-    .forEach((row) => {
-      const cells = Array.from(row.cells);
+  const rows = table.querySelectorAll(
+    ".el-table__header-wrapper tr, .el-table__body-wrapper tr, .el-table__footer-wrapper tr",
+  );
+  rows.forEach((row) => {
+    const cells = Array.from(row.cells);
 
-      let left = 0;
-      cells.forEach((cell, index) => {
-        if (!cell.classList.contains("el-table-fixed-column--left")) {
-          return;
-        }
-        const nextLeft = `${left}px`;
-        if (cell.style.left !== nextLeft) cell.style.left = nextLeft;
-        left += offsetWidths[index] || 0;
-      });
-
-      let right = 0;
-      for (let index = cells.length - 1; index >= 0; index -= 1) {
-        const cell = cells[index];
-        if (!cell.classList.contains("el-table-fixed-column--right")) {
-          continue;
-        }
-        const nextRight = `${right}px`;
-        if (cell.style.right !== nextRight) cell.style.right = nextRight;
-        right += offsetWidths[index] || 0;
+    let left = 0;
+    cells.forEach((cell, index) => {
+      if (!cell.classList.contains("el-table-fixed-column--left")) {
+        return;
       }
+      const nextLeft = `${left}px`;
+      if (cell.style.left !== nextLeft) cell.style.left = nextLeft;
+      left += offsetWidths[index] || 0;
     });
+
+    let right = 0;
+    for (let index = cells.length - 1; index >= 0; index -= 1) {
+      const cell = cells[index];
+      if (!cell.classList.contains("el-table-fixed-column--right")) {
+        continue;
+      }
+      const nextRight = `${right}px`;
+      if (cell.style.right !== nextRight) cell.style.right = nextRight;
+      right += offsetWidths[index] || 0;
+    }
+  });
 }
 
 function fitTableColumnWidths(table) {
-  const rows = Array.from(
+  if (applyCachedColumnWidths(table)) {
+    const widths = cachedColumnWidthsOf(table);
+    if (widths) {
+      tableColumnWidths.set(table, widths);
+      applyFixedColumnOffsets(table, widths, true);
+      syncTableScrollPosition(table);
+    }
+    return;
+  }
+  const allRows = Array.from(
     table.querySelectorAll(".el-table__body-wrapper tr.el-table__row"),
   );
+  if (!allRows.length) return;
+  const rows = sampleRowsForMeasurement(allRows);
   const headerCells = Array.from(
     table.querySelectorAll(
       ".el-table__header-wrapper th.el-table__cell",
@@ -452,16 +482,21 @@ function fitTableColumnWidths(table) {
   }
   const scrollWrap = table.querySelector(".el-scrollbar__wrap");
   const containerWidth = scrollWrap?.clientWidth || 0;
-  setTableColumnWidths(
-    table,
-    distributeColumnWidths(widths, containerWidth),
+  const distributedWidths = distributeColumnWidths(
+    widths,
+    containerWidth,
   );
+  setTableColumnWidths(table, distributedWidths);
+  cacheColumnWidths(table, distributedWidths);
 }
 
 onMounted(() => {
   document.addEventListener("mouseover", handleMouseOver, true);
   document.addEventListener("mouseout", handleMouseOut, true);
-  document.addEventListener("scroll", handleScroll, true);
+  document.addEventListener("scroll", handleScroll, {
+    capture: true,
+    passive: true,
+  });
   window.addEventListener("resize", handleResize);
   window.addEventListener(
     TABLE_LAYOUT_REFRESH_EVENT,

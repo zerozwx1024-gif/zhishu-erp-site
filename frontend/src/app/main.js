@@ -12,6 +12,7 @@ import homeRoutes from '@/modules/home/home.routes'
 import onlineRoutes from '@/modules/online/online.routes'
 import { onlineRowSelection } from '@/modules/online/row-selection'
 import organizationRoutes from '@/modules/organization/organization.routes'
+import { onlineColumnResize } from '@/shared/ui/columnResize'
 import systemRoutes from '@/modules/system/system.routes'
 import router from './router'
 
@@ -21,6 +22,7 @@ installAuthGuard(router)
 const app = createApp(App)
 
 app.directive('online-row-selection', onlineRowSelection)
+app.directive('online-column-resize', onlineColumnResize)
 app.use(createPinia())
 app.use(router)
 app.mount('#app')

@@ -11,14 +11,13 @@ import {
   Tickets,
   User,
 } from "@element-plus/icons-vue";
-import { computed, nextTick, onMounted, watch } from "vue";
+import { computed, onMounted } from "vue";
 import { useRoute } from "vue-router";
 
 import companyLogoUrl from "@/assets/company-logo-transparent.png";
 import { useAuthStore } from "@/modules/auth/auth.store";
 import { onlineTables } from "@/modules/online/online.config";
 import TableTextPopover from "@/shared/components/TableTextPopover.vue";
-import { refreshTableColumnLayouts } from "@/shared/ui/tableLayout";
 import AppTabBar from "./AppTabBar.vue";
 
 const route = useRoute();
@@ -71,17 +70,7 @@ const openedMenuGroups = computed(() => {
 
 onMounted(() => {
   if (auth.isAuthenticated) auth.fetchMe();
-  refreshTableColumnLayouts();
 });
-
-watch(
-  () => route.fullPath,
-  async () => {
-    await nextTick();
-    refreshTableColumnLayouts();
-  },
-  { flush: "post" },
-);
 </script>
 
 <template>
@@ -205,7 +194,7 @@ watch(
 
       <el-main class="app-main">
         <router-view v-slot="{ Component, route: viewRoute }">
-          <KeepAlive :max="20">
+          <KeepAlive :max="6">
             <component
               :is="Component"
               :key="viewRoute.fullPath"

@@ -15,19 +15,14 @@ import {
 } from "vue";
 import { useRouter } from "vue-router";
 
-import AmazonAdOpenTable from "./AmazonAdOpenTable.vue";
 import AmazonImportBatchDetail from "./AmazonImportBatchDetail.vue";
-import AmazonListingTable from "./AmazonListingTable.vue";
-import AmazonRestockTestTable from "./AmazonRestockTestTable.vue";
-import AmazonUploadStoreTable from "./AmazonUploadStoreTable.vue";
-import AmazonUploadVideoTable from "./AmazonUploadVideoTable.vue";
-import RpaSummaryTable from "./RpaSummaryTable.vue";
 import { normalizeAmazonImportRecord } from "./import-record";
 import { onlineTables } from "./online.config";
 import {
   fetchAmazonBatches,
   fetchAmazonImportView,
   fetchLingxingAdConfigs,
+  getCachedAmazonImportView,
   uploadAmazonImportFile,
 } from "./online.api";
 import {
@@ -42,6 +37,24 @@ import {
 
 const RpaFeedbackCharts = defineAsyncComponent(
   () => import("./RpaFeedbackCharts.vue"),
+);
+const AmazonListingTable = defineAsyncComponent(
+  () => import("./AmazonListingTable.vue"),
+);
+const AmazonUploadStoreTable = defineAsyncComponent(
+  () => import("./AmazonUploadStoreTable.vue"),
+);
+const AmazonRestockTestTable = defineAsyncComponent(
+  () => import("./AmazonRestockTestTable.vue"),
+);
+const AmazonAdOpenTable = defineAsyncComponent(
+  () => import("./AmazonAdOpenTable.vue"),
+);
+const AmazonUploadVideoTable = defineAsyncComponent(
+  () => import("./AmazonUploadVideoTable.vue"),
+);
+const RpaSummaryTable = defineAsyncComponent(
+  () => import("./RpaSummaryTable.vue"),
 );
 
 const router = useRouter();
@@ -118,10 +131,9 @@ const rpaSummaryFilterQuery = ref({});
 const adConfigs = shallowRef([]);
 const TEXT_FILTER_QUERY_DELAY_MS = 0;
 const SELECT_FILTER_QUERY_DELAY_MS = 0;
-const FILTER_FIRST_RENDER_ROWS = 8;
+const FIRST_RENDER_ROWS = 30;
 let filterReloadTimer = null;
 let importRequestSequence = 0;
-let filterRenderPending = false;
 let lastProductResponseSignature = "";
 let adConfigsPromise = null;
 let restoringSheetPagination = false;
@@ -191,6 +203,9 @@ const tableRows = computed(() => {
     []
   );
 });
+const showInitialLoading = computed(
+  () => loading.value && tableRows.value.length === 0,
+);
 const isServerPaginatedSheet = computed(() =>
   [
     "product-data",
@@ -415,12 +430,10 @@ async function loadImportData({
   refreshLayout = !silent,
 } = {}) {
   const requestSequence = ++importRequestSequence;
-  const renderFilterFirst = filterRenderPending;
-  filterRenderPending = false;
   loading.value = true;
   try {
     if (activeSheet.value?.key === "ad-open") {
-      await ensureAdConfigsLoaded();
+      void ensureAdConfigsLoaded();
     }
     if (activeSheet.value?.key === "product-data") {
       const page = await fetchAmazonBatches({
@@ -457,37 +470,52 @@ async function loadImportData({
                 : activeSheet.value?.key === "rpa-summary"
                   ? rpaSummaryFilterQuery.value
                 : {};
-    const { products, productCount: totalProducts } = await fetchAmazonImportView({
+    const view = activeSheet.value?.key || "";
+    const requestOptions = {
       page: currentPage.value,
       pageSize: pageSize.value,
       filters,
-    });
+      view,
+    };
+    const responsePromise = fetchAmazonImportView(requestOptions);
+    const currentProductRows = rowsBySheet.value["product-data"] || [];
+    const cached = currentProductRows.length
+      ? null
+      : getCachedAmazonImportView(requestOptions);
+    if (cached) {
+      productCount.value = cached.productCount;
+      listingTotal.value = cached.productCount;
+      lastProductResponseSignature = JSON.stringify(cached.products);
+      rowsBySheet.value = {
+        ...rowsBySheet.value,
+        "product-data": normalizeProductRows(cached.products),
+      };
+      await nextTick();
+      syncTableScrollPositions();
+      if (refreshLayout) {
+        refreshTableColumnLayouts();
+      }
+    }
+
+    const { products, productCount: totalProducts } =
+      await responsePromise;
     if (requestSequence !== importRequestSequence) return;
     productCount.value = totalProducts;
     listingTotal.value = totalProducts;
     const responseSignature = JSON.stringify(products);
-    const currentProductRows = rowsBySheet.value["product-data"] || [];
+    const latestProductRows = rowsBySheet.value["product-data"] || [];
     if (
       responseSignature === lastProductResponseSignature &&
-      currentProductRows.length === products.length
+      latestProductRows.length === products.length
     ) {
       return;
     }
     lastProductResponseSignature = responseSignature;
     const previousRows = rowsBySheet.value;
-    const productRows = [...products]
-      .sort((left, right) => Number(left.id) - Number(right.id))
-      .map((row, index) => ({
-        ...row,
-        serial: index + 1,
-        newOld: row.product_type,
-        importStatus: row.import_status,
-        updatedAt: row.updated_at,
-      }));
+    const productRows = normalizeProductRows(products);
     const firstRenderRows =
-      renderFilterFirst &&
-      productRows.length > FILTER_FIRST_RENDER_ROWS
-        ? productRows.slice(0, FILTER_FIRST_RENDER_ROWS)
+      productRows.length > FIRST_RENDER_ROWS
+        ? productRows.slice(0, FIRST_RENDER_ROWS)
         : productRows;
     rowsBySheet.value = {
       ...previousRows,
@@ -524,6 +552,18 @@ async function loadImportData({
       loading.value = false;
     }
   }
+}
+
+function normalizeProductRows(products) {
+  return [...products]
+    .sort((left, right) => Number(left.id) - Number(right.id))
+    .map((row, index) => ({
+      ...row,
+      serial: index + 1,
+      newOld: row.product_type,
+      importStatus: row.import_status,
+      updatedAt: row.updated_at,
+    }));
 }
 
 async function ensureAdConfigsLoaded() {
@@ -565,7 +605,6 @@ function applyProductFilters(target, filters) {
       String(next.batch_search || "");
   importRequestSequence += 1;
   loading.value = true;
-  filterRenderPending = true;
   target.value = next;
   if (currentPage.value !== 1) currentPage.value = 1;
   else {
@@ -645,10 +684,13 @@ function handleRpaSummaryFilterChange(filters) {
           v-if="activeSheet?.columns?.length"
           :key="activeSheet.key"
           v-online-row-selection
-          v-loading="loading"
+          v-online-column-resize
+          v-loading="showInitialLoading"
+          element-loading-text="正在加载数据…"
+          element-loading-background="rgba(255, 255, 255, 0.96)"
           :data="pagedRows"
           row-key="id"
-          empty-text="暂无数据"
+          :empty-text="loading ? '正在加载数据…' : '暂无数据'"
           scrollbar-always-on
         >
           <el-table-column
@@ -688,63 +730,72 @@ function handleRpaSummaryFilterChange(filters) {
             </template>
           </el-table-column>
         </el-table>
-        <KeepAlive v-else-if="activeSheet?.layout === 'custom'">
-          <AmazonListingTable
-            v-if="activeSheet?.key === 'temp-sheet'"
-            v-model:current-page="currentPage"
-            :page-size="pageSize"
-            :products="rowsBySheet['product-data'] || []"
-            @refresh="loadImportData({ silent: true })"
-            @filter-change="handleListingFilterChange"
-          />
-          <RpaSummaryTable
-            v-else-if="activeSheet?.key === 'rpa-summary'"
-            :products="rowsBySheet['product-data'] || []"
-            @refresh="loadImportData({ silent: true })"
-            @filter-change="handleRpaSummaryFilterChange"
-          />
-          <RpaFeedbackCharts
-            v-else-if="activeSheet?.key === 'rpa-charts'"
-          />
-          <AmazonUploadStoreTable
-            v-else-if="activeSheet?.key === 'upload-store'"
-            v-model:current-page="currentPage"
-            :page-size="pageSize"
-            :products="rowsBySheet['product-data'] || []"
-            @refresh="loadImportData({ silent: true })"
-            @filter-change="handleUploadStoreFilterChange"
-          />
-          <AmazonRestockTestTable
-            v-else-if="activeSheet?.key === 'restock-test'"
-            v-model:current-page="currentPage"
-            :page-size="pageSize"
-            :products="rowsBySheet['product-data'] || []"
-            @refresh="loadImportData({ silent: true })"
-            @filter-change="handleRestockTestFilterChange"
-          />
-          <AmazonAdOpenTable
-            v-else-if="activeSheet?.key === 'ad-open'"
-            :products="rowsBySheet['product-data'] || []"
-            :ad-configs="adConfigs"
-            @refresh="loadImportData({ silent: true })"
-            @filter-change="handleAdOpenFilterChange"
-          />
-          <AmazonUploadVideoTable
-            v-else-if="activeSheet?.key === 'upload-video'"
-            :products="rowsBySheet['product-data'] || []"
-            @refresh="loadImportData({ silent: true })"
-            @filter-change="handleUploadVideoFilterChange"
-          />
-          <div
-            v-else
-            class="online-custom-sheet"
-            :data-sheet-key="activeSheet.key"
-          >
-            <el-empty
-              :description="`${activeSheet.name}：待添加排版布局`"
+        <div
+          v-else-if="activeSheet?.layout === 'custom'"
+          v-loading="showInitialLoading"
+          element-loading-text="正在加载数据…"
+          element-loading-background="rgba(255, 255, 255, 0.98)"
+          class="online-custom-stage"
+        >
+          <KeepAlive :max="3">
+            <AmazonListingTable
+              v-if="activeSheet?.key === 'temp-sheet'"
+              v-model:current-page="currentPage"
+              :page-size="pageSize"
+              :auto-refresh="false"
+              :products="rowsBySheet['product-data'] || []"
+              @refresh="loadImportData({ silent: true })"
+              @filter-change="handleListingFilterChange"
             />
-          </div>
-        </KeepAlive>
+            <RpaSummaryTable
+              v-else-if="activeSheet?.key === 'rpa-summary'"
+              :products="rowsBySheet['product-data'] || []"
+              @refresh="loadImportData({ silent: true })"
+              @filter-change="handleRpaSummaryFilterChange"
+            />
+            <RpaFeedbackCharts
+              v-else-if="activeSheet?.key === 'rpa-charts'"
+            />
+            <AmazonUploadStoreTable
+              v-else-if="activeSheet?.key === 'upload-store'"
+              v-model:current-page="currentPage"
+              :page-size="pageSize"
+              :products="rowsBySheet['product-data'] || []"
+              @refresh="loadImportData({ silent: true })"
+              @filter-change="handleUploadStoreFilterChange"
+            />
+            <AmazonRestockTestTable
+              v-else-if="activeSheet?.key === 'restock-test'"
+              v-model:current-page="currentPage"
+              :page-size="pageSize"
+              :products="rowsBySheet['product-data'] || []"
+              @refresh="loadImportData({ silent: true })"
+              @filter-change="handleRestockTestFilterChange"
+            />
+            <AmazonAdOpenTable
+              v-else-if="activeSheet?.key === 'ad-open'"
+              :products="rowsBySheet['product-data'] || []"
+              :ad-configs="adConfigs"
+              @refresh="loadImportData({ silent: true })"
+              @filter-change="handleAdOpenFilterChange"
+            />
+            <AmazonUploadVideoTable
+              v-else-if="activeSheet?.key === 'upload-video'"
+              :products="rowsBySheet['product-data'] || []"
+              @refresh="loadImportData({ silent: true })"
+              @filter-change="handleUploadVideoFilterChange"
+            />
+            <div
+              v-else
+              class="online-custom-sheet"
+              :data-sheet-key="activeSheet.key"
+            >
+              <el-empty
+                :description="`${activeSheet.name}：待添加排版布局`"
+              />
+            </div>
+          </KeepAlive>
+        </div>
         <el-empty v-else description="暂无 Sheet 数据" />
 
         <div v-if="showPagination" class="online-table-footer">
@@ -979,6 +1030,15 @@ function handleRpaSummaryFilterChange(filters) {
   border-top: 1px solid #eef2f7;
 }
 
+.online-custom-stage {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 0;
+}
+
 .online-custom-sheet {
   display: flex;
   flex: 1 1 auto;
@@ -987,6 +1047,7 @@ function handleRpaSummaryFilterChange(filters) {
   min-height: 320px;
 }
 
+.online-custom-stage + .online-table-footer,
 .online-custom-sheet + .online-table-footer,
 .ai-listing-sheet + .online-table-footer,
 .upload-store-sheet + .online-table-footer,

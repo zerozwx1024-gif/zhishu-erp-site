@@ -1,0 +1,23 @@
+[Unit]
+Description=Zhishu ERP Django backend
+After=network.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=zhishu
+Group=zhishu
+WorkingDirectory=/opt/zhishu-erp/backend
+EnvironmentFile=/opt/zhishu-erp/backend/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/zhishu-erp/backend/.venv/bin/gunicorn --bind 127.0.0.1:8000 --workers 1 --threads 2 --timeout 120 --access-logfile - --error-logfile - config.wsgi:application
+Restart=always
+RestartSec=5
+MemoryHigh=220M
+MemoryMax=320M
+CPUQuota=100%
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
+
