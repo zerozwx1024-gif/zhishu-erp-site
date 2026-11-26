@@ -22,6 +22,13 @@ export function uploadAmazonImportFile(file) {
   })
 }
 
+export function downloadAmazonImportTemplate() {
+  return http.get(onlinePath('/amazon-import/template/'), {
+    responseType: 'blob',
+    timeout: 30000,
+  })
+}
+
 function pagedData(response) {
   const data = response?.data
   if (Array.isArray(data)) return { count: data.length, results: data }

@@ -64,6 +64,11 @@ MAX_JSON_BODY_SIZE = 1 * 1024 * 1024
 DEFAULT_PAGE_SIZE = 200
 MAX_PAGE_SIZE = 1000
 MAX_BATCH_SEARCH_KEYWORDS = 1000
+AMAZON_IMPORT_TEMPLATE_PATH = (
+    Path(__file__).with_name("private")
+    / "zhishu_erp_amazon_full_automation_import_template.xlsm"
+)
+AMAZON_IMPORT_TEMPLATE_FILE_NAME = "指数ERP_亚马逊全自动化商品批量导入模板.xlsm"
 SAMPLE_DETAIL_API_PATHS = {
     "/api/amazon-listing-jobs/",
     "/api/amazon-sample-listings/",
@@ -9461,6 +9466,24 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/amazon-listing/validation-config/":
                 require_permission(self, "online.field.listing")
                 self._send_json(200, get_listing_validation_config())
+                return
+            if path == "/api/amazon-import/template/":
+                require_permission(self, "online.import")
+                if not AMAZON_IMPORT_TEMPLATE_PATH.is_file():
+                    raise ImportValidationError("导入模板文件不存在", 404)
+                from urllib.parse import quote
+
+                self._send_bytes(
+                    200,
+                    AMAZON_IMPORT_TEMPLATE_PATH.read_bytes(),
+                    "application/vnd.ms-excel.sheet.macroEnabled.12",
+                    {
+                        "Content-Disposition": (
+                            "attachment; filename=amazon-import-template.xlsm; "
+                            f"filename*=UTF-8''{quote(AMAZON_IMPORT_TEMPLATE_FILE_NAME)}"
+                        )
+                    },
+                )
                 return
             if path == "/api/ai-balance/":
                 require_permission(self, "online.ai_generate")

@@ -22,6 +22,7 @@ import {
   fetchAmazonBatches,
   fetchAmazonImportView,
   fetchLingxingAdConfigs,
+  downloadAmazonImportTemplate,
   getCachedAmazonImportView,
   uploadAmazonImportFile,
 } from "./online.api";
@@ -320,17 +321,15 @@ function openImportBatchDetail(batch) {
 }
 
 async function downloadTemplate() {
-  if (!table.value?.templateUrl) {
-    ElMessage.warning("尚未配置导入模板");
-    return;
-  }
-  const templateUrl = table.value.templateUrl;
   const templateFileName = normalizeTemplateFileName(
     table.value.templateFileName || "导入模板.xlsm",
   );
 
-  if (typeof window.showSaveFilePicker === "function") {
-    try {
+  try {
+    const response = await downloadAmazonImportTemplate();
+    const templateBlob = response.data;
+
+    if (typeof window.showSaveFilePicker === "function") {
       const handle = await getTemplateFileHandle(templateFileName, {
         id: "zhishu-erp-template-download",
         suggestedName: templateFileName,
@@ -344,24 +343,29 @@ async function downloadTemplate() {
           },
         ],
       });
-      const response = await fetch(templateUrl);
-      if (!response.ok) throw new Error("读取导入模板失败");
-      await writeTemplateFile(handle, await response.blob());
+      await writeTemplateFile(handle, templateBlob);
       ElMessage.success(`模板已保存：${handle.name}`);
-    } catch (error) {
-      if (error?.name !== "AbortError") {
-        ElMessage.error(error?.message || "保存导入模板失败");
-      }
+      return;
     }
-    return;
+
+    const url = URL.createObjectURL(templateBlob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = templateFileName;
+    link.rel = "noopener";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    if (error?.name !== "AbortError") {
+      ElMessage.error(
+        error.response?.data?.detail ||
+          error.message ||
+          "下载导入模板失败",
+      );
+    }
   }
-  const link = document.createElement("a");
-  link.href = templateUrl;
-  link.download = templateFileName;
-  link.rel = "noopener";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
 }
 
 function normalizeTemplateFileName(fileName) {
@@ -651,6 +655,7 @@ function handleRpaSummaryFilterChange(filters) {
         >
           <div class="online-actions">
             <el-button
+              v-if="auth.hasPermission('online.import')"
               class="online-action-button online-template-button"
               @click="downloadTemplate"
             >

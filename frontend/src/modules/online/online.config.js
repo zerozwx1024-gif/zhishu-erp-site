@@ -1,12 +1,9 @@
-import templateUrl from "@/assets/zhishu_erp_amazon_full_automation_import_template.xlsm?url";
-
 export const onlineTables = [
   {
     key: "amazon-automation",
     title: "全自动化",
     description:
       "亚马逊-全自动化：在商品准备就绪后，辅助运营完成亚马逊上架前的资料整理与准备工作。",
-    templateUrl,
     templateFileName: "指数ERP_亚马逊全自动化商品批量导入模板.xlsm",
     sheets: [
       {
