@@ -3,6 +3,13 @@
 This deployment keeps MySQL in Docker and runs the application from a Python
 virtual environment managed by systemd.
 
+## Production endpoints
+
+- GitHub Pages: `https://zerozwx1024-gif.github.io/zhishu-erp-site/`
+- API: `https://101.200.165.68.sslip.io/api/`
+- Private source: `https://github.com/zerozwx1024-gif/zhishu-erp-cloud`
+- Public frontend: `https://github.com/zerozwx1024-gif/zhishu-erp-site`
+
 ## Paths
 
 - Application: `/opt/zhishu-erp`
