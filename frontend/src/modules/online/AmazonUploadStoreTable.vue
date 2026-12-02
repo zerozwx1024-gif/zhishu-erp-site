@@ -178,7 +178,18 @@ function text(value) {
 }
 
 function uploadListing(row) {
-  return row.ai_listing_selected || null;
+  if (row.manual_listing === "是" && row.manual_listing_data) {
+    return row.manual_listing_data;
+  }
+  return row.ai_listing_selected || row.manual_listing_data || null;
+}
+
+function uploadImages(row) {
+  const images =
+    row.manual_upload_store === "是"
+      ? row.manual_image_links
+      : row.image_links;
+  return Array.isArray(images) ? images : [];
 }
 
 function bulletsOf(listing) {
@@ -237,7 +248,7 @@ function imageScrapeMeta(row) {
 }
 
 function openAdjustDialog(row) {
-  const images = Array.isArray(row.image_links) ? row.image_links : [];
+  const images = uploadImages(row);
   const listing = uploadListing(row);
   const listingPoints = bulletsOf(listing);
   adjustProduct.value = row;
@@ -459,7 +470,7 @@ function detailHtml(row) {
 }
 
 function imageOf(row, index) {
-  const images = Array.isArray(row.image_links) ? row.image_links : [];
+  const images = uploadImages(row);
   return text(images[index]);
 }
 
@@ -498,13 +509,7 @@ function missingListingFields(row) {
 }
 
 function uploadImageCount(row) {
-  const images =
-    row.manual_upload_store === "是"
-      ? row.manual_image_links
-      : row.image_links;
-  return Array.isArray(images)
-    ? images.filter((item) => text(item)).length
-    : 0;
+  return uploadImages(row).filter((item) => text(item)).length;
 }
 
 function uploadCheck(row) {

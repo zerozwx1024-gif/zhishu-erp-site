@@ -324,6 +324,30 @@ function computeDecision(row) {
       canContinue: "否",
     };
   }
+  if (row.manual_listing === "是") {
+    const listing = manualListing(row);
+    const points = Array.isArray(listing?.bullets)
+      ? listing.bullets
+      : Array.isArray(listing?.points)
+        ? listing.points
+        : [];
+    const keywords = Array.isArray(listing?.keywords)
+      ? listing.keywords.filter(Boolean)
+      : String(listing?.keywords || "")
+          .split(/\r?\n/)
+          .filter(Boolean);
+    const complete =
+      Boolean(String(listing?.title || "").trim()) &&
+      points.slice(0, 5).filter(Boolean).length === 5 &&
+      keywords.length > 0;
+    return {
+      canStart: "否",
+      canContinue: complete ? "是" : "否",
+      reason: complete
+        ? "已使用手动 Listing 数据，可进入上传流程"
+        : "手动 Listing 数据不完整（需标题、5 个五点、ST 词）",
+    };
+  }
   if (row.ai_listing !== "开") {
     let reason = "生成开关未开启，无法继续";
     if (row.sample_source === "样本ASIN处抓取") {
@@ -561,6 +585,10 @@ async function saveSampleSource() {
 
 async function beforeAiListingChange(row) {
   if (row.ai_listing === "开") return true;
+  if (row.manual_listing === "是") {
+    ElMessage.warning("手动 Listing 数据模式下不能开启 AI Listing");
+    return false;
+  }
   if (
     row.sample_source === "样本ASIN处抓取" &&
     !(Array.isArray(row.sample_asins) && row.sample_asins.length)
@@ -1516,7 +1544,11 @@ async function applyListingSelection() {
             <el-switch
               :model-value="row.ai_listing === '开'"
               :loading="Boolean(row._ai_listing_saving)"
-              :disabled="Boolean(row._ai_listing_saving) || !canGenerateAi"
+              :disabled="
+                Boolean(row._ai_listing_saving) ||
+                  !canGenerateAi ||
+                  row.manual_listing === '是'
+              "
               :before-change="() => beforeAiListingChange(row)"
               size="small"
               style="--el-switch-on-color: #3f9c5a"

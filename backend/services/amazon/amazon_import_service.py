@@ -3584,6 +3584,9 @@ def excel_column_for_field(field: str) -> str:
 def apply_field_exclusions(row: dict, raw_data: dict) -> None:
     product_type = row.get("product_type")
     manual_upload_store = row.get("manual_upload_store")
+    if row.get("manual_listing") != "是":
+        manual_upload_store = "否"
+        row["manual_upload_store"] = "否"
     if product_type == "新品":
         row["original_asin"] = ""
         row["original_country"] = ""
@@ -3595,6 +3598,7 @@ def apply_field_exclusions(row: dict, raw_data: dict) -> None:
             raw_data[f"图片链接{index}"] = ""
 
     if manual_upload_store == "是":
+        row["upload_store"] = "关"
         row["original_asin"] = ""
         row["original_country"] = ""
         row["image_links"] = []
@@ -3620,6 +3624,7 @@ def apply_field_exclusions(row: dict, raw_data: dict) -> None:
             row[field] = ""
         row["manual_listing_data"] = None
     else:
+        row["ai_listing"] = "关"
         row["sample_source"] = ""
         row["sample_asins"] = []
         row["sample_asin_slots"] = []
@@ -3649,6 +3654,8 @@ def apply_field_exclusions(row: dict, raw_data: dict) -> None:
         for index in range(1, 6):
             raw_data[f"样本五点{index}"] = ""
 
+    if row.get("manual_listing") != "是" or manual_upload_store != "是":
+        row["restock_tested"] = "否"
     if row.get("restock_tested") != "是":
         row["restock_test_asin"] = ""
         row["restock_test_fnsku"] = ""
@@ -3656,6 +3663,9 @@ def apply_field_exclusions(row: dict, raw_data: dict) -> None:
         raw_data["发补货测试ASIN"] = ""
         raw_data["发补货测试FNSKU"] = ""
         raw_data["仓储类型"] = ""
+    else:
+        row["restock_test"] = "关"
+    row["sb_video"] = ""
 
 
 def validate_row(row: dict) -> list[tuple[str, str]]:
@@ -7913,6 +7923,306 @@ def save_product_ad_open_keywords(
     }
 
 
+def decode_edit_json(raw, default):
+    if isinstance(raw, (dict, list)):
+        return raw
+    if not raw:
+        return default
+    try:
+        value = json.loads(raw)
+    except (TypeError, ValueError):
+        return default
+    return value
+
+
+def canonical_json_value(value) -> str:
+    return json.dumps(
+        value,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    )
+
+
+def build_product_edit_row(product: dict, payload: dict) -> dict:
+    row = {}
+    for _letter, field, _label in DATA_COLUMNS:
+        row[field] = (
+            ""
+            if field in VIRTUAL_DATA_FIELDS
+            else normalize_cell(product.get(field))
+        )
+    for _letter, field, _label in DATA_COLUMNS:
+        if field in payload:
+            row[field] = normalize_cell(payload.get(field))
+
+    existing_listing = decode_edit_json(
+        product.get("manual_listing_json"),
+        {},
+    )
+    if not isinstance(existing_listing, dict):
+        existing_listing = {}
+    existing_bullets = existing_listing.get("bullets")
+    if not isinstance(existing_bullets, list):
+        existing_bullets = []
+    existing_keywords = existing_listing.get("keywords")
+    if isinstance(existing_keywords, list):
+        existing_keywords_text = "\n".join(
+            normalize_cell(item)
+            for item in existing_keywords
+            if normalize_cell(item)
+        )
+    else:
+        existing_keywords_text = normalize_cell(existing_keywords)
+
+    for index in range(1, 6):
+        field = f"manual_listing_point_{index}"
+        if field not in payload:
+            row[field] = normalize_cell(
+                existing_bullets[index - 1]
+                if index - 1 < len(existing_bullets)
+                else ""
+            )
+    if "manual_listing_title" not in payload:
+        row["manual_listing_title"] = normalize_cell(
+            existing_listing.get("title")
+        )
+    if "manual_listing_keywords" not in payload:
+        row["manual_listing_keywords"] = existing_keywords_text
+
+    sample_data = decode_edit_json(product.get("sample_data_json"), [])
+    if not isinstance(sample_data, list):
+        sample_data = []
+    manual_sample = next(
+        (
+            sample
+            for sample in sample_data
+            if isinstance(sample, dict)
+            and sample.get("source_type") == "manual"
+            and (
+                sample.get("brand")
+                or sample.get("title")
+                or sample.get("points")
+            )
+        ),
+        {},
+    )
+    if "sample_brand" not in payload:
+        row["sample_brand"] = normalize_cell(manual_sample.get("brand"))
+    if "sample_title" not in payload:
+        row["sample_title"] = normalize_cell(manual_sample.get("title"))
+    existing_sample_points = manual_sample.get("points")
+    if not isinstance(existing_sample_points, list):
+        existing_sample_points = []
+    if "sample_points" in payload:
+        if not isinstance(payload.get("sample_points"), list):
+            raise ImportValidationError("样本五点格式错误")
+        sample_points = [
+            normalize_cell(item)
+            for item in payload["sample_points"]
+            if normalize_cell(item)
+        ][:5]
+    else:
+        sample_points = [
+            normalize_cell(item)
+            for item in existing_sample_points
+            if normalize_cell(item)
+        ][:5]
+    row["sample_points"] = sample_points
+
+    for payload_key, product_key in (
+        ("image_links", "image_links_json"),
+        ("manual_image_links", "manual_image_links_json"),
+    ):
+        if payload_key in payload:
+            if not isinstance(payload.get(payload_key), list):
+                raise ImportValidationError(
+                    "图片链接格式错误，应为链接列表"
+                )
+            links = [
+                normalize_cell(item)
+                for item in payload[payload_key]
+            ]
+        else:
+            existing_links = decode_edit_json(
+                product.get(product_key),
+                [],
+            )
+            links = (
+                [normalize_cell(item) for item in existing_links]
+                if isinstance(existing_links, list)
+                else []
+            )
+        links = links[:9]
+        links.extend([""] * (9 - len(links)))
+        row[payload_key] = links
+
+    marketplace_by_index = {
+        sample_index: marketplace
+        for sample_index, _letter, marketplace in SAMPLE_ASIN_SLOTS
+    }
+    if "sample_asins" in payload:
+        raw_slots = payload.get("sample_asins")
+        if not isinstance(raw_slots, list):
+            raise ImportValidationError("样本 ASIN 格式错误")
+    else:
+        raw_slots = decode_edit_json(
+            product.get("sample_asins_json"),
+            [],
+        )
+        if not isinstance(raw_slots, list):
+            raw_slots = []
+    slots = []
+    seen_indexes = set()
+    seen_asins = set()
+    for item in raw_slots:
+        if not isinstance(item, dict):
+            raise ImportValidationError("样本 ASIN 格式错误")
+        try:
+            sample_index = int(item.get("sample_index") or 0)
+        except (TypeError, ValueError):
+            raise ImportValidationError("样本 ASIN 序号错误")
+        asin = normalize_cell(item.get("asin")).upper()
+        if not asin:
+            continue
+        marketplace = marketplace_by_index.get(sample_index)
+        if not marketplace:
+            raise ImportValidationError("样本 ASIN 序号超出允许范围")
+        if sample_index in seen_indexes:
+            raise ImportValidationError(f"样本 ASIN{sample_index} 重复填写")
+        if asin in seen_asins:
+            raise ImportValidationError("样本 ASIN 不能重复")
+        seen_indexes.add(sample_index)
+        seen_asins.add(asin)
+        slots.append(
+            {
+                "sample_index": sample_index,
+                "asin": asin,
+                "marketplace": marketplace,
+            }
+        )
+    slots.sort(key=lambda item: item["sample_index"])
+    row["sample_asins"] = slots
+    row["sample_asin_slots"] = slots
+    row["manual_listing_data"] = None
+    if row.get("manual_listing") == "是":
+        row["manual_listing_data"] = {
+            "index": 1,
+            "source_type": "manual",
+            "title": row.get("manual_listing_title", ""),
+            "bullets": [
+                row.get(f"manual_listing_point_{index}", "")
+                for index in range(1, 6)
+                if row.get(f"manual_listing_point_{index}", "")
+            ],
+            "keywords": [
+                item.strip()
+                for item in str(
+                    row.get("manual_listing_keywords", "")
+                ).replace("\r", "\n").splitlines()
+                if item.strip()
+            ],
+        }
+
+    raw_data = decode_edit_json(product.get("raw_data_json"), {})
+    if not isinstance(raw_data, dict):
+        raw_data = {}
+    for _letter, field, label in DATA_COLUMNS:
+        raw_data[label] = normalize_cell(row.get(field))
+    for index, value in enumerate(row["image_links"], start=1):
+        raw_data[f"图片链接{index}"] = normalize_cell(value)
+    for index, value in enumerate(row["manual_image_links"], start=1):
+        raw_data[f"手动上传图片链接{index}"] = normalize_cell(value)
+    for slot in slots:
+        raw_data[f"样本ASIN{slot['sample_index']}"] = slot["asin"]
+    for index, value in enumerate(sample_points, start=1):
+        raw_data[f"样本五点{index}"] = value
+
+    row["row_number"] = int(product.get("excel_row") or 1)
+    row["raw_data"] = raw_data
+    row["owner_config_found"] = True
+    row["store_config_found"] = True
+    apply_field_exclusions(row, raw_data)
+    return row
+
+
+def upload_inputs_changed(product: dict, row: dict) -> bool:
+    scalar_fields = [
+        "msku",
+        "owner_name",
+        "department",
+        "group_name",
+        "store",
+        "country",
+        "site",
+        "brand",
+        "category_node",
+        "price",
+        "length_cm",
+        "width_cm",
+        "height_cm",
+        "weight_g",
+        "product_type",
+        "manual_listing",
+        "manual_upload_store",
+        "original_asin",
+        "original_country",
+        "sample_source",
+        "restock_tested",
+    ]
+    if any(
+        normalize_cell(product.get(field)) != normalize_cell(row.get(field))
+        for field in scalar_fields
+    ):
+        return True
+    existing_sample_data = decode_edit_json(
+        product.get("sample_data_json"), []
+    )
+    if not isinstance(existing_sample_data, list):
+        existing_sample_data = []
+    existing_manual_sample = next(
+        (
+            sample
+            for sample in existing_sample_data
+            if isinstance(sample, dict)
+            and sample.get("source_type") == "manual"
+        ),
+        {},
+    )
+    existing = {
+        "image_links": decode_edit_json(
+            product.get("image_links_json"), []
+        ),
+        "manual_image_links": decode_edit_json(
+            product.get("manual_image_links_json"), []
+        ),
+        "manual_listing": decode_edit_json(
+            product.get("manual_listing_json"), None
+        ),
+        "manual_sample": {
+            "brand": normalize_cell(existing_manual_sample.get("brand")),
+            "title": normalize_cell(existing_manual_sample.get("title")),
+            "points": (
+                existing_manual_sample.get("points")
+                if isinstance(existing_manual_sample.get("points"), list)
+                else []
+            ),
+        },
+    }
+    current = {
+        "image_links": row.get("image_links", []),
+        "manual_image_links": row.get("manual_image_links", []),
+        "manual_listing": row.get("manual_listing_data"),
+        "manual_sample": {
+            "brand": row.get("sample_brand", ""),
+            "title": row.get("sample_title", ""),
+            "points": row.get("sample_points", []),
+        },
+    }
+    return canonical_json_value(existing) != canonical_json_value(current)
+
+
 def save_product_summary_data(
     product_id: int,
     payload: dict,
@@ -7920,72 +8230,236 @@ def save_product_summary_data(
 ) -> dict:
     if not isinstance(payload, dict):
         raise ImportValidationError("商品编辑数据格式错误")
-    editable_fields = [
-        item[1]
-        for item in DATA_COLUMNS[:24]
-    ]
-    values: dict[str, object] = {}
-    for field in editable_fields:
-        raw = payload.get(field)
-        value = "" if raw is None else str(raw).strip()
-        limit = TEXT_LIMITS.get(field)
-        if limit and len(value) > limit:
-            raise ImportValidationError(f"{field} 超过 {limit} 个字符")
-        if field in NUMERIC_FIELDS:
-            if not value:
-                values[field] = None
-                continue
-            parsed = to_decimal(value)
-            if parsed is None:
-                raise ImportValidationError(
-                    f"{NUMERIC_FIELDS[field]}必须填写数字"
-                )
-            values[field] = parsed
-        elif field in INTEGER_FIELDS:
-            if not value:
-                values[field] = None
-                continue
-            parsed = to_int(value)
-            if parsed is None:
-                raise ImportValidationError(
-                    f"{INTEGER_FIELDS[field]}必须填写整数"
-                )
-            values[field] = parsed
-        else:
-            values[field] = value
-
-    if not values["msku"]:
-        raise ImportValidationError("MSKU 不能为空")
-    if not values["store"]:
-        raise ImportValidationError("店铺不能为空")
-    if values["product_type"] not in {"", "新品", "老品"}:
-        raise ImportValidationError("新/老品只能填写新品或老品")
-
     now = datetime.now()
     connection = connect_db()
     try:
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT id FROM erp_amazon_product WHERE id=%s FOR UPDATE",
+                "SELECT * FROM erp_amazon_product WHERE id=%s FOR UPDATE",
                 (product_id,),
             )
-            if not cursor.fetchone():
+            product = cursor.fetchone()
+            if not product:
                 raise ImportValidationError("商品不存在或已被删除", 404)
-            assignments = ", ".join(
-                f"{field}=%s" for field in editable_fields
+            row = build_product_edit_row(product, payload)
+            row_errors = validate_row(row)
+            if row_errors:
+                detail = "；".join(
+                    f"{field}：{message}"
+                    for field, message in row_errors[:12]
+                )
+                raise ImportValidationError(
+                    f"商品资料未通过导入模板校验：{detail}"
+                )
+
+            database_fields = [
+                field
+                for _letter, field, _label in DATA_COLUMNS
+                if field not in VIRTUAL_DATA_FIELDS
+            ]
+            values: dict[str, object] = {}
+            for field in database_fields:
+                value = row.get(field, "")
+                if field in NUMERIC_FIELDS:
+                    values[field] = to_decimal(value)
+                elif field in INTEGER_FIELDS:
+                    values[field] = to_int(value)
+                else:
+                    values[field] = normalize_cell(value)
+
+            manual_listing_json = (
+                json.dumps(
+                    row["manual_listing_data"],
+                    ensure_ascii=False,
+                )
+                if row.get("manual_listing") == "是"
+                and row.get("manual_listing_data")
+                else None
+            )
+            existing_sample_data = decode_edit_json(
+                product.get("sample_data_json"),
+                [],
+            )
+            if not isinstance(existing_sample_data, list):
+                existing_sample_data = []
+            existing_manual_sample = next(
+                (
+                    sample
+                    for sample in existing_sample_data
+                    if isinstance(sample, dict)
+                    and sample.get("source_type") == "manual"
+                ),
+                {},
+            )
+            existing_listing_fingerprint = canonical_json_value(
+                {
+                    "manual_listing": normalize_cell(
+                        product.get("manual_listing")
+                    ),
+                    "manual_listing_json": decode_edit_json(
+                        product.get("manual_listing_json"),
+                        None,
+                    ),
+                    "sample_source": normalize_cell(
+                        product.get("sample_source")
+                    ),
+                    "sample_asins": decode_edit_json(
+                        product.get("sample_asins_json"),
+                        [],
+                    ),
+                    "manual_sample": {
+                        "brand": normalize_cell(
+                            existing_manual_sample.get("brand")
+                        ),
+                        "title": normalize_cell(
+                            existing_manual_sample.get("title")
+                        ),
+                        "points": (
+                            existing_manual_sample.get("points")
+                            if isinstance(
+                                existing_manual_sample.get("points"),
+                                list,
+                            )
+                            else []
+                        ),
+                    },
+                }
+            )
+            next_listing_fingerprint = canonical_json_value(
+                {
+                    "manual_listing": row.get("manual_listing", ""),
+                    "manual_listing_json": decode_edit_json(
+                        manual_listing_json,
+                        None,
+                    ),
+                    "sample_source": row.get("sample_source", ""),
+                    "sample_asins": row.get("sample_asins", []),
+                    "manual_sample": {
+                        "brand": row.get("sample_brand", ""),
+                        "title": row.get("sample_title", ""),
+                        "points": row.get("sample_points", []),
+                    },
+                }
+            )
+            listing_changed = (
+                existing_listing_fingerprint
+                != next_listing_fingerprint
+            )
+            ai_was_enabled = str(product.get("ai_listing") or "") == "开"
+            ai_enabled = str(row.get("ai_listing") or "") == "开"
+            invalidate_ai = listing_changed or (ai_was_enabled and not ai_enabled)
+
+            restock_changed = any(
+                normalize_cell(product.get(field))
+                != normalize_cell(row.get(field))
+                for field in (
+                    "restock_tested",
+                    "restock_test_asin",
+                    "restock_test_fnsku",
+                    "restock_test_storage_type",
+                )
+            )
+            upload_result_reset = listing_changed or upload_inputs_changed(
+                product,
+                row,
+            )
+
+            assignments = {
+                **values,
+                "manual_listing_json": manual_listing_json,
+                "image_links_json": json.dumps(
+                    row["image_links"],
+                    ensure_ascii=False,
+                ),
+                "manual_image_links_json": json.dumps(
+                    row["manual_image_links"],
+                    ensure_ascii=False,
+                ),
+                "sample_asins_json": json.dumps(
+                    row["sample_asins"],
+                    ensure_ascii=False,
+                ),
+                "raw_data_json": json.dumps(
+                    row["raw_data"],
+                    ensure_ascii=False,
+                    default=str,
+                ),
+                "import_status": "可导入",
+                "updated_at": now,
+            }
+            if listing_changed:
+                assignments["sample_data_json"] = "[]"
+            if row.get("manual_listing") == "是":
+                assignments["upload_listing_json"] = manual_listing_json
+            elif listing_changed:
+                assignments["upload_listing_json"] = None
+            if invalidate_ai:
+                assignments.update(
+                    {
+                        "ai_listing_candidates_json": None,
+                        "ai_listing_selected_json": None,
+                        "ai_listing_selected_variant": None,
+                        "ai_listing_generated_at": None,
+                    }
+                )
+            if upload_result_reset:
+                assignments.update(
+                    {
+                        "upload_result": "未上传",
+                        "upload_file_name": "",
+                        "upload_time": None,
+                    }
+                )
+            if restock_changed:
+                assignments.update(
+                    {
+                        "restock_test_link_status": "idle",
+                        "restock_test_result": "idle",
+                        "restock_test_count": 0,
+                        "restock_test_error": "",
+                        "restock_test_time": None,
+                        "restock_test_updated_at": now,
+                    }
+                )
+
+            if invalidate_ai:
+                cursor.execute(
+                    """
+                    UPDATE erp_amazon_listing_generation
+                    SET status='failed', finished_at=%s,
+                        last_error=%s, updated_at=%s
+                    WHERE product_id=%s AND status IN ('pending', 'running')
+                    """,
+                    (
+                        now,
+                        "商品编辑已改变 Listing/样本来源，原 AI 任务已失效",
+                        now,
+                        product_id,
+                    ),
+                )
+
+            assignment_sql = ", ".join(
+                f"{field}=%s" for field in assignments
             )
             cursor.execute(
                 f"""
                 UPDATE erp_amazon_product
-                SET {assignments}, updated_at=%s
+                SET {assignment_sql}
                 WHERE id=%s
                 """,
                 (
-                    *(values[field] for field in editable_fields),
-                    now,
+                    *assignments.values(),
                     product_id,
                 ),
             )
+            sync_result = sync_product_scrape_jobs(
+                cursor,
+                product_id,
+                row,
+                product,
+                now,
+            )
+            sync_upload_video_switch(cursor, product_id, now)
             if audit_callback:
                 audit_callback(cursor)
         connection.commit()
@@ -8004,14 +8478,13 @@ def save_product_summary_data(
         connection.close()
     return {
         "id": product_id,
-        **{
-            field: (
-                float(value)
-                if isinstance(value, Decimal)
-                else value
-            )
-            for field, value in values.items()
-        },
+        "import_status": "可导入",
+        "sample_source": row.get("sample_source", ""),
+        "sample_asins": row.get("sample_asins", []),
+        "ai_listing": row.get("ai_listing", ""),
+        "listing_invalidated": invalidate_ai,
+        "upload_result_reset": upload_result_reset,
+        "scrape_jobs_created": sync_result["jobs_created"],
         "updated_at": now.strftime("%Y-%m-%d %H:%M:%S"),
     }
 
@@ -10192,6 +10665,9 @@ class Handler(BaseHTTPRequestHandler):
                         "amazon_product",
                         product_id,
                     ),
+                )
+                result["ai_tasks_queued"] = (
+                    create_pending_ai_listing_tasks()
                 )
                 self._send_json(200, result)
                 return

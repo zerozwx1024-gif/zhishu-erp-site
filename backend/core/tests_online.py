@@ -20,6 +20,7 @@ from services.amazon.amazon_import_service import (
     apply_listing_length_prompt_rules,
     build_ai_listing_export_xlsx,
     build_amazon_product_query,
+    build_product_edit_row,
     build_row,
     call_free_translate_text,
     complete_listing_title_lengths,
@@ -40,6 +41,7 @@ from services.amazon.amazon_import_service import (
     reset_product_ad_open_feedback,
     restock_test_can_reset,
     save_product_upload_data,
+    save_product_summary_data,
     save_product_ad_open_keywords,
     amazon_product_list_columns,
     UPLOAD_ELIGIBLE_SQL,
@@ -1613,6 +1615,150 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
 
     def test_manual_workflow_accepts_complete_causal_chain(self):
         self.assertEqual(validate_row(self.build_manual_row()), [])
+
+    def test_edit_row_keeps_sample_and_image_groups_separate(self):
+        product = {
+            **self.build_manual_row(
+                manual_listing="否",
+                manual_listing_title="",
+                manual_listing_point_1="",
+                manual_listing_point_2="",
+                manual_listing_point_3="",
+                manual_listing_point_4="",
+                manual_listing_point_5="",
+                manual_listing_keywords="",
+                sample_source="样本ASIN处抓取",
+                manual_upload_store="否",
+                manual_image_links=[],
+                image_links=["https://example.com/new.jpg"],
+                restock_tested="否",
+                restock_test_asin="",
+                restock_test_fnsku="",
+                restock_test_storage_type="",
+                ai_listing="开",
+            ),
+            "id": 88,
+            "excel_row": 5,
+            "sample_asins_json": "[]",
+            "sample_data_json": "[]",
+            "manual_listing_json": None,
+            "image_links_json": "[]",
+            "manual_image_links_json": "[]",
+            "raw_data_json": "{}",
+        }
+        payload = {
+            "sample_source": "直接提供样本数据",
+            "sample_asins": [],
+            "sample_brand": "Sample Brand",
+            "sample_title": "Sample Title",
+            "sample_points": ["样本五点一"],
+            "image_links": ["https://example.com/new.jpg"],
+            "manual_image_links": [],
+        }
+
+        row = build_product_edit_row(product, payload)
+
+        self.assertEqual(row["sample_asins"], [])
+        self.assertEqual(row["sample_brand"], "Sample Brand")
+        self.assertEqual(row["sample_points"], ["样本五点一"])
+        self.assertEqual(row["image_links"][0], "https://example.com/new.jpg")
+        self.assertEqual(row["manual_image_links"], [])
+        self.assertEqual(validate_row(row), [])
+
+    def test_field_exclusions_force_template_locked_switches(self):
+        row = self.build_manual_row(
+            ai_listing="开",
+            upload_store="开",
+            restock_test="开",
+        )
+
+        apply_field_exclusions(row, {})
+
+        self.assertEqual(row["ai_listing"], "关")
+        self.assertEqual(row["upload_store"], "关")
+        self.assertEqual(row["restock_test"], "关")
+        self.assertEqual(row["sample_source"], "")
+
+    @patch(
+        "services.amazon.amazon_import_service.sync_upload_video_switch"
+    )
+    @patch(
+        "services.amazon.amazon_import_service.sync_product_scrape_jobs",
+        return_value={"jobs_created": 2},
+    )
+    @patch("services.amazon.amazon_import_service.connect_db")
+    def test_edit_save_rebuilds_sample_and_image_jobs(
+        self,
+        connect_db,
+        sync_product_scrape_jobs,
+        sync_upload_video_switch,
+    ):
+        product = {
+            **self.build_manual_row(
+                manual_listing="否",
+                manual_listing_title="",
+                manual_listing_point_1="",
+                manual_listing_point_2="",
+                manual_listing_point_3="",
+                manual_listing_point_4="",
+                manual_listing_point_5="",
+                manual_listing_keywords="",
+                sample_source="",
+                sample_asins=[],
+                sample_asin_slots=[],
+                manual_upload_store="否",
+                manual_image_links=[],
+                image_links=[],
+                restock_tested="否",
+                restock_test_asin="",
+                restock_test_fnsku="",
+                restock_test_storage_type="",
+                ai_listing="开",
+            ),
+            "id": 89,
+            "excel_row": 5,
+            "sample_asins_json": "[]",
+            "sample_data_json": "[]",
+            "manual_listing_json": None,
+            "image_links_json": "[]",
+            "manual_image_links_json": "[]",
+            "raw_data_json": "{}",
+        }
+        cursor = MagicMock()
+        cursor.fetchone.return_value = product
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        connect_db.return_value = connection
+
+        result = save_product_summary_data(
+            89,
+            {
+                "sample_source": "样本ASIN处抓取",
+                "sample_asins": [
+                    {
+                        "sample_index": 1,
+                        "asin": "B012345678",
+                        "marketplace": "com",
+                    }
+                ],
+                "image_links": ["https://example.com/new.jpg"],
+                "manual_image_links": [],
+            },
+        )
+
+        update_call = next(
+            call
+            for call in cursor.execute.call_args_list
+            if "UPDATE erp_amazon_product" in call.args[0]
+            and "sample_asins_json=%s" in call.args[0]
+        )
+        self.assertIn("import_status=%s", update_call.args[0])
+        self.assertIn("raw_data_json=%s", update_call.args[0])
+        sync_product_scrape_jobs.assert_called_once()
+        sync_upload_video_switch.assert_called_once()
+        self.assertEqual(result["import_status"], "可导入")
+        self.assertEqual(result["scrape_jobs_created"], 2)
+        connection.commit.assert_called_once()
 
     def test_manual_workflow_blocks_switch_conflicts(self):
         messages = {
