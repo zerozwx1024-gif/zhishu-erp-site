@@ -793,7 +793,15 @@ onMounted(loadConfig)
               </el-radio-group>
             </el-form-item>
 
-            <el-form-item label="思考强度">
+            <el-form-item>
+              <template #label>
+                <span class="model-label-line">
+                  <span>思考强度</span>
+                  <span v-if="!thinkingEnabled" class="model-field-warning">
+                    请先开启思考模式
+                  </span>
+                </span>
+              </template>
               <el-select
                 v-model="form.ai_model_config.reasoning_effort"
                 class="model-full-control"
@@ -812,9 +820,6 @@ onMounted(loadConfig)
                   </div>
                 </el-option>
               </el-select>
-              <p v-if="!thinkingEnabled" class="model-field-warning">
-                请先开启思考模式
-              </p>
             </el-form-item>
           </el-form>
 
@@ -1369,11 +1374,17 @@ onMounted(loadConfig)
   font-weight: 400;
 }
 
+.model-label-line {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+
 .model-field-warning {
-  width: 100%;
-  margin: 5px 0 0;
   color: #d97706;
   font-size: 11px;
+  font-weight: 400;
   line-height: 1.4;
 }
 
