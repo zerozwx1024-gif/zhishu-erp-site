@@ -32,7 +32,15 @@ def call_ai_chat(
         "temperature": 0.7,
         "max_tokens": 2500,
     }
-    if reasoning_effort in {"low", "high", "max"}:
+    thinking_type = (
+        extra_body.get("thinking", {}).get("type")
+        if isinstance(extra_body, dict)
+        else ""
+    )
+    if (
+        reasoning_effort in {"low", "high", "max"}
+        and thinking_type != "disabled"
+    ):
         payload["reasoning_effort"] = reasoning_effort
     if isinstance(extra_body, dict):
         payload.update(extra_body)
