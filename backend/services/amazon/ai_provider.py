@@ -15,6 +15,7 @@ def call_ai_chat(
     api_key: str,
     model: str,
     reasoning_effort: str = "",
+    extra_body: dict | None = None,
     proxy_url: str,
     timeout: int,
     usage_sink: list[dict] | None = None,
@@ -33,7 +34,8 @@ def call_ai_chat(
     }
     if reasoning_effort in {"low", "medium", "high"}:
         payload["reasoning_effort"] = reasoning_effort
-        payload["thinking"] = {"type": "enabled"}
+    if isinstance(extra_body, dict):
+        payload.update(extra_body)
     headers = {
         "Content-Type": "application/json",
         "Accept": "application/json",
@@ -90,6 +92,7 @@ def generate_listing_outputs(
     api_key: str,
     model: str,
     reasoning_effort: str = "",
+    extra_body: dict | None = None,
     proxy_url: str,
     timeout: int,
     usage_sink: list[dict] | None = None,
@@ -119,6 +122,7 @@ def generate_listing_outputs(
             api_key=current_api_key,
             model=model,
             reasoning_effort=reasoning_effort,
+            extra_body=extra_body,
             proxy_url=proxy_url,
             timeout=timeout,
             usage_sink=usage_sink,

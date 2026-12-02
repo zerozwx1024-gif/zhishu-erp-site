@@ -5,9 +5,24 @@ from threading import Lock
 
 AI_MODEL_CONFIG_KEY = "ai_model_config"
 AI_REASONING_EFFORT_OPTIONS = (
-    {"value": "low", "label": "低", "hint": "速度优先，推理开销最低"},
-    {"value": "medium", "label": "中", "hint": "速度与推理深度平衡"},
-    {"value": "high", "label": "高", "hint": "推理更深入，耗时与费用更高"},
+    {
+        "value": "low",
+        "label": "低",
+        "label_en": "Low",
+        "hint": "速度优先，推理开销最低",
+    },
+    {
+        "value": "medium",
+        "label": "中",
+        "label_en": "Medium",
+        "hint": "速度与推理深度平衡",
+    },
+    {
+        "value": "high",
+        "label": "高",
+        "label_en": "High",
+        "hint": "推理更深入，耗时与费用更高",
+    },
 )
 
 AI_PROVIDER_CATALOG = (
@@ -32,6 +47,7 @@ DEFAULT_AI_MODEL_CONFIG = {
     "provider": "deepseek",
     "model": "deepseek-flash",
     "reasoning_effort": "high",
+    "extra_body": {"thinking": {"type": "enabled"}},
     "api_keys": [],
 }
 
@@ -92,11 +108,18 @@ def normalize_ai_model_config(value) -> dict:
     reasoning_effort = str(value.get("reasoning_effort") or "").strip()
     if reasoning_effort not in effort_values:
         reasoning_effort = DEFAULT_AI_MODEL_CONFIG["reasoning_effort"]
+    if "extra_body" not in value:
+        extra_body = {"thinking": {"type": "enabled"}}
+    else:
+        extra_body = value.get("extra_body")
+        if not isinstance(extra_body, dict):
+            extra_body = {}
 
     return {
         "provider": provider["value"],
         "model": model_value,
         "reasoning_effort": reasoning_effort,
+        "extra_body": extra_body,
         "api_keys": normalize_api_keys(value.get("api_keys")),
     }
 

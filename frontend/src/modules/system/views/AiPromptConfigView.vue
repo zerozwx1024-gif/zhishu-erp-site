@@ -27,9 +27,28 @@ const FALLBACK_AI_PROVIDER_CATALOG = [
   },
 ]
 const FALLBACK_AI_REASONING_EFFORTS = [
-  { value: 'low', label: '低', hint: '速度优先，推理开销最低' },
-  { value: 'medium', label: '中', hint: '速度与推理深度平衡' },
-  { value: 'high', label: '高', hint: '推理更深入，耗时与费用更高' },
+  {
+    value: 'low',
+    label: '低',
+    label_en: 'Low',
+    hint: '速度优先，推理开销最低',
+  },
+  {
+    value: 'medium',
+    label: '中',
+    label_en: 'Medium',
+    hint: '速度与推理深度平衡',
+  },
+  {
+    value: 'high',
+    label: '高',
+    label_en: 'High',
+    hint: '推理更深入，耗时与费用更高',
+  },
+]
+const EXTRA_BODY_OPTIONS = [
+  { value: 'thinking_enabled', label: 'thinking.enabled' },
+  { value: 'none', label: '不传 extra_body' },
 ]
 const FALLBACK_API_KEY_ROTATION_RULE =
   '所有 Worker 共享同一个进程级游标；每次调用 AI 接口前按保存顺序取下一个 Key，' +
@@ -39,6 +58,7 @@ const DEFAULT_AI_MODEL_CONFIG = {
   provider: 'deepseek',
   model: 'deepseek-flash',
   reasoning_effort: 'high',
+  extra_body: { thinking: { type: 'enabled' } },
   api_keys: [],
 }
 
@@ -98,6 +118,20 @@ const selectedProvider = computed(
 const availableModels = computed(() => selectedProvider.value?.models || [])
 const apiKeyCount = computed(
   () => form.ai_model_config.api_keys.filter((item) => String(item || '').trim()).length,
+)
+const extraBodyMode = computed({
+  get() {
+    return form.ai_model_config.extra_body?.thinking?.type === 'enabled'
+      ? 'thinking_enabled'
+      : 'none'
+  },
+  set(value) {
+    form.ai_model_config.extra_body =
+      value === 'thinking_enabled' ? { thinking: { type: 'enabled' } } : {}
+  },
+})
+const extraBodyPreview = computed(() =>
+  JSON.stringify(form.ai_model_config.extra_body || {}),
 )
 const TAB_DESCRIPTIONS = {
   model: '配置 AI 厂商、模型与推理强度，并维护 Worker 轮询使用的多个 API Key。',
@@ -169,6 +203,20 @@ function normalizeAiModelConfig(value) {
     aiReasoningEffortOptions.value.find(
       (item) => item.value === source?.reasoning_effort,
     )?.value || DEFAULT_AI_MODEL_CONFIG.reasoning_effort
+  let extraBody =
+    source && Object.prototype.hasOwnProperty.call(source, 'extra_body')
+      ? source.extra_body
+      : DEFAULT_AI_MODEL_CONFIG.extra_body
+  if (typeof extraBody === 'string') {
+    try {
+      extraBody = JSON.parse(extraBody)
+    } catch {
+      extraBody = null
+    }
+  }
+  if (!extraBody || typeof extraBody !== 'object' || Array.isArray(extraBody)) {
+    extraBody = {}
+  }
   const apiKeys = Array.isArray(source?.api_keys)
     ? source.api_keys.map((item) => String(item || '').trim()).filter(Boolean)
     : []
@@ -176,6 +224,7 @@ function normalizeAiModelConfig(value) {
     provider: provider?.value || DEFAULT_AI_MODEL_CONFIG.provider,
     model: model?.value || DEFAULT_AI_MODEL_CONFIG.model,
     reasoning_effort: reasoningEffort,
+    extra_body: extraBody,
     api_keys: apiKeys,
   }
 }
@@ -715,7 +764,7 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
                 >
                   <div class="reasoning-option">
                     <span>{{ effort.label }}</span>
-                    <small>{{ effort.hint }}</small>
+                    <small>{{ effort.label_en || effort.value }}</small>
                   </div>
                 </el-option>
               </el-select>
@@ -724,11 +773,35 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
               </p>
             </section>
 
+            <section class="model-config-section">
+              <label class="model-field-label">Extra Body</label>
+              <el-select
+                v-model="extraBodyMode"
+                class="model-full-control"
+                placeholder="请选择额外请求体"
+                :disabled="!canEdit"
+              >
+                <el-option
+                  v-for="option in EXTRA_BODY_OPTIONS"
+                  :key="option.value"
+                  :label="option.label"
+                  :value="option.value"
+                />
+              </el-select>
+              <code class="extra-body-preview">
+                {{ extraBodyPreview }}
+              </code>
+              <p class="model-field-hint">
+                选择的 extra_body 会合并到实际 AI 请求体。
+              </p>
+            </section>
+
             <section class="model-selection-summary">
               <span>当前运行参数</span>
               <strong>{{ selectedProvider?.label || '未选择厂商' }}</strong>
               <code>{{ form.ai_model_config.model || '未选择模型' }}</code>
               <code>reasoning: {{ form.ai_model_config.reasoning_effort || '未选择' }}</code>
+              <code>extra_body: {{ extraBodyPreview }}</code>
             </section>
           </div>
 
@@ -1296,7 +1369,7 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
 .model-config-grid {
   display: grid;
   flex: 0 0 auto;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   gap: 12px;
 }
 
@@ -1359,7 +1432,23 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
 
 .reasoning-option small {
   color: #94a3b8;
-  font-size: 11px;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.extra-body-preview {
+  display: block;
+  padding: 5px 7px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #f1f5f9;
+  color: #475569;
+  font-family: Consolas, monospace;
+  font-size: 10.5px;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .api-key-panel {
