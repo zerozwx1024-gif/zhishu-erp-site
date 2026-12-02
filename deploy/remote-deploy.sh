@@ -70,8 +70,6 @@ cd "$runtime/backend"
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python manage.py migrate --noinput
 
-bash "$runtime/deploy/ops/install-ops"
-
 systemctl restart \
   zhishu-backend \
   zhishu-online \
@@ -80,14 +78,16 @@ systemctl restart \
   zhishu-audit-relay
 
 for _ in $(seq 1 30); do
-  if curl -fsS --max-time 3 http://127.0.0.1:8000/api/health/ >/dev/null; then
+  if curl -fs --max-time 3 http://127.0.0.1:8000/api/health/ >/dev/null; then
     break
   fi
   sleep 2
 done
 curl -fsS --max-time 5 http://127.0.0.1:8000/api/health/
 
+bash "$runtime/deploy/ops/install-ops"
 /usr/local/sbin/zhishu-erp-backup
+/usr/local/sbin/zhishu-erp-health-check >/dev/null
 
 echo "Deployment completed: $release_dir"
 echo "Rollback source backup: $release_dir/backend-before.tar.gz"
