@@ -122,6 +122,115 @@ export async function fetchAmazonBatches({ page = 1, pageSize = 20 } = {}) {
   return pagedData(response)
 }
 
+export async function fetchAllAmazonProductPages({
+  filters = {},
+  view = '',
+  pageSize = 500,
+  maxRows = 50000,
+  onProgress,
+} = {}) {
+  const rows = []
+  const seen = new Set()
+  let page = 1
+  let total = 0
+  let truncated = false
+
+  while (rows.length < maxRows) {
+    const result = await fetchAmazonImportView({
+      page,
+      pageSize,
+      filters,
+      view,
+    })
+    const products = Array.isArray(result.products) ? result.products : []
+    total = Number(result.productCount || 0)
+    const loadedBeforePage = rows.length
+    products.forEach((product, index) => {
+      const key = String(product?.id ?? `page:${page}:${index}`)
+      if (seen.has(key)) return
+      seen.add(key)
+      rows.push(product)
+    })
+    onProgress?.({
+      page,
+      loaded: rows.length,
+      total,
+    })
+    if (!products.length || rows.length >= total) break
+    if (rows.length === loadedBeforePage) {
+      truncated = true
+      break
+    }
+    page += 1
+  }
+
+  if (rows.length > maxRows) {
+    rows.length = maxRows
+    truncated = true
+  } else if (total > maxRows && rows.length >= maxRows) {
+    truncated = true
+  } else if (total > rows.length) {
+    truncated = true
+  }
+
+  return {
+    rows,
+    total,
+    truncated,
+  }
+}
+
+export async function fetchAllAmazonBatches({
+  pageSize = 500,
+  maxRows = 10000,
+  onProgress,
+} = {}) {
+  const rows = []
+  const seen = new Set()
+  let page = 1
+  let total = 0
+  let truncated = false
+
+  while (rows.length < maxRows) {
+    const result = await fetchAmazonBatches({ page, pageSize })
+    const batches = Array.isArray(result.results) ? result.results : []
+    total = Number(result.count || 0)
+    const loadedBeforePage = rows.length
+    batches.forEach((batch, index) => {
+      const key = String(batch?.id ?? `page:${page}:${index}`)
+      if (seen.has(key)) return
+      seen.add(key)
+      rows.push(batch)
+    })
+    onProgress?.({
+      page,
+      loaded: rows.length,
+      total,
+    })
+    if (!batches.length || rows.length >= total) break
+    if (rows.length === loadedBeforePage) {
+      truncated = true
+      break
+    }
+    page += 1
+  }
+
+  if (rows.length > maxRows) {
+    rows.length = maxRows
+    truncated = true
+  } else if (total > maxRows && rows.length >= maxRows) {
+    truncated = true
+  } else if (total > rows.length) {
+    truncated = true
+  }
+
+  return {
+    rows,
+    total,
+    truncated,
+  }
+}
+
 export async function fetchAmazonImportItems({
   batchId,
   result = 'all',

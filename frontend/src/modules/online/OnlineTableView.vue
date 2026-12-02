@@ -16,9 +16,11 @@ import {
 import { useRouter } from "vue-router";
 
 import AmazonImportBatchDetail from "./AmazonImportBatchDetail.vue";
+import OnlineTableTools from "./OnlineTableTools.vue";
 import { normalizeAmazonImportRecord } from "./import-record";
 import { onlineTables } from "./online.config";
 import {
+  fetchAllAmazonBatches,
   fetchAmazonBatches,
   fetchAmazonImportView,
   fetchLingxingAdConfigs,
@@ -26,6 +28,7 @@ import {
   getCachedAmazonImportView,
   uploadAmazonImportFile,
 } from "./online.api";
+import { useOnlineTableColumns } from "./online-table-columns";
 import {
   getTemplateFileHandle,
   writeTemplateFile,
@@ -74,6 +77,24 @@ const DEFAULT_PAGE_SIZE = 200;
 const SHEET_PAGE_SIZES = [100, 200, 500, 1000];
 const SHEET_PAGINATION_STORAGE_KEY =
   "erp:amazon-automation:sheet-pagination:v1";
+const importRecordColumns =
+  onlineTables[0]?.sheets.find((sheet) => sheet.key === "product-data")
+    ?.columns || [];
+const importRecordColumnOptions = [
+  ...importRecordColumns.map((column) => ({
+    key: column.prop,
+    label: column.label,
+  })),
+  { key: "detail_action", label: "详情" },
+];
+const {
+  hiddenKeys: importRecordHiddenColumns,
+  exportHiddenKeys: importRecordExportHiddenColumns,
+  isVisible: isImportRecordColumnVisible,
+} = useOnlineTableColumns(
+  "product-data",
+  importRecordColumnOptions,
+);
 
 function normalizeSheetPagination(value) {
   const currentPage = Math.max(
@@ -174,6 +195,14 @@ function restoreSheetPagination(sheetKey) {
   });
 }
 
+async function loadImportRecordExportRows(onProgress) {
+  const result = await fetchAllAmazonBatches({ onProgress });
+  return {
+    ...result,
+    rows: result.rows.map(normalizeAmazonImportRecord),
+  };
+}
+
 const table = computed(
   () =>
     onlineTables.find((item) => item.key === props.tableKey) || null,
@@ -186,6 +215,20 @@ const activeSheet = computed(() => {
     null
   );
 });
+const displayColumns = computed(() => {
+  if (!activeSheet.value) return [];
+  if (activeSheet.value.key !== "product-data") {
+    return activeSheet.value.columns || [];
+  }
+  return importRecordColumns.filter((column) =>
+    isImportRecordColumnVisible(column.prop),
+  );
+});
+const showImportDetailColumn = computed(
+  () =>
+    activeSheet.value?.key === "product-data" &&
+    isImportRecordColumnVisible("detail_action"),
+);
 const tableRows = computed(() => {
   if (!activeSheet.value) return [];
   if (activeSheet.value.key === "product-data") {
@@ -676,6 +719,21 @@ function handleRpaSummaryFilterChange(filters) {
               <span>{{ uploading ? "正在上传" : "上传文件" }}</span>
             </el-button>
           </div>
+          <div
+            v-if="activeSheet?.key === 'product-data'"
+            class="online-actions"
+          >
+            <OnlineTableTools
+              v-model:hidden-keys="importRecordHiddenColumns"
+              v-model:export-hidden-keys="importRecordExportHiddenColumns"
+              :columns="importRecordColumnOptions"
+              :rows="tableRows"
+              :total-rows="importRecordCount"
+              :load-rows="loadImportRecordExportRows"
+              file-name="亚马逊全自动化导入记录"
+              sheet-name="导入记录"
+            />
+          </div>
           <input
             ref="fileInput"
             class="online-file-input"
@@ -699,7 +757,7 @@ function handleRpaSummaryFilterChange(filters) {
           scrollbar-always-on
         >
           <el-table-column
-            v-for="column in activeSheet.columns"
+            v-for="column in displayColumns"
             :key="column.prop"
             :prop="column.prop"
             :label="column.label"
@@ -718,7 +776,7 @@ function handleRpaSummaryFilterChange(filters) {
             </template>
           </el-table-column>
           <el-table-column
-            v-if="activeSheet.key === 'product-data'"
+            v-if="showImportDetailColumn"
             label="详情"
             width="86"
             align="center"
@@ -747,6 +805,7 @@ function handleRpaSummaryFilterChange(filters) {
               v-if="activeSheet?.key === 'temp-sheet'"
               v-model:current-page="currentPage"
               :page-size="pageSize"
+              :total-rows="totalRows"
               :auto-refresh="false"
               :products="rowsBySheet['product-data'] || []"
               @refresh="loadImportData({ silent: true })"
@@ -755,6 +814,7 @@ function handleRpaSummaryFilterChange(filters) {
             <RpaSummaryTable
               v-else-if="activeSheet?.key === 'rpa-summary'"
               :products="rowsBySheet['product-data'] || []"
+              :total-rows="totalRows"
               @refresh="loadImportData({ silent: true })"
               @filter-change="handleRpaSummaryFilterChange"
             />
@@ -765,6 +825,7 @@ function handleRpaSummaryFilterChange(filters) {
               v-else-if="activeSheet?.key === 'upload-store'"
               v-model:current-page="currentPage"
               :page-size="pageSize"
+              :total-rows="totalRows"
               :products="rowsBySheet['product-data'] || []"
               @refresh="loadImportData({ silent: true })"
               @filter-change="handleUploadStoreFilterChange"
@@ -773,6 +834,7 @@ function handleRpaSummaryFilterChange(filters) {
               v-else-if="activeSheet?.key === 'restock-test'"
               v-model:current-page="currentPage"
               :page-size="pageSize"
+              :total-rows="totalRows"
               :products="rowsBySheet['product-data'] || []"
               @refresh="loadImportData({ silent: true })"
               @filter-change="handleRestockTestFilterChange"
@@ -781,12 +843,14 @@ function handleRpaSummaryFilterChange(filters) {
               v-else-if="activeSheet?.key === 'ad-open'"
               :products="rowsBySheet['product-data'] || []"
               :ad-configs="adConfigs"
+              :total-rows="totalRows"
               @refresh="loadImportData({ silent: true })"
               @filter-change="handleAdOpenFilterChange"
             />
             <AmazonUploadVideoTable
               v-else-if="activeSheet?.key === 'upload-video'"
               :products="rowsBySheet['product-data'] || []"
+              :total-rows="totalRows"
               @refresh="loadImportData({ silent: true })"
               @filter-change="handleUploadVideoFilterChange"
             />

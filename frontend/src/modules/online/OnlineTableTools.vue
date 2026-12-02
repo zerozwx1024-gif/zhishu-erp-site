@@ -34,6 +34,14 @@ const props = defineProps({
     type: Function,
     default: null,
   },
+  loadRows: {
+    type: Function,
+    default: null,
+  },
+  totalRows: {
+    type: Number,
+    default: 0,
+  },
 })
 
 const emit = defineEmits([
@@ -44,6 +52,7 @@ const emit = defineEmits([
 const dialogVisible = ref(false)
 const activeTab = ref("display")
 const exporting = ref(false)
+const exportProgress = ref({ loaded: 0, total: 0 })
 
 const displayKeys = computed(() =>
   props.columns
@@ -96,6 +105,20 @@ function copyDisplayToExport() {
   activeTab.value = "export"
 }
 
+const exportScopeText = computed(() => {
+  const total = props.totalRows || props.rows.length
+  if (!props.loadRows) return `当前筛选已加载 ${props.rows.length} 条`
+  return props.totalRows
+    ? `将按当前筛选读取全部 ${total} 条`
+    : "将按当前筛选读取全部结果"
+})
+
+const progressPercentage = computed(() => {
+  const { loaded, total } = exportProgress.value
+  if (!total) return 0
+  return Math.min(100, Math.round((loaded / total) * 100))
+})
+
 function safeFileName() {
   const base = String(props.fileName || "online-table")
     .replace(/[\\/:*?"<>|]+/g, "-")
@@ -125,13 +148,34 @@ async function exportExcel() {
     ElMessage.warning("请至少选择一个导出列")
     return
   }
-  if (!props.rows.length) {
+  if (!props.loadRows && !props.rows.length) {
     ElMessage.warning("当前没有可导出的数据")
     return
   }
 
   exporting.value = true
+  exportProgress.value = {
+    loaded: props.rows.length,
+    total: props.totalRows || props.rows.length,
+  }
   try {
+    let exportRows = props.rows
+    let truncated = false
+    if (props.loadRows) {
+      const result = await props.loadRows((nextProgress) => {
+        exportProgress.value = {
+          loaded: Number(nextProgress?.loaded || 0),
+          total: Number(nextProgress?.total || 0),
+        }
+      })
+      exportRows = Array.isArray(result) ? result : result?.rows || []
+      truncated = Boolean(result?.truncated)
+    }
+    if (!exportRows.length) {
+      ElMessage.warning("当前筛选条件下没有可导出的数据")
+      return
+    }
+
     const module = await import("exceljs")
     const ExcelJS = module.default || module
     const workbook = new ExcelJS.Workbook()
@@ -146,7 +190,7 @@ async function exportExcel() {
       width: Math.min(42, Math.max(12, String(column.label || "").length * 2 + 4)),
     }))
     worksheet.addRows(
-      props.rows.map((row) =>
+      exportRows.map((row) =>
         Object.fromEntries(
           columns.map((column) => [column.key, excelValue(row, column)]),
         ),
@@ -182,7 +226,15 @@ async function exportExcel() {
     link.click()
     link.remove()
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-    ElMessage.success(`已导出 ${props.rows.length} 条数据、${columns.length} 个字段`)
+    if (truncated) {
+      ElMessage.warning(
+        `已导出前 ${exportRows.length} 条数据、${columns.length} 个字段；数据量超过单次导出上限`,
+      )
+    } else {
+      ElMessage.success(
+        `已导出 ${exportRows.length} 条数据、${columns.length} 个字段`,
+      )
+    }
   } catch (error) {
     ElMessage.error(error?.message || "导出失败")
   } finally {
@@ -214,8 +266,20 @@ async function exportExcel() {
     >
       <div class="online-table-tools-summary">
         展示 {{ displayKeys.length }} / {{ columns.length }} 列 · 导出
-        {{ exportKeys.length }} / {{ columns.length }} 列 · 当前筛选已加载
-        {{ rows.length }} 条
+        {{ exportKeys.length }} / {{ columns.length }} 列 · {{ exportScopeText }}
+      </div>
+      <div v-if="exporting" class="online-table-tools-progress">
+        <div>
+          <span>正在按当前筛选读取数据</span>
+          <strong>
+            {{ exportProgress.loaded }} / {{ exportProgress.total || "..." }}
+          </strong>
+        </div>
+        <el-progress
+          :percentage="progressPercentage"
+          :show-text="false"
+          :stroke-width="6"
+        />
       </div>
       <el-tabs v-model="activeTab">
         <el-tab-pane label="展示列" name="display">
@@ -273,9 +337,11 @@ async function exportExcel() {
       </el-tabs>
       <template #footer>
         <div class="online-table-tools-footer">
-          <span>配置会自动记忆；导出范围为当前筛选下已加载的数据。</span>
+          <span>配置会自动记忆；导出仅包含所选字段，并按当前筛选读取完整数据。</span>
           <div>
-            <el-button @click="dialogVisible = false">关闭</el-button>
+            <el-button @click="dialogVisible = false">
+              关闭
+            </el-button>
             <el-button type="primary" :loading="exporting" @click="exportExcel">
               按所选列导出
             </el-button>
@@ -304,6 +370,29 @@ async function exportExcel() {
   background: #f5f8fc;
   color: #607086;
   font-size: 12px;
+}
+
+.online-table-tools-progress {
+  margin: -4px 0 14px;
+  padding: 10px 12px;
+  border: 1px solid #dce8f3;
+  border-radius: 6px;
+  background: #f8fbfe;
+}
+
+.online-table-tools-progress > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 7px;
+  color: #52667a;
+  font-size: 12px;
+}
+
+.online-table-tools-progress strong {
+  color: #315f85;
+  font-variant-numeric: tabular-nums;
 }
 
 .online-table-tools-actions {

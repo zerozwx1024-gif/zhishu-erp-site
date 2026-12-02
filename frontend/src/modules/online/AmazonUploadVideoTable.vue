@@ -22,6 +22,7 @@ import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
 import { onlineStatusMeta } from "./online.status";
 import { useOnlineTableColumns } from "./online-table-columns";
 import {
+  fetchAllAmazonProductPages,
   fetchAmazonProductFilterOptions,
   resetAmazonProductUploadVideo,
   updateAmazonProductUploadVideoSwitch,
@@ -32,6 +33,10 @@ const props = defineProps({
   products: {
     type: Array,
     default: () => [],
+  },
+  totalRows: {
+    type: Number,
+    default: 0,
   },
 });
 
@@ -411,6 +416,17 @@ function uploadVideoExportValue(row, column) {
   }[column.key] ?? row[column.key];
 }
 
+function loadExportRows(onProgress) {
+  return fetchAllAmazonProductPages({
+    filters: {
+      ...buildFilterQuery(),
+      upload_video: "开",
+    },
+    view: "upload-video",
+    onProgress,
+  });
+}
+
 watch(
   () => props.products,
   (rows) => {
@@ -424,8 +440,8 @@ watch(
   { immediate: true },
 );
 
-watch(filterSignature, () => {
-  emit("filterChange", {
+function buildFilterQuery() {
+  return {
     import_date: filterState.importDate || undefined,
     owner_name: filterState.ownerName || undefined,
     department: filterState.department || undefined,
@@ -440,7 +456,11 @@ watch(filterSignature, () => {
     search_field: searchType.value,
     search: searchText.value.trim() || undefined,
     batch_search: batchSearchApplied.value.trim() || undefined,
-  });
+  };
+}
+
+watch(filterSignature, () => {
+  emit("filterChange", buildFilterQuery());
 });
 
 watch(
@@ -509,7 +529,9 @@ onBeforeUnmount(() => {
           v-model:export-hidden-keys="uploadVideoExportHiddenColumns"
           :columns="uploadVideoColumnOptions"
           :rows="products"
+          :total-rows="totalRows"
           :get-value="uploadVideoExportValue"
+          :load-rows="loadExportRows"
           file-name="上传视频"
           sheet-name="上传视频"
         />

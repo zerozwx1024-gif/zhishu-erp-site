@@ -37,6 +37,7 @@ import {
   updateAmazonProductAiListing,
   updateAmazonProductRestockTest,
   deleteAmazonProductSummary,
+  fetchAllAmazonProductPages,
   fetchAmazonProductFilterOptions,
   updateAmazonProductSummary,
   updateAmazonProductUploadStore,
@@ -78,6 +79,10 @@ const props = defineProps({
   products: {
     type: Array,
     default: () => [],
+  },
+  totalRows: {
+    type: Number,
+    default: 0,
   },
 });
 const summaryDataColumns = RPA_IMPORT_DATA_COLUMNS.filter(
@@ -300,8 +305,8 @@ watch(
   { immediate: true },
 );
 
-watch(filterSignature, () => {
-  emit("filterChange", {
+function buildFilterQuery() {
+  return {
     import_date: filterState.importDate || undefined,
     owner_name: filterState.ownerName || undefined,
     department: filterState.department || undefined,
@@ -311,7 +316,11 @@ watch(filterSignature, () => {
     search_field: searchType.value,
     search: searchText.value.trim() || undefined,
     batch_search: batchSearchApplied.value.trim() || undefined,
-  });
+  };
+}
+
+watch(filterSignature, () => {
+  emit("filterChange", buildFilterQuery());
 });
 
 function resetFilters() {
@@ -435,43 +444,57 @@ async function changeTaskSwitch(row, task, enabled) {
   }
 }
 
+function buildSummaryRow(row, nowValue = now.value) {
+  const effectiveRow = { ...row };
+  RPA_SUMMARY_TASKS.forEach((task) => {
+    effectiveRow[task.switchField] = taskSwitchValue(row, task);
+  });
+  const feedbacks = Object.fromEntries(
+    RPA_SUMMARY_TASKS.map((task) => [
+      task.key,
+      rpaTaskFeedback(effectiveRow, task, nowValue),
+    ]),
+  );
+  const feedbackValues = Object.fromEntries(
+    RPA_SUMMARY_TASKS.map((task) => [
+      task.key,
+      rpaSummaryFeedbackLabel(
+        feedbacks[task.key],
+        effectiveRow[task.switchField] === "开",
+      ),
+    ]),
+  );
+  const listing = rpaSummaryListing(row);
+  const overallFeedback =
+    rpaSummaryOverallFeedback(feedbackValues);
+  return {
+    ...row,
+    importDate: formatDateOnly(row.date_time),
+    listingTitle: text(listing.title),
+    listingPoints: listingPoints(listing),
+    listingKeywords: listingKeywords(listing),
+    imageLinks: imageLinks(row),
+    feedbacks,
+    feedbackValues,
+    overallFeedback,
+  };
+}
+
 const rows = computed(() =>
-  props.products.map((row) => {
-    const effectiveRow = { ...row };
-    RPA_SUMMARY_TASKS.forEach((task) => {
-      effectiveRow[task.switchField] = taskSwitchValue(row, task);
-    });
-    const feedbacks = Object.fromEntries(
-      RPA_SUMMARY_TASKS.map((task) => [
-        task.key,
-        rpaTaskFeedback(effectiveRow, task, now.value),
-      ]),
-    );
-    const feedbackValues = Object.fromEntries(
-      RPA_SUMMARY_TASKS.map((task) => [
-        task.key,
-        rpaSummaryFeedbackLabel(
-          feedbacks[task.key],
-          effectiveRow[task.switchField] === "开",
-        ),
-      ]),
-    );
-    const listing = rpaSummaryListing(row);
-    const overallFeedback =
-      rpaSummaryOverallFeedback(feedbackValues);
-    return {
-      ...row,
-      importDate: formatDateOnly(row.date_time),
-      listingTitle: text(listing.title),
-      listingPoints: listingPoints(listing),
-      listingKeywords: listingKeywords(listing),
-      imageLinks: imageLinks(row),
-      feedbacks,
-      feedbackValues,
-      overallFeedback,
-    };
-  }),
+  props.products.map((row) => buildSummaryRow(row)),
 );
+
+async function loadExportRows(onProgress) {
+  const result = await fetchAllAmazonProductPages({
+    filters: buildFilterQuery(),
+    view: "rpa-summary",
+    onProgress,
+  });
+  return {
+    ...result,
+    rows: result.rows.map((row) => buildSummaryRow(row)),
+  };
+}
 
 const hasRunningTask = computed(() =>
   rows.value.some((row) =>
@@ -752,7 +775,9 @@ onBeforeUnmount(() => {
           v-model:export-hidden-keys="summaryExportHiddenColumns"
           :columns="rpaSummaryColumnOptions"
           :rows="rows"
+          :total-rows="totalRows"
           :get-value="rpaSummaryExportValue"
+          :load-rows="loadExportRows"
           file-name="全自动化总表"
           sheet-name="总表"
         />

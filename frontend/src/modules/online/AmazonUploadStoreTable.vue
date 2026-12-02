@@ -24,6 +24,7 @@ import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
 import { onlineStatusMeta } from "./online.status";
 import { useOnlineTableColumns } from "./online-table-columns";
 import {
+  fetchAllAmazonProductPages,
   fetchAmazonProductFilterOptions,
   resetAmazonProductUpload,
   updateAmazonProductUploadData,
@@ -42,6 +43,10 @@ const props = defineProps({
   pageSize: {
     type: Number,
     default: 20,
+  },
+  totalRows: {
+    type: Number,
+    default: 0,
   },
 });
 
@@ -663,8 +668,8 @@ function imageScrapeCode(label) {
   return legacyCodes[label] || String(label || "").trim();
 }
 
-watch(filterSignature, () => {
-  emit("filterChange", {
+function buildFilterQuery() {
+  return {
     import_date: filterState.importDate || undefined,
     owner_name: filterState.ownerName || undefined,
     department: filterState.department || undefined,
@@ -680,7 +685,11 @@ watch(filterSignature, () => {
     search_field: searchType.value,
     search: searchText.value.trim() || undefined,
     batch_search: batchSearchApplied.value.trim() || undefined,
-  });
+  };
+}
+
+watch(filterSignature, () => {
+  emit("filterChange", buildFilterQuery());
 });
 
 function handleSearchInput(value) {
@@ -776,6 +785,14 @@ function uploadStoreExportValue(row, column) {
     upload_result: uploadRecordMeta(row).label,
   }[column.key] ?? row[column.key];
 }
+
+function loadExportRows(onProgress) {
+  return fetchAllAmazonProductPages({
+    filters: buildFilterQuery(),
+    view: "upload-store",
+    onProgress,
+  });
+}
 </script>
 
 <template>
@@ -801,7 +818,9 @@ function uploadStoreExportValue(row, column) {
           v-model:export-hidden-keys="uploadStoreExportHiddenColumns"
           :columns="uploadStoreColumnOptions"
           :rows="pagedRows"
+          :total-rows="totalRows"
           :get-value="uploadStoreExportValue"
+          :load-rows="loadExportRows"
           file-name="上传店铺"
           sheet-name="上传店铺"
         />

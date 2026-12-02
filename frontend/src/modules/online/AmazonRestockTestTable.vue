@@ -30,6 +30,7 @@ import {
   restockRetestBlockedReason,
 } from "./restock-test";
 import {
+  fetchAllAmazonProductPages,
   fetchAmazonProductFilterOptions,
   resetAmazonProductRestockTest,
   updateAmazonProductRestockTest,
@@ -47,6 +48,10 @@ const props = defineProps({
   pageSize: {
     type: Number,
     default: 20,
+  },
+  totalRows: {
+    type: Number,
+    default: 0,
   },
 });
 
@@ -167,8 +172,8 @@ watch(
   { immediate: true },
 );
 
-watch(filterSignature, () => {
-  emit("filterChange", {
+function buildFilterQuery() {
+  return {
     import_date: filterState.importDate || undefined,
     owner_name: filterState.ownerName || undefined,
     department: filterState.department || undefined,
@@ -183,7 +188,11 @@ watch(filterSignature, () => {
     search_field: searchType.value,
     search: searchText.value.trim() || undefined,
     batch_search: batchSearchApplied.value.trim() || undefined,
-  });
+  };
+}
+
+watch(filterSignature, () => {
+  emit("filterChange", buildFilterQuery());
 });
 
 function emptyFilters() {
@@ -311,6 +320,14 @@ function restockExportValue(row, column) {
   }[column.key] ?? row[column.key];
 }
 
+function loadExportRows(onProgress) {
+  return fetchAllAmazonProductPages({
+    filters: buildFilterQuery(),
+    view: "restock-test",
+    onProgress,
+  });
+}
+
 async function loadFilterRows() {
   if (!auth.hasPermission("online.view")) return;
   loadingFilterRows.value = true;
@@ -395,7 +412,9 @@ onBeforeUnmount(() => {
           v-model:export-hidden-keys="restockExportHiddenColumns"
           :columns="restockColumnOptions"
           :rows="products"
+          :total-rows="totalRows"
           :get-value="restockExportValue"
+          :load-rows="loadExportRows"
           file-name="发补货测试"
           sheet-name="发补货测试"
         />

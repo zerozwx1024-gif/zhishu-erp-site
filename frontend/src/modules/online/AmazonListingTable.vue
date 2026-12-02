@@ -23,6 +23,7 @@ import { onlineStatusMeta } from "./online.status";
 import {
   downloadAmazonListingExport,
   fetchAiProviderBalance,
+  fetchAllAmazonProductPages,
   fetchAmazonProductFilterOptions,
   fetchAmazonProductPrompt,
   fetchAmazonListingValidationConfig,
@@ -58,6 +59,10 @@ const props = defineProps({
   pageSize: {
     type: Number,
     default: 20,
+  },
+  totalRows: {
+    type: Number,
+    default: 0,
   },
   autoRefresh: {
     type: Boolean,
@@ -277,19 +282,21 @@ function listingExportValue(row, column) {
   }[column.key] ?? row[column.key];
 }
 
+function enrichListingProduct(product) {
+  const preview = samplePreview.value[product.id] || {};
+  return {
+    ...product,
+    ...(localState.value[product.id] || {}),
+    ...preview,
+    ai_listing_task_status:
+      preview.ai_listing_task_status ?? product.ai_listing_task_status,
+    ai_listing_task_error:
+      preview.ai_listing_task_error ?? product.ai_listing_task_error,
+  };
+}
+
 const tableRows = computed(() =>
-  props.products.map((product) => {
-    const preview = samplePreview.value[product.id] || {};
-    return {
-      ...product,
-      ...(localState.value[product.id] || {}),
-      ...preview,
-      ai_listing_task_status:
-        preview.ai_listing_task_status ?? product.ai_listing_task_status,
-      ai_listing_task_error:
-        preview.ai_listing_task_error ?? product.ai_listing_task_error,
-    };
-  }),
+  props.products.map(enrichListingProduct),
 );
 
 const hasWaitingGeneration = computed(() =>
@@ -1227,6 +1234,18 @@ watch(filterSignature, () => {
   emit("filterChange", buildFilterQuery());
 });
 
+async function loadExportRows(onProgress) {
+  const result = await fetchAllAmazonProductPages({
+    filters: buildFilterQuery(),
+    view: "temp-sheet",
+    onProgress,
+  });
+  return {
+    ...result,
+    rows: result.rows.map(enrichListingProduct),
+  };
+}
+
 function downloadFileName(headers) {
   const disposition = String(headers?.["content-disposition"] || "");
   const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i);
@@ -1555,7 +1574,9 @@ async function applyListingSelection() {
             v-model:export-hidden-keys="listingExportHiddenColumns"
             :columns="listingColumnOptions"
             :rows="tableRows"
+            :total-rows="totalRows"
             :get-value="listingExportValue"
+            :load-rows="loadExportRows"
             file-name="AI-Listing生成"
             sheet-name="AI Listing 生成"
           />

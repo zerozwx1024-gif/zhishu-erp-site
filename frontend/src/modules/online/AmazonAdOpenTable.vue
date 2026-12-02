@@ -30,6 +30,7 @@ import { useAuthStore } from "@/modules/auth/auth.store";
 import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
 import { useOnlineTableColumns } from "./online-table-columns";
 import {
+  fetchAllAmazonProductPages,
   fetchAmazonProductFilterOptions,
   resetAmazonProductAdOpenFeedback,
   updateAmazonProductAdOpenKeywords,
@@ -44,6 +45,10 @@ const props = defineProps({
   adConfigs: {
     type: Array,
     default: () => [],
+  },
+  totalRows: {
+    type: Number,
+    default: 0,
   },
 });
 
@@ -161,8 +166,8 @@ watch(
   { immediate: true },
 );
 
-watch(filterSignature, () => {
-  emit("filterChange", {
+function buildFilterQuery() {
+  return {
     import_date: filterState.importDate || undefined,
     owner_name: filterState.ownerName || undefined,
     department: filterState.department || undefined,
@@ -178,7 +183,11 @@ watch(filterSignature, () => {
     search_field: searchType.value,
     search: searchText.value.trim() || undefined,
     batch_search: batchSearchApplied.value.trim() || undefined,
-  });
+  };
+}
+
+watch(filterSignature, () => {
+  emit("filterChange", buildFilterQuery());
 });
 
 onMounted(async () => {
@@ -431,6 +440,14 @@ function adOpenExportValue(row, column) {
     keywords: adOpenKeywordsText(row),
   }[column.key] ?? row[column.key];
 }
+
+function loadExportRows(onProgress) {
+  return fetchAllAmazonProductPages({
+    filters: buildFilterQuery(),
+    view: "ad-open",
+    onProgress,
+  })
+}
 </script>
 
 <template>
@@ -456,7 +473,9 @@ function adOpenExportValue(row, column) {
           v-model:export-hidden-keys="adOpenExportHiddenColumns"
           :columns="adOpenColumnOptions"
           :rows="products"
+          :total-rows="totalRows"
           :get-value="adOpenExportValue"
+          :load-rows="loadExportRows"
           file-name="开广告"
           sheet-name="开广告"
         />

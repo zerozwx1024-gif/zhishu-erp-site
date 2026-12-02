@@ -7,6 +7,7 @@ vi.mock("@/shared/api/http", () => ({
 }));
 
 import {
+  fetchAllAmazonProductPages,
   fetchAmazonImportView,
   getCachedAmazonImportView,
   invalidateAmazonImportViewCache,
@@ -82,5 +83,70 @@ describe("online import view cache", () => {
       expect.objectContaining({ productCount: 1 }),
       expect.objectContaining({ productCount: 1 }),
     ]);
+  });
+
+  it("loads every page for an export and reports progress", async () => {
+    get
+      .mockResolvedValueOnce({
+        data: {
+          count: 3,
+          results: [{ id: 1 }, { id: 2 }],
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          count: 3,
+          results: [{ id: 3 }],
+        },
+      });
+    const progress = vi.fn();
+
+    const result = await fetchAllAmazonProductPages({
+      filters: { store: "Demo" },
+      view: "upload-store",
+      pageSize: 2,
+      onProgress: progress,
+    });
+
+    expect(result).toEqual({
+      rows: [{ id: 1 }, { id: 2 }, { id: 3 }],
+      total: 3,
+      truncated: false,
+    });
+    expect(progress).toHaveBeenLastCalledWith({
+      page: 2,
+      loaded: 3,
+      total: 3,
+    });
+    expect(get).toHaveBeenNthCalledWith(
+      2,
+      "/online/amazon-products/",
+      expect.objectContaining({
+        params: expect.objectContaining({
+          page: 2,
+          page_size: 2,
+          store: "Demo",
+          view: "upload-store",
+        }),
+      }),
+    );
+  });
+
+  it("caps export rows and marks a truncated result", async () => {
+    get.mockResolvedValue({
+      data: {
+        count: 6,
+        results: [{ id: 1 }, { id: 2 }, { id: 3 }],
+      },
+    });
+
+    const result = await fetchAllAmazonProductPages({
+      pageSize: 3,
+      maxRows: 3,
+      view: "ad-open",
+    });
+
+    expect(result.rows).toHaveLength(3);
+    expect(result.truncated).toBe(true);
   });
 });
