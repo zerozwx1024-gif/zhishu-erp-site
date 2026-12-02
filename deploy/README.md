@@ -15,6 +15,11 @@ virtual environment managed by systemd.
 - Backend environment: `/opt/zhishu-erp/backend/.env`
 - Frontend static files: `/var/www/zhishu-erp`
 - Database backups: `/opt/backups/zhishu-erp`
+- Deployment and historical artifact backups: `/opt/backups/zhishu-erp/deploy`
+
+The application directory `/opt/zhishu-erp` is a runtime directory, not a Git
+checkout. Deployment history and legacy Git metadata are kept outside the
+application tree.
 
 ## Services
 

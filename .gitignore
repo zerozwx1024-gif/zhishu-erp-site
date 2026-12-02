@@ -25,3 +25,8 @@ frontend/.vite/
 *.log
 backend/services/amazon/*.lock
 redis-auth.conf
+.deploy-backups/
+deploy.tar.gz
+frontend-dist.tar.gz
+*.orig
+*.bak-*
