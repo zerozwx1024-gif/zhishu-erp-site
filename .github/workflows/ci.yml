@@ -36,7 +36,7 @@ jobs:
       DJANGO_SECRET_KEY: ci-only-secret-key-not-for-production
     services:
       mysql:
-        image: mysql:8.4
+        image: mysql:8.0
         env:
           MYSQL_ROOT_PASSWORD: ci-root-password
           MYSQL_DATABASE: zhishu_erp

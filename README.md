@@ -5,7 +5,7 @@
 ## 技术栈
 
 - 前端：Vue 3、Vite、Element Plus、Vue Router、Pinia、Axios
-- 主后端：Django 5、Django REST Framework、MySQL 8
+- 主后端：Django 5、Django REST Framework、MySQL 8.0
 - 在线业务服务：Python 3.13、openpyxl、requests、PyMySQL
 - 测试与质量：Django TestCase、Vitest、ESLint、GitHub Actions
 
