@@ -4310,6 +4310,7 @@ def sync_product_scrape_jobs(cursor, product_id: int, row: dict, existing, now: 
                 cursor, product_id, "sample_content",
                 slot["asin"], slot["marketplace"], sample_row["id"],
                 now, priority=100 + slot["sample_index"],
+                refresh_after_hours=0,
             )
     else:
         cancel_stale_sample_jobs(cursor, product_id, [], now)
@@ -4396,6 +4397,7 @@ def ensure_sample_jobs_for_product(cursor, product_id: int, now: datetime) -> in
             sample_row["id"],
             now,
             priority=100 + slot["sample_index"],
+            refresh_after_hours=0,
         )
     refresh_product_sample_stats(cursor, product_id, now)
     return jobs_created
