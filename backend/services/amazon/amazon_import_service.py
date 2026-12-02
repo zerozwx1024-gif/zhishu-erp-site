@@ -63,6 +63,7 @@ try:
         build_grouped_rpa_feedback_snapshot,
         rpa_summary_task_catalog,
     )
+    from .amazon_ai_coordinator import get_ai_task_coordinator
 except ImportError:
     from ai_provider import AIProviderError
     from ai_provider import call_ai_chat as provider_call_ai_chat
@@ -81,6 +82,7 @@ except ImportError:
         build_grouped_rpa_feedback_snapshot,
         rpa_summary_task_catalog,
     )
+    from amazon_ai_coordinator import get_ai_task_coordinator
 
 
 SHEET_NAME = "填写数据"
@@ -8613,6 +8615,7 @@ def create_pending_ai_listing_tasks() -> int:
     now = datetime.now()
     connection = connect_db()
     created = 0
+    created_task_ids: list[int] = []
     try:
         with connection.cursor() as cursor:
             cursor.execute(
@@ -8695,34 +8698,48 @@ def create_pending_ai_listing_tasks() -> int:
                         now, now,
                     ),
                 )
-                created += max(cursor.rowcount, 0)
+                inserted = max(cursor.rowcount, 0)
+                if inserted:
+                    created += inserted
+                    if cursor.lastrowid:
+                        created_task_ids.append(int(cursor.lastrowid))
         connection.commit()
     except Exception:
         connection.rollback()
         raise
     finally:
         connection.close()
+    coordinator = get_ai_task_coordinator()
+    for task_id in created_task_ids:
+        if not coordinator.publish_task(task_id):
+            break
     return created
 
 
-def claim_ai_listing_task():
+def claim_ai_listing_task(task_id: int | None = None):
     now = datetime.now()
     connection = connect_db()
     try:
         with connection.cursor() as cursor:
+            task_filter = ""
+            params: list = [now]
+            if task_id is not None:
+                task_filter = "AND generation.id=%s"
+                params.append(int(task_id))
             cursor.execute(
-                """
+                f"""
                 SELECT generation.id
                 FROM erp_amazon_listing_generation generation
                 INNER JOIN erp_amazon_product product
                     ON product.id=generation.product_id
                 WHERE generation.status='pending'
                   AND generation.scheduled_at<=%s
+                  {task_filter}
                 ORDER BY product.id DESC, generation.id ASC
                 LIMIT 1
                 FOR UPDATE SKIP LOCKED
                 """,
-                (now,),
+                tuple(params),
             )
             row = cursor.fetchone()
             if not row:
@@ -8749,6 +8766,38 @@ def claim_ai_listing_task():
         return task
     finally:
         connection.close()
+
+
+def publish_pending_ai_listing_tasks(limit: int = 500) -> int:
+    coordinator = get_ai_task_coordinator()
+    if not coordinator.enabled:
+        return 0
+    now = datetime.now()
+    safe_limit = min(1000, max(1, int(limit)))
+    connection = connect_db()
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT id
+                FROM erp_amazon_listing_generation
+                WHERE status='pending'
+                  AND scheduled_at<=%s
+                ORDER BY scheduled_at ASC, id ASC
+                LIMIT %s
+                """,
+                (now, safe_limit),
+            )
+            task_ids = [
+                int(row["id"])
+                for row in cursor.fetchall()
+            ]
+    finally:
+        connection.close()
+    for task_id in task_ids:
+        if not coordinator.publish_task(task_id):
+            break
+    return len(task_ids)
 
 
 def finish_ai_listing_task(
@@ -9020,7 +9069,7 @@ def retry_ai_listing_task(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT id, source_updated_at
+                SELECT id, status, source_updated_at
                 FROM erp_amazon_listing_generation
                 WHERE product_id=%s
                 ORDER BY id DESC
@@ -9048,6 +9097,8 @@ def retry_ai_listing_task(
                 or product["sample_scrape_status"] not in {"success", "partial"}
             ):
                 raise ValueError("当前商品状态不允许生成 Listing")
+            if task and task["status"] == "running":
+                raise ValueError("当前商品正在生成 Listing，请等待本轮完成")
             requested_by_id = requested_by.get("id") if requested_by else None
             requested_by_name = (
                 (requested_by.get("user_name") or requested_by.get("username") or "")
@@ -9098,6 +9149,7 @@ def retry_ai_listing_task(
             if audit_callback:
                 audit_callback(cursor)
         connection.commit()
+        get_ai_task_coordinator().publish_task(task_id)
         return {"task_id": task_id, "status": "pending"}
     except Exception:
         connection.rollback()
@@ -9107,9 +9159,20 @@ def retry_ai_listing_task(
 
 
 def ai_listing_task_creation_loop() -> None:
+    coordinator = get_ai_task_coordinator()
+    next_reconcile_at = 0.0
     while True:
         try:
             create_pending_ai_listing_tasks()
+            if (
+                coordinator.enabled
+                and time.monotonic() >= next_reconcile_at
+            ):
+                publish_pending_ai_listing_tasks()
+                next_reconcile_at = (
+                    time.monotonic()
+                    + coordinator.reconcile_interval_seconds
+                )
         except Exception:
             traceback.print_exc()
         time.sleep(AI_LISTING_POLL_SECONDS)
@@ -9144,6 +9207,14 @@ def start_ai_listing_background_workers() -> None:
         name="ai-listing-task-creator",
         daemon=True,
     ).start()
+    coordinator = get_ai_task_coordinator()
+    if coordinator.enabled:
+        print(
+            "Redis AI dispatch is enabled; embedded MySQL task workers "
+            "are disabled. Run services/amazon/amazon_ai_worker.py.",
+            flush=True,
+        )
+        return
     for index in range(AI_LISTING_WORKER_COUNT):
         Thread(
             target=ai_listing_task_worker_loop,

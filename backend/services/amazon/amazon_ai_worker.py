@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import os
 import signal
+import socket
 import sys
 import time
 import traceback
@@ -17,7 +18,12 @@ from amazon_import_service import (
     fail_ai_listing_task,
     get_ai_runtime_config,
     process_ai_listing_task,
+    publish_pending_ai_listing_tasks,
     verify_online_schema,
+)
+from amazon_ai_coordinator import (
+    RedisCoordinatorUnavailable,
+    get_ai_task_coordinator,
 )
 
 LOCK_FILE = Path(__file__).with_name(".amazon_ai_worker.lock")
@@ -71,6 +77,9 @@ class KeyWorker:
     def __init__(self, api_key: str):
         self.api_key = api_key
         self.tag = key_tag(api_key)
+        self.consumer_name = (
+            f"{socket.gethostname()}-{os.getpid()}-{self.tag}"
+        )
         self.stop_event = Event()
         self.thread = Thread(
             target=self.run,
@@ -89,13 +98,74 @@ class KeyWorker:
 
     def run(self) -> None:
         log(f"key worker {self.tag} started")
+        coordinator = get_ai_task_coordinator()
+        fallback_logged = False
         while RUNNING and not self.stop_event.is_set():
             task = None
+            lease = None
+            use_stream = False
             try:
-                task = claim_ai_listing_task()
-                if not task:
-                    self.stop_event.wait(AI_LISTING_POLL_SECONDS)
-                    continue
+                if coordinator.enabled:
+                    try:
+                        lease = coordinator.acquire_key_lease(self.tag)
+                    except RedisCoordinatorUnavailable as exc:
+                        if coordinator.required:
+                            log(
+                                f"key worker {self.tag} waiting for Redis "
+                                f"lease: {exc}"
+                            )
+                            self.stop_event.wait(AI_LISTING_POLL_SECONDS)
+                            continue
+                        if not fallback_logged:
+                            log(
+                                f"key worker {self.tag} Redis unavailable; "
+                                "using MySQL dispatch fallback"
+                            )
+                            fallback_logged = True
+                    else:
+                        if lease is None:
+                            self.stop_event.wait(AI_LISTING_POLL_SECONDS)
+                            continue
+                        use_stream = True
+
+                if use_stream:
+                    try:
+                        stream_task = coordinator.read_task(
+                            self.consumer_name
+                        )
+                    except RedisCoordinatorUnavailable as exc:
+                        if coordinator.required:
+                            log(
+                                f"key worker {self.tag} Redis stream read "
+                                f"failed: {exc}"
+                            )
+                            self.stop_event.wait(AI_LISTING_POLL_SECONDS)
+                            continue
+                        log(
+                            f"key worker {self.tag} Redis stream unavailable; "
+                            "using MySQL dispatch with the held key lease"
+                        )
+                        use_stream = False
+                    else:
+                        if not stream_task:
+                            self.stop_event.wait(AI_LISTING_POLL_SECONDS)
+                            continue
+                        task_id, message_id = stream_task
+                        coordinator.discard_message(message_id)
+                        task = claim_ai_listing_task(task_id=task_id)
+                        if not task:
+                            log(
+                                f"key worker {self.tag} skipped task "
+                                f"{task_id}; it is no longer pending"
+                            )
+                            self.stop_event.wait(0.2)
+                            continue
+
+                if not use_stream and not task:
+                    task = claim_ai_listing_task()
+                    if not task:
+                        self.stop_event.wait(AI_LISTING_POLL_SECONDS)
+                        continue
                 log(
                     f"key worker {self.tag} processing task {task['id']} "
                     f"for product {task['product_id']}"
@@ -117,6 +187,9 @@ class KeyWorker:
                     )
                 else:
                     self.stop_event.wait(AI_LISTING_POLL_SECONDS)
+            finally:
+                if lease is not None:
+                    lease.release()
         log(f"key worker {self.tag} stopped")
 
 
@@ -128,14 +201,26 @@ def main() -> int:
     signal.signal(signal.SIGINT, handle_signal)
     signal.signal(signal.SIGTERM, handle_signal)
     log("AI listing worker started")
+    coordinator = get_ai_task_coordinator()
+    log(f"AI listing dispatch mode={coordinator.describe_mode()}")
     workers: dict[str, KeyWorker] = {}
     last_key_set: tuple[str, ...] | None = None
+    next_reconcile_at = 0.0
     try:
         while RUNNING:
             try:
                 created = create_pending_ai_listing_tasks()
                 if created:
                     log(f"queued {created} AI listing task(s)")
+                if (
+                    coordinator.enabled
+                    and time.monotonic() >= next_reconcile_at
+                ):
+                    publish_pending_ai_listing_tasks()
+                    next_reconcile_at = (
+                        time.monotonic()
+                        + coordinator.reconcile_interval_seconds
+                    )
                 config = get_ai_runtime_config()
                 api_keys = [
                     str(item or "").strip()

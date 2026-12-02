@@ -27,6 +27,25 @@ virtual environment managed by systemd.
 
 Backend ports listen on loopback only. Nginx is the only public HTTP entry.
 
+## AI dispatch compatibility modes
+
+MySQL remains the source of truth for AI listing task state. Redis is an
+optional low-latency dispatch layer and API-key lease coordinator.
+
+- `AI_LISTING_REDIS_ENABLED=False` uses the original MySQL key workers.
+- `AI_LISTING_REDIS_ENABLED=True` reads task IDs from Redis Streams, then
+  atomically claims each task in MySQL before processing it.
+- `AI_LISTING_REDIS_REQUIRED=False` falls back to MySQL if Redis is
+  temporarily unavailable.
+- `AI_LISTING_REDIS_REQUIRED=True` prevents running without a Redis key
+  lease. Use this mode when more than one worker host is active.
+
+`redis` is enabled automatically when `AI_LISTING_REDIS_REQUIRED=True`.
+Run `services/amazon/amazon_ai_worker.py` in Redis modes; embedded MySQL
+workers are intentionally disabled so they cannot bypass the key lease.
+Pending MySQL tasks are periodically re-published, so a Redis restart cannot
+permanently strand a task.
+
 ## HTTPS
 
 The production hostname uses the DNS-only `sslip.io` name mapped to the
