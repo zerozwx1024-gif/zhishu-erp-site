@@ -252,21 +252,16 @@ docker compose run --rm backend python manage.py create_erp_superadmin --usernam
 - 审计日志为只追加数据，建议定期备份并按保留策略归档。
 - 亚马逊抓取依赖第三方页面结构，失败时应使用手工样本数据兜底。
 
-## 单一源码仓库与 GitHub Pages 发布
+## 源码与 GitHub Pages 发布
 
-完整前后端源码和根目录的 GitHub Pages 构建产物统一保存在本仓库。
-`frontend/`、`backend/`、`deploy/` 等目录是唯一源码；根目录的
-`index.html`、`404.html` 和 `assets/` 是发布结果。
-
-修改源码后执行以下命令重新构建并发布：
+本仓库是唯一源码源。生产前端发布到独立的
+`zhishu-erp-site` 仓库：
 
 ```powershell
-.\deploy\publish-pages.ps1 -Message "deploy: update frontend"
+.\deploy\publish-site.ps1 `
+  -SiteRepo C:\path\to\zhishu-erp-site `
+  -Message "deploy: update frontend"
 ```
 
-生产构建参数由 `frontend/.env.production` 提供：
-
-```dotenv
-VITE_BASE_PATH=/zhishu-erp-site/
-VITE_API_BASE_URL=https://101.200.165.68.sslip.io/api
-```
+脚本会从 `frontend/` 重新构建，并将生成文件同步到 `zhishu-erp-site`
+根目录。生产构建地址由 `frontend/.env.production` 配置。
