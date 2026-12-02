@@ -1,4 +1,5 @@
 import json
+import os
 from collections.abc import Callable
 from urllib import error as urllib_error
 from urllib import request as urllib_request
@@ -6,6 +7,9 @@ from urllib import request as urllib_request
 
 class AIProviderError(Exception):
     pass
+
+
+AI_MAX_TOKENS = max(1024, int(os.getenv("AI_MAX_TOKENS", "40000")))
 
 
 def call_ai_chat(
@@ -30,7 +34,7 @@ def call_ai_chat(
         "messages": messages,
         "stream": False,
         "temperature": 0.7,
-        "max_tokens": 2500,
+        "max_tokens": AI_MAX_TOKENS,
     }
     thinking_type = (
         extra_body.get("thinking", {}).get("type")
@@ -146,7 +150,9 @@ def generate_listing_outputs(
                 del conversation[stage_history_length:]
                 if attempt < attempts_limit:
                     continue
-                raise
+                raise AIProviderError(
+                    f"阶段 {key} 连续 {attempts_limit} 次请求失败：{exc}"
+                ) from exc
 
             valid = stage_validator is None or stage_validator(key, answer)
             if valid:
