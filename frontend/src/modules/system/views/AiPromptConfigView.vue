@@ -698,7 +698,6 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
           <div class="model-config-intro">
             <div>
               <strong>AI Worker 模型配置</strong>
-              <p>保存后立即用于新的 Listing 生成任务；服务重启后 Key 轮询游标从第一个重新开始。</p>
             </div>
             <el-tag type="success" effect="plain">
               {{ apiKeyCount }} / {{ form.ai_model_config.api_keys.length }} 个有效 Key
