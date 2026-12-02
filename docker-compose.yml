@@ -16,6 +16,29 @@ services:
       timeout: 5s
       retries: 20
 
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command:
+      [
+        "redis-server",
+        "--appendonly",
+        "yes",
+        "--appendfsync",
+        "everysec",
+        "--maxmemory-policy",
+        "noeviction",
+      ]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   migrate:
     build:
       context: .
@@ -44,7 +67,19 @@ services:
       AI_ALLOWED_MODELS: ${AI_ALLOWED_MODELS:-}
       AI_MONTHLY_LIMIT_PER_ACCOUNT: ${AI_MONTHLY_LIMIT_PER_ACCOUNT:-200}
       AI_LISTING_WORKERS_ENABLED: "False"
-      AMAZON_BLOCKED_COOLDOWN_SECONDS: ${AMAZON_BLOCKED_COOLDOWN_SECONDS:-300}
+      REDIS_URL: redis://redis:6379/0
+      AMAZON_PROXY_URLS: ${AMAZON_PROXY_URLS:-}
+      AMAZON_PROXY_URL: ${AMAZON_PROXY_URL:-}
+      AMAZON_REQUEST_INTERVAL_SECONDS: ${AMAZON_REQUEST_INTERVAL_SECONDS:-4}
+      AMAZON_REQUEST_JITTER_SECONDS: ${AMAZON_REQUEST_JITTER_SECONDS:-2}
+      AMAZON_MAX_REQUESTS_PER_HOUR: ${AMAZON_MAX_REQUESTS_PER_HOUR:-500}
+      AMAZON_MAX_REQUESTS_PER_DAY: ${AMAZON_MAX_REQUESTS_PER_DAY:-6000}
+      AMAZON_BLOCKED_COOLDOWN_SECONDS: ${AMAZON_BLOCKED_COOLDOWN_SECONDS:-1800}
+      AMAZON_MAX_BLOCKED_COOLDOWN_SECONDS: ${AMAZON_MAX_BLOCKED_COOLDOWN_SECONDS:-21600}
+      AMAZON_BLOCK_STRIKE_RETENTION_SECONDS: ${AMAZON_BLOCK_STRIKE_RETENTION_SECONDS:-86400}
+      AMAZON_RATE_LIMIT_MAX_SHORT_WAIT_SECONDS: ${AMAZON_RATE_LIMIT_MAX_SHORT_WAIT_SECONDS:-30}
+      AMAZON_REQUEST_LEASE_SECONDS: ${AMAZON_REQUEST_LEASE_SECONDS:-35}
+      REDIS_SOCKET_TIMEOUT_SECONDS: ${REDIS_SOCKET_TIMEOUT_SECONDS:-5}
       LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:-5}
       LOGIN_LOCKOUT_MINUTES: ${LOGIN_LOCKOUT_MINUTES:-15}
       LOGIN_IP_MAX_ATTEMPTS: ${LOGIN_IP_MAX_ATTEMPTS:-30}
@@ -76,6 +111,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
     healthcheck:
       test:
         [
@@ -98,6 +135,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
     healthcheck:
       test:
         [
@@ -120,6 +159,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
 
   audit-relay:
     build:
@@ -163,3 +204,4 @@ services:
 
 volumes:
   mysql_data:
+  redis_data:

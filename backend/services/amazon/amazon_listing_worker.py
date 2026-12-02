@@ -24,6 +24,10 @@ try:
         marketplace_for_country,
         scrape_listing,
     )
+    from .amazon_rate_limiter import (
+        RateLimiterUnavailable,
+        get_rate_limiter,
+    )
 except ImportError:
     from amazon_import_service import (
         ENV,
@@ -38,6 +42,10 @@ except ImportError:
         ScrapeNotFound,
         marketplace_for_country,
         scrape_listing,
+    )
+    from amazon_rate_limiter import (
+        RateLimiterUnavailable,
+        get_rate_limiter,
     )
 
 
@@ -55,7 +63,7 @@ BLOCKED_COOLDOWN_SECONDS = max(
     0,
     int(
         os.getenv("AMAZON_BLOCKED_COOLDOWN_SECONDS")
-        or ENV.get("AMAZON_BLOCKED_COOLDOWN_SECONDS", "300")
+        or ENV.get("AMAZON_BLOCKED_COOLDOWN_SECONDS", "1800")
     ),
 )
 LOCK_FILE = Path(__file__).with_name(".amazon_listing_worker.lock")
@@ -300,13 +308,27 @@ def claim_job():
         connection.close()
 
 
-def finish_job(job: dict, status: str, result: dict | None = None, error: str = "", retry: bool = False) -> None:
+def finish_job(
+    job: dict,
+    status: str,
+    result: dict | None = None,
+    error: str = "",
+    retry: bool = False,
+    retry_delay_seconds: float | None = None,
+) -> None:
     now = datetime.now()
     connection = connect_db()
     try:
         with connection.cursor() as cursor:
             if retry:
-                delay_seconds = min(3600, 60 * (2 ** max(1, int(job["attempts"]))))
+                delay_seconds = (
+                    max(1.0, retry_delay_seconds)
+                    if retry_delay_seconds is not None
+                    else min(
+                        3600,
+                        60 * (2 ** max(1, int(job["attempts"]))),
+                    )
+                )
                 cursor.execute(
                     """
                     UPDATE erp_amazon_listing_job
@@ -558,11 +580,7 @@ def process_own_gallery_job(job: dict) -> None:
         log(f"own gallery job {job['id']} {job['marketplace']}/{job['asin']} -> not found (cache)")
         return
     cached_images = (parsed.get("images") or []) if parsed else []
-    if (
-        not parsed
-        or not parsed.get("images")
-        or not parsed.get("m3u8_url")
-    ):
+    if not parsed or not parsed.get("images"):
         parsed = scrape_listing(job["asin"], job["marketplace"])
         save_listing_cache(job["asin"], job["marketplace"], parsed)
         parsed["cache_hit"] = False
@@ -647,17 +665,21 @@ def process_job(job: dict) -> None:
         log(f"job {job['id']} network retry: {exc}")
     except ScrapeBlocked as exc:
         if job["job_type"] == "sample_content":
-            mark_sample_failure(job, str(exc), True)
+            mark_sample_failure(job, str(exc), False)
         elif job["job_type"] == "own_gallery":
-            update_own_image_status(job["product_id"], "failed", str(exc))
-        finish_job(job, "failed", error=f"需要人工处理：{exc}")
+            update_own_image_status(job["product_id"], "pending", str(exc))
+        try:
+            retry_after = get_rate_limiter().pause_remaining()
+        except RateLimiterUnavailable:
+            retry_after = float(BLOCKED_COOLDOWN_SECONDS)
+        finish_job(
+            job,
+            "pending",
+            error=f"抓取熔断：{exc}",
+            retry=True,
+            retry_delay_seconds=max(1.0, retry_after),
+        )
         log(f"job {job['id']} blocked: {exc}")
-        if BLOCKED_COOLDOWN_SECONDS:
-            log(
-                f"scrape circuit cooldown for {BLOCKED_COOLDOWN_SECONDS}s "
-                "after blocked response"
-            )
-            time.sleep(BLOCKED_COOLDOWN_SECONDS)
     except Exception as exc:
         traceback.print_exc()
         can_retry = int(job["attempts"]) < int(job["max_attempts"])
@@ -682,8 +704,26 @@ def main():
     signal.signal(signal.SIGTERM, handle_signal)
     log("Amazon listing worker started")
     try:
+        pause_logged_until = 0.0
         while RUNNING:
             try:
+                try:
+                    pause_seconds = get_rate_limiter().pause_remaining()
+                except RateLimiterUnavailable as exc:
+                    if time.monotonic() >= pause_logged_until:
+                        log(str(exc))
+                        pause_logged_until = time.monotonic() + 60
+                    time.sleep(POLL_SECONDS)
+                    continue
+                if pause_seconds > 0:
+                    if time.monotonic() >= pause_logged_until:
+                        log(
+                            "Amazon scrape circuit active; "
+                            f"resume in about {int(pause_seconds)}s"
+                        )
+                        pause_logged_until = time.monotonic() + 60
+                    time.sleep(min(30.0, max(1.0, pause_seconds)))
+                    continue
                 job = claim_job()
                 if not job:
                     time.sleep(POLL_SECONDS)

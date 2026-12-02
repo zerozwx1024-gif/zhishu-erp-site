@@ -2,14 +2,27 @@ from __future__ import annotations
 
 import html
 import json
+import math
 import os
 import random
 import re
-import time
 from urllib.parse import quote
 
 import requests
 from lxml import etree, html as lxml_html
+
+try:
+    from .amazon_rate_limiter import (
+        RateLimiterUnavailable,
+        RateLimitReached,
+        get_rate_limiter,
+    )
+except ImportError:
+    from amazon_rate_limiter import (
+        RateLimiterUnavailable,
+        RateLimitReached,
+        get_rate_limiter,
+    )
 
 
 MARKETPLACE_DOMAIN = {
@@ -32,8 +45,7 @@ USER_AGENTS = [
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36",
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
 ]
-SESSIONS: dict[str, requests.Session] = {}
-LAST_REQUEST_AT = 0.0
+SESSIONS: dict[tuple[str, str], requests.Session] = {}
 IMAGE_MEDIA_ITEMS_XPATH = (
     "//ul[contains(@class,'desktop-media-mainView')]"
     "/li[@data-csa-c-media-type='IMAGE']"
@@ -81,8 +93,12 @@ def build_listing_url(asin: str, marketplace: str) -> str:
     return f"https://{domain}/gp/aw/d/{quote(asin)}?language={language}"
 
 
-def get_session(marketplace: str) -> requests.Session:
-    session = SESSIONS.get(marketplace)
+def get_session(
+    marketplace: str,
+    proxy: str | None = None,
+) -> requests.Session:
+    session_key = (marketplace, proxy or "")
+    session = SESSIONS.get(session_key)
     if session is None:
         session = requests.Session()
         session.headers.update(
@@ -99,39 +115,79 @@ def get_session(marketplace: str) -> requests.Session:
                 "Sec-Fetch-User": "?1",
             }
         )
-        SESSIONS[marketplace] = session
-    session.headers["User-Agent"] = random.choice(USER_AGENTS)
+        session.headers["User-Agent"] = random.choice(USER_AGENTS)
+        SESSIONS[session_key] = session
     return session
 
 
-def proxy_config():
-    proxy = os.getenv("AMAZON_PROXY_URL", "").strip()
+def proxy_config(proxy: str | None):
     if not proxy:
         return None
     return {"http": proxy, "https": proxy}
 
 
+def response_retry_after_seconds(response: requests.Response) -> int:
+    raw = str(response.headers.get("Retry-After", "")).strip()
+    if not raw.isdigit():
+        return 0
+    return min(86400, max(0, int(raw)))
+
+
+def raise_blocked(
+    reason: str,
+    marketplace: str,
+    proxy: str | None,
+    retry_after_seconds: int = 0,
+) -> None:
+    try:
+        cooldown = get_rate_limiter().record_block(
+            marketplace,
+            proxy,
+            reason,
+            minimum_cooldown_seconds=retry_after_seconds,
+        )
+    except RateLimiterUnavailable:
+        cooldown = float(
+            os.getenv("AMAZON_BLOCKED_COOLDOWN_SECONDS", "1800")
+        )
+    raise ScrapeBlocked(
+        f"{reason}；已暂停 Amazon 抓取约 {math.ceil(cooldown)} 秒"
+    )
+
+
 def fetch_listing_html(asin: str, marketplace: str) -> str:
-    global LAST_REQUEST_AT
     url = build_listing_url(asin, marketplace)
-    session = get_session(marketplace)
-    interval = float(os.getenv("AMAZON_REQUEST_INTERVAL_SECONDS", "1.5"))
-    wait_seconds = interval - (time.monotonic() - LAST_REQUEST_AT)
-    if wait_seconds > 0:
-        time.sleep(wait_seconds + random.uniform(0, 1.0))
+    try:
+        permit = get_rate_limiter().acquire_request(marketplace)
+    except RateLimitReached as exc:
+        raise ScrapeBlocked(str(exc)) from exc
+    except RateLimiterUnavailable as exc:
+        raise ScrapeBlocked(str(exc)) from exc
+
+    proxy = permit.proxy
+    session = get_session(marketplace, proxy)
     try:
         response = session.get(
             url,
             timeout=25,
             allow_redirects=True,
-            proxies=proxy_config(),
+            proxies=proxy_config(proxy),
         )
-        LAST_REQUEST_AT = time.monotonic()
     except requests.RequestException as exc:
         raise ScrapeNetworkError(f"请求失败：{exc}") from exc
+    finally:
+        try:
+            get_rate_limiter().release_lease(permit.lease_token)
+        except RateLimiterUnavailable:
+            pass
 
-    if response.status_code in {429, 503}:
-        raise ScrapeBlocked(f"站点返回 {response.status_code}，可能触发访问限制")
+    if response.status_code in {403, 429, 503}:
+        raise_blocked(
+            f"站点返回 HTTP {response.status_code}，可能触发访问限制",
+            marketplace,
+            proxy,
+            response_retry_after_seconds(response),
+        )
     if response.status_code in {404, 410}:
         raise ScrapeNotFound(f"站点返回 HTTP {response.status_code}，商品可能不存在或已下架")
     if response.status_code >= 400:
@@ -140,16 +196,24 @@ def fetch_listing_html(asin: str, marketplace: str) -> str:
     text = response.text
     lowered = text.lower()
     if len(text) < 5000:
-        raise ScrapeBlocked("返回页面过短，可能被拦截")
+        raise_blocked("返回页面过短，可能被拦截", marketplace, proxy)
     blocked_markers = (
         "api-services-support@amazon.com",
         "enter the characters you see below",
+        "type the characters you see",
         "robot check",
         "captcha",
+        "validatecaptcha",
         "automated access",
+        "to discuss automated access",
+        "sorry, we just need to make sure",
     )
     if any(marker in lowered for marker in blocked_markers):
-        raise ScrapeBlocked("页面出现验证码或机器人校验，需要人工处理")
+        raise_blocked(
+            "页面出现验证码或机器人校验",
+            marketplace,
+            proxy,
+        )
     return text
 
 

@@ -1,6 +1,6 @@
 <script setup>
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 
 import {
   fetchAiPromptConfig,
@@ -9,7 +9,6 @@ import {
 } from '../prompt-config.api'
 
 const FALLBACK_STAGES = [
-  { key: 'system', label: '系统约束', role: 'system' },
   { key: 'learning', label: '竞品学习', role: 'user' },
   { key: 'title', label: '标题生成', role: 'user' },
   { key: 'bullets', label: '五点生成', role: 'user' },
@@ -21,30 +20,15 @@ const FALLBACK_AI_PROVIDER_CATALOG = [
     value: 'deepseek',
     label: 'DeepSeek',
     models: [
-      { value: 'deepseek-flash', label: 'deepseek-flash' },
-      { value: 'deepseek-v4-pro', label: 'deepseek-v4-pro' },
+      { value: 'deepseek-flash', label: 'DeepSeek Flash' },
+      { value: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro' },
     ],
   },
 ]
 const FALLBACK_AI_REASONING_EFFORTS = [
-  {
-    value: 'low',
-    label: '低',
-    label_en: 'low',
-    hint: '速度优先，推理开销最低',
-  },
-  {
-    value: 'high',
-    label: '高',
-    label_en: 'high',
-    hint: '推理更深入，耗时与费用更高',
-  },
-  {
-    value: 'max',
-    label: '最高',
-    label_en: 'max',
-    hint: '使用最大推理强度',
-  },
+  { value: 'low', label: '低', hint: '速度优先，推理开销最低' },
+  { value: 'medium', label: '中', hint: '速度与推理深度平衡' },
+  { value: 'high', label: '高', hint: '推理更深入，耗时与费用更高' },
 ]
 const FALLBACK_API_KEY_ROTATION_RULE =
   '所有 Worker 共享同一个进程级游标；每次调用 AI 接口前按保存顺序取下一个 Key，' +
@@ -54,17 +38,13 @@ const DEFAULT_AI_MODEL_CONFIG = {
   provider: 'deepseek',
   model: 'deepseek-flash',
   reasoning_effort: 'high',
-  extra_body: { thinking: { type: 'enabled' } },
   api_keys: [],
 }
 
 const activeTab = ref('model')
-const activeStage = ref('system')
-const previewMode = ref('stages')
+const activeStage = ref('learning')
 const loading = ref(false)
 const saving = ref(false)
-const previewing = ref(false)
-const previewError = ref('')
 const form = reactive({
   banned_words: '',
   banned_brands: '',
@@ -86,9 +66,7 @@ const aiReasoningEffortOptions = ref(FALLBACK_AI_REASONING_EFFORTS)
 const apiKeyRotationRule = ref(FALLBACK_API_KEY_ROTATION_RULE)
 const previewProducts = ref([])
 const previewProductId = ref('')
-const previewStages = ref([])
-const previewDataValues = ref({})
-const previewWarnings = ref([])
+const previewCopyStage = ref('')
 const defaultSchema = ref(null)
 const canEdit = ref(true)
 const editingBlock = ref(null)
@@ -98,8 +76,6 @@ const apiKeyImportVisible = ref(false)
 const apiKeyImportText = ref('')
 const dragIndex = ref(-1)
 const dragOverIndex = ref(-1)
-let previewTimer = null
-let previewRequestId = 0
 
 const counts = computed(() => ({
   banned_words: countLines(form.banned_words),
@@ -113,30 +89,25 @@ const selectedProvider = computed(
 )
 const availableModels = computed(() => selectedProvider.value?.models || [])
 const apiKeyCount = computed(
-  () => form.ai_model_config.api_keys.filter((item) => String(item || '').trim()).length,
-)
-const thinkingMode = computed({
-  get() {
-    return form.ai_model_config.extra_body?.thinking?.type === 'disabled'
-      ? 'disabled'
-      : 'enabled'
-  },
-  set(value) {
-    form.ai_model_config.extra_body = {
-      thinking: {
-        type: value === 'disabled' ? 'disabled' : 'enabled',
-      },
-    }
-  },
-})
-const thinkingEnabled = computed(
-  () => thinkingMode.value === 'enabled',
+  () =>
+    form.ai_model_config.api_keys.filter((item) => String(item || '').trim())
+      .length,
 )
 const TAB_DESCRIPTIONS = {
   model: '配置 AI 厂商、模型与推理强度，并维护 Worker 轮询使用的多个 API Key。',
-  composer: '完整展示五段 Prompt 的组合方式，规则可编辑，数据引用只读且可移动。',
-  banned_words: '维护所有商品共用的违禁词清单。每行填写一个违禁词，保存后立即用于新建 AI Listing 任务。',
-  banned_brands: '维护所有商品共用的违禁品牌清单。每行填写一个违禁品牌，保存后立即用于新建 AI Listing 任务。',
+  composer:
+    '展示四个生成阶段的 Prompt 编排；相邻规则自动合并，数据引用只读且可移动。',
+  banned_words:
+    '维护所有商品共用的违禁词清单。每行填写一个违禁词，保存后立即用于新建 AI Listing 任务。',
+  banned_brands:
+    '维护所有商品共用的违禁品牌清单。每行填写一个违禁品牌，保存后立即用于新建 AI Listing 任务。',
+}
+const RULE_BLOCK_SUMMARIES = {
+  'learning.intro': '学习引导',
+  'learning.rule': '学习输出',
+  'title.rule': '标题规则',
+  'bullets.rule': '五点规则',
+  'keywords.rule': '关键词规则',
 }
 const activeTabDescription = computed(
   () => TAB_DESCRIPTIONS[activeTab.value] || TAB_DESCRIPTIONS.model,
@@ -149,8 +120,9 @@ const currentStageMeta = computed(
 const currentBlocks = computed(() => {
   const schema = form.listing_prompt_schema
   if (!schema) return []
-  if (activeStage.value === 'system') return schema.shared?.identity || []
-  return schema.stages?.[activeStage.value] || []
+  return (schema.stages?.[activeStage.value] || []).filter(
+    (block) => block.type !== 'ref',
+  )
 })
 const editingTokens = computed(() => {
   const tokens = new Set()
@@ -181,6 +153,38 @@ function normalizeSchema(value) {
   return value
 }
 
+function mergeAdjacentRuleBlocks(blocks) {
+  if (!Array.isArray(blocks)) return false
+  const merged = []
+  let changed = false
+  for (const block of blocks) {
+    const previous = merged[merged.length - 1]
+    const canMerge =
+      block?.type === 'rule' &&
+      previous?.type === 'rule' &&
+      (block.when || null) === (previous.when || null)
+    if (!canMerge) {
+      merged.push({ ...block })
+      continue
+    }
+    const previousContent = String(previous.content || '').replace(/\n+$/, '')
+    const nextContent = String(block.content || '').replace(/^\n+/, '')
+    previous.content = [previousContent, nextContent]
+      .filter(Boolean)
+      .join('\n\n')
+    changed = true
+  }
+  if (changed) blocks.splice(0, blocks.length, ...merged)
+  return changed
+}
+
+function mergeSchemaRuleRuns(schema) {
+  if (!schema || typeof schema !== 'object') return schema
+  Object.values(schema.shared || {}).forEach(mergeAdjacentRuleBlocks)
+  Object.values(schema.stages || {}).forEach(mergeAdjacentRuleBlocks)
+  return schema
+}
+
 function normalizeAiModelConfig(value) {
   let source = value
   if (typeof value === 'string') {
@@ -191,31 +195,14 @@ function normalizeAiModelConfig(value) {
     }
   }
   const provider =
-    aiProviderCatalog.value.find(
-      (item) => item.value === source?.provider,
-    ) || aiProviderCatalog.value[0]
+    aiProviderCatalog.value.find((item) => item.value === source?.provider) ||
+    aiProviderCatalog.value[0]
   const models = provider?.models || []
-  const model =
-    models.find((item) => item.value === source?.model) ||
-    models[0]
+  const model = models.find((item) => item.value === source?.model) || models[0]
   const reasoningEffort =
     aiReasoningEffortOptions.value.find(
       (item) => item.value === source?.reasoning_effort,
     )?.value || DEFAULT_AI_MODEL_CONFIG.reasoning_effort
-  let extraBody =
-    source && Object.prototype.hasOwnProperty.call(source, 'extra_body')
-      ? source.extra_body
-      : DEFAULT_AI_MODEL_CONFIG.extra_body
-  if (typeof extraBody === 'string') {
-    try {
-      extraBody = JSON.parse(extraBody)
-    } catch {
-      extraBody = null
-    }
-  }
-  if (!extraBody || typeof extraBody !== 'object' || Array.isArray(extraBody)) {
-    extraBody = {}
-  }
   const apiKeys = Array.isArray(source?.api_keys)
     ? source.api_keys.map((item) => String(item || '').trim()).filter(Boolean)
     : []
@@ -223,17 +210,8 @@ function normalizeAiModelConfig(value) {
     provider: provider?.value || DEFAULT_AI_MODEL_CONFIG.provider,
     model: model?.value || DEFAULT_AI_MODEL_CONFIG.model,
     reasoning_effort: reasoningEffort,
-    extra_body: extraBody,
     api_keys: apiKeys,
   }
-}
-
-function promptStateSnapshot() {
-  return JSON.stringify({
-    banned_words: form.banned_words,
-    banned_brands: form.banned_brands,
-    listing_prompt_schema: form.listing_prompt_schema,
-  })
 }
 
 function stateSnapshot() {
@@ -264,13 +242,14 @@ function formatMeta(item) {
 function stageCount(stageKey) {
   const schema = form.listing_prompt_schema
   if (!schema) return 0
-  if (stageKey === 'system') return schema.shared?.identity?.length || 0
-  return schema.stages?.[stageKey]?.length || 0
+  return (schema.stages?.[stageKey] || []).filter(
+    (block) => block.type !== 'ref',
+  ).length
 }
 
 function applySnapshot(data) {
   const nextDefault = clone(data?.default_listing_prompt_schema || null)
-  if (nextDefault) defaultSchema.value = nextDefault
+  if (nextDefault) defaultSchema.value = mergeSchemaRuleRuns(nextDefault)
   aiProviderCatalog.value = data?.ai_provider_catalog?.length
     ? data.ai_provider_catalog
     : FALLBACK_AI_PROVIDER_CATALOG
@@ -284,10 +263,12 @@ function applySnapshot(data) {
   form.ai_model_config = normalizeAiModelConfig(
     data?.ai_model_config?.value || DEFAULT_AI_MODEL_CONFIG,
   )
-  form.listing_prompt_schema = clone(
-    normalizeSchema(data?.listing_prompt_schema?.value) ||
-      defaultSchema.value ||
-      null,
+  form.listing_prompt_schema = mergeSchemaRuleRuns(
+    clone(
+      normalizeSchema(data?.listing_prompt_schema?.value) ||
+        defaultSchema.value ||
+        null,
+    ),
   )
   for (const key of [
     'banned_words',
@@ -301,18 +282,20 @@ function applySnapshot(data) {
       updated_at: item.updated_at || '',
     }
   }
-  stageMeta.value = data?.stage_meta?.length ? data.stage_meta : FALLBACK_STAGES
+  stageMeta.value = (
+    data?.stage_meta?.length ? data.stage_meta : FALLBACK_STAGES
+  ).filter((stage) => stage.key !== 'system')
   blockCatalog.value = Object.fromEntries(
     (data?.block_catalog || []).map((item) => [item.source, item]),
   )
   tokenCatalog.value = data?.token_catalog || []
   previewProducts.value = data?.preview_products || []
   canEdit.value = data?.permissions?.can_edit !== false
-  if (!previewProducts.value.some((item) => item.id === previewProductId.value)) {
-    previewProductId.value = previewProducts.value[0]?.id ?? ''
+  previewProductId.value = previewProducts.value[0]?.id ?? ''
+  if (!stageMeta.value.some((stage) => stage.key === activeStage.value)) {
+    activeStage.value = stageMeta.value[0]?.key || FALLBACK_STAGES[0].key
   }
   setBaseline()
-  schedulePreview(0)
 }
 
 async function loadConfig() {
@@ -344,7 +327,11 @@ function validateAiModelConfig() {
     ElMessage.warning('请选择 AI 厂商')
     return false
   }
-  if (!availableModels.value.some((item) => item.value === form.ai_model_config.model)) {
+  if (
+    !availableModels.value.some(
+      (item) => item.value === form.ai_model_config.model,
+    )
+  ) {
     ElMessage.warning('请选择当前厂商支持的模型')
     return false
   }
@@ -365,6 +352,7 @@ async function saveConfig() {
   form.ai_model_config.api_keys = cleanApiKeys()
   saving.value = true
   try {
+    mergeSchemaRuleRuns(form.listing_prompt_schema)
     const { data } = await saveAiPromptConfig({
       banned_words: form.banned_words,
       banned_brands: form.banned_brands,
@@ -383,7 +371,11 @@ async function saveConfig() {
 }
 
 function onProviderChange() {
-  if (!availableModels.value.some((item) => item.value === form.ai_model_config.model)) {
+  if (
+    !availableModels.value.some(
+      (item) => item.value === form.ai_model_config.model,
+    )
+  ) {
     form.ai_model_config.model = availableModels.value[0]?.value || ''
   }
 }
@@ -441,15 +433,35 @@ function importApiKeys() {
   )
 }
 
-function schedulePreview(delay = 350) {
-  window.clearTimeout(previewTimer)
-  previewTimer = window.setTimeout(runPreview, delay)
+function blockMeta(block) {
+  return blockCatalog.value[block.source] || {}
 }
 
-async function runPreview() {
-  if (!form.listing_prompt_schema) return
-  const requestId = ++previewRequestId
-  previewing.value = true
+function stageHasPreviewData(stageKey) {
+  return (form.listing_prompt_schema?.stages?.[stageKey] || []).some(
+    (block) => block.type === 'data',
+  )
+}
+
+async function writeClipboard(text) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text)
+    return
+  }
+  const textarea = document.createElement('textarea')
+  textarea.value = text
+  textarea.setAttribute('readonly', '')
+  textarea.style.position = 'fixed'
+  textarea.style.opacity = '0'
+  document.body.appendChild(textarea)
+  textarea.select()
+  document.execCommand('copy')
+  textarea.remove()
+}
+
+async function copyStagePreview(stageKey) {
+  if (previewCopyStage.value) return
+  previewCopyStage.value = stageKey
   try {
     const { data } = await previewAiPromptConfig({
       listing_prompt_schema: form.listing_prompt_schema,
@@ -457,30 +469,30 @@ async function runPreview() {
       banned_brands: form.banned_brands,
       product_id: previewProductId.value || null,
     })
-    if (requestId !== previewRequestId) return
-    previewStages.value = data.stages || []
-    previewDataValues.value = data.data_values || {}
-    previewWarnings.value = data.warnings || []
-    previewError.value = ''
+    const previewStage = data?.stages?.find((item) => item.key === stageKey)
+    const previewText = String(
+      previewStage?.text ??
+        (previewStage?.segments || [])
+          .map((segment) => segment?.text || '')
+          .join(''),
+    ).trim()
+    if (!previewText) throw new Error('该阶段暂无可复制内容')
+    await writeClipboard(previewText)
+    const label =
+      stageMeta.value.find((stage) => stage.key === stageKey)?.label || stageKey
+    ElMessage.success(`已复制“${label}”预览`)
   } catch (error) {
-    if (requestId !== previewRequestId) return
-    previewError.value =
-      error.response?.data?.detail || error.message || '生成 Prompt 预览失败'
+    ElMessage.error(
+      error.response?.data?.detail || error.message || '复制预览失败',
+    )
   } finally {
-    if (requestId === previewRequestId) previewing.value = false
+    previewCopyStage.value = ''
   }
-}
-
-function blockMeta(block) {
-  return blockCatalog.value[block.source] || {}
 }
 
 function blockTitle(block) {
   if (block.type === 'rule') {
-    const firstLine = String(block.content || '')
-      .split('\n')
-      .find((line) => line.trim())
-    return firstLine ? firstLine.replace(/^[0-9]+[、.]?\s*/, '').slice(0, 72) : block.id
+    return RULE_BLOCK_SUMMARIES[block.id] || '生成规则'
   }
   if (block.type === 'data') return blockMeta(block).label || block.source
   return '共享身份约束'
@@ -488,20 +500,16 @@ function blockTitle(block) {
 
 function blockTypeLabel(block) {
   if (block.type === 'rule') return '生成规则'
-  if (block.type === 'data') return blockMeta(block).editable_source ? '可编辑数据源' : '只读数据'
+  if (block.type === 'data')
+    return blockMeta(block).editable_source ? '可编辑数据源' : '只读数据'
   return '只读引用'
 }
 
 function blockTagType(block) {
   if (block.type === 'rule') return 'info'
-  if (block.type === 'data') return blockMeta(block).editable_source ? 'success' : 'primary'
+  if (block.type === 'data')
+    return blockMeta(block).editable_source ? 'success' : 'primary'
   return 'warning'
-}
-
-function blockPreview(block) {
-  const value = previewDataValues.value[block.source]
-  if (!value) return ''
-  return value.replace(/\s+/g, ' ').trim().slice(0, 180)
 }
 
 function blockClass(block) {
@@ -527,13 +535,16 @@ function saveRuleEdit() {
     return
   }
   editingBlock.value.content = editingContent.value
+  mergeSchemaRuleRuns(form.listing_prompt_schema)
   editingVisible.value = false
-  schedulePreview()
 }
 
 function findBlockById(schema, blockId) {
   if (!schema) return null
-  const groups = [schema.shared?.identity || [], ...Object.values(schema.stages || {})]
+  const groups = [
+    schema.shared?.identity || [],
+    ...Object.values(schema.stages || {}),
+  ]
   for (const group of groups) {
     const found = group.find((block) => block.id === blockId)
     if (found) return found
@@ -557,7 +568,9 @@ function insertToken(tokenKey) {
 }
 
 function tokenLabel(tokenKey) {
-  return tokenCatalog.value.find((item) => item.key === tokenKey)?.label || tokenKey
+  return (
+    tokenCatalog.value.find((item) => item.key === tokenKey)?.label || tokenKey
+  )
 }
 
 function openBannedTab(source) {
@@ -580,13 +593,20 @@ function onDragOver(index, event) {
 
 function onDrop(index, event) {
   event.preventDefault()
-  const list = currentBlocks.value
+  const visibleBlocks = currentBlocks.value
   const from = dragIndex.value
-  if (from < 0 || !list.length) return resetDrag()
+  if (from < 0 || !visibleBlocks.length) return resetDrag()
   if (from !== index) {
-    const [block] = list.splice(from, 1)
-    list.splice(index, 0, block)
-    schedulePreview()
+    const block = visibleBlocks[from]
+    const targetBlock = visibleBlocks[index]
+    const list = form.listing_prompt_schema?.stages?.[activeStage.value] || []
+    const fromIndex = list.indexOf(block)
+    const targetIndex = list.indexOf(targetBlock)
+    if (fromIndex >= 0 && targetIndex >= 0) {
+      list.splice(fromIndex, 1)
+      list.splice(targetIndex, 0, block)
+      mergeAdjacentRuleBlocks(list)
+    }
   }
   resetDrag()
 }
@@ -597,36 +617,17 @@ function resetDrag() {
 }
 
 function moveBlock(index, delta) {
-  const list = currentBlocks.value
+  const visibleBlocks = currentBlocks.value
   const target = index + delta
-  if (target < 0 || target >= list.length) return
-  const [block] = list.splice(index, 1)
-  list.splice(target, 0, block)
-  schedulePreview()
-}
-
-function canMergeNext(index) {
-  const list = currentBlocks.value
-  const current = list[index]
-  const next = list[index + 1]
-  return Boolean(
-    canEdit.value &&
-      current?.type === 'rule' &&
-      next?.type === 'rule' &&
-      (current.when || null) === (next.when || null),
-  )
-}
-
-function mergeWithNext(index) {
-  if (!canMergeNext(index)) return
-  const list = currentBlocks.value
-  const current = list[index]
-  const next = list[index + 1]
-  current.content = `${String(current.content || '').replace(/\n+$/, '')}\n\n${String(
-    next.content || '',
-  ).replace(/^\n+/, '')}`
-  list.splice(index + 1, 1)
-  schedulePreview()
+  if (target < 0 || target >= visibleBlocks.length) return
+  const list = form.listing_prompt_schema?.stages?.[activeStage.value] || []
+  const block = visibleBlocks[index]
+  const targetBlock = visibleBlocks[target]
+  const blockIndex = list.indexOf(block)
+  const targetIndex = list.indexOf(targetBlock)
+  if (blockIndex < 0 || targetIndex < 0) return
+  ;[list[blockIndex], list[targetIndex]] = [list[targetIndex], list[blockIndex]]
+  mergeAdjacentRuleBlocks(list)
 }
 
 async function restoreDefaultSchema() {
@@ -640,27 +641,15 @@ async function restoreDefaultSchema() {
       '恢复默认编排',
       { type: 'warning', confirmButtonText: '恢复', cancelButtonText: '取消' },
     )
-    form.listing_prompt_schema = clone(defaultSchema.value)
-    activeStage.value = 'system'
-    schedulePreview(0)
+    form.listing_prompt_schema = mergeSchemaRuleRuns(clone(defaultSchema.value))
+    activeStage.value = 'learning'
     ElMessage.success('已恢复默认编排，保存后生效')
   } catch {
     // 用户取消
   }
 }
 
-function previewSegmentClass(segment) {
-  return {
-    'preview-rule-text': segment.type === 'rule',
-    'preview-data-text': segment.type === 'data',
-    'preview-editable-data': segment.editable_source,
-  }
-}
-
-watch(promptStateSnapshot, () => schedulePreview())
-watch(previewProductId, () => schedulePreview(0))
 onMounted(loadConfig)
-onBeforeUnmount(() => window.clearTimeout(previewTimer))
 </script>
 
 <template>
@@ -685,31 +674,26 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
       </div>
     </header>
 
-    <el-alert
-      title="拥有 Prompt 管理权限的账号可修改；模型、Key 与 Prompt 规则保存后立即用于所有新建 AI Listing 任务，历史生成结果不会重算。"
-      type="warning"
-      :closable="false"
-      show-icon
-    />
-
     <el-tabs v-model="activeTab" class="prompt-config-tabs">
       <el-tab-pane label="模型选择" name="model">
         <div class="model-config-pane">
           <div class="model-config-intro">
             <div>
               <strong>AI Worker 模型配置</strong>
+              <p>
+                保存后立即用于新的 Listing 生成任务；服务重启后 Key
+                轮询游标从第一个重新开始。
+              </p>
             </div>
             <el-tag type="success" effect="plain">
-              {{ apiKeyCount }} / {{ form.ai_model_config.api_keys.length }} 个有效 Key
+              {{ apiKeyCount }} /
+              {{ form.ai_model_config.api_keys.length }} 个有效 Key
             </el-tag>
           </div>
 
-          <el-form
-            class="model-config-grid"
-            label-position="top"
-            @submit.prevent
-          >
-            <el-form-item label="厂商">
+          <div class="model-config-grid">
+            <section class="model-config-section">
+              <label class="model-field-label">选择厂商</label>
               <el-select
                 v-model="form.ai_model_config.provider"
                 class="model-full-control"
@@ -724,9 +708,13 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
                   :value="provider.value"
                 />
               </el-select>
-            </el-form-item>
+              <p class="model-field-hint">
+                当前仅开放 DeepSeek，后续厂商会出现在这里。
+              </p>
+            </section>
 
-            <el-form-item label="模型">
+            <section class="model-config-section">
+              <label class="model-field-label">选择模型</label>
               <el-select
                 v-model="form.ai_model_config.model"
                 class="model-full-control"
@@ -740,35 +728,16 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
                   :value="model.value"
                 />
               </el-select>
-            </el-form-item>
+              <p class="model-field-hint">下拉项只来自所选厂商的模型目录。</p>
+            </section>
 
-            <el-form-item label="思考模式">
-              <el-radio-group
-                v-model="thinkingMode"
-                class="model-full-control thinking-mode-group"
-                :disabled="!canEdit"
-              >
-                <el-radio-button value="enabled">
-                  <span class="thinking-mode-option">
-                    <span>enabled</span>
-                    <small>开</small>
-                  </span>
-                </el-radio-button>
-                <el-radio-button value="disabled">
-                  <span class="thinking-mode-option">
-                    <span>disabled</span>
-                    <small>关</small>
-                  </span>
-                </el-radio-button>
-              </el-radio-group>
-            </el-form-item>
-
-            <el-form-item label="思考强度">
+            <section class="model-config-section model-reasoning-field">
+              <label class="model-field-label">选择推理强度</label>
               <el-select
                 v-model="form.ai_model_config.reasoning_effort"
                 class="model-full-control"
                 placeholder="请选择推理强度"
-                :disabled="!canEdit || !thinkingEnabled"
+                :disabled="!canEdit"
               >
                 <el-option
                   v-for="effort in aiReasoningEffortOptions"
@@ -778,35 +747,51 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
                 >
                   <div class="reasoning-option">
                     <span>{{ effort.label }}</span>
-                    <small>{{ effort.label_en || effort.value }}</small>
+                    <small>{{ effort.hint }}</small>
                   </div>
                 </el-option>
               </el-select>
-              <p v-if="!thinkingEnabled" class="model-field-warning">
-                请先开启思考模式
+              <p class="model-field-hint">
+                推理强度会随每次 AI 请求发送给当前模型。
               </p>
-            </el-form-item>
-          </el-form>
+            </section>
+
+            <section class="model-selection-summary">
+              <span>当前运行参数</span>
+              <strong>{{ selectedProvider?.label || '未选择厂商' }}</strong>
+              <code>{{ form.ai_model_config.model || '未选择模型' }}</code>
+              <code
+                >reasoning:
+                {{ form.ai_model_config.reasoning_effort || '未选择' }}</code
+              >
+            </section>
+          </div>
 
           <section class="api-key-panel">
             <div class="api-key-head">
               <div>
                 <strong>API Key 轮询池</strong>
-                <p>
-                  按列表顺序轮询，允许同一厂商配置多个 Key。
-                </p>
+                <p>按列表顺序轮询，允许同一厂商配置多个 Key。</p>
               </div>
               <div class="api-key-actions">
                 <el-button :disabled="!canEdit" @click="openApiKeyImport">
                   批量导入
                 </el-button>
-                <el-button type="primary" plain :disabled="!canEdit" @click="addApiKey">
+                <el-button
+                  type="primary"
+                  plain
+                  :disabled="!canEdit"
+                  @click="addApiKey"
+                >
                   新增 Key
                 </el-button>
               </div>
             </div>
 
-            <div v-if="form.ai_model_config.api_keys.length" class="api-key-list">
+            <div
+              v-if="form.ai_model_config.api_keys.length"
+              class="api-key-list"
+            >
               <div
                 v-for="(_, index) in form.ai_model_config.api_keys"
                 :key="index"
@@ -832,11 +817,7 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
                 </el-button>
               </div>
             </div>
-            <el-empty
-              v-else
-              :image-size="64"
-              description="还没有 API Key"
-            >
+            <el-empty v-else :image-size="64" description="还没有 API Key">
               <el-button type="primary" :disabled="!canEdit" @click="addApiKey">
                 添加第一个 Key
               </el-button>
@@ -844,9 +825,7 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
 
             <div class="rotation-rule">
               <div class="rotation-rule-title">
-                <el-tag type="warning" effect="plain">
-                  轮询规则
-                </el-tag>
+                <el-tag type="warning" effect="plain"> 轮询规则 </el-tag>
                 <span>Round Robin · 全局共享游标</span>
               </div>
               <p>{{ apiKeyRotationRule }}</p>
@@ -871,29 +850,46 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
         </div>
       </el-tab-pane>
 
-      <el-tab-pane label="Prompt 编排" name="composer">
+      <el-tab-pane id="tab-composer" label="Prompt 编排" name="composer">
         <div class="composer-layout">
           <section class="composer-main">
             <div class="stage-flow">
-              <button
+              <div
                 v-for="(stage, index) in stageMeta"
                 :key="stage.key"
-                type="button"
-                class="stage-pill"
-                :class="{ active: activeStage === stage.key }"
-                @click="activeStage = stage.key"
+                class="stage-item"
               >
-                <span class="stage-index">{{ index + 1 }}</span>
-                <span class="stage-label">{{ stage.label }}</span>
-                <span class="stage-role">{{ stage.role }}</span>
-                <span class="stage-count">{{ stageCount(stage.key) }}</span>
-              </button>
+                <button
+                  type="button"
+                  class="stage-pill"
+                  :class="{ active: activeStage === stage.key }"
+                  @click="activeStage = stage.key"
+                >
+                  <span class="stage-index">{{ index + 1 }}</span>
+                  <span class="stage-label">{{ stage.label }}</span>
+                  <span class="stage-role">{{ stage.role }}</span>
+                  <span class="stage-count">{{ stageCount(stage.key) }}</span>
+                </button>
+                <button
+                  v-if="stageHasPreviewData(stage.key)"
+                  type="button"
+                  class="stage-preview-copy"
+                  :disabled="Boolean(previewCopyStage)"
+                  title="复制包含实际注入数据的该阶段完整预览"
+                  @click="copyStagePreview(stage.key)"
+                >
+                  {{ previewCopyStage === stage.key ? '复制中…' : '复制预览' }}
+                </button>
+              </div>
             </div>
 
             <div class="composer-toolbar">
               <div class="composer-heading">
                 <strong>{{ currentStageMeta.label }}</strong>
-                <span>{{ currentStageMeta.role }} 消息 · {{ currentBlocks.length }} 个块 · 同阶段内拖动排序</span>
+                <span
+                  >{{ currentStageMeta.role }} 消息 ·
+                  {{ currentBlocks.length }} 个块 · 相邻规则自动合并</span
+                >
               </div>
               <div class="block-legend">
                 <span class="legend-rule">规则块：可编辑</span>
@@ -905,7 +901,11 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
             <div v-if="!form.listing_prompt_schema" class="empty-state">
               <el-empty description="Prompt 编排尚未加载" />
             </div>
-            <div v-else class="block-list">
+            <div
+              v-else
+              class="block-list"
+              :class="{ 'is-learning-stage': activeStage === 'learning' }"
+            >
               <article
                 v-for="(block, index) in currentBlocks"
                 :key="block.id"
@@ -923,12 +923,14 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
                 @drop="onDrop(index, $event)"
                 @dragend="resetDrag"
               >
-                <div class="block-handle" title="拖动排序">
-                  ⋮⋮
-                </div>
+                <div class="block-handle" title="拖动排序">⋮⋮</div>
                 <div class="block-body">
                   <div class="block-head">
-                    <el-tag size="small" :type="blockTagType(block)" effect="plain">
+                    <el-tag
+                      size="small"
+                      :type="blockTagType(block)"
+                      effect="plain"
+                    >
                       {{ blockTypeLabel(block) }}
                     </el-tag>
                     <span class="block-title">{{ blockTitle(block) }}</span>
@@ -952,15 +954,10 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
                         编辑规则
                       </el-button>
                       <el-button
-                        v-if="block.type === 'rule' && canMergeNext(index)"
-                        link
-                        size="small"
-                        @click="mergeWithNext(index)"
-                      >
-                        合并下块
-                      </el-button>
-                      <el-button
-                        v-if="block.type === 'data' && blockMeta(block).editable_source"
+                        v-if="
+                          block.type === 'data' &&
+                          blockMeta(block).editable_source
+                        "
                         link
                         size="small"
                         @click="openBannedTab(block.source)"
@@ -978,7 +975,9 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
                       <el-button
                         link
                         size="small"
-                        :disabled="!canEdit || index === currentBlocks.length - 1"
+                        :disabled="
+                          !canEdit || index === currentBlocks.length - 1
+                        "
                         @click="moveBlock(index, 1)"
                       >
                         下移
@@ -986,111 +985,20 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
                     </div>
                   </div>
 
-                  <pre v-if="block.type === 'rule'" class="rule-text">{{ block.content }}</pre>
-                  <div v-else-if="block.type === 'data'" class="data-block">
+                  <pre v-if="block.type === 'rule'" class="rule-text">{{
+                    block.content
+                  }}</pre>
+                  <div v-else class="data-block">
                     <div class="data-source">
                       <code>{{ block.source }}</code>
                       <span>{{ blockMeta(block).group }}</span>
                       <span class="lock-label">只读引用</span>
                     </div>
-                    <div class="data-value">
-                      {{ blockPreview(block) || '运行时注入' }}
-                    </div>
-                  </div>
-                  <div v-else class="ref-block">
-                    <strong>共享身份约束</strong>
-                    <span>
-                      在“系统约束”阶段编辑；此处是只读引用块，可移动，编辑一次两个阶段同步生效。
-                    </span>
                   </div>
                 </div>
               </article>
             </div>
           </section>
-
-          <aside class="preview-panel">
-            <div class="preview-head">
-              <div>
-                <strong>最终 Prompt 预览</strong>
-                <span>{{ previewing ? '渲染中…' : '与真实任务使用同一渲染器' }}</span>
-              </div>
-              <el-radio-group v-model="previewMode" size="small">
-                <el-radio-button value="stages">
-                  分阶段
-                </el-radio-button>
-                <el-radio-button value="combined">
-                  连续预览
-                </el-radio-button>
-              </el-radio-group>
-            </div>
-            <el-select
-              v-model="previewProductId"
-              class="preview-product"
-              filterable
-              clearable
-              placeholder="使用演示商品数据"
-            >
-              <el-option
-                v-for="item in previewProducts"
-                :key="item.id"
-                :label="`${item.msku || '未命名'} · ${item.store || '未填写店铺'}`"
-                :value="item.id"
-              />
-            </el-select>
-            <el-alert
-              v-for="warning in previewWarnings"
-              :key="warning"
-              :title="warning"
-              type="warning"
-              :closable="false"
-              show-icon
-              class="preview-warning"
-            />
-            <el-alert
-              v-if="previewError"
-              :title="previewError"
-              type="error"
-              :closable="false"
-              show-icon
-              class="preview-warning"
-            />
-
-            <div class="preview-scroll">
-              <template v-if="previewMode === 'stages'">
-                <section
-                  v-for="stage in previewStages"
-                  :key="stage.key"
-                  class="preview-stage"
-                >
-                  <h4>
-                    {{ stage.label }}
-                    <span>{{ stage.role }}</span>
-                  </h4>
-                  <pre class="preview-text"><span
-                    v-for="(segment, index) in stage.segments"
-                    :key="index"
-                    :class="previewSegmentClass(segment)"
-                  >{{ segment.text }}</span></pre>
-                </section>
-              </template>
-              <template v-else>
-                <section
-                  v-for="stage in previewStages"
-                  :key="stage.key"
-                  class="preview-combined-stage"
-                >
-                  <div class="combined-divider">
-                    ===== {{ stage.label }} · {{ stage.role }} =====
-                  </div>
-                  <pre class="preview-text"><span
-                    v-for="(segment, index) in stage.segments"
-                    :key="index"
-                    :class="previewSegmentClass(segment)"
-                  >{{ segment.text }}</span></pre>
-                </section>
-              </template>
-            </div>
-          </aside>
         </div>
       </el-tab-pane>
 
@@ -1108,7 +1016,8 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
             placeholder="每行填写一个违禁词"
           />
           <p class="banned-hint">
-            该词表在 Prompt 中以只读数据块引用；引用位置不可改，只能在此处修改词表内容。
+            该词表在 Prompt
+            中以只读数据块引用；引用位置不可改，只能在此处修改词表内容。
           </p>
         </div>
       </el-tab-pane>
@@ -1127,14 +1036,18 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
             placeholder="每行填写一个违禁品牌"
           />
           <p class="banned-hint">
-            该词表在 Prompt 中以只读数据块引用；引用位置不可改，只能在此处修改词表内容。
+            该词表在 Prompt
+            中以只读数据块引用；引用位置不可改，只能在此处修改词表内容。
           </p>
         </div>
       </el-tab-pane>
     </el-tabs>
 
     <footer class="prompt-config-footer">
-      <span>保存后新任务立即使用最新的模型、Key 轮询池和 Prompt 配置；历史任务不会自动重算。</span>
+      <span
+        >保存后新任务立即使用最新的模型、Key 轮询池和 Prompt
+        配置；历史任务不会自动重算。</span
+      >
       <div class="footer-meta">
         <span>模型配置：{{ formatMeta(meta.ai_model_config) }}</span>
         <span>Prompt：{{ formatMeta(meta.listing_prompt_schema) }}</span>
@@ -1150,8 +1063,15 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
     >
       <div v-if="editingBlock" class="rule-editor-wrap">
         <div class="rule-editor-meta">
-          <span>块 ID：<code>{{ editingBlock.id }}</code></span>
-          <el-tag v-if="editingBlock.when" size="small" type="warning" effect="plain">
+          <span
+            >块 ID：<code>{{ editingBlock.id }}</code></span
+          >
+          <el-tag
+            v-if="editingBlock.when"
+            size="small"
+            type="warning"
+            effect="plain"
+          >
             仅重试时生效
           </el-tag>
         </div>
@@ -1174,19 +1094,15 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
         </div>
         <div v-if="editingTokens.length" class="token-chips">
           <span>当前规则引用：</span>
-          <code v-for="token in editingTokens" :key="token">{{ tokenLabel(token) }}</code>
+          <code v-for="token in editingTokens" :key="token">{{
+            tokenLabel(token)
+          }}</code>
         </div>
       </div>
       <template #footer>
-        <el-button @click="editingVisible = false">
-          取消
-        </el-button>
-        <el-button @click="resetEditingBlock">
-          恢复默认文本
-        </el-button>
-        <el-button type="primary" @click="saveRuleEdit">
-          保存块
-        </el-button>
+        <el-button @click="editingVisible = false"> 取消 </el-button>
+        <el-button @click="resetEditingBlock"> 恢复默认文本 </el-button>
+        <el-button type="primary" @click="saveRuleEdit"> 保存块 </el-button>
       </template>
     </el-dialog>
 
@@ -1217,9 +1133,7 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
         placeholder="sk-key-1&#10;sk-key-2&#10;sk-key-3"
       />
       <template #footer>
-        <el-button @click="apiKeyImportVisible = false">
-          取消
-        </el-button>
+        <el-button @click="apiKeyImportVisible = false"> 取消 </el-button>
         <el-button type="primary" @click="importApiKeys">
           导入到轮询池
         </el-button>
@@ -1264,10 +1178,6 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
   gap: 8px;
 }
 
-.prompt-config-card > .el-alert {
-  flex: 0 0 auto;
-}
-
 .prompt-config-tabs {
   display: flex;
   flex: 1 1 auto;
@@ -1287,7 +1197,7 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
   overflow: hidden;
 }
 
-.prompt-config-tabs :deep(.el-tab-pane[aria-hidden="false"]) {
+.prompt-config-tabs :deep(.el-tab-pane[aria-hidden='false']) {
   display: flex;
   height: 100%;
   min-height: 0;
@@ -1341,6 +1251,7 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
 
 .model-config-intro p,
 .api-key-head p,
+.model-field-hint,
 .api-key-import-hint {
   margin: 0;
   color: #7a8699;
@@ -1351,31 +1262,58 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
 .model-config-grid {
   display: grid;
   flex: 0 0 auto;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 
-.model-config-grid :deep(.el-form-item) {
-  min-width: 0;
-  margin-bottom: 0;
-}
-
-.model-config-grid :deep(.el-form-item__label) {
-  padding: 0 0 8px;
-  color: #334155;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
+.model-config-section,
+.model-selection-summary,
 .api-key-panel {
   border: 1px solid #e6ebf2;
   border-radius: 10px;
   background: #fff;
 }
 
+.model-config-section {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 7px;
+  padding: 14px;
+}
+
+.model-field-label {
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .model-full-control {
   width: 100%;
+}
+
+.model-selection-summary {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding: 10px 14px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.model-selection-summary strong {
+  color: #0f172a;
+}
+
+.model-selection-summary code {
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: #e2e8f0;
+  color: #334155;
+  font-family: Consolas, monospace;
 }
 
 .reasoning-option {
@@ -1387,39 +1325,7 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
 
 .reasoning-option small {
   color: #94a3b8;
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-}
-
-.thinking-mode-group {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.thinking-mode-group :deep(.el-radio-button),
-.thinking-mode-group :deep(.el-radio-button__inner) {
-  width: 100%;
-}
-
-.thinking-mode-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.thinking-mode-option small {
-  font-size: 10px;
-  font-weight: 400;
-}
-
-.model-field-warning {
-  width: 100%;
-  margin: 5px 0 0;
-  color: #d97706;
   font-size: 11px;
-  line-height: 1.4;
 }
 
 .api-key-panel {
@@ -1615,15 +1521,14 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
 }
 
 .composer-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.18fr) minmax(380px, 0.82fr);
-  gap: 16px;
+  display: block;
   height: 100%;
   min-height: 0;
 }
 
 .composer-main {
   display: flex;
+  height: 100%;
   min-height: 0;
   flex-direction: column;
   overflow: hidden;
@@ -1635,6 +1540,12 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
   flex-wrap: wrap;
   gap: 8px;
   padding-bottom: 10px;
+}
+
+.stage-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .stage-pill {
@@ -1649,7 +1560,36 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
   cursor: pointer;
   font: inherit;
   font-size: 13px;
-  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.stage-preview-copy {
+  padding: 6px 9px;
+  border: 1px dashed #93c5fd;
+  border-radius: 7px;
+  background: #f8fbff;
+  color: #1d4ed8;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.stage-preview-copy:hover {
+  border-style: solid;
+  border-color: #60a5fa;
+  background: #eff6ff;
+}
+
+.stage-preview-copy:disabled {
+  cursor: wait;
+  opacity: 0.6;
 }
 
 .stage-pill:hover {
@@ -1756,37 +1696,70 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
 }
 
 .block-list {
+  display: flex;
   flex: 1 1 auto;
   min-height: 0;
+  flex-direction: column;
+  gap: 9px;
   padding: 10px 4px 10px 0;
-  overflow: auto;
+  overflow: hidden;
+}
+
+.block-list.is-learning-stage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  align-items: stretch;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #e8eef6;
+  border-radius: 10px;
+  background: #f8fafc;
 }
 
 .prompt-block {
   display: flex;
+  flex: none;
   gap: 8px;
-  margin-bottom: 9px;
+  min-height: 0;
+  margin: 0;
   padding: 10px 11px 10px 7px;
   border: 1px solid #e2e8f0;
   border-radius: 9px;
   background: #fff;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    opacity 0.15s ease;
 }
 
 .prompt-block.is-data {
   border-color: #bfdbfe;
   background: #f8fbff;
+  min-height: 64px;
+  overflow: hidden;
+}
+
+.block-list.is-learning-stage .prompt-block.is-data {
+  padding: 8px 10px 8px 6px;
+}
+
+.prompt-block.is-rule {
+  flex: 1 1 0;
+  min-height: 120px;
+  overflow: hidden;
+}
+
+.block-list.is-learning-stage .prompt-block.is-rule {
+  grid-column: 1 / -1;
+  height: 120px;
+  max-height: 120px;
 }
 
 .prompt-block.is-editable-data {
   border-color: #bbf7d0;
   background: #f7fff9;
-}
-
-.prompt-block.is-ref {
-  border-style: dashed;
-  border-color: #fcd34d;
-  background: #fffbeb;
 }
 
 .prompt-block.is-dragging {
@@ -1813,11 +1786,15 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
 }
 
 .block-body {
+  display: flex;
   min-width: 0;
+  min-height: 0;
   flex: 1 1 auto;
+  flex-direction: column;
 }
 
 .block-head {
+  flex: none;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -1854,9 +1831,11 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
 }
 
 .rule-text {
+  flex: 1 1 auto;
+  min-height: 0;
   margin: 8px 0 0;
   padding: 8px 10px;
-  max-height: 210px;
+  max-height: none;
   overflow: auto;
   border-radius: 6px;
   background: #fbfcfe;
@@ -1869,6 +1848,7 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
 }
 
 .data-block {
+  flex: none;
   margin-top: 8px;
   padding: 8px 10px;
   border-radius: 6px;
@@ -1905,33 +1885,6 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
 
 .prompt-block.is-editable-data .data-source .lock-label {
   color: #16a34a;
-}
-
-.data-value {
-  margin-top: 5px;
-  color: #1e3a8a;
-  font-family: Consolas, 'Microsoft YaHei', monospace;
-  font-size: 11px;
-  line-height: 1.6;
-  word-break: break-word;
-}
-
-.prompt-block.is-editable-data .data-value {
-  color: #166534;
-}
-
-.ref-block {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: #fffbeb;
-  color: #92400e;
-  font-size: 11px;
-  line-height: 1.6;
 }
 
 .empty-state {
@@ -1990,16 +1943,6 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
   gap: 12px;
 }
 
-@media (max-width: 1180px) {
-  .composer-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .preview-panel {
-    min-height: 420px;
-  }
-}
-
 @media (max-width: 900px) {
   .composer-toolbar {
     flex-direction: column;
@@ -2011,128 +1954,6 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
   .footer-meta {
     justify-content: flex-start;
   }
-}
-
-.preview-panel {
-  display: flex;
-  min-height: 0;
-  flex-direction: column;
-  padding: 12px;
-  overflow: hidden;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  background: #f8fafc;
-}
-
-.preview-head {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.preview-head > div:first-child {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.preview-head strong {
-  color: #1f2d3d;
-  font-size: 14px;
-}
-
-.preview-head span {
-  color: #94a3b8;
-  font-size: 11px;
-}
-
-.preview-product {
-  flex: 0 0 auto;
-  margin-top: 9px;
-}
-
-.preview-warning {
-  flex: 0 0 auto;
-  margin-top: 8px;
-}
-
-.preview-scroll {
-  flex: 1 1 auto;
-  min-height: 0;
-  margin-top: 10px;
-  overflow: auto;
-}
-
-.preview-stage {
-  padding: 0 0 14px;
-  margin-bottom: 14px;
-  border-bottom: 1px solid #e2e8f0;
-}
-
-.preview-stage:last-child {
-  margin-bottom: 0;
-  border-bottom: 0;
-}
-
-.preview-stage h4 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 7px;
-  color: #334155;
-  font-size: 12px;
-}
-
-.preview-stage h4 span {
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: #e2e8f0;
-  color: #64748b;
-  font-family: Consolas, monospace;
-  font-size: 10px;
-  font-weight: 400;
-  text-transform: uppercase;
-}
-
-.preview-text {
-  margin: 0;
-  color: #334155;
-  font-family: Consolas, 'Microsoft YaHei', monospace;
-  font-size: 11.5px;
-  line-height: 1.65;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.preview-rule-text {
-  color: #334155;
-}
-
-.preview-data-text {
-  border-radius: 3px;
-  background: #dbeafe;
-  color: #1d4ed8;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-}
-
-.preview-editable-data {
-  background: #dcfce7;
-  color: #166534;
-}
-
-.preview-combined-stage + .preview-combined-stage {
-  margin-top: 14px;
-}
-
-.combined-divider {
-  margin-bottom: 6px;
-  color: #94a3b8;
-  font-family: Consolas, monospace;
-  font-size: 10px;
-  letter-spacing: 0.02em;
 }
 
 .rule-editor-wrap {
@@ -2192,4 +2013,3 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
   font-family: Consolas, monospace;
 }
 </style>
-

@@ -36,6 +36,17 @@ import pymysql
 from pymysql.cursors import DictCursor
 
 try:
+    from .amazon_rate_limiter import (
+        RateLimiterUnavailable,
+        get_rate_limiter,
+    )
+except ImportError:
+    from amazon_rate_limiter import (
+        RateLimiterUnavailable,
+        get_rate_limiter,
+    )
+
+try:
     from .ai_provider import AIProviderError
     from .ai_provider import call_ai_chat as provider_call_ai_chat
     from .ai_provider import generate_listing_outputs as provider_generate_listing_outputs
@@ -881,11 +892,6 @@ def split_rule_blocks(text: str, prefix: str) -> list[dict]:
 
 def build_default_prompt_schema() -> dict:
     identity_blocks = [
-        {
-            "id": "identity.header",
-            "type": "rule",
-            "content": compact_prompt_text("【本次生成任务的唯一商品标识】"),
-        },
         {"id": "identity.msku", "type": "data", "source": "product.msku"},
         {"id": "identity.store", "type": "data", "source": "product.store"},
         {"id": "identity.country", "type": "data", "source": "product.country"},
@@ -895,11 +901,6 @@ def build_default_prompt_schema() -> dict:
             "id": "identity.differentiation_profile",
             "type": "data",
             "source": "product.differentiation_profile",
-        },
-        {
-            "id": "identity.rules_header",
-            "type": "rule",
-            "content": compact_prompt_text("\n【强制差异化规则】\n"),
         },
     ]
     identity_blocks.append(
@@ -933,7 +934,6 @@ def build_default_prompt_schema() -> dict:
     )
 
     learning_blocks = [
-        {"id": "learning.identity_ref", "type": "ref", "target": "identity"},
         {
             "id": "learning.intro",
             "type": "rule",
@@ -957,12 +957,15 @@ def build_default_prompt_schema() -> dict:
 
     def stage_blocks(prompt_key: str, prefix: str) -> list[dict]:
         return [
-            {"id": f"{prefix}.identity_notice", "type": "data", "source": "product.identity_notice"},
-            *split_rule_blocks(LISTING_TEMPLATES.get(prompt_key, ""), f"{prefix}.rule"),
+            {
+                "id": f"{prefix}.rule",
+                "type": "rule",
+                "content": compact_prompt_text(LISTING_TEMPLATES.get(prompt_key, "")),
+            },
         ]
 
     return {
-        "version": 3,
+        "version": 4,
         "shared": {"identity": identity_blocks},
         "stages": {
             "system": [{"id": "system.identity_ref", "type": "ref", "target": "identity"}],
@@ -1845,6 +1848,11 @@ def apply_listing_length_prompt_rules(schema: dict) -> dict:
     stages = schema.get("stages") if isinstance(schema, dict) else None
     if not isinstance(stages, dict):
         return schema
+    try:
+        if int(schema.get("version") or 0) >= 4:
+            return schema
+    except (TypeError, ValueError):
+        pass
 
     title_blocks = stages.get("title")
     if isinstance(title_blocks, list):
@@ -4177,7 +4185,6 @@ def sync_own_gallery_job(cursor, product_id: int, row: dict, existing, now: date
         same_source
         and existing["image_scrape_status"] == "success"
         and existing["image_scraped_at"]
-        and existing.get("m3u8_url")
         and now - existing["image_scraped_at"] < timedelta(hours=24)
     ):
         cursor.execute(
@@ -4193,7 +4200,7 @@ def sync_own_gallery_job(cursor, product_id: int, row: dict, existing, now: date
     created = ensure_listing_job(
         cursor, product_id, "own_gallery", asin, marketplace,
         None, now, priority=80,
-        refresh_after_hours=0 if same_source and not existing.get("m3u8_url") else 24,
+        refresh_after_hours=24,
     )
     cursor.execute(
         """
@@ -7734,7 +7741,7 @@ def migrate_prompt_schema(schema) -> dict:
         version = int(migrated.get("version") or 0)
     except (TypeError, ValueError):
         version = 0
-    if version >= 3:
+    if version >= 4:
         return migrated
 
     shared = migrated.get("shared")
@@ -7906,10 +7913,7 @@ def validate_prompt_schema(schema) -> dict:
 
     identity_blocks = shared["identity"]
     identity_ids = {block.get("id") for block in identity_blocks}
-    required_identity_ids = {
-        "identity.header",
-        "identity.rules_header",
-    }
+    required_identity_ids = {"identity.rules"}
     missing_ids = required_identity_ids - identity_ids
     if missing_ids:
         raise ImportValidationError(
@@ -7945,9 +7949,6 @@ def validate_prompt_schema(schema) -> dict:
 
     if not has_ref(stages["system"]):
         raise ImportValidationError("系统约束阶段必须保留共享身份引用")
-    if not has_ref(stages["learning"]):
-        raise ImportValidationError("竞品学习阶段必须保留共享身份引用")
-
     learning_ids = {block.get("id") for block in stages["learning"]}
     if {"learning.intro", "learning.rule"} - learning_ids:
         raise ImportValidationError("竞品学习阶段缺少必需规则块")
@@ -7973,15 +7974,10 @@ def validate_prompt_schema(schema) -> dict:
 
     for stage_key in ("title", "bullets", "keywords"):
         blocks = stages[stage_key]
-        if not any(
-            block.get("type") == "data" and block.get("source") == "product.identity_notice"
-            for block in blocks
-        ):
-            raise ImportValidationError(f"{stage_key} 阶段缺少商品唯一标识数据块")
         if not any(block.get("type") == "rule" for block in blocks):
             raise ImportValidationError(f"{stage_key} 阶段缺少生成规则块")
 
-    normalized["version"] = 3
+    normalized["version"] = 4
     return normalized
 
 
@@ -8214,7 +8210,24 @@ def render_prompt_stage(schema: dict, stage_key: str, context: dict) -> dict:
 
 def get_preview_product(product_id=None) -> dict:
     if product_id in (None, ""):
-        return PREVIEW_PRODUCT
+        connection = connect_db()
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT id
+                    FROM erp_amazon_product
+                    WHERE import_status='可导入'
+                    ORDER BY id ASC
+                    LIMIT 1
+                    """
+                )
+                first_product = cursor.fetchone()
+        finally:
+            connection.close()
+        if not first_product:
+            return PREVIEW_PRODUCT
+        product_id = first_product["id"]
     connection = connect_db()
     try:
         with connection.cursor() as cursor:
@@ -8223,6 +8236,46 @@ def get_preview_product(product_id=None) -> dict:
                 (int(product_id),),
             )
             product = cursor.fetchone()
+            if product:
+                cursor.execute(
+                    """
+                    SELECT sample_index, source_type, marketplace, asin,
+                           brand, title, bullets_json, status, error_message
+                    FROM erp_amazon_sample_listing
+                    WHERE product_id=%s AND is_active=1
+                    ORDER BY sample_index ASC, id ASC
+                    """,
+                    (product["id"],),
+                )
+                sample_data = []
+                for sample in cursor.fetchall():
+                    try:
+                        points = json.loads(sample["bullets_json"] or "[]")
+                    except (TypeError, ValueError):
+                        points = []
+                    if not isinstance(points, list):
+                        points = []
+                    if not (
+                        text_value(sample.get("brand"))
+                        or text_value(sample.get("title"))
+                        or any(text_value(item) for item in points)
+                    ):
+                        continue
+                    sample_data.append(
+                        {
+                            "sample_index": int(sample["sample_index"] or 0),
+                            "source_type": sample["source_type"],
+                            "marketplace": sample["marketplace"],
+                            "asin": sample["asin"],
+                            "brand": sample.get("brand") or "",
+                            "title": sample.get("title") or "",
+                            "points": points,
+                            "status": sample.get("status") or "",
+                            "error_message": sample.get("error_message") or "",
+                        }
+                    )
+                if sample_data:
+                    product["sample_data"] = sample_data
     finally:
         connection.close()
     if not product:
@@ -8239,9 +8292,7 @@ def list_preview_products() -> list[dict]:
                 SELECT id, msku, store, country, brand, sample_scrape_status
                 FROM erp_amazon_product
                 WHERE import_status='可导入'
-                ORDER BY
-                    CASE WHEN sample_scrape_status IN ('success', 'partial') THEN 0 ELSE 1 END,
-                    id DESC
+                ORDER BY id ASC
                 LIMIT 50
                 """
             )
@@ -9382,7 +9433,7 @@ def backfill_missing_m3u8_jobs() -> int:
                 FROM erp_amazon_product
                 WHERE product_type='老品'
                   AND TRIM(COALESCE(m3u8_url, ''))=''
-                  AND image_scrape_status NOT IN ('pending', 'running')
+                  AND image_scrape_status='idle'
                 ORDER BY id
                 FOR UPDATE
                 """
@@ -9537,7 +9588,20 @@ class Handler(BaseHTTPRequestHandler):
                         connection.close()
                 except Exception:
                     database_status = "error"
-                healthy = database_status == "ok"
+                redis_status = "ok"
+                scrape_pause_seconds = 0
+                try:
+                    limiter = get_rate_limiter()
+                    limiter.ping()
+                    scrape_pause_seconds = int(
+                        limiter.pause_remaining()
+                    )
+                except RateLimiterUnavailable:
+                    redis_status = "error"
+                healthy = (
+                    database_status == "ok"
+                    and redis_status == "ok"
+                )
                 self._send_json(
                     200 if healthy else 503,
                     {
@@ -9545,6 +9609,8 @@ class Handler(BaseHTTPRequestHandler):
                         "service": "zhishu-amazon-import",
                         "port": PORT,
                         "database": database_status,
+                        "redis": redis_status,
+                        "scrape_pause_seconds": scrape_pause_seconds,
                     },
                 )
                 return
