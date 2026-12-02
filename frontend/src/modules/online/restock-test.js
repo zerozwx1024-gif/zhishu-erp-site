@@ -51,9 +51,12 @@ export function restockLinkStatusText(value) {
 function parseDateTime(value) {
   const raw = text(value)
   if (!raw) return null
-  const normalized = raw.includes('T')
+  let normalized = raw.includes('T')
     ? raw
     : raw.replace(/\//g, '-').replace(' ', 'T')
+  if (!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(normalized)) {
+    normalized += '+08:00'
+  }
   const parsed = new Date(normalized)
   return Number.isNaN(parsed.getTime()) ? null : parsed
 }
