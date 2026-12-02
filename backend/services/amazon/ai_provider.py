@@ -32,7 +32,7 @@ def call_ai_chat(
         "temperature": 0.7,
         "max_tokens": 2500,
     }
-    if reasoning_effort in {"low", "medium", "high"}:
+    if reasoning_effort in {"low", "high", "max"}:
         payload["reasoning_effort"] = reasoning_effort
     if isinstance(extra_body, dict):
         payload.update(extra_body)

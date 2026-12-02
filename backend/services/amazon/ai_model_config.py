@@ -8,20 +8,20 @@ AI_REASONING_EFFORT_OPTIONS = (
     {
         "value": "low",
         "label": "低",
-        "label_en": "Low",
+        "label_en": "low",
         "hint": "速度优先，推理开销最低",
-    },
-    {
-        "value": "medium",
-        "label": "中",
-        "label_en": "Medium",
-        "hint": "速度与推理深度平衡",
     },
     {
         "value": "high",
         "label": "高",
-        "label_en": "High",
+        "label_en": "high",
         "hint": "推理更深入，耗时与费用更高",
+    },
+    {
+        "value": "max",
+        "label": "最高",
+        "label_en": "max",
+        "hint": "使用最大推理强度",
     },
 )
 

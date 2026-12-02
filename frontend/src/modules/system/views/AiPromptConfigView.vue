@@ -30,25 +30,25 @@ const FALLBACK_AI_REASONING_EFFORTS = [
   {
     value: 'low',
     label: '低',
-    label_en: 'Low',
+    label_en: 'low',
     hint: '速度优先，推理开销最低',
-  },
-  {
-    value: 'medium',
-    label: '中',
-    label_en: 'Medium',
-    hint: '速度与推理深度平衡',
   },
   {
     value: 'high',
     label: '高',
-    label_en: 'High',
+    label_en: 'high',
     hint: '推理更深入，耗时与费用更高',
+  },
+  {
+    value: 'max',
+    label: '最高',
+    label_en: 'max',
+    hint: '使用最大推理强度',
   },
 ]
 const EXTRA_BODY_OPTIONS = [
-  { value: 'thinking_enabled', label: 'thinking.enabled' },
-  { value: 'none', label: '不传 extra_body' },
+  { value: 'thinking_enabled', label: 'enabled' },
+  { value: 'thinking_disabled', label: 'disabled' },
 ]
 const FALLBACK_API_KEY_ROTATION_RULE =
   '所有 Worker 共享同一个进程级游标；每次调用 AI 接口前按保存顺序取下一个 Key，' +
@@ -121,13 +121,15 @@ const apiKeyCount = computed(
 )
 const extraBodyMode = computed({
   get() {
-    return form.ai_model_config.extra_body?.thinking?.type === 'enabled'
-      ? 'thinking_enabled'
-      : 'none'
+    return form.ai_model_config.extra_body?.thinking?.type === 'disabled'
+      ? 'thinking_disabled'
+      : 'thinking_enabled'
   },
   set(value) {
     form.ai_model_config.extra_body =
-      value === 'thinking_enabled' ? { thinking: { type: 'enabled' } } : {}
+      value === 'thinking_disabled'
+        ? { thinking: { type: 'disabled' } }
+        : { thinking: { type: 'enabled' } }
   },
 })
 const extraBodyPreview = computed(() =>
