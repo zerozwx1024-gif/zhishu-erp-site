@@ -126,7 +126,7 @@ const apiKeyCount = computed(
 )
 const TAB_DESCRIPTIONS = {
   model:
-    '配置 AI 厂商、模型、思考模式和思考强度，并维护 Worker 轮询使用的多个 API Key。',
+    '配置 AI 厂商、模型、思考模式和思考强度，并按 Key 数量控制并发 Worker。',
   composer:
     '展示四个生成阶段的 Prompt 编排；相邻规则自动合并，数据引用只读且可移动。',
   banned_words:
@@ -817,8 +817,8 @@ onMounted(loadConfig)
           <section class="api-key-panel">
             <div class="api-key-head">
               <div>
-                <strong>API Key 轮询池</strong>
-                <p>按列表顺序轮询，允许同一厂商配置多个 Key。</p>
+                <strong>API Key 并发池</strong>
+                <p>每个 Key 对应一个并发 Worker，同一商品固定使用同一个 Key。</p>
               </div>
               <div class="api-key-actions">
                 <el-button :disabled="!canEdit" @click="openApiKeyImport">
@@ -872,8 +872,8 @@ onMounted(loadConfig)
 
             <div class="rotation-rule">
               <div class="rotation-rule-title">
-                <el-tag type="warning" effect="plain"> 轮询规则 </el-tag>
-                <span>Round Robin · 全局共享游标</span>
+                <el-tag type="warning" effect="plain"> 并发规则 </el-tag>
+                <span>Key Worker · 并发度约等于 Key 数量</span>
               </div>
               <p>{{ apiKeyRotationRule }}</p>
               <div v-if="apiKeyCount" class="rotation-sequence">
@@ -1092,7 +1092,7 @@ onMounted(loadConfig)
 
     <footer class="prompt-config-footer">
       <span
-        >保存后新任务立即使用最新的模型、Key 轮询池和 Prompt
+        >保存后新任务立即使用最新的模型、Key 并发池和 Prompt
         配置；历史任务不会自动重算。</span
       >
       <div class="footer-meta">
@@ -1182,7 +1182,7 @@ onMounted(loadConfig)
       <template #footer>
         <el-button @click="apiKeyImportVisible = false"> 取消 </el-button>
         <el-button type="primary" @click="importApiKeys">
-          导入到轮询池
+          导入到并发池
         </el-button>
       </template>
     </el-dialog>

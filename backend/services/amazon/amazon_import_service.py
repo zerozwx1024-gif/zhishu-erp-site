@@ -983,6 +983,13 @@ PREVIEW_PRODUCT = {
 AI_LISTING_WORKER_COUNT = max(
     1, int(os.getenv("AI_LISTING_WORKER_COUNT", ENV.get("AI_LISTING_WORKER_COUNT", "1")))
 )
+AI_LISTING_RUNNING_STALE_MINUTES = max(
+    15,
+    int(
+        os.getenv("AI_LISTING_RUNNING_STALE_MINUTES")
+        or ENV.get("AI_LISTING_RUNNING_STALE_MINUTES", "120")
+    ),
+)
 AI_LISTING_POLL_SECONDS = max(
     1, int(os.getenv("AI_LISTING_POLL_SECONDS", ENV.get("AI_LISTING_POLL_SECONDS", "5")))
 )
@@ -5448,9 +5455,12 @@ def call_ai_chat(
     messages: list[dict],
     usage_sink: list[dict] | None = None,
     purpose: str = "",
+    api_key_override: str = "",
 ) -> str:
     runtime_config = get_ai_runtime_config()
-    api_key = next_ai_api_key(runtime_config["api_keys"])
+    api_key = str(api_key_override or "").strip()
+    if not api_key:
+        api_key = next_ai_api_key(runtime_config["api_keys"])
     if not api_key:
         raise AIProviderError("请先在“模型选择”中配置 API Key")
     usage_before = len(usage_sink) if usage_sink is not None else 0
@@ -5473,6 +5483,7 @@ def call_ai_chat(
                 {
                     "event": "aux_ai_request_failed",
                     "purpose": purpose or "unspecified",
+                    "key_tag": hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:12],
                     "roles": [message.get("role") for message in messages],
                     "duration_ms": round(
                         (time.perf_counter() - started_at) * 1000
@@ -5494,6 +5505,7 @@ def call_ai_chat(
             {
                 "event": "aux_ai_request",
                 "purpose": purpose or "unspecified",
+                "key_tag": hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:12],
                 "roles": [message.get("role") for message in messages],
                 "request_chars": sum(
                     len(str(message.get("content") or ""))
@@ -5515,22 +5527,24 @@ def call_ai_chat(
 def generate_listing_outputs(
     prompts: dict,
     usage_sink: list[dict] | None = None,
+    api_key_override: str = "",
 ) -> dict:
     runtime_config = get_ai_runtime_config()
+    pinned_key = str(api_key_override or "").strip()
     return provider_generate_listing_outputs(
         prompts,
         prompt_order=LISTING_PROMPT_ORDER,
         api_base=runtime_config["api_base"],
-        api_key="",
+        api_key=pinned_key,
         model=runtime_config["model"],
         reasoning_effort=runtime_config["reasoning_effort"],
         extra_body=runtime_config["extra_body"],
         proxy_url=AI_PROXY_URL,
         timeout=AI_REQUEST_TIMEOUT,
         usage_sink=usage_sink,
-        api_key_provider=lambda: next_ai_api_key(
-            runtime_config["api_keys"]
-        ),
+        api_key_provider=None
+        if pinned_key
+        else lambda: next_ai_api_key(runtime_config["api_keys"]),
         stage_validator=inspect_listing_stage_reply,
         max_stage_attempts=AI_LISTING_STAGE_ATTEMPTS,
     )
@@ -5978,6 +5992,7 @@ def repair_listing_title_lengths(
     title_prompt: str,
     usage_entries: list[dict],
     validation_config: dict | None = None,
+    api_key_override: str = "",
 ) -> list[dict]:
     settings = _listing_validation_settings(validation_config)
     for attempt in range(1, MAX_TITLE_LENGTH_REPAIR_ATTEMPTS + 1):
@@ -6013,6 +6028,7 @@ def repair_listing_title_lengths(
                 prompts,
                 usage_entries,
                 purpose="title_repair",
+                api_key_override=api_key_override,
             )
         except Exception:
             traceback.print_exc()
@@ -6215,6 +6231,7 @@ def repair_listing_bullet_lengths(
     bullet_prompt: str,
     usage_entries: list[dict],
     validation_config: dict | None = None,
+    api_key_override: str = "",
 ) -> list[dict]:
     settings = _listing_validation_settings(validation_config)
     ensure_listing_bullet_emojis(candidates)
@@ -6252,6 +6269,7 @@ def repair_listing_bullet_lengths(
                 prompts,
                 usage_entries,
                 purpose="bullet_repair",
+                api_key_override=api_key_override,
             )
         except Exception:
             traceback.print_exc()
@@ -6490,6 +6508,7 @@ def repair_listing_keyword_lengths(
     keyword_prompt: str,
     usage_entries: list[dict],
     validation_config: dict | None = None,
+    api_key_override: str = "",
 ) -> list[dict]:
     settings = _listing_validation_settings(validation_config)
     invalid_groups: dict[tuple[str, ...], list[dict]] = {}
@@ -6534,6 +6553,7 @@ def repair_listing_keyword_lengths(
                     prompts,
                     usage_entries,
                     purpose="keyword_repair",
+                    api_key_override=api_key_override,
                 )
             except Exception:
                 traceback.print_exc()
@@ -6580,6 +6600,7 @@ def repair_listing_validation_sections(
     prompts: dict,
     usage_entries: list[dict],
     validation_config: dict | None = None,
+    api_key_override: str = "",
 ) -> list[dict]:
     settings = _listing_validation_settings(validation_config)
     candidates = repair_listing_title_lengths(
@@ -6588,6 +6609,7 @@ def repair_listing_validation_sections(
         prompts.get("title", ""),
         usage_entries,
         settings,
+        api_key_override,
     )
     candidates = repair_listing_bullet_lengths(
         product,
@@ -6595,6 +6617,7 @@ def repair_listing_validation_sections(
         prompts.get("bullets", ""),
         usage_entries,
         settings,
+        api_key_override,
     )
     return repair_listing_keyword_lengths(
         product,
@@ -6602,6 +6625,7 @@ def repair_listing_validation_sections(
         prompts.get("keywords", ""),
         usage_entries,
         settings,
+        api_key_override,
     )
 
 
@@ -8598,7 +8622,11 @@ def create_pending_ai_listing_tasks() -> int:
                 WHERE status='running'
                   AND started_at < %s
                 """,
-                (now, now, now - timedelta(minutes=15)),
+                (
+                    now,
+                    now,
+                    now - timedelta(minutes=AI_LISTING_RUNNING_STALE_MINUTES),
+                ),
             )
             cursor.execute(
                 """
@@ -8692,6 +8720,7 @@ def claim_ai_listing_task():
                   AND generation.scheduled_at<=%s
                 ORDER BY product.id DESC, generation.id ASC
                 LIMIT 1
+                FOR UPDATE SKIP LOCKED
                 """,
                 (now,),
             )
@@ -8831,7 +8860,10 @@ def fail_ai_listing_task(
         connection.close()
 
 
-def process_ai_listing_task(task: dict) -> None:
+def process_ai_listing_task(
+    task: dict,
+    api_key_override: str = "",
+) -> None:
     connection = connect_db()
     try:
         with connection.cursor() as cursor:
@@ -8889,6 +8921,11 @@ def process_ai_listing_task(task: dict) -> None:
                 "task_id": task["id"],
                 "product_id": product["id"],
                 "msku": product.get("msku"),
+                "key_tag": hashlib.sha256(
+                    api_key_override.encode("utf-8")
+                ).hexdigest()[:12]
+                if api_key_override
+                else "rotating",
                 "sample_status": product.get("sample_scrape_status"),
                 "sample_success_count": product.get("sample_success_count"),
                 "prompt_lengths": {
@@ -8901,7 +8938,11 @@ def process_ai_listing_task(task: dict) -> None:
         flush=True,
     )
     save_ai_listing_prompt(int(product["id"]), prompts)
-    result = generate_listing_outputs(prompts, usage_entries)
+    result = generate_listing_outputs(
+        prompts,
+        usage_entries,
+        api_key_override=api_key_override,
+    )
     candidates = parse_ai_listing_candidates(result)
     print(
         json.dumps(
@@ -8928,6 +8969,7 @@ def process_ai_listing_task(task: dict) -> None:
         prompts,
         usage_entries,
         validation_config,
+        api_key_override,
     )
     print(
         json.dumps(
@@ -9073,7 +9115,7 @@ def ai_listing_task_creation_loop() -> None:
         time.sleep(AI_LISTING_POLL_SECONDS)
 
 
-def ai_listing_task_worker_loop() -> None:
+def ai_listing_task_worker_loop(api_key_override: str = "") -> None:
     while True:
         task = None
         try:
@@ -9081,7 +9123,10 @@ def ai_listing_task_worker_loop() -> None:
             if not task:
                 time.sleep(2)
                 continue
-            process_ai_listing_task(task)
+            process_ai_listing_task(
+                task,
+                api_key_override=api_key_override,
+            )
         except Exception as exc:
             traceback.print_exc()
             if task:

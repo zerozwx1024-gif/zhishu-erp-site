@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import os
 import signal
 import sys
@@ -7,12 +8,14 @@ import time
 import traceback
 from datetime import datetime
 from pathlib import Path
+from threading import Event, Thread
 
 from amazon_import_service import (
     AI_LISTING_POLL_SECONDS,
     claim_ai_listing_task,
     create_pending_ai_listing_tasks,
     fail_ai_listing_task,
+    get_ai_runtime_config,
     process_ai_listing_task,
     verify_online_schema,
 )
@@ -60,6 +63,63 @@ def acquire_worker_lock() -> bool:
     return True
 
 
+def key_tag(api_key: str) -> str:
+    return hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:12]
+
+
+class KeyWorker:
+    def __init__(self, api_key: str):
+        self.api_key = api_key
+        self.tag = key_tag(api_key)
+        self.stop_event = Event()
+        self.thread = Thread(
+            target=self.run,
+            name=f"ai-key-worker-{self.tag}",
+            daemon=True,
+        )
+
+    def start(self) -> None:
+        self.thread.start()
+
+    def request_stop(self) -> None:
+        self.stop_event.set()
+
+    def join(self, timeout: float | None = None) -> None:
+        self.thread.join(timeout)
+
+    def run(self) -> None:
+        log(f"key worker {self.tag} started")
+        while RUNNING and not self.stop_event.is_set():
+            task = None
+            try:
+                task = claim_ai_listing_task()
+                if not task:
+                    self.stop_event.wait(AI_LISTING_POLL_SECONDS)
+                    continue
+                log(
+                    f"key worker {self.tag} processing task {task['id']} "
+                    f"for product {task['product_id']}"
+                )
+                process_ai_listing_task(
+                    task,
+                    api_key_override=self.api_key,
+                )
+                log(
+                    f"key worker {self.tag} finished task {task['id']} "
+                    f"for product {task['product_id']}"
+                )
+            except Exception as exc:
+                traceback.print_exc()
+                if task:
+                    fail_ai_listing_task(
+                        task["id"],
+                        f"{type(exc).__name__}: {exc}",
+                    )
+                else:
+                    self.stop_event.wait(AI_LISTING_POLL_SECONDS)
+        log(f"key worker {self.tag} stopped")
+
+
 def main() -> int:
     if not acquire_worker_lock():
         log("another AI listing worker is already running")
@@ -68,25 +128,52 @@ def main() -> int:
     signal.signal(signal.SIGINT, handle_signal)
     signal.signal(signal.SIGTERM, handle_signal)
     log("AI listing worker started")
-    while RUNNING:
-        task = None
-        try:
-            created = create_pending_ai_listing_tasks()
-            if created:
-                log(f"queued {created} AI listing task(s)")
-            task = claim_ai_listing_task()
-            if task:
-                log(f"processing task {task['id']} for product {task['product_id']}")
-                process_ai_listing_task(task)
-                log(f"finished task {task['id']}")
-            else:
-                time.sleep(AI_LISTING_POLL_SECONDS)
-        except Exception as exc:
-            traceback.print_exc()
-            if task:
-                fail_ai_listing_task(task["id"], f"{type(exc).__name__}: {exc}")
-            else:
-                time.sleep(AI_LISTING_POLL_SECONDS)
+    workers: dict[str, KeyWorker] = {}
+    last_key_set: tuple[str, ...] | None = None
+    try:
+        while RUNNING:
+            try:
+                created = create_pending_ai_listing_tasks()
+                if created:
+                    log(f"queued {created} AI listing task(s)")
+                config = get_ai_runtime_config()
+                api_keys = [
+                    str(item or "").strip()
+                    for item in config.get("api_keys") or []
+                    if str(item or "").strip()
+                ]
+                desired = {
+                    key_tag(api_key): api_key
+                    for api_key in api_keys
+                }
+
+                for tag, worker in list(workers.items()):
+                    if not worker.thread.is_alive():
+                        workers.pop(tag, None)
+                    elif tag not in desired:
+                        worker.request_stop()
+
+                for tag, api_key in desired.items():
+                    if tag not in workers:
+                        worker = KeyWorker(api_key)
+                        workers[tag] = worker
+                        worker.start()
+
+                current_key_set = tuple(desired)
+                if current_key_set != last_key_set:
+                    log(
+                        "active key workers="
+                        f"{len(workers)} key_tags={','.join(current_key_set) or 'none'}"
+                    )
+                    last_key_set = current_key_set
+            except Exception:
+                traceback.print_exc()
+            time.sleep(AI_LISTING_POLL_SECONDS)
+    finally:
+        for worker in workers.values():
+            worker.request_stop()
+        for worker in workers.values():
+            worker.join(timeout=AI_LISTING_POLL_SECONDS + 2)
     log("AI listing worker stopped")
     return 0
 
