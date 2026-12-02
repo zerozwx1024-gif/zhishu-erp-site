@@ -10,6 +10,7 @@ Group=zhishu
 WorkingDirectory=/opt/zhishu-erp/backend
 EnvironmentFile=/opt/zhishu-erp/backend/.env
 Environment=PYTHONUNBUFFERED=1
+Environment=AI_LISTING_WORKERS_ENABLED=False
 ExecStart=/opt/zhishu-erp/backend/.venv/bin/python services/amazon/amazon_import_service.py
 Restart=always
 RestartSec=5
