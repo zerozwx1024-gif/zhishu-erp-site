@@ -1276,7 +1276,7 @@ onBeforeUnmount(() => {
   justify-content: flex-start;
   height: 38px;
   margin: 0;
-  padding: 0 10px;
+  padding: 0 16px;
   border: 1px solid var(--erp-color-border-soft);
   border-radius: var(--erp-radius-sm);
   background: #fff;
