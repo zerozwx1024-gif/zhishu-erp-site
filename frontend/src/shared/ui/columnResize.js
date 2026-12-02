@@ -1,4 +1,8 @@
 import { TABLE_LAYOUT_REFRESH_EVENT } from "./tableLayout"
+import {
+  fixedColumnIndexesFromHeader,
+  fitColumnWidths,
+} from "./tableAutoWidth"
 
 const COLUMN_WIDTH_CACHE_KEY = "erp:online-column-widths:v1"
 const MIN_COLUMN_WIDTH = 60
@@ -34,8 +38,11 @@ function persistWidthCache() {
 
 function tableCacheKey(table) {
   if (!table.dataset.columnWidthCacheKey) {
+    const hashPath = window.location.hash
+      .replace(/^#/, "")
+      .split("?")[0]
     table.dataset.columnWidthCacheKey =
-      window.location.pathname || "online-table"
+      hashPath || window.location.pathname || "online-table"
   }
   return table.dataset.columnWidthCacheKey
 }
@@ -83,6 +90,76 @@ function applyWidths(table, widths) {
         if (cell.style.maxWidth !== value) cell.style.maxWidth = value
       })
     })
+}
+
+function tableAvailableWidth(table) {
+  const body = table.querySelector(
+    ".el-table__body-wrapper .el-scrollbar__wrap",
+  )
+  const width = body?.clientWidth || table.clientWidth
+  return Math.max(0, Math.floor(width))
+}
+
+function tableFixedColumnIndexes(table) {
+  const headerRow = table.querySelector(
+    ".el-table__header-wrapper thead tr",
+  )
+  const cells = headerRow
+    ? Array.from(headerRow.children).filter(
+        (cell) => cell instanceof HTMLTableCellElement,
+      )
+    : []
+  return fixedColumnIndexesFromHeader(cells)
+}
+
+function cancelScheduledAutoFit(table) {
+  if (table.__onlineColumnAutoFitFrame) {
+    window.cancelAnimationFrame(table.__onlineColumnAutoFitFrame)
+    delete table.__onlineColumnAutoFitFrame
+  }
+}
+
+function autoFitColumnWidths(table) {
+  if (
+    !table.isConnected ||
+    table.dataset.columnResizing === "true"
+  ) {
+    return
+  }
+
+  const cachedWidths = cachedColumnWidthsOf(table)
+  const measuredWidths = currentColumnWidths(table).filter(
+    (width) => Number.isFinite(width) && width > 0,
+  )
+  if (!table.__onlineColumnBaseWidths) {
+    table.__onlineColumnBaseWidths = (
+      cachedWidths || measuredWidths
+    ).slice()
+  }
+
+  const sourceWidths =
+    cachedWidths ||
+    table.__onlineColumnBaseWidths ||
+    measuredWidths
+  const widths = fitColumnWidths(
+    sourceWidths,
+    tableAvailableWidth(table),
+    {
+      fixedIndexes: tableFixedColumnIndexes(table),
+    },
+  )
+  if (!widths.length) return
+  applyWidths(table, widths)
+}
+
+function scheduleAutoFit(table) {
+  cancelScheduledAutoFit(table)
+  table.__onlineColumnAutoFitFrame = window.requestAnimationFrame(() => {
+    table.__onlineColumnAutoFitFrame = window.requestAnimationFrame(() => {
+      delete table.__onlineColumnAutoFitFrame
+      autoFitColumnWidths(table)
+    })
+  })
 }
 
 function isHeaderResizeStart(table, event) {
@@ -190,10 +267,12 @@ export function clearColumnWidthCache() {
 export const onlineColumnResize = {
   mounted(table, binding = {}) {
     table.classList.add("online-column-resize-enabled")
+    table.classList.add("online-column-auto-fit")
     table.dataset.columnWidthCacheKey =
       String(binding.value || window.location.pathname || "online-table")
     table.__onlineColumnResizePointerDown = (event) => {
       if (event.button !== 0 || !isHeaderResizeStart(table, event)) return
+      cancelScheduledAutoFit(table)
       const header = event.target.closest("th.el-table__cell")
       const index = header ? columnIndexForHeader(table, header) : -1
       const widths = currentColumnWidths(table).filter(
@@ -248,9 +327,40 @@ export const onlineColumnResize = {
       table.__onlineColumnResizePointerDown,
       true,
     )
+    table.__onlineColumnAutoFitRefresh = () => scheduleAutoFit(table)
+    window.addEventListener(
+      TABLE_LAYOUT_REFRESH_EVENT,
+      table.__onlineColumnAutoFitRefresh,
+    )
+    if (typeof ResizeObserver !== "undefined") {
+      table.__onlineColumnResizeObserver = new ResizeObserver(() => {
+        scheduleAutoFit(table)
+      })
+      table.__onlineColumnResizeObserver.observe(
+        table.parentElement || table,
+      )
+    } else {
+      window.addEventListener("resize", table.__onlineColumnAutoFitRefresh)
+    }
+    scheduleAutoFit(table)
   },
   unmounted(table) {
     table.classList.remove("online-column-resize-enabled")
+    table.classList.remove("online-column-auto-fit")
+    cancelScheduledAutoFit(table)
+    table.__onlineColumnResizeObserver?.disconnect()
+    delete table.__onlineColumnResizeObserver
+    if (table.__onlineColumnAutoFitRefresh) {
+      window.removeEventListener(
+        TABLE_LAYOUT_REFRESH_EVENT,
+        table.__onlineColumnAutoFitRefresh,
+      )
+      window.removeEventListener(
+        "resize",
+        table.__onlineColumnAutoFitRefresh,
+      )
+      delete table.__onlineColumnAutoFitRefresh
+    }
     if (table.__onlineColumnResizePointerDown) {
       table.removeEventListener(
         "pointerdown",

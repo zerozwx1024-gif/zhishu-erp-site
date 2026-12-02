@@ -21,8 +21,10 @@
   --erp-radius-sm: 6px;
   --erp-radius-md: 8px;
   --erp-radius-lg: 12px;
+  --erp-border-width: 1px;
   --erp-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
   --erp-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.1);
+  --erp-shadow-lg: 0 20px 48px rgba(15, 23, 42, 0.16);
   --erp-color-primary: #2563eb;
   --erp-color-primary-hover: #1d4ed8;
   --erp-color-primary-soft: #eff6ff;
@@ -41,6 +43,10 @@
   --erp-color-sidebar-hover: #223047;
   --erp-control-height: 32px;
   --erp-control-height-sm: 28px;
+  --erp-control-height-lg: 40px;
+  --erp-sidebar-width: 160px;
+  --erp-tab-height: 40px;
+  --erp-header-height: 40px;
   --el-color-primary: var(--erp-color-primary);
   --el-color-success: var(--erp-color-success);
   --el-color-warning: var(--erp-color-warning);
@@ -54,6 +60,10 @@
   --el-border-radius-small: 4px;
   --el-font-size-base: var(--erp-font-size-base);
   --el-font-family: var(--erp-font-family);
+  --el-component-size: var(--erp-control-height);
+  --el-component-size-small: var(--erp-control-height-sm);
+  --el-component-size-large: var(--erp-control-height-lg);
+  --el-box-shadow-light: var(--erp-shadow-md);
   font-family: var(--erp-font-family);
   color: var(--erp-color-text);
   background: var(--erp-color-canvas);
@@ -91,6 +101,118 @@ select {
   font: inherit;
 }
 
+.el-button {
+  min-height: var(--erp-control-height);
+  padding: 0 var(--erp-space-3);
+  border-radius: var(--erp-radius-sm);
+  font-size: var(--erp-font-size-sm);
+  font-weight: var(--erp-font-weight-medium);
+  transition:
+    color 0.16s ease,
+    border-color 0.16s ease,
+    background-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.el-button--small {
+  min-height: var(--erp-control-height-sm);
+  padding: 0 var(--erp-space-2);
+}
+
+.el-button--large {
+  min-height: var(--erp-control-height-lg);
+  padding: 0 var(--erp-space-4);
+}
+
+.el-button.is-link {
+  min-height: auto;
+  height: auto;
+  padding: 0;
+  font-size: var(--erp-font-size-sm);
+}
+
+.el-button + .el-button {
+  margin-left: var(--erp-space-2);
+}
+
+.el-input__wrapper,
+.el-select__wrapper,
+.el-textarea__inner,
+.el-input-number,
+.el-date-editor.el-input__wrapper {
+  border-radius: var(--erp-radius-sm);
+}
+
+.el-input__wrapper,
+.el-select__wrapper {
+  min-height: var(--erp-control-height);
+}
+
+.el-input__inner,
+.el-select__selected-item,
+.el-textarea__inner {
+  font-size: var(--erp-font-size-sm);
+}
+
+.el-form-item {
+  margin-bottom: var(--erp-space-4);
+}
+
+.el-form-item__label {
+  color: var(--erp-color-text);
+  font-size: var(--erp-font-size-sm);
+  font-weight: var(--erp-font-weight-medium);
+  line-height: var(--erp-line-height-base);
+}
+
+.el-card {
+  border: var(--erp-border-width) solid var(--erp-color-border);
+  border-radius: var(--erp-radius-md);
+  box-shadow: var(--erp-shadow-sm);
+}
+
+.el-dialog {
+  max-width: calc(100vw - var(--erp-space-8));
+  border-radius: var(--erp-radius-lg);
+  box-shadow: var(--erp-shadow-lg);
+}
+
+.el-dialog__header {
+  margin-right: 0;
+  padding: var(--erp-space-5) var(--erp-space-6) var(--erp-space-3);
+}
+
+.el-dialog__title {
+  color: var(--erp-color-text);
+  font-size: var(--erp-font-size-lg);
+  font-weight: var(--erp-font-weight-semibold);
+}
+
+.el-dialog__body {
+  padding: var(--erp-space-3) var(--erp-space-6);
+}
+
+.el-dialog__footer {
+  padding: var(--erp-space-3) var(--erp-space-6) var(--erp-space-5);
+}
+
+.el-message-box {
+  border-radius: var(--erp-radius-lg);
+  box-shadow: var(--erp-shadow-lg);
+}
+
+.el-tabs__item {
+  font-size: var(--erp-font-size-sm);
+}
+
+.el-table {
+  --el-table-header-bg-color: var(--erp-color-surface-subtle);
+  --el-table-row-hover-bg-color: var(--erp-color-primary-soft);
+  --el-table-border-color: var(--erp-color-border);
+  --el-table-text-color: var(--erp-color-text);
+  font-size: var(--erp-font-size-sm);
+}
+
 .app-shell {
   height: 100vh;
   min-height: 0;
@@ -100,6 +222,7 @@ select {
 .app-sidebar {
   position: relative;
   display: flex;
+  width: var(--erp-sidebar-width) !important;
   flex-direction: column;
   overflow: hidden;
   color: #f8fafc;
@@ -203,11 +326,11 @@ select {
 
 .app-header {
   display: flex;
-  flex: 0 0 40px;
+  flex: 0 0 var(--erp-header-height);
   align-items: center;
   justify-content: space-between;
-  height: 40px;
-  padding: 0 28px;
+  height: var(--erp-header-height);
+  padding: 0 var(--erp-space-6);
   border-bottom: 1px solid var(--erp-color-border);
   border-left: 1px solid var(--erp-color-border);
   background: var(--erp-color-surface);
@@ -229,18 +352,18 @@ select {
 .app-main {
   flex: 1;
   min-height: 0;
-  padding: 12px;
+  padding: var(--erp-space-3);
   border-left: 1px solid var(--erp-color-border);
   overflow: hidden;
 }
 
 .tab-bar {
-  --tab-height: 40px;
-  --tab-padding-x: 12px;
+  --tab-height: var(--erp-tab-height);
+  --tab-padding-x: var(--erp-space-3);
   display: flex;
   flex: 0 0 var(--tab-height);
   align-items: stretch;
-  gap: 12px;
+  gap: var(--erp-space-3);
   height: var(--tab-height);
   padding: 0 18px 0 0;
   background: var(--erp-color-sidebar);
@@ -387,18 +510,18 @@ select {
 
 .account-menu-divider {
   height: 1px;
-  margin: 4px 0;
-  background: #eef2f7;
+  margin: var(--erp-space-1) 0;
+  background: var(--erp-color-border-soft);
 }
 
 .account-menu-item {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
-  padding: 0 8px;
+  height: var(--erp-control-height);
+  padding: 0 var(--erp-space-2);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--erp-radius-sm);
   background: transparent;
   color: #475569;
   font: inherit;

@@ -4,6 +4,8 @@ import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import { VxeGrid } from 'vxe-table'
 import {
   computed,
+  onBeforeUnmount,
+  onMounted,
   ref,
   useSlots,
   watch,
@@ -53,6 +55,8 @@ const tableRef = ref(null)
 const leafColumns = computed(() => collectLeafColumns(props.columns))
 const visibleFields = ref(readVisibleFields(props.storageKey, props.columns))
 const columnSettingsOpen = ref(false)
+let resizeObserver = null
+let resizeFrame = 0
 
 function decorateColumns() {
   const visible = new Set(visibleFields.value)
@@ -73,6 +77,7 @@ function decorateColumns() {
         slots: slots[slotName] ? { default: slotName } : column.slots,
         resizable: column.resizable !== false,
         showOverflow: column.showOverflow ?? 'tooltip',
+        minWidth: column.minWidth || (column.width ? undefined : 100),
       }]
     })
 
@@ -122,9 +127,14 @@ const gridConfig = computed(() => ({
   stripe: false,
   size: 'small',
   align: 'left',
+  autoResize: true,
+  syncResize: true,
+  fit: true,
   columnConfig: {
     resizable: true,
     useKey: true,
+    minWidth: 80,
+    maxWidth: 1200,
   },
   rowConfig: {
     keyField: props.rowKey,
@@ -165,6 +175,27 @@ function changePageSize(value) {
 function resetColumns() {
   visibleFields.value = defaultVisibleFields(props.columns)
 }
+
+function resizeGrid() {
+  window.cancelAnimationFrame(resizeFrame)
+  resizeFrame = window.requestAnimationFrame(() => {
+    tableRef.value?.refreshColumn?.()
+  })
+}
+
+onMounted(() => {
+  const viewport = tableRef.value?.$el?.parentElement
+  if (viewport && typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(resizeGrid)
+    resizeObserver.observe(viewport)
+  }
+})
+
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect()
+  resizeObserver = null
+  window.cancelAnimationFrame(resizeFrame)
+})
 
 watch(
   visibleFields,
