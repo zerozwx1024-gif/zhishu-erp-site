@@ -775,36 +775,6 @@ select {
   position: relative;
 }
 
-.online-column-resize-guide {
-  position: absolute;
-  z-index: 30;
-  top: 0;
-  bottom: 12px;
-  width: 2px;
-  background: #168b60;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.65);
-  pointer-events: none;
-}
-
-.el-table[data-column-resizing="true"] th.el-table__cell {
-  cursor: col-resize !important;
-}
-
-.el-table.online-column-resize-enabled th.el-table__cell {
-  position: relative;
-}
-
-.el-table.online-column-resize-enabled th.el-table__cell::after {
-  position: absolute;
-  z-index: 4;
-  top: 0;
-  right: 0;
-  width: 12px;
-  height: 100%;
-  content: "";
-  cursor: col-resize;
-}
-
 .el-table tr {
   white-space: nowrap;
 }
