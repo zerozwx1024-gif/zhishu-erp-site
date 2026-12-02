@@ -4,6 +4,7 @@ import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import { VxeGrid } from 'vxe-table'
 import {
   computed,
+  nextTick,
   onBeforeUnmount,
   onMounted,
   ref,
@@ -17,6 +18,7 @@ import {
   readVisibleFields,
   writeVisibleFields,
 } from './proTableState'
+import { fitColumnWidths } from '../ui/tableAutoWidth'
 
 import 'vxe-table/lib/style.css'
 
@@ -52,6 +54,8 @@ const emit = defineEmits([
 
 const slots = useSlots()
 const tableRef = ref(null)
+const viewportRef = ref(null)
+const viewportWidth = ref(0)
 const leafColumns = computed(() => collectLeafColumns(props.columns))
 const visibleFields = ref(readVisibleFields(props.storageKey, props.columns))
 const columnSettingsOpen = ref(false)
@@ -102,6 +106,34 @@ function decorateColumns() {
       resize: false,
     })
   }
+
+  const leafEntries = []
+  const collectEntries = (items, inheritedFixed = false) => {
+    items.forEach((column) => {
+      const fixed = inheritedFixed || Boolean(column.fixed)
+      if (Array.isArray(column.children) && column.children.length) {
+        collectEntries(column.children, fixed)
+      } else if (column.field || column.type === 'checkbox') {
+        leafEntries.push({ column, fixed })
+      }
+    })
+  }
+  collectEntries(decorated)
+
+  const fittedWidths = fitColumnWidths(
+    leafEntries.map(
+      ({ column }) => column.width || column.minWidth || 100,
+    ),
+    viewportWidth.value - 2,
+    {
+      fixedIndexes: leafEntries.flatMap(({ fixed }, index) =>
+        fixed ? [index] : [],
+      ),
+    },
+  )
+  leafEntries.forEach(({ column }, index) => {
+    column.width = fittedWidths[index]
+  })
 
   return {
     columns: decorated,
@@ -179,12 +211,16 @@ function resetColumns() {
 function resizeGrid() {
   window.cancelAnimationFrame(resizeFrame)
   resizeFrame = window.requestAnimationFrame(() => {
-    tableRef.value?.refreshColumn?.()
+    viewportWidth.value = viewportRef.value?.clientWidth || 0
+    void nextTick(() => {
+      tableRef.value?.refreshColumn?.()
+    })
   })
 }
 
 onMounted(() => {
-  const viewport = tableRef.value?.$el?.parentElement
+  const viewport = viewportRef.value
+  viewportWidth.value = viewport?.clientWidth || 0
   if (viewport && typeof ResizeObserver !== 'undefined') {
     resizeObserver = new ResizeObserver(resizeGrid)
     resizeObserver.observe(viewport)
@@ -259,7 +295,11 @@ watch(
       </el-popover>
     </div>
 
-    <div v-loading="loading" class="pro-table__viewport">
+    <div
+      ref="viewportRef"
+      v-loading="loading"
+      class="pro-table__viewport"
+    >
       <vxe-grid
         ref="tableRef"
         v-bind="gridConfig"
@@ -372,6 +412,10 @@ watch(
   position: relative;
   flex: 1;
   min-height: 0;
+}
+
+.pro-table__viewport :deep(.vxe-grid) {
+  width: 100%;
 }
 
 .pro-table__error {
