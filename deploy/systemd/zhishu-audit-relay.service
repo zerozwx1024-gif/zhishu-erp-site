@@ -1,0 +1,23 @@
+[Unit]
+Description=Zhishu ERP audit relay
+After=network.target docker.service zhishu-backend.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=zhishu
+Group=zhishu
+WorkingDirectory=/opt/zhishu-erp/backend
+EnvironmentFile=/opt/zhishu-erp/backend/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/zhishu-erp/backend/.venv/bin/python manage.py run_audit_relay
+Restart=always
+RestartSec=10
+MemoryHigh=80M
+MemoryMax=120M
+CPUQuota=20%
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
+

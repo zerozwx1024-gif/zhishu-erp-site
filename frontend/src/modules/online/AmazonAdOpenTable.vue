@@ -1,0 +1,816 @@
+<script setup>
+import { ElMessage, ElMessageBox } from "element-plus";
+import {
+  computed,
+  onMounted,
+  reactive,
+  ref,
+  shallowRef,
+  watch,
+} from "vue";
+
+import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
+import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
+import { productFilterConfig } from "./filter-config";
+import {
+  AD_OPEN_CAMPAIGNS,
+  adCampaignId,
+  adOpenFeedbackMeta,
+  adOpenFeedbackTime,
+  adOpenKeywordsText,
+  adOpenRowHasFeedback,
+  buildAdConfigLookup,
+  buildAdOpenCondition,
+  resolveAdOpenAsin,
+} from "./ad-open";
+import { buildFacetedFilterOptions } from "./filter-facets";
+import { mergeFilterState } from "./filter-state";
+import { useAuthStore } from "@/modules/auth/auth.store";
+import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
+import {
+  fetchAmazonProductFilterOptions,
+  resetAmazonProductAdOpenFeedback,
+  updateAmazonProductAdOpenKeywords,
+  updateAmazonProductAdOpenSwitch,
+} from "./online.api";
+
+const props = defineProps({
+  products: {
+    type: Array,
+    default: () => [],
+  },
+  adConfigs: {
+    type: Array,
+    default: () => [],
+  },
+});
+
+const emit = defineEmits(["filterChange", "refresh"]);
+const auth = useAuthStore();
+const canManageOnline = computed(() => auth.hasPermission("online.update"));
+const adCampaigns = AD_OPEN_CAMPAIGNS;
+const remoteFilterRows = shallowRef(null);
+const filterState = reactive(emptyFilters());
+const searchType = ref("msku");
+const searchText = ref("");
+const batchSearchApplied = ref("");
+const switchLoading = reactive({});
+const resetLoading = reactive({});
+const keywordDialogVisible = ref(false);
+const keywordProduct = ref(null);
+const keywordText = ref("");
+const keywordSaving = ref(false);
+
+const filterConfig = productFilterConfig(
+  adCampaigns.map((campaign) => ({
+    key: adResultFilterKey(campaign),
+    label: `${campaign.label}-创建结果`,
+  })),
+);
+const searchOptions = [
+  { label: "MSKU", value: "msku" },
+  { label: "产品中文名", value: "chinese_keyword" },
+  { label: "ASIN", value: "asin" },
+];
+const filterGetters = {
+  importDate: (row) => formatDateOnly(row.date_time),
+  ownerName: (row) => row.owner_name,
+  department: (row) => row.department,
+  groupName: (row) => row.group_name,
+  store: (row) => row.store,
+  country: (row) => row.country,
+};
+adCampaigns.forEach((campaign) => {
+  filterGetters[adResultFilterKey(campaign)] = (row) =>
+    adOpenResultFilterLabel(row, campaign);
+});
+const filterOptionCache = reactive(
+  Object.fromEntries(
+    Object.keys(filterGetters).map((key) => [key, new Set()]),
+  ),
+);
+const adConfigLookup = computed(() =>
+  buildAdConfigLookup(props.adConfigs),
+);
+const filterOptions = computed(() => {
+  const remoteRows = remoteFilterRows.value;
+  if (remoteRows === null) {
+    return Object.fromEntries(
+      Object.entries(filterOptionCache).map(([key, values]) => [
+        key,
+        Array.from(values)
+          .filter(Boolean)
+          .sort((left, right) =>
+            String(left).localeCompare(String(right), "zh-CN", {
+              numeric: true,
+            }),
+          ),
+      ]),
+    );
+  }
+  return buildFacetedFilterOptions(
+    remoteRows.map((row) => ({
+      importDate: row.importDate,
+      ownerName: row.ownerName,
+      department: row.department,
+      groupName: row.groupName,
+      store: row.store,
+      country: row.country,
+      ...Object.fromEntries(
+        adCampaigns.map((campaign) => [
+          adResultFilterKey(campaign),
+          adOpenResultFilterLabel(
+            {
+              [campaign.feedbackField]:
+                row.adFeedback?.[campaign.switchField] || "",
+            },
+            campaign,
+          ),
+        ]),
+      ),
+    })),
+    filterState,
+    Object.keys(filterGetters),
+    {
+      searchType: searchType.value,
+      searchText: searchText.value,
+    },
+  );
+});
+const filterSignature = computed(() =>
+  JSON.stringify({
+    ...filterState,
+    searchType: searchType.value,
+    searchText: searchText.value,
+    batchSearchApplied: batchSearchApplied.value,
+  }),
+);
+
+watch(
+  () => props.products,
+  (rows) => {
+    for (const row of rows) {
+      for (const [key, getter] of Object.entries(filterGetters)) {
+        const value = String(getter(row) || "").trim();
+        if (value) filterOptionCache[key].add(value);
+      }
+    }
+  },
+  { immediate: true },
+);
+
+watch(filterSignature, () => {
+  emit("filterChange", {
+    import_date: filterState.importDate || undefined,
+    owner_name: filterState.ownerName || undefined,
+    department: filterState.department || undefined,
+    group_name: filterState.groupName || undefined,
+    store: filterState.store || undefined,
+    country: filterState.country || undefined,
+    ...Object.fromEntries(
+      adCampaigns.map((campaign) => [
+        `ad_result_${campaign.switchField}`,
+        filterState[adResultFilterKey(campaign)] || undefined,
+      ]),
+    ),
+    search_field: searchType.value,
+    search: searchText.value.trim() || undefined,
+    batch_search: batchSearchApplied.value.trim() || undefined,
+  });
+});
+
+onMounted(async () => {
+  try {
+    remoteFilterRows.value = await fetchAmazonProductFilterOptions();
+  } catch {
+    remoteFilterRows.value = [];
+  }
+});
+
+function emptyFilters() {
+  return {
+    importDate: "",
+    ownerName: "",
+    department: "",
+    groupName: "",
+    store: "",
+    country: "",
+    ...Object.fromEntries(
+      adCampaigns.map((campaign) => [
+        adResultFilterKey(campaign),
+        "",
+      ]),
+    ),
+  };
+}
+
+function adResultFilterKey(campaign) {
+  return `adResult_${campaign.key}`;
+}
+
+function adOpenResultFilterLabel(row, campaign) {
+  if (campaign.disabled) return "禁用";
+  const meta = adOpenFeedbackMeta(row, campaign);
+  return meta.hasValue ? meta.label : "未创建";
+}
+
+function campaignIdFor(row, campaign) {
+  if (!campaign.hasCampaignId) return "";
+  return adCampaignId(
+    adConfigLookup.value,
+    row.store,
+    campaign.campaignType,
+  );
+}
+
+function createdCondition(row, campaign) {
+  return buildAdOpenCondition(
+    row,
+    campaign,
+    campaignIdFor(row, campaign),
+  );
+}
+
+function feedbackRecord(row, campaign) {
+  return adOpenFeedbackMeta(row, campaign);
+}
+
+function feedbackTime(row, campaign) {
+  return adOpenFeedbackTime(row, campaign);
+}
+
+function adKeywordValues(row) {
+  const raw = row?.ad_open_keywords;
+  if (Array.isArray(raw)) {
+    return raw.map((item) => String(item || "").trim()).filter(Boolean);
+  }
+  if (typeof raw === "string") {
+    return raw
+      .split(/\r?\n|、|，|,/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function openKeywordDialog(row) {
+  keywordProduct.value = row;
+  keywordText.value = adKeywordValues(row).join("\n");
+  keywordDialogVisible.value = true;
+}
+
+async function saveListingKeywords() {
+  if (!keywordProduct.value || keywordSaving.value) return;
+  const keywords = keywordText.value
+    .split(/\r?\n|、|，|,/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+  keywordSaving.value = true;
+  try {
+    const response = await updateAmazonProductAdOpenKeywords(
+      keywordProduct.value.id,
+      keywords,
+    );
+    keywordProduct.value.ad_open_keywords =
+      response.data?.keywords || keywords;
+    keywordDialogVisible.value = false;
+    ElMessage.success("广告关键词已保存");
+    emit("refresh");
+  } catch (error) {
+    ElMessage.error(
+      error.response?.data?.detail ||
+        error.message ||
+        "保存广告关键词失败",
+    );
+  } finally {
+    keywordSaving.value = false;
+  }
+}
+
+function canResetRow(row) {
+  return (
+    canManageOnline.value &&
+    adOpenRowHasFeedback(row) &&
+    !resetLoading[row.id]
+  );
+}
+
+function resetBlockedReason(row) {
+  if (!canManageOnline.value) return "当前账号没有修改开广告记录的权限";
+  if (resetLoading[row.id]) return "正在清空当前行的创建结果";
+  if (!adOpenRowHasFeedback(row)) return "当前行尚无创建结果";
+  return "清空当前行全部广告创建结果和时间，由 RPA 重新创建";
+}
+
+async function changeAdOpenSwitch(row, campaign, enabled) {
+  if (campaign.disabled) return;
+  const previous = row[campaign.switchField] || "";
+  const next = enabled ? "开" : "关";
+  const key = `${row.id}:${campaign.key}`;
+  if (previous === next || switchLoading[key]) return;
+  row[campaign.switchField] = next;
+  switchLoading[key] = true;
+  try {
+    await updateAmazonProductAdOpenSwitch(
+      row.id,
+      campaign.campaignType,
+      next,
+    );
+    ElMessage.success(
+      `${campaign.label}已${next === "开" ? "开启" : "关闭"}`,
+    );
+    emit("refresh");
+  } catch (error) {
+    row[campaign.switchField] = previous;
+    ElMessage.error(
+      error?.response?.data?.detail || "修改开广告开关失败",
+    );
+  } finally {
+    delete switchLoading[key];
+  }
+}
+
+async function resetAdOpen(row) {
+  if (!canResetRow(row)) return;
+  try {
+    await ElMessageBox.confirm(
+      "将清空当前商品全部广告类型的创建结果和创建时间，由 RPA 重新创建，是否继续？",
+      "重新创建整行广告",
+      {
+        type: "warning",
+        confirmButtonText: "确认重新创建",
+        cancelButtonText: "取消",
+      },
+    );
+  } catch {
+    return;
+  }
+  resetLoading[row.id] = true;
+  try {
+    await resetAmazonProductAdOpenFeedback(row.id);
+    AD_OPEN_CAMPAIGNS.forEach((campaign) => {
+      row[campaign.feedbackField] = "";
+      row[campaign.feedbackTimeField] = "";
+    });
+    row.ad_open_feedback = "";
+    row.ad_open_feedback_time = "";
+    ElMessage.success("已清空当前行全部广告创建结果，等待 RPA 重新创建");
+    emit("refresh");
+  } catch (error) {
+    ElMessage.error(
+      error?.response?.data?.detail || "重新创建操作失败",
+    );
+  } finally {
+    delete resetLoading[row.id];
+  }
+}
+
+function handleSearchInput(value) {
+  if (value) batchSearchApplied.value = "";
+}
+
+function replaceFilterState(next) {
+  mergeFilterState(filterState, next, emptyFilters());
+}
+
+function resetFilters() {
+  Object.assign(filterState, emptyFilters());
+  searchType.value = "msku";
+  searchText.value = "";
+  batchSearchApplied.value = "";
+}
+</script>
+
+<template>
+  <div class="ad-open-sheet">
+    <AmazonListingFilterBar
+      :filters="filterState"
+      :filter-config="filterConfig"
+      :options="filterOptions"
+      :search-options="searchOptions"
+      :search-type="searchType"
+      :search-text="searchText"
+      :batch-search-applied="batchSearchApplied"
+      @update:search-type="searchType = $event"
+      @update:search-text="searchText = $event"
+      @update:batch-search-applied="batchSearchApplied = $event"
+      @update:filters="replaceFilterState"
+      @search-input="handleSearchInput"
+      @reset="resetFilters"
+    />
+
+    <el-table
+      v-online-row-selection
+      v-online-column-resize
+      :data="products"
+      row-key="id"
+      height="100%"
+      scrollbar-always-on
+      border
+      table-layout="fixed"
+      class="ad-open-table"
+      empty-text="暂无开广告数据"
+    >
+      <el-table-column label="ID" width="72" fixed="left" align="center">
+        <template #default="{ row }">
+          {{ row.id }}
+        </template>
+      </el-table-column>
+      <el-table-column label="导入日期" fixed="left">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell
+            :text="formatDateOnly(row.date_time)"
+            :width="180"
+            mono
+          />
+        </template>
+      </el-table-column>
+      <el-table-column label="MSKU" fixed="left">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell :text="row.msku" :width="360" />
+        </template>
+      </el-table-column>
+      <el-table-column label="归属人" fixed="left">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell :text="row.owner_name" :width="220" />
+        </template>
+      </el-table-column>
+      <el-table-column label="部门">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell :text="row.department" :width="220" />
+        </template>
+      </el-table-column>
+      <el-table-column label="组名" align="center">
+        <template #default="{ row }">
+          {{ row.group_name || "-" }}
+        </template>
+      </el-table-column>
+      <el-table-column label="店铺">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell :text="row.store" :width="300" />
+        </template>
+      </el-table-column>
+      <el-table-column label="国家">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell :text="row.country" :width="180" />
+        </template>
+      </el-table-column>
+      <el-table-column label="站点" align="center">
+        <template #default="{ row }">
+          {{ row.site || "-" }}
+        </template>
+      </el-table-column>
+      <el-table-column label="ASIN">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell
+            :text="resolveAdOpenAsin(row)"
+            :width="240"
+            mono
+          />
+        </template>
+      </el-table-column>
+      <el-table-column label="产品中文名">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell
+            :text="row.chinese_keyword"
+            :width="320"
+          />
+        </template>
+      </el-table-column>
+      <el-table-column label="品牌">
+        <template #default="{ row }">
+          <AmazonUploadStoreCell
+            :text="row.brand"
+            :width="220"
+          />
+        </template>
+      </el-table-column>
+      <el-table-column label="关键词">
+        <template #default="{ row }">
+          <button
+            v-if="canManageOnline"
+            type="button"
+            class="ad-open-keyword-trigger"
+            :title="adOpenKeywordsText(row) || '填写关键词'"
+            @click="openKeywordDialog(row)"
+          >
+            {{ adOpenKeywordsText(row) || "填写关键词" }}
+          </button>
+          <AmazonUploadStoreCell
+            v-else
+            :text="adOpenKeywordsText(row)"
+            :width="620"
+          />
+        </template>
+      </el-table-column>
+
+      <el-table-column
+        v-for="campaign in adCampaigns"
+        :key="`${campaign.key}-switch-column`"
+        :label="`${campaign.label}-广告开关`"
+        width="130"
+        align="center"
+      >
+        <template #header>
+          <span class="ad-open-column-header">
+            <span>{{ campaign.label }}</span>
+            <span class="ad-open-column-field">广告开关</span>
+            <span
+              v-if="campaign.disabled"
+              class="ad-open-column-header-note"
+            >
+              禁用
+            </span>
+          </span>
+        </template>
+        <template #default="{ row }">
+          <el-switch
+            :model-value="row[campaign.switchField] === '开'"
+            :loading="
+              Boolean(switchLoading[`${row.id}:${campaign.key}`])
+            "
+            :disabled="
+              Boolean(campaign.disabled) ||
+                Boolean(switchLoading[`${row.id}:${campaign.key}`]) ||
+                !canManageOnline
+            "
+            size="small"
+            style="--el-switch-on-color: #3f9c5a"
+            @change="
+              (value) =>
+                changeAdOpenSwitch(row, campaign, value)
+            "
+          />
+        </template>
+      </el-table-column>
+
+      <el-table-column
+        v-for="campaign in adCampaigns"
+        :key="`${campaign.key}-condition-column`"
+        :label="`${campaign.label}-广告创建条件`"
+        width="150"
+        align="center"
+      >
+        <template #header>
+          <span class="ad-open-column-header">
+            <span>{{ campaign.label }}</span>
+            <span class="ad-open-column-field">广告创建条件</span>
+            <span
+              v-if="campaign.disabled"
+              class="ad-open-column-header-note"
+            >
+              禁用
+            </span>
+          </span>
+        </template>
+        <template #default="{ row }">
+          <el-tooltip
+            :content="createdCondition(row, campaign).detail"
+            :disabled="!createdCondition(row, campaign).detail"
+            placement="top"
+          >
+            <el-tag
+              :type="createdCondition(row, campaign).type"
+              effect="plain"
+            >
+              {{ createdCondition(row, campaign).label }}
+            </el-tag>
+          </el-tooltip>
+        </template>
+      </el-table-column>
+
+      <el-table-column
+        v-for="campaign in adCampaigns"
+        :key="`${campaign.key}-record-column`"
+        :label="`${campaign.label}-广告创建结果`"
+        width="190"
+      >
+        <template #header>
+          <span class="ad-open-column-header">
+            <span>{{ campaign.label }}</span>
+            <span class="ad-open-column-field">广告创建结果</span>
+            <span
+              v-if="campaign.disabled"
+              class="ad-open-column-header-note"
+            >
+              禁用
+            </span>
+          </span>
+        </template>
+        <template #default="{ row }">
+          <div class="ad-open-record-cell">
+            <span
+              v-if="campaign.disabled"
+              class="ad-open-record-result is-disabled"
+            >
+              禁用
+            </span>
+            <span
+              v-else-if="feedbackRecord(row, campaign).hasValue"
+              class="ad-open-record-result upload-store-cell-text"
+              :class="`is-${feedbackRecord(row, campaign).type}`"
+            >
+              {{ feedbackRecord(row, campaign).label }}
+            </span>
+            <span v-else class="ad-open-empty">-</span>
+            <time
+              v-if="!campaign.disabled && feedbackTime(row, campaign)"
+              class="ad-open-record-time"
+              :datetime="feedbackTime(row, campaign)"
+            >
+              {{ formatDateTimeSeconds(feedbackTime(row, campaign)) }}
+            </time>
+          </div>
+        </template>
+      </el-table-column>
+
+      <el-table-column label="重新创建" width="96" align="center" fixed="right">
+        <template #default="{ row }">
+          <el-tooltip
+            :content="resetBlockedReason(row)"
+            placement="top"
+          >
+            <span>
+              <el-button
+                link
+                :type="canResetRow(row) ? 'warning' : 'info'"
+                :loading="Boolean(resetLoading[row.id])"
+                :disabled="!canResetRow(row)"
+                @click="resetAdOpen(row)"
+              >
+                重新创建
+              </el-button>
+            </span>
+          </el-tooltip>
+        </template>
+      </el-table-column>
+    </el-table>
+    <el-dialog
+      v-model="keywordDialogVisible"
+      :title="`广告关键词 · ${keywordProduct?.msku || ''}`"
+      width="640px"
+      class="ad-open-keyword-dialog"
+      align-center
+      :close-on-click-modal="false"
+    >
+      <el-alert
+        title="请粘贴运营通过西柚找词等工具筛选后的关键词，一行一个。"
+        type="info"
+        :closable="false"
+        show-icon
+        class="ad-open-keyword-alert"
+      />
+      <el-input
+        v-model="keywordText"
+        type="textarea"
+        :rows="12"
+        resize="vertical"
+        placeholder="每行填写一个广告关键词"
+      />
+      <template #footer>
+        <el-button @click="keywordDialogVisible = false">
+          取消
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="keywordSaving"
+          @click="saveListingKeywords"
+        >
+          保存关键词
+        </el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<style scoped>
+.ad-open-sheet {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ad-open-table {
+  flex: 1 1 auto;
+  min-height: 360px;
+}
+
+.ad-open-column-header {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  align-items: center;
+  color: #3c4b5f;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.ad-open-column-header-note {
+  color: #a0a8b5;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.ad-open-column-field {
+  color: #7b8798;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+}
+
+.ad-open-keyword-trigger {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  padding: 0;
+  color: #2f6f9f;
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.ad-open-keyword-trigger:hover {
+  color: #1f5d8a;
+  text-decoration: underline;
+}
+
+.ad-open-keyword-alert {
+  margin-bottom: 12px;
+}
+
+.ad-open-record-cell {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  max-height: 24px;
+  overflow: hidden;
+}
+
+.ad-open-record-result {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ad-open-record-result.is-success {
+  color: #3f9c5a;
+}
+
+.ad-open-record-result.is-danger {
+  color: #d9534f;
+}
+
+.ad-open-record-result.is-warning {
+  color: #b88230;
+}
+
+.ad-open-record-result.is-disabled {
+  color: #9099a8;
+}
+
+.ad-open-record-time {
+  flex: 0 0 auto;
+  overflow: hidden;
+  color: #8b96a7;
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ad-open-empty {
+  color: #b4bdc9;
+}
+</style>
+
+<style>
+.ad-open-cell-popper {
+  max-width: calc(100vw - 32px);
+}
+
+.ad-open-cell-popover-text {
+  max-height: 360px;
+  overflow-y: auto;
+  color: #1f2d3d;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.ad-open-cell-popover-text.is-mono {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12px;
+}
+</style>

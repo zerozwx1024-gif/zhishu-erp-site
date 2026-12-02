@@ -1,0 +1,140 @@
+import json
+from collections.abc import Callable
+from urllib import error as urllib_error
+from urllib import request as urllib_request
+
+
+class AIProviderError(Exception):
+    pass
+
+
+def call_ai_chat(
+    messages: list[dict],
+    *,
+    api_base: str,
+    api_key: str,
+    model: str,
+    reasoning_effort: str = "",
+    extra_body: dict | None = None,
+    proxy_url: str,
+    timeout: int,
+    usage_sink: list[dict] | None = None,
+) -> str:
+    endpoint = (
+        api_base
+        if api_base.endswith("/chat/completions")
+        else f"{api_base}/chat/completions"
+    )
+    payload = {
+        "model": model,
+        "messages": messages,
+        "stream": False,
+        "temperature": 0.7,
+        "max_tokens": 2500,
+    }
+    thinking_type = (
+        extra_body.get("thinking", {}).get("type")
+        if isinstance(extra_body, dict)
+        else ""
+    )
+    if (
+        reasoning_effort in {"low", "high", "max"}
+        and thinking_type != "disabled"
+    ):
+        payload["reasoning_effort"] = reasoning_effort
+    if isinstance(extra_body, dict):
+        payload.update(extra_body)
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    request = urllib_request.Request(
+        endpoint,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    try:
+        opener = (
+            urllib_request.build_opener(
+                urllib_request.ProxyHandler(
+                    {"http": proxy_url, "https": proxy_url}
+                )
+            )
+            if proxy_url
+            else urllib_request.build_opener()
+        )
+        with opener.open(request, timeout=timeout) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except urllib_error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        try:
+            message = json.loads(body).get("error", {}).get("message", body)
+        except (TypeError, ValueError):
+            message = body
+        raise AIProviderError(
+            f"AI 接口返回错误（{exc.code}）：{str(message)[:500]}"
+        ) from exc
+    except urllib_error.URLError as exc:
+        raise AIProviderError(f"无法连接 AI 接口：{exc.reason}") from exc
+
+    choices = data.get("choices") or []
+    if not choices:
+        raise AIProviderError("AI 接口未返回生成结果")
+    content = choices[0].get("message", {}).get("content", "")
+    if not str(content).strip():
+        raise AIProviderError("AI 返回了空内容")
+    if usage_sink is not None and isinstance(data.get("usage"), dict):
+        usage_sink.append(data["usage"])
+    return str(content).strip()
+
+
+def generate_listing_outputs(
+    prompts: dict,
+    *,
+    prompt_order: tuple[str, ...],
+    api_base: str,
+    api_key: str,
+    model: str,
+    reasoning_effort: str = "",
+    extra_body: dict | None = None,
+    proxy_url: str,
+    timeout: int,
+    usage_sink: list[dict] | None = None,
+    api_key_provider: Callable[[], str] | None = None,
+) -> dict:
+    if not api_key and api_key_provider is None:
+        raise AIProviderError("请先在“模型选择”中配置 API Key")
+
+    conversation = []
+    system_prompt = str(prompts.get("system") or "").strip()
+    if system_prompt:
+        conversation.append({"role": "system", "content": system_prompt})
+    results = {}
+    for key in prompt_order:
+        prompt = str(prompts.get(key) or "").strip()
+        if not prompt:
+            raise ValueError(f"缺少 Prompt：{key}")
+        conversation.append({"role": "user", "content": prompt})
+        current_api_key = (
+            api_key_provider() if api_key_provider is not None else api_key
+        )
+        if not current_api_key:
+            raise AIProviderError("请先在“模型选择”中配置 API Key")
+        answer = call_ai_chat(
+            conversation,
+            api_base=api_base,
+            api_key=current_api_key,
+            model=model,
+            reasoning_effort=reasoning_effort,
+            extra_body=extra_body,
+            proxy_url=proxy_url,
+            timeout=timeout,
+            usage_sink=usage_sink,
+        )
+        conversation.append({"role": "assistant", "content": answer})
+        results[key] = answer
+    return results

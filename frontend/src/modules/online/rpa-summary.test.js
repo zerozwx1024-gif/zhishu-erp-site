@@ -1,0 +1,399 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  RPA_FEEDBACK_STATES,
+  RPA_IMPORT_DATA_COLUMNS,
+  RPA_SUMMARY_TASKS,
+  RPA_TASKS,
+  rpaFeedbackAttentionKey,
+  rpaTaskFeedback,
+  rpaTaskSwitch,
+  rpaSummaryFeedbackLabel,
+  rpaSummaryImages,
+  rpaSummaryListing,
+  rpaSummaryOverallFeedback,
+  summarizeRpaWorkflow,
+} from "./rpa-summary";
+
+function feedbackMap(overrides = {}) {
+  const feedbacks = Object.fromEntries(
+    RPA_TASKS.map((task) => [
+      task.key,
+      { state: RPA_FEEDBACK_STATES.SUCCESS, label: "成功" },
+    ]),
+  );
+  return { ...feedbacks, ...overrides };
+}
+
+describe("RPA summary", () => {
+  it("defines eleven tasks and keeps SB video disabled", () => {
+    expect(RPA_TASKS).toHaveLength(11);
+    expect(RPA_TASKS.filter((task) => task.kind === "adOpen")).toHaveLength(7);
+    const sbVideo = RPA_TASKS.find((task) => task.key === "sbVideo");
+    expect(rpaTaskSwitch({}, sbVideo)).toBe("禁用");
+    expect(rpaTaskFeedback({}, sbVideo).state).toBe(
+      RPA_FEEDBACK_STATES.DISABLED,
+    );
+  });
+
+  it("defines the 24 A-X columns and 10 summary tasks", () => {
+    expect(RPA_IMPORT_DATA_COLUMNS.map((column) => column.letter)).toEqual(
+      "ABCDEFGHIJKLMNOPQRSTUVWX".split(""),
+    );
+    expect(RPA_SUMMARY_TASKS).toHaveLength(10);
+    expect(RPA_SUMMARY_TASKS.some((task) => task.key === "sbVideo")).toBe(
+      false,
+    );
+  });
+
+  it("maps every feedback state to one of four summary values", () => {
+    expect(
+      rpaSummaryFeedbackLabel({ state: RPA_FEEDBACK_STATES.SUCCESS }),
+    ).toBe("运行成功");
+    expect(
+      rpaSummaryFeedbackLabel({ state: RPA_FEEDBACK_STATES.FAILED }),
+    ).toBe("运行失败");
+    expect(
+      rpaSummaryFeedbackLabel({ state: RPA_FEEDBACK_STATES.MANUAL }),
+    ).toBe("人工介入");
+    for (const state of [
+      RPA_FEEDBACK_STATES.WAITING,
+      RPA_FEEDBACK_STATES.RUNNING,
+      RPA_FEEDBACK_STATES.BLOCKED,
+      RPA_FEEDBACK_STATES.DISABLED,
+    ]) {
+      expect(rpaSummaryFeedbackLabel({ state })).toBe("等待运行");
+    }
+    expect(
+      rpaSummaryFeedbackLabel(
+        { state: RPA_FEEDBACK_STATES.SUCCESS },
+        false,
+      ),
+    ).toBe("");
+  });
+
+  it("uses the same listing and image sources as the upload builder", () => {
+    expect(
+      rpaSummaryListing({
+        manual_listing_data: { title: "手动标题" },
+        ai_listing_selected: { title: "AI标题" },
+        upload_listing: { title: "旧快照" },
+      }).title,
+    ).toBe("手动标题");
+
+    expect(
+      rpaSummaryImages({
+        manual_upload_store: "否",
+        manual_image_links: ["manual"],
+        image_links: ["processed"],
+      }),
+    ).toEqual(["processed"]);
+    expect(
+      rpaSummaryImages({
+        manual_upload_store: "是",
+        manual_image_links: ["manual"],
+        image_links: ["processed"],
+      }),
+    ).toEqual(["manual"]);
+  });
+
+  it("builds overall feedback from ordered non-empty task results", () => {
+    const values = (items) =>
+      Object.fromEntries(
+        RPA_SUMMARY_TASKS.map((task, index) => [
+          task.key,
+          items[index] || "",
+        ]),
+      );
+
+    expect(
+      rpaSummaryOverallFeedback(
+        values([
+          "运行成功",
+          "人工介入",
+          "运行成功",
+          "运行成功",
+          "运行成功",
+          "运行成功",
+          "运行成功",
+          "运行成功",
+          "",
+          "",
+        ]),
+      ),
+    ).toBe("人工介入(2/8)");
+    expect(
+      rpaSummaryOverallFeedback(
+        values([
+          "运行成功",
+          "运行成功",
+          "运行成功",
+          "运行成功",
+          "运行成功",
+          "运行失败",
+          "等待运行",
+          "人工介入",
+          "运行成功",
+          "运行成功",
+        ]),
+      ),
+    ).toBe("运行失败(6/10)");
+    expect(
+      rpaSummaryOverallFeedback(
+        values([
+          "运行成功",
+          "运行成功",
+          "运行成功",
+          "运行成功",
+          "运行成功",
+          "运行成功",
+          "运行成功",
+          "运行成功",
+          "",
+          "",
+        ]),
+      ),
+    ).toBe("运行成功(8/8)");
+    expect(rpaSummaryOverallFeedback(values([]))).toBe("");
+  });
+
+  it("marks enabled work without a result as waiting", () => {
+    const row = {
+      ai_listing: "开",
+      upload_store: "关",
+      restock_test: "关",
+    };
+    expect(rpaTaskFeedback(row, RPA_TASKS[0]).label).toBe("等待运行");
+  });
+
+  it("turns an AI Listing generation failure into failed", () => {
+    const feedback = rpaTaskFeedback(
+      {
+        ai_listing: "开",
+        ai_listing_task_status: "failed",
+        ai_listing_task_error: "生成超时",
+      },
+      RPA_TASKS[0],
+    );
+
+    expect(feedback.state).toBe(RPA_FEEDBACK_STATES.FAILED);
+    expect(feedback.detail).toBe("生成超时");
+  });
+
+  it("asks for manual handling when sample scraping fails", () => {
+    const feedback = rpaTaskFeedback(
+      {
+        ai_listing: "开",
+        sample_scrape_status: "failed",
+        sample_scrape_error: "样本页面无法访问",
+      },
+      RPA_TASKS[0],
+    );
+
+    expect(feedback.state).toBe(RPA_FEEDBACK_STATES.MANUAL);
+    expect(feedback.detail).toBe("样本页面无法访问");
+  });
+
+  it("asks for manual handling after AI Listing results are generated", () => {
+    for (const row of [
+      {
+        ai_listing: "开",
+        ai_listing_task_status: "success",
+        sample_scrape_status: "success",
+      },
+      {
+        ai_listing: "开",
+        ai_listing_candidates: [{ title: "候选 Listing" }],
+      },
+    ]) {
+      const feedback = rpaTaskFeedback(row, RPA_TASKS[0]);
+
+      expect(feedback.state).toBe(RPA_FEEDBACK_STATES.MANUAL);
+      expect(feedback.detail).toContain("等待运营选择");
+    }
+  });
+
+  it("keeps a selected AI Listing result successful", () => {
+    const feedback = rpaTaskFeedback(
+      {
+        ai_listing: "开",
+        ai_listing_task_status: "failed",
+        ai_listing_selected: { title: "已选 Listing" },
+      },
+      RPA_TASKS[0],
+    );
+
+    expect(feedback.state).toBe(RPA_FEEDBACK_STATES.SUCCESS);
+  });
+
+  it("leaves dependent ad feedback empty while restock is pending", () => {
+    const task = RPA_TASKS.find((item) => item.key === "spAutoPick");
+    const feedback = rpaTaskFeedback(
+      {
+        sp_auto_pick: "开",
+        restock_test: "开",
+        restock_test_result: "idle",
+        has_listing_data: true,
+        upload_result: "未上传",
+        date_time: "2026-10-23",
+        owner_name: "王丹",
+        store: "kulsa",
+        country: "沙特",
+        chinese_keyword: "情人节贺卡",
+      },
+      task,
+    );
+
+    expect(feedback.state).toBe(RPA_FEEDBACK_STATES.BLOCKED);
+    expect(feedback.label).toBe("");
+    expect(feedback.detail).toContain("等待发补货测试完成并回传 ASIN");
+  });
+
+  it("selects the earliest problem feedback by task order", () => {
+    const feedbacks = Object.fromEntries(
+      RPA_TASKS.map((task) => [
+        task.key,
+        { state: RPA_FEEDBACK_STATES.SUCCESS, label: "成功" },
+      ]),
+    );
+    feedbacks[RPA_TASKS[2].key] = {
+      state: RPA_FEEDBACK_STATES.BLOCKED,
+      label: "",
+    };
+    feedbacks[RPA_TASKS[4].key] = {
+      state: RPA_FEEDBACK_STATES.RUNNING,
+      label: "运行中",
+    };
+    feedbacks[RPA_TASKS[7].key] = {
+      state: RPA_FEEDBACK_STATES.MANUAL,
+      label: "人工处理",
+    };
+
+    expect(rpaFeedbackAttentionKey(feedbacks)).toBe(RPA_TASKS[2].key);
+  });
+
+  it("points later downstream problems to disabled upload store", () => {
+    const feedbacks = Object.fromEntries(
+      RPA_TASKS.map((task) => [
+        task.key,
+        { state: RPA_FEEDBACK_STATES.SUCCESS, label: "成功" },
+      ]),
+    );
+    feedbacks.uploadStore = {
+      state: RPA_FEEDBACK_STATES.DISABLED,
+      label: "未开启",
+    };
+    feedbacks.restockTest = {
+      state: RPA_FEEDBACK_STATES.MANUAL,
+      label: "人工处理",
+    };
+
+    expect(rpaFeedbackAttentionKey(feedbacks)).toBe("uploadStore");
+  });
+
+  it("uses the AI Listing stage as the first causal blocker", () => {
+    const summary = summarizeRpaWorkflow(
+      {
+        ai_listing: "开",
+        upload_store: "开",
+        restock_test: "开",
+        upload_video: "关",
+      },
+      feedbackMap({
+        aiListing: {
+          state: RPA_FEEDBACK_STATES.MANUAL,
+          label: "人工处理",
+        },
+        uploadStore: {
+          state: RPA_FEEDBACK_STATES.BLOCKED,
+          label: "",
+        },
+        restockTest: {
+          state: RPA_FEEDBACK_STATES.BLOCKED,
+          label: "",
+        },
+      }),
+    );
+
+    expect(summary.label).toBe("AI写Listing：人工处理");
+  });
+
+  it("does not let restock run ahead of a failed upload", () => {
+    const summary = summarizeRpaWorkflow(
+      {
+        ai_listing: "关",
+        upload_store: "开",
+        restock_test: "开",
+        upload_video: "关",
+      },
+      feedbackMap({
+        uploadStore: {
+          state: RPA_FEEDBACK_STATES.FAILED,
+          label: "失败",
+        },
+        restockTest: {
+          state: RPA_FEEDBACK_STATES.BLOCKED,
+          label: "",
+        },
+      }),
+    );
+
+    expect(summary.label).toBe("上传店铺：失败");
+  });
+
+  it("blocks ads and video until restock succeeds", () => {
+    const summary = summarizeRpaWorkflow(
+      {
+        ai_listing: "关",
+        upload_store: "关",
+        restock_test: "开",
+        sp_auto_fixed: "开",
+        upload_video: "开",
+      },
+      feedbackMap({
+        restockTest: {
+          state: RPA_FEEDBACK_STATES.FAILED,
+          label: "失败",
+        },
+        spAutoFixed: {
+          state: RPA_FEEDBACK_STATES.BLOCKED,
+          label: "",
+        },
+        uploadVideo: {
+          state: RPA_FEEDBACK_STATES.BLOCKED,
+          label: "",
+        },
+      }),
+    );
+
+    expect(summary.label).toBe("发补货测试：失败");
+  });
+
+  it("keeps ads and video independent after successful restock", () => {
+    const summary = summarizeRpaWorkflow(
+      {
+        ai_listing: "关",
+        upload_store: "关",
+        restock_test: "关",
+        sp_auto_fixed: "开",
+        upload_video: "开",
+      },
+      feedbackMap({
+        spAutoFixed: {
+          state: RPA_FEEDBACK_STATES.FAILED,
+          label: "失败",
+        },
+        uploadVideo: {
+          state: RPA_FEEDBACK_STATES.WAITING,
+          label: "等待上传",
+        },
+      }),
+    );
+
+    expect(summary.label).toBe(
+      "广告失败(1/1)；视频等待上传",
+    );
+    expect(summary.state).toBe(RPA_FEEDBACK_STATES.FAILED);
+  });
+
+});
