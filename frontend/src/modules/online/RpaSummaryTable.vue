@@ -796,12 +796,6 @@ onBeforeUnmount(() => {
       empty-text="暂无总表数据"
     >
       <el-table-column
-        type="selection"
-        width="40"
-        fixed="left"
-        align="center"
-      />
-      <el-table-column
         v-if="isSummaryColumnVisible('id')"
         prop="id"
         label="ID"

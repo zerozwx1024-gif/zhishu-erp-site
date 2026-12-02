@@ -45,7 +45,7 @@
   --erp-control-height-sm: 28px;
   --erp-control-height-lg: 40px;
   --erp-sidebar-width: 160px;
-  --erp-tab-height: 38px;
+  --erp-tab-height: 40px;
   --el-color-primary: var(--erp-color-primary);
   --el-color-success: var(--erp-color-success);
   --el-color-warning: var(--erp-color-warning);
@@ -705,11 +705,6 @@ select {
   padding: 10px 12px;
 }
 
-.app-main.is-online-workspace {
-  padding: 0;
-  border-left: 0;
-}
-
 @media (max-width: 960px) {
   .app-main {
     padding: 8px;
@@ -1000,21 +995,16 @@ select {
 
 /* 在线业务表采用领星式紧凑数据工作台视觉 */
 .online-reference-page {
-  --online-line: #e6e8eb;
-  --online-line-soft: #e6e8eb;
-  --online-header-bg: #fff;
-  --online-primary: #005bf5;
+  --online-line: #dfe3e8;
+  --online-line-soft: #eceff3;
+  --online-header-bg: #f6f7f9;
+  --online-primary: #2f70f4;
   background: #fff;
-  color: #0b1019;
-  font-family:
-    Verdana, "PingFangSC-Regular", "PingFang SC", -apple-system,
-    BlinkMacSystemFont, "Segoe UI", "Hiragino Sans GB", "Microsoft YaHei",
-    "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
 .online-reference-page .table-card {
-  border: 0;
-  border-radius: 0;
+  border: 1px solid var(--online-line);
+  border-radius: 2px;
   background: #fff;
   box-shadow: none;
   --el-card-padding: 0;
@@ -1025,7 +1015,7 @@ select {
   background: #fff;
 }
 
-.page.online-reference-page .table-card .online-toolbar {
+.online-reference-page .online-toolbar {
   min-height: 44px;
   margin-bottom: 0;
   padding: 7px 10px;
@@ -1044,37 +1034,30 @@ select {
   font-size: 12px;
 }
 
-.page.online-reference-page .table-card .online-filter-bar {
-  min-height: 128px;
-  align-content: flex-start;
-  gap: 4px 8px;
-  padding: 10px 12px 0;
-  border-bottom: 0;
+.online-reference-page .online-filter-bar {
+  min-height: 44px;
+  padding: 8px 10px 7px;
+  border-bottom: 1px solid var(--online-line);
   background: #fff;
 }
 
-.page.online-reference-page .table-card .online-filter-row {
-  min-height: 30px;
+.online-reference-page .online-filter-row {
   gap: 6px;
 }
 
-.page.online-reference-page
-  .table-card
-  .online-filter-bar.is-stacked-actions {
-  padding-bottom: 0;
+.online-reference-page .online-filter-bar.is-stacked-actions {
+  padding-bottom: 6px;
 }
 
-.page.online-reference-page
-  .table-card
+.online-reference-page
   .online-filter-bar.is-stacked-actions
   .online-filter-actions {
-  min-height: 46px;
-  padding-top: 8px;
-  border-top: 0;
+  min-height: 34px;
+  padding-top: 6px;
+  border-top-color: var(--online-line-soft);
 }
 
-.page.online-reference-page
-  .table-card
+.online-reference-page
   .online-filter-bar.is-stacked-actions
   .online-filter-actions
   > * {
@@ -1084,10 +1067,10 @@ select {
 .online-reference-page .online-filter-bar .el-button,
 .online-reference-page .listing-toolbar-actions .el-button,
 .online-reference-page .online-table-tools .el-button {
-  height: 30px;
-  min-height: 30px;
-  padding: 5px 10px;
-  border-radius: 4px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 2px;
   font-size: 12px;
   font-weight: 400;
 }
@@ -1095,9 +1078,9 @@ select {
 .online-reference-page .online-filter-bar .el-button,
 .online-reference-page .listing-toolbar-actions .el-button,
 .online-reference-page .online-table-tools .el-button {
-  border-color: #dcdfe6;
+  border-color: #d9dde3;
   background: #fff;
-  color: #0b1019;
+  color: #3d4653;
 }
 
 .online-reference-page .online-filter-bar .el-button:hover,
@@ -1118,10 +1101,10 @@ select {
 
 .online-reference-page .online-filter-bar .el-select__wrapper,
 .online-reference-page .online-filter-bar .el-input__wrapper {
-  min-height: 30px;
+  min-height: 28px;
   border-radius: 2px;
-  background: #fff;
-  box-shadow: 0 0 0 1px #dcdfe6 inset;
+  background: #f7f8fa;
+  box-shadow: 0 0 0 1px #dcdfe4 inset;
 }
 
 .online-reference-page .online-filter-bar .el-input__wrapper {
@@ -1144,13 +1127,11 @@ select {
 
 .online-reference-page .el-table {
   --el-table-header-bg-color: var(--online-header-bg);
-  --el-table-row-hover-bg-color: #f8faff;
+  --el-table-row-hover-bg-color: #f7faff;
   --el-table-border-color: var(--online-line);
-  --el-table-text-color: #0b1019;
-  width: calc(100% - 24px);
-  margin: 0 12px 10px;
+  --el-table-text-color: #303844;
   border-radius: 0;
-  color: #0b1019;
+  color: #303844;
   font-size: 12px;
 }
 
@@ -1168,7 +1149,7 @@ select {
   padding: 0 10px;
   border-color: var(--online-line);
   background: var(--online-header-bg);
-  color: #0b1019;
+  color: #222a35;
   font-size: 12px;
   font-weight: 600;
 }
@@ -1181,24 +1162,24 @@ select {
 }
 
 .online-reference-page .el-table .el-table__body tr.el-table__row {
-  height: 48px;
+  height: 40px;
   max-height: none;
 }
 
 .online-reference-page .el-table td.el-table__cell {
-  height: 48px;
-  padding: 6px 10px;
+  height: 40px;
+  padding: 7px 10px;
   border-color: var(--online-line-soft);
-  color: #0b1019;
+  color: #303844;
   font-size: 12px;
   line-height: 18px;
 }
 
 .online-reference-page .el-table td.el-table__cell .cell {
   height: auto;
-  min-height: 18px;
+  min-height: 24px;
   max-height: none;
-  line-height: 18px;
+  line-height: 24px;
 }
 
 .online-reference-page
@@ -1216,11 +1197,11 @@ select {
   border-right-color: var(--online-line-soft);
 }
 
-.page.online-reference-page .table-card .online-table-footer {
-  min-height: 39px;
+.online-reference-page .online-table-footer {
+  min-height: 42px;
   margin-top: 0;
-  padding: 3px 12px 0;
-  border-top: 0;
+  padding: 7px 12px;
+  border-top: 1px solid var(--online-line);
   background: #fff;
 }
 

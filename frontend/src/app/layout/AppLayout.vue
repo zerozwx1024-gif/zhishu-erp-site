@@ -175,10 +175,7 @@ onMounted(() => {
     <el-container class="workspace">
       <AppTabBar />
 
-      <el-main
-        class="app-main"
-        :class="{ 'is-online-workspace': route.path.startsWith('/online') }"
-      >
+      <el-main class="app-main">
         <router-view v-slot="{ Component, route: viewRoute }">
           <KeepAlive :max="6">
             <component

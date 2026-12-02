@@ -80,34 +80,6 @@ const batchCount = computed(
   () => parseBatchKeywords(props.batchSearchApplied).length,
 )
 const batchActive = computed(() => batchCount.value > 0)
-const activeFilterChips = computed(() => {
-  const chips = props.filterConfig
-    .map((item) => ({
-      key: item.key,
-      label: `${item.label}：${props.filters[item.key]}`,
-      value: props.filters[item.key],
-    }))
-    .filter((item) => item.value !== "" && item.value != null)
-  if (props.searchText.trim()) {
-    const searchLabel =
-      props.searchOptions.find(
-        (option) => option.value === props.searchType,
-      )?.label || "搜索"
-    chips.push({
-      key: "__search",
-      label: `${searchLabel}：${props.searchText.trim()}`,
-      value: props.searchText,
-    })
-  }
-  if (batchCount.value) {
-    chips.push({
-      key: "__batch",
-      label: `批量搜索：${batchCount.value} 项`,
-      value: props.batchSearchApplied,
-    })
-  }
-  return chips
-})
 const placeholder = computed(() => {
   if (batchActive.value) {
     return `批量搜索已应用（${batchCount.value} 项）`
@@ -165,20 +137,6 @@ function resetFilters() {
   searchTypeDraft.value = props.searchOptions[0]?.value || props.searchType
   searchTextDraft.value = ''
   emit('reset')
-}
-
-function removeFilterChip(key) {
-  if (key === '__search') {
-    searchTextDraft.value = ''
-    emit('update:searchText', '')
-    return
-  }
-  if (key === '__batch') {
-    draft.value = ''
-    emit('update:batchSearchApplied', '')
-    return
-  }
-  updateFilter(key, '')
 }
 </script>
 
@@ -311,29 +269,6 @@ function removeFilterChip(key) {
         重置
       </el-button>
     </div>
-    <div
-      v-if="stackedActions"
-      class="online-filter-chips"
-      aria-label="当前筛选条件"
-    >
-      <span
-        v-if="!activeFilterChips.length"
-        class="online-filter-chip is-static"
-      >
-        全部数据
-      </span>
-      <button
-        v-for="chip in activeFilterChips"
-        :key="chip.key"
-        type="button"
-        class="online-filter-chip"
-        :title="`移除筛选：${chip.label}`"
-        @click="removeFilterChip(chip.key)"
-      >
-        <span>{{ chip.label }}</span>
-        <i aria-hidden="true">×</i>
-      </button>
-    </div>
     <div v-if="$slots.actions" class="online-filter-actions">
       <slot name="actions" />
     </div>
@@ -379,57 +314,6 @@ function removeFilterChip(key) {
   margin-left: 0;
   padding-top: 2px;
   border-top: 1px solid #eceff3;
-}
-
-.online-filter-chips {
-  display: flex;
-  flex: 0 0 100%;
-  width: 100%;
-  min-height: 32px;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.online-filter-chips::-webkit-scrollbar {
-  display: none;
-}
-
-.online-filter-chip {
-  display: inline-flex;
-  flex: 0 0 auto;
-  max-width: 280px;
-  height: 24px;
-  align-items: center;
-  gap: 5px;
-  padding: 0 7px;
-  border: 0;
-  border-radius: 4px;
-  background: #f1f3f6;
-  color: #303133;
-  font-size: 12px;
-  line-height: 24px;
-}
-
-.online-filter-chip span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.online-filter-chip i {
-  color: #858b95;
-  font-size: 14px;
-  font-style: normal;
-}
-
-button.online-filter-chip {
-  cursor: pointer;
-}
-
-button.online-filter-chip:hover {
-  background: #e8ebef;
 }
 
 .online-filter-actions :deep(.el-button) {
