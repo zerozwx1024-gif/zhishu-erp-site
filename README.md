@@ -254,17 +254,14 @@ docker compose run --rm backend python manage.py create_erp_superadmin --usernam
 
 ## 源码与 GitHub Pages 发布
 
-本仓库是唯一源码源。生产前端发布到独立的
-`zhishu-erp-site` 仓库：
+本仓库是唯一源码源，并同时保存 GitHub Pages 构建产物：
 
 ```powershell
-.\deploy\publish-site.ps1 `
-  -SiteRepo C:\path\to\zhishu-erp-site `
-  -Message "deploy: update frontend"
+.\deploy\publish-pages.ps1 -Message "deploy: update frontend"
 ```
 
-脚本会从 `frontend/` 重新构建，并将生成文件同步到 `zhishu-erp-site`
-根目录。生产构建地址由 `frontend/.env.production` 配置。
+脚本会从 `frontend/` 重新构建，更新根目录静态产物并推送到当前仓库。
+生产构建地址由 `frontend/.env.production` 配置。
 
 ## MySQL 与 Redis 配置
 

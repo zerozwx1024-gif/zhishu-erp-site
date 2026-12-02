@@ -7,8 +7,7 @@ virtual environment managed by systemd.
 
 - GitHub Pages: `https://zerozwx1024-gif.github.io/zhishu-erp-site/`
 - API: `https://101.200.165.68.sslip.io/api/`
-- Private source: `https://github.com/zerozwx1024-gif/zhishu-erp-cloud`
-- Public frontend: `https://github.com/zerozwx1024-gif/zhishu-erp-site`
+- Source and published frontend: `https://github.com/zerozwx1024-gif/zhishu-erp-site`
 
 ## Paths
 
@@ -54,13 +53,10 @@ systemctl restart zhishu-worker zhishu-ai-worker zhishu-audit-relay
 Build frontend artifacts outside the 2 GB server, then replace
 `/var/www/zhishu-erp` and reload Nginx.
 
-For GitHub Pages, build with:
+For GitHub Pages, build and publish from the repository root:
 
 ```powershell
-$env:VITE_BASE_PATH = "/zhishu-erp-site/"
-$env:VITE_API_BASE_URL = "https://101.200.165.68.sslip.io/api"
-npm.cmd run build
-Copy-Item dist/index.html dist/404.html -Force
+.\deploy\publish-pages.ps1 -Message "deploy: update frontend"
 ```
 
 ## Backup
