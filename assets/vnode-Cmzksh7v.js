@@ -1,0 +1,1 @@
+import{Vn as e,dr as t,ui as n}from"./use-global-config-FALgR0xV.js";function r(n){return t(n)&&n.type===e}var i=e=>{let r=n(e)?e:[e],a=[];return r.forEach(e=>{n(e)?a.push(...i(e)):t(e)&&e.component?.subTree?a.push(e,...i(e.component.subTree)):t(e)&&n(e.children)?a.push(...i(e.children)):t(e)&&e.shapeFlag===2?a.push(...i(e.type())):a.push(e)}),a};export{r as n,i as t};
