@@ -78,7 +78,7 @@ class KeyWorker:
         self.api_key = api_key
         self.tag = key_tag(api_key)
         self.consumer_name = (
-            f"{socket.gethostname()}-{os.getpid()}-{self.tag}"
+            f"{socket.gethostname()}-{self.tag}"
         )
         self.stop_event = Event()
         self.thread = Thread(
