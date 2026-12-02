@@ -26,8 +26,10 @@ from services.amazon.amazon_import_service import (
     ensure_listing_bullet_emojis,
     get_amazon_product_filter_facets,
     has_permission,
+    inspect_listing_stage_reply,
     normalize_ad_open_campaign_type,
     normalize_ai_balance_payload,
+    migrate_prompt_schema,
     parse_original_amazon_link,
     product_insert_values,
     repair_listing_bullet_lengths,
@@ -639,6 +641,7 @@ class PromptTemplateTests(SimpleTestCase):
             "英文逗号",
             title_rules["title.rule.007"],
         )
+        self.assertNotIn("至少3个英文逗号", title_rules["title.rule.base_rules"])
         self.assertIn(
             "Emoji开头",
             bullet_rules["bullets.rule.base_rules"],
@@ -646,6 +649,10 @@ class PromptTemplateTests(SimpleTestCase):
         self.assertIn(
             "1000至2000",
             bullet_rules["bullets.rule.9"],
+        )
+        self.assertNotIn(
+            "至少4个英文逗号",
+            bullet_rules["bullets.rule.base_rules"],
         )
         self.assertIn("200至500", updated["stages"]["keywords"][0]["content"])
         self.assertEqual(
@@ -662,6 +669,46 @@ class PromptTemplateTests(SimpleTestCase):
             ].count("bullets.rule.base_rules"),
             1,
         )
+
+    def test_saved_prompt_schema_drops_obsolete_count_constraints(self):
+        saved = {
+            "version": 5,
+            "stages": {
+                "title": [
+                    {
+                        "id": "title.rule",
+                        "type": "rule",
+                        "content": (
+                            "每份“标题”必须包含至少 3 个英文逗号。"
+                            "禁止使用没有英文逗号的标题。"
+                        ),
+                    }
+                ],
+                "bullets": [
+                    {
+                        "id": "bullets.rule",
+                        "type": "rule",
+                        "content": "每条至少包含4个英文逗号和5个短句。",
+                    }
+                ],
+                "keywords": [
+                    {
+                        "id": "keywords.rule",
+                        "type": "rule",
+                        "content": "整列“搜索关键词”总数量必须包含10-13个。",
+                    }
+                ],
+            },
+        }
+
+        cleaned = json.dumps(
+            migrate_prompt_schema(saved),
+            ensure_ascii=False,
+        )
+
+        self.assertNotIn("至少 3 个英文逗号", cleaned)
+        self.assertNotIn("至少4个英文逗号", cleaned)
+        self.assertNotIn("10-13", cleaned)
 
     def test_ai_listing_export_keeps_empty_result_rows(self):
         rows = [
@@ -946,6 +993,35 @@ class PromptTemplateTests(SimpleTestCase):
         self.assertTrue(validation["title"]["valid"])
         self.assertTrue(validation["bullets"]["valid"])
         self.assertFalse(validation["keywords"]["valid"])
+
+    def test_obsolete_comma_and_keyword_count_rules_are_not_enforced(self):
+        candidate = {
+            "title": "A" * 180,
+            "bullets": [
+                "✨【FeatureOne】- " + "B" * 190
+                for _ in range(5)
+            ],
+            "keywords": [
+                "alpha " + "x" * 80,
+                "beta " + "y" * 80,
+                "gamma " + "z" * 80,
+            ],
+        }
+
+        validation = validate_listing_candidate_sections(candidate)
+
+        self.assertTrue(validation["title"]["valid"])
+        self.assertTrue(validation["bullets"]["valid"])
+        self.assertTrue(validation["keywords"]["valid"])
+        self.assertEqual(
+            inspect_listing_stage_reply(
+                "keywords",
+                "整列搜索关键词：\n\nalpha " + "x" * 80
+                + "\n\nbeta " + "y" * 80
+                + "\n\ngamma " + "z" * 80,
+            )["valid"],
+            True,
+        )
 
     @patch(
         "services.amazon.amazon_import_service.call_ai_chat",

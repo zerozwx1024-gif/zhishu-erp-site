@@ -727,8 +727,7 @@ LISTING_TITLE_LAYOUT_RULE = (
     "空格、英文逗号、连字符、小数点和百分号，不得包含其他语言或特殊符号。"
 )
 LISTING_BULLET_LENGTH_RULE = (
-    "9、长度限制：亚马逊“五点描述”必须至少包含4个英文逗号，"
-    "每条“五点描述”必须包含至少5个短句。每条描述通常应包含"
+    "9、长度限制：每条“五点描述”必须包含至少5个短句。每条描述通常应包含"
     "230至340个字符，每份五点描述的5条内容合计字符数必须为"
     "1000至2000个字符（空格和标点均计入），优先目标为1200至1600。"
     "少于1000个字符时必须继续补充具体参数、使用场景和收益说明，"
@@ -740,7 +739,7 @@ LISTING_BULLET_STEP3_RULE = (
     "1. 每条必须先写一个Emoji，再写【英文核心卖点关键词】，"
     "然后用“-”连接完整描述。\n"
     "2. 每条描述目标长度为230-340字符，不得只写一两句短语。\n"
-    "3. 每条至少包含4个英文逗号和5个短句。\n"
+    "3. 每条使用清晰短句表达，至少包含5个短句。\n"
     "4. 每份必须恰好有5条描述，5条合计目标为1200-1600字符，"
     "最低不得少于1000字符，最高不得超过2000字符。\n"
     "5. 如果某条明显较短，补充真实产品参数、使用场景、目标人群和用户收益。"
@@ -750,7 +749,7 @@ LISTING_BULLET_STEP4_RULE = (
     "如果任一五点描述合计少于1000字符，要为较短条目补充真实产品参数、"
     "具体使用场景和可验证收益，禁止重复同一卖点凑字数。"
     "如果合计超过2000字符，删除重复表达、泛化场景和低价值形容词。"
-    "只有两份五点描述都满足5条结构、每条5个短句和合计1000-2000字符后才输出。"
+    "只有两份五点描述都满足5条结构、每条至少5个短句和合计1000-2000字符后才输出。"
     "不要展示字符计算、代码、分析或检查过程。"
 )
 LISTING_BULLET_LAYOUT_RULE = (
@@ -775,7 +774,7 @@ LISTING_TITLE_BASE_RULES = (
     "标题基础规则：\n"
     "1. 分析英文核心关键词、重要关键词、产品参数和竞品标题/五点后创作。\n"
     "2. 标题按“品牌+核心关键词，产品参数+重要关键词，"
-    "功能卖点+目标受众”的顺序组成，至少包含3个英文逗号。\n"
+    "功能卖点+目标受众”的顺序组成，可使用英文逗号提升可读性。\n"
     "3. 两份标题都必须覆盖主要卖点，彼此结构不能只做少量换词。\n"
     "4. 只能写1-2个最精准的落地场景，不得堆砌泛化场景。\n"
     "5. 不得出现禁用词、禁用品牌、竞品品牌或未经提供的产品参数。\n"
@@ -789,7 +788,7 @@ LISTING_BULLET_BASE_RULES = (
     "4. 每条必须同时包含Emoji、【核心卖点关键词】和描述正文。\n"
     "5. 描述正文使用英文，合理嵌入重要关键词、产品参数、使用场景和目标受众。\n"
     "6. 不得出现禁用词、禁用品牌、竞品品牌或未经提供的产品参数。\n"
-    "7. 每条用英文逗号拆分短句，至少包含4个英文逗号和5个短句。\n"
+    "7. 每条使用清晰短句表达，至少包含5个短句。\n"
     "示例格式：✨【Super Strong Suction Power】- The upgraded motor ..., "
     "making cleanup faster, quieter, and easier for daily use.\n"
 )
@@ -797,8 +796,8 @@ LISTING_BULLET_EMOJIS = ("✨", "💡", "✅", "🛡️", "📦")
 LISTING_KEYWORD_LENGTH_RULE = (
     "9、长度限制：整列“搜索关键词”中的任何一个亚马逊“搜索关键词”"
     "必须由2-5个英文单词组成；一个阿拉伯语词组也可以被视为一个"
-    "“搜索关键词”。整列“搜索关键词”总数量必须包含10-13个，"
-    "合计字符数必须为200至500个字符（空格和分隔符均计入）。"
+    "“搜索关键词”。整列“搜索关键词”合计字符数必须为200至500个字符"
+    "（空格和分隔符均计入）。"
 )
 
 PROMPT_STAGE_META = (
@@ -836,6 +835,109 @@ def compact_prompt_text(value) -> str:
     text = re.sub(r"[ \t]+\n", "\n", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip("\n")
+
+
+_OBSOLETE_LISTING_RULE_PATTERNS = (
+    (
+        re.compile(
+            r"每份[“\"]标题[”\"]必须包含至少\s*3\s*个英文逗号。"
+            r"禁止使用没有英文逗号的标题。"
+        ),
+        "",
+    ),
+    (
+        re.compile(r"必须包含至少\s*3\s*个英文逗号。"),
+        "",
+    ),
+    (
+        re.compile(r"禁止使用没有英文逗号的标题。"),
+        "",
+    ),
+    (
+        re.compile(
+            r"必须至少包含\s*4\s*个英文逗号。"
+            r"禁止使用没有英文逗号的[“\"]五点描述[”\"]。"
+        ),
+        "",
+    ),
+    (
+        re.compile(
+            r"每条至少包含\s*4\s*个英文逗号和\s*5\s*个短句。"
+        ),
+        "每条至少包含5个短句。",
+    ),
+    (
+        re.compile(
+            r"每条用英文逗号拆分短句，至少包含\s*4\s*个英文逗号和"
+            r"\s*5\s*个短句。"
+        ),
+        "每条使用清晰短句表达，至少包含5个短句。",
+    ),
+    (
+        re.compile(
+            r"示例验证\s*1[：:]\s*至少包含\s*4\s*个英文逗号[^\n]*\n?"
+        ),
+        "",
+    ),
+    (
+        re.compile(r"必须至少包含\s*4\s*个英文逗号。"),
+        "",
+    ),
+    (
+        re.compile(
+            r"示例验证\s*2[：:]\s*整列[“\"]搜索关键词[”\"]总数量"
+            r"必须至少包含\s*10\s*[-–]\s*13\s*个[“\"]搜索关键词[”\"]"
+            r"[^\n]*\n?"
+        ),
+        "",
+    ),
+    (
+        re.compile(
+            r"同时，整个列表的[“\"]搜索关键词[”\"]总数量"
+            r"必须至少包含\s*10\s*[-–]\s*13\s*个[“\"]搜索关键词[”\"]。"
+        ),
+        "",
+    ),
+    (
+        re.compile(
+            r"整列[“\"]搜索关键词[”\"]总数量必须(?:至少)?包含"
+            r"\s*10\s*[-–]\s*13\s*个"
+            r"(?:[“\"]搜索关键词[”\"])?。?"
+        ),
+        "",
+    ),
+)
+
+
+def sanitize_listing_prompt_rule_text(value) -> str:
+    text = str(value or "")
+    for pattern, replacement in _OBSOLETE_LISTING_RULE_PATTERNS:
+        text = pattern.sub(replacement, text)
+    return re.sub(r"[ \t]{2,}", " ", text)
+
+
+def sanitize_prompt_schema_rule_constraints(schema: dict) -> dict:
+    if not isinstance(schema, dict):
+        return schema
+    try:
+        cleaned = json.loads(json.dumps(schema, ensure_ascii=False))
+    except (TypeError, ValueError):
+        return schema
+    stages = cleaned.get("stages")
+    if not isinstance(stages, dict):
+        return cleaned
+    for blocks in stages.values():
+        if not isinstance(blocks, list):
+            continue
+        for block in blocks:
+            if (
+                isinstance(block, dict)
+                and block.get("type") == "rule"
+            ):
+                block["content"] = sanitize_listing_prompt_rule_text(
+                    block.get("content")
+                )
+    return cleaned
 
 
 def is_prompt_section_start(paragraph: str) -> bool:
@@ -900,7 +1002,11 @@ def build_default_prompt_schema() -> dict:
             {
                 "id": f"{prefix}.rule",
                 "type": "rule",
-                "content": compact_prompt_text(LISTING_TEMPLATES.get(prompt_key, "")),
+                "content": compact_prompt_text(
+                    sanitize_listing_prompt_rule_text(
+                        LISTING_TEMPLATES.get(prompt_key, "")
+                    )
+                ),
             },
         ]
 
@@ -1790,6 +1896,7 @@ def _upsert_prompt_rule(
 
 
 def apply_listing_length_prompt_rules(schema: dict) -> dict:
+    schema = sanitize_prompt_schema_rule_constraints(schema)
     stages = schema.get("stages") if isinstance(schema, dict) else None
     if not isinstance(stages, dict):
         return schema
@@ -2084,8 +2191,6 @@ def validate_listing_candidate_sections(
         title,
         settings.get("banned_brands") or [],
     )
-    if title and title.count(",") < 3:
-        title_issues.append(f"标题英文逗号数量不足，当前{title.count(',')}个，至少3个")
     if title and not re.fullmatch(r"[A-Za-z0-9 ,.'&+/%-]+", title):
         title_issues.append("标题包含不允许的字符")
     title_word_counts = {}
@@ -2120,10 +2225,6 @@ def validate_listing_candidate_sections(
             bullet_issues.append(f"五条第{index}条缺少开头Emoji")
         if "【" not in bullet or "】" not in bullet or "-" not in bullet:
             bullet_issues.append(f"五条第{index}条格式不完整")
-        if bullet.count(",") < 4:
-            bullet_issues.append(
-                f"五条第{index}条英文逗号不足，当前{bullet.count(',')}个，至少4个"
-            )
     if not (
         int(limits["bullet_total_min_chars"])
         <= bullet_total
@@ -2152,8 +2253,6 @@ def validate_listing_candidate_sections(
     keyword_total = len(keyword_text)
     if not keywords:
         keyword_issues.append("ST词为空")
-    elif not 10 <= len(keywords) <= 13:
-        keyword_issues.append(f"ST词应为10-13个，当前{len(keywords)}个")
     if len({item.casefold() for item in keywords}) != len(keywords):
         keyword_issues.append("ST词存在重复项")
     invalid_keyword_lengths = []
@@ -5730,8 +5829,6 @@ def parse_stage_keyword_lines(value) -> list[str]:
 
 def parse_stage_keyword_reply(value) -> list[str]:
     keywords = parse_stage_keyword_lines(value)
-    if not 10 <= len(keywords) <= 13:
-        return []
     if len({item.casefold() for item in keywords}) != len(keywords):
         return []
     for keyword in keywords:
@@ -5871,11 +5968,7 @@ def complete_listing_title_lengths(
 
         for phrase in phrases:
             title_length = len(title)
-            comma_count = title.count(",")
-            if (
-                title_length >= LISTING_TITLE_TARGET_MIN_CHARS
-                and comma_count >= 3
-            ):
+            if title_length >= LISTING_TITLE_TARGET_MIN_CHARS:
                 break
 
             phrase_words = _title_content_words(phrase)
@@ -5976,7 +6069,7 @@ def build_title_length_repair_prompt(
 2. 不允许缩短商品身份、核心关键词、关键参数和主要卖点。
 3. 少于170字符时，从真实商品信息中补充参数、功能和精准使用场景。
 4. 超过200字符时，删除重复词、泛化场景和低价值形容词。
-5. 标题必须保留至少3个英文逗号，只能使用英文、数字、空格、逗号、连字符、小数点和百分号。
+5. 标题只能使用英文、数字、空格、逗号、连字符、小数点和百分号。
 6. 必须消除“当前校验问题”中的全部违禁词和违禁品牌。
 7. 不得输出少于170字符的标题，不要解释或输出字数计算过程。
 
@@ -6162,7 +6255,7 @@ def build_bullet_length_repair_prompt(
 2. 每条目标230至340个字符，每份5条合计目标1200至1600字符。
 3. 合计少于1000字符时，补充真实参数、使用场景和可验证收益。
 4. 合计超过2000字符时，删除重复表达和低价值形容词。
-5. 每条至少4个英文逗号和5个短句。
+5. 每条至少包含5个清晰短句。
 6. 必须消除“当前校验问题”中的全部违禁词和违禁品牌。
 7. 不得虚构参数，不得输出分析、字符计算或额外文字。
 
@@ -6399,8 +6492,6 @@ def inspect_listing_stage_reply(stage_key: str, answer: str) -> dict:
         issues = []
         if not STAGE_KEYWORD_LABEL_PATTERN.search(normalize_stage_reply(text)):
             issues.append("缺少“整列搜索关键词：”标签")
-        if not 10 <= len(keywords) <= 13:
-            issues.append(f"关键词应为10-13个，当前识别为{len(keywords)}个")
         duplicate_keywords = sorted(
             {
                 keyword
@@ -8054,7 +8145,11 @@ def migrate_prompt_schema(schema) -> dict:
             current = dict(block)
             current.pop("when", None)
             if block_type == "rule":
-                current["content"] = compact_prompt_text(current.get("content"))
+                current["content"] = compact_prompt_text(
+                    sanitize_listing_prompt_rule_text(
+                        current.get("content")
+                    )
+                )
                 previous = normalized[-1] if normalized else None
                 if previous and previous.get("type") == "rule":
                     previous["content"] = "\n\n".join(
