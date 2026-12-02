@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import difflib
 import hashlib
 import html
 import io
@@ -8349,155 +8348,6 @@ def get_prompt_config_payload() -> dict:
     return payload
 
 
-def normalize_listing_text(value) -> str:
-    text = str(value or "").lower()
-    text = re.sub(r"[^a-z0-9\u4e00-\u9fff]+", " ", text)
-    return re.sub(r"\s+", " ", text).strip()
-
-
-def normalize_listing_candidate(candidate: dict) -> dict:
-    bullets = candidate.get("bullets") or []
-    if isinstance(bullets, str):
-        bullets = [bullets]
-    if not isinstance(bullets, list):
-        bullets = []
-    return {
-        "title": normalize_listing_text(candidate.get("title")),
-        "bullets": normalize_listing_text(" ".join(str(item) for item in bullets)),
-    }
-
-
-def listing_text_similarity(left: str, right: str) -> float:
-    if not left or not right:
-        return 0.0
-    return difflib.SequenceMatcher(None, left, right).ratio()
-
-
-def load_existing_listing_signatures(product_id: int) -> list[dict]:
-    connection = connect_db()
-    records: list[dict] = []
-    seen = set()
-
-    def add_record(msku, title, bullets):
-        normalized = normalize_listing_candidate({"title": title, "bullets": bullets})
-        if not normalized["title"] and not normalized["bullets"]:
-            return
-        key = (normalized["title"], normalized["bullets"])
-        if key in seen:
-            return
-        seen.add(key)
-        records.append(
-            {
-                "msku": str(msku or ""),
-                "title": normalized["title"],
-                "bullets": normalized["bullets"],
-                "raw_title": str(title or ""),
-            }
-        )
-
-    try:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT id, msku, ai_listing_candidates_json, ai_listing_selected_json
-                FROM erp_amazon_product
-                WHERE id<>%s
-                """,
-                (product_id,),
-            )
-            for row in cursor.fetchall():
-                for source in (
-                    row.get("ai_listing_candidates_json"),
-                    row.get("ai_listing_selected_json"),
-                ):
-                    try:
-                        parsed = json.loads(source) if source else None
-                    except (TypeError, ValueError):
-                        parsed = None
-                    if isinstance(parsed, dict):
-                        parsed = [parsed]
-                    if not isinstance(parsed, list):
-                        continue
-                    for candidate in parsed:
-                        if not isinstance(candidate, dict):
-                            continue
-                        add_record(
-                            row.get("msku"),
-                            candidate.get("title"),
-                            candidate.get("bullets"),
-                        )
-            cursor.execute(
-                """
-                SELECT p.msku, s.title, s.bullets_json
-                FROM erp_amazon_sample_listing s
-                JOIN erp_amazon_product p ON p.id=s.product_id
-                WHERE s.source_type='manual'
-                  AND s.is_active=1
-                  AND s.product_id<>%s
-                """,
-                (product_id,),
-            )
-            for row in cursor.fetchall():
-                try:
-                    bullets = json.loads(row.get("bullets_json") or "[]")
-                except (TypeError, ValueError):
-                    bullets = []
-                add_record(row.get("msku"), row.get("title"), bullets)
-    finally:
-        connection.close()
-    return records
-
-
-def listing_conflict_reason(candidate: dict, other: dict) -> str:
-    normalized = normalize_listing_candidate(candidate)
-    if normalized["title"] and other.get("title"):
-        if normalized["title"] == other["title"]:
-            return "标题完全相同"
-        if listing_text_similarity(normalized["title"], other["title"]) >= 0.97:
-            return "标题高度相似"
-    if normalized["bullets"] and other.get("bullets"):
-        if normalized["bullets"] == other["bullets"]:
-            return "五点描述完全相同"
-        if listing_text_similarity(normalized["bullets"], other["bullets"]) >= 0.97:
-            return "五点描述高度相似"
-    return ""
-
-
-def filter_listing_conflicts(candidates: list[dict], existing: list[dict]):
-    kept = []
-    conflicts = []
-    comparison_pool = list(existing)
-    for candidate in candidates:
-        reason = ""
-        matched = None
-        for other in comparison_pool:
-            reason = listing_conflict_reason(candidate, other)
-            if reason:
-                matched = other
-                break
-        if reason:
-            conflicts.append(
-                {
-                    "index": candidate.get("index"),
-                    "title": str(candidate.get("title") or ""),
-                    "matched_msku": (matched or {}).get("msku", ""),
-                    "reason": reason,
-                }
-            )
-            continue
-        kept.append(candidate)
-        normalized = normalize_listing_candidate(candidate)
-        comparison_pool.append(
-            {
-                "msku": "本次生成的其他候选",
-                "title": normalized["title"],
-                "bullets": normalized["bullets"],
-                "raw_title": str(candidate.get("title") or ""),
-            }
-        )
-    return kept, conflicts
-
-
 def build_amazon_listing_prompts(
     product: dict,
     attempt: int = 1,
@@ -8850,7 +8700,6 @@ def process_ai_listing_task(task: dict) -> None:
             product["id"],
             detail=f"task:{task['id']}",
         )
-    existing = load_existing_listing_signatures(int(product["id"]))
     prompts = build_amazon_listing_prompts(product, attempt=attempt)
     validation_config = get_listing_validation_config()
     save_ai_listing_prompt(int(product["id"]), prompts)
@@ -8863,42 +8712,6 @@ def process_ai_listing_task(task: dict) -> None:
         usage_entries,
         validation_config,
     )
-    unique_candidates, conflicts = filter_listing_conflicts(candidates, existing)
-
-    if conflicts:
-        avoid_titles = []
-        for conflict in conflicts:
-            title = str(conflict.get("title") or "").strip()
-            if title and title not in avoid_titles:
-                avoid_titles.append(title)
-        retry_prompts = build_amazon_listing_prompts(
-            product, attempt=attempt + 1, avoid_titles=avoid_titles
-        )
-        try:
-            retry_result = generate_listing_outputs(retry_prompts, usage_entries)
-            retry_candidates = parse_ai_listing_candidates(retry_result)
-            retry_candidates = repair_listing_validation_sections(
-                product,
-                retry_candidates,
-                retry_prompts,
-                usage_entries,
-                validation_config,
-            )
-            retry_unique, _ = filter_listing_conflicts(retry_candidates, existing)
-        except Exception:
-            if not unique_candidates:
-                raise
-            retry_unique = []
-        if retry_unique:
-            result = retry_result
-            candidates = retry_unique
-        elif unique_candidates:
-            candidates = unique_candidates
-        else:
-            raise AIProviderError(
-                "AI 生成的 Listing 与其他 MSKU 重复，自动重写后仍未通过，请稍后重试"
-            )
-
     finish_ai_listing_task(
         task["id"],
         result,
