@@ -1025,7 +1025,7 @@ select {
   background: #fff;
 }
 
-.online-reference-page .online-toolbar {
+.page.online-reference-page .table-card .online-toolbar {
   min-height: 44px;
   margin-bottom: 0;
   padding: 7px 10px;
@@ -1044,7 +1044,7 @@ select {
   font-size: 12px;
 }
 
-.online-reference-page .online-filter-bar {
+.page.online-reference-page .table-card .online-filter-bar {
   min-height: 128px;
   align-content: flex-start;
   gap: 4px 8px;
@@ -1053,16 +1053,19 @@ select {
   background: #fff;
 }
 
-.online-reference-page .online-filter-row {
+.page.online-reference-page .table-card .online-filter-row {
   min-height: 30px;
   gap: 6px;
 }
 
-.online-reference-page .online-filter-bar.is-stacked-actions {
+.page.online-reference-page
+  .table-card
+  .online-filter-bar.is-stacked-actions {
   padding-bottom: 0;
 }
 
-.online-reference-page
+.page.online-reference-page
+  .table-card
   .online-filter-bar.is-stacked-actions
   .online-filter-actions {
   min-height: 46px;
@@ -1070,7 +1073,8 @@ select {
   border-top: 0;
 }
 
-.online-reference-page
+.page.online-reference-page
+  .table-card
   .online-filter-bar.is-stacked-actions
   .online-filter-actions
   > * {
@@ -1212,7 +1216,7 @@ select {
   border-right-color: var(--online-line-soft);
 }
 
-.online-reference-page .online-table-footer {
+.page.online-reference-page .table-card .online-table-footer {
   min-height: 39px;
   margin-top: 0;
   padding: 3px 12px 0;
