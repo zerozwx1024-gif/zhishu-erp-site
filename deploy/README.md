@@ -45,6 +45,10 @@ optional low-latency dispatch layer and API-key lease coordinator.
 - `AI_LISTING_REDIS_REQUIRED=True` prevents running without a Redis key
   lease. Use this mode when more than one worker host is active.
 
+Current production uses `AI_LISTING_REDIS_ENABLED=True` with
+`AI_LISTING_REDIS_REQUIRED=False`. The worker has been verified in
+`redis-optional` mode with a live Stream Group and a disposable task message.
+
 `redis` is enabled automatically when `AI_LISTING_REDIS_REQUIRED=True`.
 Run `services/amazon/amazon_ai_worker.py` in Redis modes; embedded MySQL
 workers are intentionally disabled so they cannot bypass the key lease.
@@ -111,6 +115,8 @@ For GitHub Pages, build and publish from the repository root:
 `/etc/cron.d/zhishu-erp-backup` runs it daily at 02:30 and keeps 14 days.
 The backup is written to a temporary file, gzip-tested, size-checked and only
 then promoted to the final `.sql.gz` file.
+Backups use the application database account and do not depend on the stored
+container root password.
 
 ## Single-server guardrails
 
@@ -119,10 +125,12 @@ guards reduce failure risk but do not provide high availability:
 
 - `zhishu-health-check.timer` runs every 15 minutes.
 - Health state is appended to `/var/log/zhishu-erp-health.jsonl`.
+- The health JSONL file is rotated weekly with eight compressed generations.
 - The check covers services, HTTP health, MySQL, Redis, disk, memory and backup
   freshness.
 - `zhishu-restore-check.timer` restores the latest backup into a temporary
-  database every Sunday at 03:30 and verifies it has the expected tables.
+  isolated MySQL container every Sunday at 03:30 and verifies it has the
+  expected tables.
 - A real multi-host deployment requires a second host plus shared database and
   Redis infrastructure.
 

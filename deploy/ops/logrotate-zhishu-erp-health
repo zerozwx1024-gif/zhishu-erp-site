@@ -1,0 +1,10 @@
+/var/log/zhishu-erp-health.jsonl {
+    weekly
+    rotate 8
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    su root root
+}

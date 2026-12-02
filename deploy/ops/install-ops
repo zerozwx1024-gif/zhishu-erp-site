@@ -7,6 +7,9 @@ DEPLOY_DIR="$(cd "$SOURCE_DIR/.." && pwd)"
 install -m 0755 "$SOURCE_DIR/zhishu-erp-backup" /usr/local/sbin/zhishu-erp-backup
 install -m 0755 "$SOURCE_DIR/zhishu-erp-health-check" /usr/local/sbin/zhishu-erp-health-check
 install -m 0755 "$SOURCE_DIR/zhishu-erp-restore-check" /usr/local/sbin/zhishu-erp-restore-check
+install -m 0644 \
+  "$SOURCE_DIR/logrotate-zhishu-erp-health" \
+  /etc/logrotate.d/zhishu-erp-health
 
 install -m 0644 \
   "$DEPLOY_DIR/systemd/zhishu-health-check.service" \

@@ -37,9 +37,7 @@ try {
   if (-not $SkipFrontend) {
     Push-Location $frontendRoot
     try {
-      if (-not (Test-Path 'node_modules')) {
-        npm ci
-      }
+      npm ci
       if (-not $SkipTests) {
         npm run lint
         npm run test
