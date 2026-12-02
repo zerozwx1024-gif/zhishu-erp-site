@@ -318,8 +318,10 @@ select {
 }
 
 .workspace {
+  display: flex;
   min-width: 0;
   min-height: 0;
+  flex-direction: column;
   overflow: hidden;
 }
 
