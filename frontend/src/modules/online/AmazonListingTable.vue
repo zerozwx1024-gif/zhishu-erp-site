@@ -1,5 +1,8 @@
 <script setup>
-import { WarningFilled } from "@element-plus/icons-vue";
+import {
+  Download,
+  WarningFilled,
+} from "@element-plus/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   computed,
@@ -1561,14 +1564,20 @@ async function applyListingSelection() {
     >
       <template #actions>
         <div class="listing-toolbar-actions">
-          <el-button
+          <el-tooltip
             v-if="canViewListing"
-            size="small"
-            :loading="exportingListing"
-            @click="downloadListingSheet"
+            content="下载全部 AI 结果"
+            placement="top"
           >
-            {{ exportingListing ? "正在生成表格" : "下载全部 AI 结果" }}
-          </el-button>
+            <el-button
+              circle
+              size="small"
+              :icon="Download"
+              :loading="exportingListing"
+              aria-label="下载全部 AI 结果"
+              @click="downloadListingSheet"
+            />
+          </el-tooltip>
           <OnlineTableTools
             v-model:hidden-keys="listingHiddenColumns"
             v-model:export-hidden-keys="listingExportHiddenColumns"
