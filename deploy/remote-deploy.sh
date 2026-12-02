@@ -27,9 +27,10 @@ fi
 set -a
 source "$runtime/backend/.env"
 set +a
+MYSQL_CONTAINER="${MYSQL_CONTAINER:-mysql}"
 
 active_tasks="$(
-  docker exec -e MYSQL_PWD="$DB_PASSWORD" mysql \
+  docker exec -e MYSQL_PWD="$DB_PASSWORD" "$MYSQL_CONTAINER" \
     mysql -N -B -u"$DB_USER" "$DB_NAME" \
     -e "SELECT COUNT(*) FROM erp_amazon_listing_generation WHERE status IN ('pending', 'running');"
 )"

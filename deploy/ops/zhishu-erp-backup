@@ -3,11 +3,11 @@ set -euo pipefail
 
 ENV_FILE=/opt/zhishu-erp/backend/.env
 BACKUP_DIR=/opt/backups/zhishu-erp
-MYSQL_CONTAINER=mysql
 
 set -a
 source "$ENV_FILE"
 set +a
+MYSQL_CONTAINER="${MYSQL_CONTAINER:-mysql}"
 
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"

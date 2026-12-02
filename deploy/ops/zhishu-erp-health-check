@@ -4,8 +4,6 @@ set -uo pipefail
 ENV_FILE=/opt/zhishu-erp/backend/.env
 BACKUP_DIR=/opt/backups/zhishu-erp
 LOG_FILE=/var/log/zhishu-erp-health.jsonl
-MYSQL_CONTAINER=mysql
-REDIS_CONTAINER=zhishu-erp-redis-1
 
 issues=()
 add_issue() {
@@ -19,6 +17,8 @@ if [ -f "$ENV_FILE" ]; then
 else
   add_issue "missing backend environment"
 fi
+MYSQL_CONTAINER="${MYSQL_CONTAINER:-mysql}"
+REDIS_CONTAINER="${REDIS_CONTAINER:-zhishu-erp-redis-1}"
 
 for service in \
   zhishu-backend \
