@@ -37,6 +37,11 @@ import {
   parseKeywordText,
   validateListingCandidate,
 } from "./listing-validation";
+import {
+  composeListingMix,
+  createListingMixSelection,
+  listingMixSelectionLabel,
+} from "./listing-mix-selection";
 import { formatDateOnly } from "./online.date";
 
 const props = defineProps({
@@ -85,7 +90,11 @@ const listingPopoverPlacement = ref("left");
 const dialogVisible = ref(false);
 const dialogProduct = ref(null);
 const dialogCandidates = ref([]);
-const dialogSelectedVariant = ref(1);
+const dialogSelection = reactive({
+  titleIndex: 1,
+  bulletsIndex: 1,
+  keywordsIndex: 1,
+});
 const dialogLoading = ref(false);
 const dialogError = ref("");
 const editingCandidate = ref(null);
@@ -238,6 +247,33 @@ const dialogEmptyText = computed(() => {
   if (status === "failed") return "生成失败，请点击重新生成";
   return "暂无 AI 生成结果";
 });
+
+const dialogComposedSelection = computed(() =>
+  composeListingMix(dialogCandidates.value, dialogSelection),
+);
+
+const dialogMixedValidation = computed(() =>
+  validateListingCandidate(
+    dialogComposedSelection.value,
+    validationConfig.value,
+  ),
+);
+
+const dialogSelectionLabel = computed(() =>
+  listingMixSelectionLabel(dialogSelection),
+);
+
+const dialogSelectionCandidates = computed(() => ({
+  title: dialogCandidates.value.find(
+    (candidate) => candidate.index === dialogSelection.titleIndex,
+  ),
+  bullets: dialogCandidates.value.find(
+    (candidate) => candidate.index === dialogSelection.bulletsIndex,
+  ),
+  keywords: dialogCandidates.value.find(
+    (candidate) => candidate.index === dialogSelection.keywordsIndex,
+  ),
+}));
 
 watch(
   [
@@ -1251,9 +1287,33 @@ function openListingDialog(row) {
   dialogError.value = row.ai_listing_task_error || "";
   editingCandidate.value = null;
   dialogCandidates.value = normalizeCandidates(row.ai_listing_candidates);
-  dialogSelectedVariant.value = row.ai_listing_selected_variant || 1;
+  Object.assign(
+    dialogSelection,
+    createListingMixSelection(
+      dialogCandidates.value,
+      row.ai_listing_selected,
+      row.ai_listing_selected_variant,
+    ),
+  );
   void loadValidationConfig();
   requestDialogTranslations();
+}
+
+function selectListingComponent(component, candidateIndex) {
+  const key = {
+    title: "titleIndex",
+    bullets: "bulletsIndex",
+    keywords: "keywordsIndex",
+  }[component];
+  if (key) dialogSelection[key] = candidateIndex;
+}
+
+function selectedCandidateParts(candidate) {
+  return [
+    dialogSelection.titleIndex === candidate.index ? "标题" : "",
+    dialogSelection.bulletsIndex === candidate.index ? "五点" : "",
+    dialogSelection.keywordsIndex === candidate.index ? "ST 词" : "",
+  ].filter(Boolean);
 }
 
 function translationButtonLabel(candidate) {
@@ -1333,16 +1393,20 @@ async function retryGeneration() {
 async function applyListingSelection() {
   const row = dialogProduct.value;
   if (!row) return;
-  const candidate = dialogCandidates.value.find(
-    (item) => item.index === dialogSelectedVariant.value,
+  dialogCandidates.value.forEach(syncCandidateKeywords);
+  const selection = composeListingMix(
+    dialogCandidates.value,
+    dialogSelection,
   );
-  if (candidate) syncCandidateKeywords(candidate);
-  if (!candidate?.title || !candidate?.bullets?.length || !candidate?.keywords?.length) {
-    ElMessage.warning("所选 Listing 缺少标题、五点描述或 ST 词");
+  if (!selection.title || !selection.bullets.length || !selection.keywords.length) {
+    ElMessage.warning("当前组合缺少标题、五点描述或 ST 词");
     return;
   }
 
-  const validation = candidateValidation(candidate);
+  const validation = validateListingCandidate(
+    selection,
+    validationConfig.value,
+  );
   if (!validation.valid) {
     const preview = validation.issues
       .slice(0, 6)
@@ -1352,7 +1416,7 @@ async function applyListingSelection() {
     try {
       await ElMessageBox.confirm(
         `${preview}${remaining > 0 ? `\n• 另有 ${remaining} 项` : ""}`,
-        "所选 Listing 仍有校验提示",
+        "当前混选 Listing 仍有校验提示",
         {
           confirmButtonText: "仍然写入",
           cancelButtonText: "继续微调",
@@ -1365,22 +1429,22 @@ async function applyListingSelection() {
   }
 
   try {
-    const selection = {
-      title: candidate.title,
-      bullets: candidate.bullets,
-      keywords: candidate.keywords,
-    };
+    const variantIndex =
+      selection.component_sources.title ||
+      dialogCandidates.value[0]?.index ||
+      1;
     const response = await selectAmazonListing(
       row.id,
-      candidate.index,
+      variantIndex,
       selection,
     );
     setLocalListing(row.id, {
       ai_listing_selected: response.data.selected,
-      ai_listing_selected_variant: candidate.index,
+      ai_listing_selected_variant:
+        response.data.selected?.component_sources?.title || variantIndex,
     });
     dialogVisible.value = false;
-    ElMessage.success("已写入 AI 生成结果");
+    ElMessage.success("已写入混选 AI Listing 结果");
     emit("refresh");
   } catch (error) {
     dialogError.value =
@@ -1966,7 +2030,7 @@ async function applyListingSelection() {
     <el-dialog
       v-model="dialogVisible"
       :title="`AI Listing 生成 · ${dialogProduct?.msku || ''}`"
-      width="1040px"
+      width="min(1220px, 92vw)"
       class="ai-listing-dialog"
       align-center
       :close-on-click-modal="false"
@@ -1974,8 +2038,8 @@ async function applyListingSelection() {
       <div v-loading="dialogLoading" class="ai-listing-dialog-body">
         <div class="ai-dialog-toolbar">
           <div>
-            <strong>选择一份结果写入当前商品</strong>
-            <span>生成任务会自动创建，可以先点击“微调”修改标题、五点和 ST 词。</span>
+            <strong>自由组合标题、五点和 ST 词</strong>
+            <span>每个区块都可独立选择来源，例如第 1 份标题 + 第 2 份五点 + 第 1 份 ST 词。</span>
           </div>
           <el-button
             v-if="
@@ -2006,6 +2070,15 @@ async function applyListingSelection() {
             <header>
               <div>
                 <strong>第 {{ candidate.index }} 份</strong>
+                <el-tag
+                  v-for="part in selectedCandidateParts(candidate)"
+                  :key="`${candidate.index}-${part}`"
+                  type="success"
+                  effect="plain"
+                  size="small"
+                >
+                  {{ part }}已选
+                </el-tag>
                 <el-tag
                   :type="candidateValidation(candidate).valid ? 'success' : 'warning'"
                   effect="plain"
@@ -2110,8 +2183,27 @@ async function applyListingSelection() {
               </ul>
             </div>
 
-            <div class="ai-candidate-section">
-              <label>标题</label>
+            <div
+              class="ai-candidate-section"
+              :class="{
+                'is-selected':
+                  dialogSelection.titleIndex === candidate.index,
+              }"
+            >
+              <div class="ai-candidate-section-heading">
+                <label>标题</label>
+                <el-button
+                  link
+                  type="primary"
+                  @click="selectListingComponent('title', candidate.index)"
+                >
+                  {{
+                    dialogSelection.titleIndex === candidate.index
+                      ? "已选此标题"
+                      : "选择此标题"
+                  }}
+                </el-button>
+              </div>
               <el-input
                 v-if="editingCandidate === candidate.index"
                 v-model="candidate.title"
@@ -2129,8 +2221,27 @@ async function applyListingSelection() {
               </p>
             </div>
 
-            <div class="ai-candidate-section">
-              <label>五点描述</label>
+            <div
+              class="ai-candidate-section"
+              :class="{
+                'is-selected':
+                  dialogSelection.bulletsIndex === candidate.index,
+              }"
+            >
+              <div class="ai-candidate-section-heading">
+                <label>五点描述</label>
+                <el-button
+                  link
+                  type="primary"
+                  @click="selectListingComponent('bullets', candidate.index)"
+                >
+                  {{
+                    dialogSelection.bulletsIndex === candidate.index
+                      ? "已选此组五点"
+                      : "选择此组五点"
+                  }}
+                </el-button>
+              </div>
               <div class="ai-candidate-bullets">
                 <div
                   v-for="(point, pointIndex) in candidate.bullets"
@@ -2162,14 +2273,34 @@ async function applyListingSelection() {
               </div>
             </div>
 
-            <div class="ai-candidate-section">
-              <label>ST 词（搜索关键词）</label>
+            <div
+              class="ai-candidate-section"
+              :class="{
+                'is-selected':
+                  dialogSelection.keywordsIndex === candidate.index,
+              }"
+            >
+              <div class="ai-candidate-section-heading">
+                <label>ST 词（搜索关键词）</label>
+                <el-button
+                  link
+                  type="primary"
+                  @click="selectListingComponent('keywords', candidate.index)"
+                >
+                  {{
+                    dialogSelection.keywordsIndex === candidate.index
+                      ? "已选此组 ST 词"
+                      : "选择此组 ST 词"
+                  }}
+                </el-button>
+              </div>
               <el-input
                 v-if="editingCandidate === candidate.index"
                 v-model="candidate.keywordText"
                 type="textarea"
                 :autosize="{ minRows: 5, maxRows: 10 }"
                 placeholder="每行填写一个 ST 词"
+                @input="syncCandidateKeywords(candidate)"
               />
               <div v-else>
                 <div class="ai-candidate-keywords">
@@ -2200,6 +2331,66 @@ async function applyListingSelection() {
               </div>
             </div>
           </article>
+
+          <section class="ai-mix-preview">
+            <header>
+              <div>
+                <strong>最终组合预览</strong>
+                <span>{{ dialogSelectionLabel }}</span>
+              </div>
+              <el-tag
+                :type="dialogMixedValidation.valid ? 'success' : 'warning'"
+                effect="plain"
+              >
+                {{
+                  dialogMixedValidation.valid
+                    ? "组合校验通过"
+                    : `有 ${dialogMixedValidation.issues.length} 项提示`
+                }}
+              </el-tag>
+            </header>
+
+            <div class="ai-mix-preview-block">
+              <span>标题 · 第 {{ dialogSelection.titleIndex }} 份</span>
+              <p>{{ dialogComposedSelection.title || "未生成标题" }}</p>
+              <p
+                v-if="dialogSelectionCandidates.title?.chineseTitle"
+                class="ai-candidate-translation"
+              >
+                {{ dialogSelectionCandidates.title.chineseTitle }}
+              </p>
+            </div>
+            <div class="ai-mix-preview-block">
+              <span>五点 · 第 {{ dialogSelection.bulletsIndex }} 份</span>
+              <ol>
+                <li
+                  v-for="(point, pointIndex) in dialogComposedSelection.bullets"
+                  :key="pointIndex"
+                >
+                  {{ point }}
+                  <span
+                    v-if="dialogSelectionCandidates.bullets?.chineseBullets?.[pointIndex]"
+                    class="ai-mix-preview-translation"
+                  >
+                    {{ dialogSelectionCandidates.bullets.chineseBullets[pointIndex] }}
+                  </span>
+                </li>
+              </ol>
+            </div>
+            <div class="ai-mix-preview-block">
+              <span>ST 词 · 第 {{ dialogSelection.keywordsIndex }} 份</span>
+              <div class="ai-candidate-keywords">
+                <el-tag
+                  v-for="keyword in dialogComposedSelection.keywords"
+                  :key="keyword"
+                  effect="plain"
+                  type="info"
+                >
+                  {{ keyword }}
+                </el-tag>
+              </div>
+            </div>
+          </section>
         </div>
 
         <el-empty
@@ -2212,15 +2403,8 @@ async function applyListingSelection() {
       <template #footer>
         <div class="ai-listing-dialog-footer">
           <div class="ai-candidate-select">
-            <span>选择第几份</span>
-            <el-select v-model="dialogSelectedVariant" style="width: 120px">
-              <el-option
-                v-for="candidate in dialogCandidates"
-                :key="candidate.index"
-                :label="`第 ${candidate.index} 份${candidateValidation(candidate).valid ? ' · 通过' : ' · 需微调'}`"
-                :value="candidate.index"
-              />
-            </el-select>
+            <span>当前组合</span>
+            <strong>{{ dialogSelectionLabel }}</strong>
           </div>
           <div>
             <el-button @click="dialogVisible = false">
@@ -2650,16 +2834,46 @@ async function applyListingSelection() {
   line-height: 1.5;
 }
 
-.ai-candidate-section + .ai-candidate-section {
-  margin-top: 12px;
+.ai-candidate-section {
+  padding: 10px;
+  border: 1px solid #e8edf5;
+  border-radius: 8px;
+  background: #fbfcfe;
 }
 
-.ai-candidate-section > label {
-  display: block;
-  margin-bottom: 6px;
+.ai-candidate-section + .ai-candidate-section {
+  margin-top: 8px;
+}
+
+.ai-candidate-section.is-selected {
+  border-color: #7fc38e;
+  background: #f3fbf5;
+  box-shadow: inset 3px 0 0 #3f9c5a;
+}
+
+.ai-candidate-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 7px;
+}
+
+.ai-candidate-section-heading label {
   color: #7a8699;
   font-size: 12px;
   font-weight: 600;
+}
+
+.ai-candidate-section.is-selected .ai-candidate-section-heading label {
+  color: #287a40;
+}
+
+.ai-candidate-section-heading .el-button {
+  flex: none;
+  min-height: 22px;
+  padding: 0;
+  font-size: 11px;
 }
 
 .ai-candidate-section > p,
@@ -2719,7 +2933,8 @@ async function applyListingSelection() {
   min-width: 0;
 }
 
-.ai-candidate-card .ai-candidate-translation {
+.ai-candidate-card .ai-candidate-translation,
+.ai-mix-preview .ai-candidate-translation {
   margin: 6px 0 0;
   padding: 6px 8px;
   border-left: 2px solid #bfdbfe;
@@ -2729,6 +2944,14 @@ async function applyListingSelection() {
   font-size: 12px;
   line-height: 1.6;
   overflow-wrap: anywhere;
+}
+
+.ai-mix-preview-translation {
+  display: block;
+  margin-top: 4px;
+  color: #6a7f70;
+  font-size: 11px;
+  line-height: 1.55;
 }
 
 .ai-candidate-keywords {
@@ -2754,6 +2977,67 @@ async function applyListingSelection() {
   color: #4384ad;
   font-size: 11px;
   line-height: 24px;
+}
+
+.ai-mix-preview {
+  grid-column: 1 / -1;
+  padding: 14px;
+  border: 1px solid #c8ddca;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #f5fbf6 0%, #ffffff 100%);
+}
+
+.ai-mix-preview > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.ai-mix-preview > header div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ai-mix-preview > header strong {
+  color: #1f4e2c;
+  font-size: 14px;
+}
+
+.ai-mix-preview > header span {
+  color: #66806d;
+  font-size: 11px;
+}
+
+.ai-mix-preview-block + .ai-mix-preview-block {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed #d7e7da;
+}
+
+.ai-mix-preview-block > span {
+  display: block;
+  margin-bottom: 5px;
+  color: #4e7858;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ai-mix-preview-block p,
+.ai-mix-preview-block ol {
+  margin: 0;
+  color: #445164;
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.ai-mix-preview-block ol {
+  display: grid;
+  gap: 4px;
+  padding-left: 20px;
 }
 
 .ai-listing-dialog-footer {
@@ -2820,6 +3104,11 @@ async function applyListingSelection() {
   gap: 10px;
   color: #5e6c7f;
   font-size: 13px;
+}
+
+.ai-candidate-select strong {
+  color: #34465f;
+  font-size: 12px;
 }
 
 @media (max-width: 900px) {

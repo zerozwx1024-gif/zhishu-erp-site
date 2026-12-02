@@ -6799,26 +6799,46 @@ def save_ai_listing_selection(
         raise ImportValidationError("Listing 五点应为 1-5 条且每条不超过 1000 字符")
     if any(len(item) > 200 for item in keywords):
         raise ImportValidationError("单个搜索关键词不能超过 200 字符")
+    raw_sources = selection.get("component_sources")
+    component_sources = {}
+    if isinstance(raw_sources, dict):
+        for field in ("title", "bullets", "keywords"):
+            try:
+                source_index = int(raw_sources.get(field) or 0)
+            except (TypeError, ValueError):
+                source_index = 0
+            if source_index > 0:
+                component_sources[field] = source_index
     normalized = {
         "index": variant_index,
         "title": title,
         "bullets": bullets,
         "keywords": keywords,
+        "component_sources": component_sources,
     }
+    now = datetime.now()
     connection = connect_db()
     try:
         with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT id FROM erp_amazon_product WHERE id=%s FOR UPDATE",
+                (product_id,),
+            )
+            if not cursor.fetchone():
+                raise ImportValidationError("商品不存在或已被删除", 404)
             cursor.execute(
                 """
                 UPDATE erp_amazon_product
                 SET ai_listing_selected_json=%s,
                     ai_listing_selected_variant=%s,
-                    upload_listing_json=NULL
+                    upload_listing_json=NULL,
+                    updated_at=%s
                 WHERE id=%s
                 """,
                 (
                     json.dumps(normalized, ensure_ascii=False),
                     variant_index,
+                    now,
                     product_id,
                 ),
             )

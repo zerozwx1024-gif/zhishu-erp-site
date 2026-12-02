@@ -40,6 +40,7 @@ from services.amazon.amazon_import_service import (
     read_workbook_config,
     reset_product_ad_open_feedback,
     restock_test_can_reset,
+    save_ai_listing_selection,
     save_product_upload_data,
     save_product_summary_data,
     save_product_ad_open_keywords,
@@ -268,6 +269,49 @@ class OnlineProductUpdateRuleTests(SimpleTestCase):
             ["new keyword one", "new keyword two"],
         )
         self.assertNotIn("ai_listing_selected_json", update_call.args[0])
+        connection.commit.assert_called_once()
+
+    @patch("services.amazon.amazon_import_service.connect_db")
+    def test_listing_selection_persists_mixed_component_sources(
+        self,
+        connect_db,
+    ):
+        cursor = MagicMock()
+        cursor.fetchone.return_value = {"id": 47}
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        connect_db.return_value = connection
+
+        selected = save_ai_listing_selection(
+            47,
+            1,
+            {
+                "title": "Title from candidate one",
+                "bullets": ["A", "B", "C", "D", "E"],
+                "keywords": ["mixed keyword"],
+                "component_sources": {
+                    "title": 1,
+                    "bullets": 2,
+                    "keywords": 1,
+                },
+            },
+        )
+
+        self.assertEqual(
+            selected["component_sources"],
+            {"title": 1, "bullets": 2, "keywords": 1},
+        )
+        update_call = next(
+            call
+            for call in cursor.execute.call_args_list
+            if "ai_listing_selected_json=%s" in call.args[0]
+        )
+        stored = json.loads(update_call.args[1][0])
+        self.assertEqual(
+            stored["component_sources"],
+            {"title": 1, "bullets": 2, "keywords": 1},
+        )
+        self.assertEqual(stored["bullets"], ["A", "B", "C", "D", "E"])
         connection.commit.assert_called_once()
 
     def test_product_serialization_can_omit_heavy_view_fields(self):
