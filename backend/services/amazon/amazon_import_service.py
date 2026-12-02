@@ -5447,22 +5447,69 @@ def list_lingxing_ad_configs() -> list[dict]:
 def call_ai_chat(
     messages: list[dict],
     usage_sink: list[dict] | None = None,
+    purpose: str = "",
 ) -> str:
     runtime_config = get_ai_runtime_config()
     api_key = next_ai_api_key(runtime_config["api_keys"])
     if not api_key:
         raise AIProviderError("请先在“模型选择”中配置 API Key")
-    return provider_call_ai_chat(
-        messages,
-        api_base=runtime_config["api_base"],
-        api_key=api_key,
-        model=runtime_config["model"],
-        reasoning_effort=runtime_config["reasoning_effort"],
-        extra_body=runtime_config["extra_body"],
-        proxy_url=AI_PROXY_URL,
-        timeout=AI_REQUEST_TIMEOUT,
-        usage_sink=usage_sink,
+    usage_before = len(usage_sink) if usage_sink is not None else 0
+    started_at = time.perf_counter()
+    try:
+        answer = provider_call_ai_chat(
+            messages,
+            api_base=runtime_config["api_base"],
+            api_key=api_key,
+            model=runtime_config["model"],
+            reasoning_effort=runtime_config["reasoning_effort"],
+            extra_body=runtime_config["extra_body"],
+            proxy_url=AI_PROXY_URL,
+            timeout=AI_REQUEST_TIMEOUT,
+            usage_sink=usage_sink,
+        )
+    except Exception as exc:
+        print(
+            json.dumps(
+                {
+                    "event": "aux_ai_request_failed",
+                    "purpose": purpose or "unspecified",
+                    "roles": [message.get("role") for message in messages],
+                    "duration_ms": round(
+                        (time.perf_counter() - started_at) * 1000
+                    ),
+                    "error": f"{type(exc).__name__}: {exc}",
+                },
+                ensure_ascii=False,
+            ),
+            flush=True,
+        )
+        raise
+    usage = (
+        usage_sink[-1]
+        if usage_sink is not None and len(usage_sink) > usage_before
+        else None
     )
+    print(
+        json.dumps(
+            {
+                "event": "aux_ai_request",
+                "purpose": purpose or "unspecified",
+                "roles": [message.get("role") for message in messages],
+                "request_chars": sum(
+                    len(str(message.get("content") or ""))
+                    for message in messages
+                ),
+                "duration_ms": round((time.perf_counter() - started_at) * 1000),
+                "answer_chars": len(answer),
+                "answer_preview": answer[:300].replace("\n", "\\n"),
+                "usage": usage,
+            },
+            ensure_ascii=False,
+            default=str,
+        ),
+        flush=True,
+    )
+    return answer
 
 
 def generate_listing_outputs(
@@ -5484,7 +5531,7 @@ def generate_listing_outputs(
         api_key_provider=lambda: next_ai_api_key(
             runtime_config["api_keys"]
         ),
-        stage_validator=validate_listing_stage_reply,
+        stage_validator=inspect_listing_stage_reply,
         max_stage_attempts=AI_LISTING_STAGE_ATTEMPTS,
     )
 
@@ -5604,6 +5651,19 @@ def clean_stage_section_lines(value: str) -> list[str]:
     return lines
 
 
+def split_stage_bullet_paragraphs(value: str) -> list[str]:
+    body = normalize_stage_reply(value)
+    paragraphs = []
+    for block in re.split(r"\n[ \t]*\n+", body):
+        lines = clean_stage_section_lines(block)
+        if lines:
+            paragraphs.append(re.sub(r"\s+", " ", " ".join(lines)).strip())
+    if len(paragraphs) != 5:
+        lines = clean_stage_section_lines(body)
+        paragraphs = lines if len(lines) == 5 else []
+    return paragraphs
+
+
 def parse_stage_title_reply(value) -> list[str]:
     sections = extract_numbered_stage_sections(value, STAGE_TITLE_LABEL_PATTERN)
     if set(sections) != {1, 2}:
@@ -5624,15 +5684,7 @@ def parse_stage_bullet_reply(value) -> list[list[str]]:
         return []
     result = []
     for number in (1, 2):
-        body = normalize_stage_reply(sections[number])
-        paragraphs = []
-        for block in re.split(r"\n[ \t]*\n+", body):
-            lines = clean_stage_section_lines(block)
-            if lines:
-                paragraphs.append(re.sub(r"\s+", " ", " ".join(lines)).strip())
-        if len(paragraphs) != 5:
-            lines = clean_stage_section_lines(body)
-            paragraphs = lines if len(lines) == 5 else []
+        paragraphs = split_stage_bullet_paragraphs(sections[number])
         if len(paragraphs) != 5 or any(not item for item in paragraphs):
             return []
         result.append(paragraphs)
@@ -5957,7 +6009,11 @@ def repair_listing_title_lengths(
             },
         ]
         try:
-            repaired = call_ai_chat(prompts, usage_entries)
+            repaired = call_ai_chat(
+                prompts,
+                usage_entries,
+                purpose="title_repair",
+            )
         except Exception:
             traceback.print_exc()
             break
@@ -6192,7 +6248,11 @@ def repair_listing_bullet_lengths(
             },
         ]
         try:
-            repaired = call_ai_chat(prompts, usage_entries)
+            repaired = call_ai_chat(
+                prompts,
+                usage_entries,
+                purpose="bullet_repair",
+            )
         except Exception:
             traceback.print_exc()
             break
@@ -6233,23 +6293,137 @@ def parse_listing_keywords(value) -> list[str]:
     return parse_stage_keyword_lines(value)
 
 
-def validate_listing_stage_reply(stage_key: str, answer: str) -> bool:
+def inspect_listing_stage_reply(stage_key: str, answer: str) -> dict:
     text = str(answer or "").strip()
     if not text:
-        return False
+        return {
+            "valid": False,
+            "issues": ["AI 返回内容为空"],
+            "details": {},
+        }
     if stage_key == "learning":
         normalized = re.sub(r"\s+", " ", text).casefold()
-        return any(
-            marker in normalized
+        matched_markers = [
+            marker
             for marker in ("学习完成", "已学习完毕", "learning complete")
-        )
+            if marker in normalized
+        ]
+        return {
+            "valid": bool(matched_markers),
+            "issues": []
+            if matched_markers
+            else ["未识别到学习完成标识"],
+            "details": {
+                "matched_markers": matched_markers,
+                "reply_chars": len(text),
+            },
+        }
     if stage_key == "title":
-        return len(parse_stage_title_reply(text)) == 2
+        sections = extract_numbered_stage_sections(
+            text,
+            STAGE_TITLE_LABEL_PATTERN,
+        )
+        issues = []
+        title_lengths = {}
+        if set(sections) != {1, 2}:
+            issues.append(
+                "标题编号段不完整或重复，要求商品标题1和商品标题2各一个"
+            )
+        for number in (1, 2):
+            if number not in sections:
+                continue
+            title = re.sub(
+                r"\s+",
+                " ",
+                " ".join(clean_stage_section_lines(sections[number])),
+            ).strip(" ,.-")
+            title_lengths[str(number)] = len(title)
+            if not title:
+                issues.append(f"商品标题{number}为空")
+            elif "步骤" in title:
+                issues.append(f"商品标题{number}混入步骤说明")
+        return {
+            "valid": not issues,
+            "issues": issues,
+            "details": {"title_lengths": title_lengths},
+        }
     if stage_key == "bullets":
-        return len(parse_stage_bullet_reply(text)) == 2
+        sections = extract_numbered_stage_sections(
+            text,
+            STAGE_BULLET_LABEL_PATTERN,
+        )
+        issues = []
+        bullet_counts = {}
+        if set(sections) != {1, 2}:
+            issues.append(
+                "五点编号段不完整或重复，要求第1份和第2份各一个"
+            )
+        for number in (1, 2):
+            if number not in sections:
+                continue
+            paragraphs = split_stage_bullet_paragraphs(sections[number])
+            bullet_counts[str(number)] = len(paragraphs)
+            if len(paragraphs) != 5:
+                issues.append(
+                    f"第{number}份五点应为5条，当前识别为{len(paragraphs)}条"
+                )
+            elif any(not item for item in paragraphs):
+                issues.append(f"第{number}份五点存在空条目")
+        return {
+            "valid": not issues,
+            "issues": issues,
+            "details": {"bullet_counts": bullet_counts},
+        }
     if stage_key == "keywords":
-        return bool(parse_stage_keyword_reply(text))
-    return False
+        keywords = parse_stage_keyword_lines(text)
+        issues = []
+        if not STAGE_KEYWORD_LABEL_PATTERN.search(normalize_stage_reply(text)):
+            issues.append("缺少“整列搜索关键词：”标签")
+        if not 10 <= len(keywords) <= 13:
+            issues.append(f"关键词应为10-13个，当前识别为{len(keywords)}个")
+        duplicate_keywords = sorted(
+            {
+                keyword
+                for keyword in keywords
+                if [item.casefold() for item in keywords].count(
+                    keyword.casefold()
+                ) > 1
+            }
+        )
+        if duplicate_keywords:
+            issues.append("关键词重复：" + "、".join(duplicate_keywords))
+        invalid_word_counts = []
+        for keyword in keywords:
+            english_words = re.findall(
+                r"[A-Za-z0-9]+(?:['-][A-Za-z0-9]+)?",
+                keyword,
+            )
+            has_arabic = bool(re.search(r"[\u0600-\u06ff]", keyword))
+            if not has_arabic and not 2 <= len(english_words) <= 5:
+                invalid_word_counts.append(
+                    f"{keyword}({len(english_words)}词)"
+                )
+        if invalid_word_counts:
+            issues.append(
+                "英文关键词单词数应为2-5个：" + "、".join(invalid_word_counts)
+            )
+        return {
+            "valid": not issues,
+            "issues": issues,
+            "details": {
+                "keyword_count": len(keywords),
+                "total_chars": sum(len(item) for item in keywords),
+            },
+        }
+    return {
+        "valid": False,
+        "issues": [f"未知阶段：{stage_key}"],
+        "details": {},
+    }
+
+
+def validate_listing_stage_reply(stage_key: str, answer: str) -> bool:
+    return bool(inspect_listing_stage_reply(stage_key, answer)["valid"])
 
 
 def build_keyword_validation_repair_prompt(
@@ -6356,7 +6530,11 @@ def repair_listing_keyword_lengths(
                 },
             ]
             try:
-                repaired = call_ai_chat(prompts, usage_entries)
+                repaired = call_ai_chat(
+                    prompts,
+                    usage_entries,
+                    purpose="keyword_repair",
+                )
             except Exception:
                 traceback.print_exc()
                 break
@@ -8704,15 +8882,71 @@ def process_ai_listing_task(task: dict) -> None:
         )
     prompts = build_amazon_listing_prompts(product, attempt=attempt)
     validation_config = get_listing_validation_config()
+    print(
+        json.dumps(
+            {
+                "event": "listing_task_start",
+                "task_id": task["id"],
+                "product_id": product["id"],
+                "msku": product.get("msku"),
+                "sample_status": product.get("sample_scrape_status"),
+                "sample_success_count": product.get("sample_success_count"),
+                "prompt_lengths": {
+                    key: len(str(value))
+                    for key, value in prompts.items()
+                },
+            },
+            ensure_ascii=False,
+        ),
+        flush=True,
+    )
     save_ai_listing_prompt(int(product["id"]), prompts)
     result = generate_listing_outputs(prompts, usage_entries)
     candidates = parse_ai_listing_candidates(result)
+    print(
+        json.dumps(
+            {
+                "event": "listing_candidates_pre_repair",
+                "task_id": task["id"],
+                "product_id": product["id"],
+                "validation": [
+                    validate_listing_candidate_sections(
+                        candidate,
+                        validation_config,
+                    )
+                    for candidate in candidates
+                ],
+            },
+            ensure_ascii=False,
+            default=str,
+        ),
+        flush=True,
+    )
     candidates = repair_listing_validation_sections(
         product,
         candidates,
         prompts,
         usage_entries,
         validation_config,
+    )
+    print(
+        json.dumps(
+            {
+                "event": "listing_candidates_post_repair",
+                "task_id": task["id"],
+                "product_id": product["id"],
+                "validation": [
+                    validate_listing_candidate_sections(
+                        candidate,
+                        validation_config,
+                    )
+                    for candidate in candidates
+                ],
+            },
+            ensure_ascii=False,
+            default=str,
+        ),
+        flush=True,
     )
     finish_ai_listing_task(
         task["id"],

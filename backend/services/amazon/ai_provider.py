@@ -1,5 +1,6 @@
 import json
 import os
+import time
 from collections.abc import Callable
 from urllib import error as urllib_error
 from urllib import request as urllib_request
@@ -109,7 +110,7 @@ def generate_listing_outputs(
     timeout: int,
     usage_sink: list[dict] | None = None,
     api_key_provider: Callable[[], str] | None = None,
-    stage_validator: Callable[[str, str], bool] | None = None,
+    stage_validator: Callable[[str, str], bool | dict] | None = None,
     max_stage_attempts: int = 2,
 ) -> dict:
     if not api_key and api_key_provider is None:
@@ -118,6 +119,7 @@ def generate_listing_outputs(
     attempts_limit = max(1, int(max_stage_attempts or 1))
     conversation = []
     results = {}
+    request_number = 0
     for key in prompt_order:
         prompt = str(prompts.get(key) or "").strip()
         if not prompt:
@@ -126,6 +128,7 @@ def generate_listing_outputs(
         last_error = None
         accepted = False
         for attempt in range(1, attempts_limit + 1):
+            request_number += 1
             conversation.append({"role": "user", "content": prompt})
             current_api_key = (
                 api_key_provider() if api_key_provider is not None else api_key
@@ -134,6 +137,7 @@ def generate_listing_outputs(
                 conversation.pop()
                 raise AIProviderError("请先在“模型选择”中配置 API Key")
             try:
+                started_at = time.perf_counter()
                 answer = call_ai_chat(
                     conversation,
                     api_base=api_base,
@@ -146,6 +150,23 @@ def generate_listing_outputs(
                     usage_sink=usage_sink,
                 )
             except AIProviderError as exc:
+                print(
+                    json.dumps(
+                        {
+                            "event": "stage_request_failed",
+                            "request": request_number,
+                            "stage": key,
+                            "attempt": attempt,
+                            "max_attempts": attempts_limit,
+                            "duration_ms": round(
+                                (time.perf_counter() - started_at) * 1000
+                            ),
+                            "error": str(exc),
+                        },
+                        ensure_ascii=False,
+                    ),
+                    flush=True,
+                )
                 last_error = exc
                 del conversation[stage_history_length:]
                 if attempt < attempts_limit:
@@ -154,17 +175,86 @@ def generate_listing_outputs(
                     f"阶段 {key} 连续 {attempts_limit} 次请求失败：{exc}"
                 ) from exc
 
-            valid = stage_validator is None or stage_validator(key, answer)
+            duration_ms = round((time.perf_counter() - started_at) * 1000)
+            usage = usage_sink[-1] if usage_sink else None
+            validation = (
+                stage_validator(key, answer)
+                if stage_validator is not None
+                else {"valid": True, "issues": [], "details": {}}
+            )
+            if isinstance(validation, dict):
+                valid = bool(validation.get("valid"))
+                validation_details = validation
+            else:
+                valid = bool(validation)
+                validation_details = {
+                    "valid": valid,
+                    "issues": [] if valid else ["阶段校验未通过"],
+                    "details": {},
+                }
+            print(
+                json.dumps(
+                    {
+                        "event": "stage_response",
+                        "request": request_number,
+                        "stage": key,
+                        "attempt": attempt,
+                        "max_attempts": attempts_limit,
+                        "history_messages": len(conversation) - 1,
+                        "duration_ms": duration_ms,
+                        "answer_chars": len(answer),
+                        "answer_preview": answer[:300].replace("\n", "\\n"),
+                        "usage": usage,
+                        "validation": validation_details,
+                    },
+                    ensure_ascii=False,
+                    default=str,
+                ),
+                flush=True,
+            )
             if valid:
                 conversation.append({"role": "assistant", "content": answer})
                 results[key] = answer
                 accepted = True
+                print(
+                    json.dumps(
+                        {
+                            "event": "stage_accepted",
+                            "request": request_number,
+                            "stage": key,
+                            "attempt": attempt,
+                        },
+                        ensure_ascii=False,
+                    ),
+                    flush=True,
+                )
                 break
 
             last_error = AIProviderError(
                 f"阶段 {key} 第 {attempt} 次返回内容未通过校验"
             )
+            rolled_back_messages = len(conversation) - stage_history_length
             del conversation[stage_history_length:]
+            print(
+                json.dumps(
+                    {
+                        "event": "stage_retry",
+                        "request": request_number,
+                        "stage": key,
+                        "attempt": attempt,
+                        "next_attempt": attempt + 1
+                        if attempt < attempts_limit
+                        else None,
+                        "issues": validation_details.get("issues", []),
+                        "rollback_messages": rolled_back_messages,
+                    },
+                    ensure_ascii=False,
+                ),
+                flush=True,
+            )
+            if attempt >= attempts_limit:
+                del conversation[stage_history_length:]
+                break
 
         if not accepted:
             raise last_error or AIProviderError(f"阶段 {key} 未返回有效结果")
