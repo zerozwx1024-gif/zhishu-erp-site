@@ -26,9 +26,24 @@ const FALLBACK_AI_PROVIDER_CATALOG = [
   },
 ]
 const FALLBACK_AI_REASONING_EFFORTS = [
-  { value: 'low', label: '低', hint: '速度优先，推理开销最低' },
-  { value: 'medium', label: '中', hint: '速度与推理深度平衡' },
-  { value: 'high', label: '高', hint: '推理更深入，耗时与费用更高' },
+  {
+    value: 'low',
+    label: '低',
+    label_en: 'low',
+    hint: '速度优先，推理开销最低',
+  },
+  {
+    value: 'high',
+    label: '高',
+    label_en: 'high',
+    hint: '推理更深入，耗时与费用更高',
+  },
+  {
+    value: 'max',
+    label: '最高',
+    label_en: 'max',
+    hint: '使用最大推理强度',
+  },
 ]
 const FALLBACK_API_KEY_ROTATION_RULE =
   '所有 Worker 共享同一个进程级游标；每次调用 AI 接口前按保存顺序取下一个 Key，' +
@@ -38,6 +53,7 @@ const DEFAULT_AI_MODEL_CONFIG = {
   provider: 'deepseek',
   model: 'deepseek-flash',
   reasoning_effort: 'high',
+  extra_body: { thinking: { type: 'enabled' } },
   api_keys: [],
 }
 
@@ -88,13 +104,29 @@ const selectedProvider = computed(
     ) || aiProviderCatalog.value[0],
 )
 const availableModels = computed(() => selectedProvider.value?.models || [])
+const thinkingMode = computed({
+  get() {
+    return form.ai_model_config.extra_body?.thinking?.type === 'disabled'
+      ? 'disabled'
+      : 'enabled'
+  },
+  set(value) {
+    form.ai_model_config.extra_body = {
+      thinking: {
+        type: value === 'disabled' ? 'disabled' : 'enabled',
+      },
+    }
+  },
+})
+const thinkingEnabled = computed(() => thinkingMode.value === 'enabled')
 const apiKeyCount = computed(
   () =>
     form.ai_model_config.api_keys.filter((item) => String(item || '').trim())
       .length,
 )
 const TAB_DESCRIPTIONS = {
-  model: '配置 AI 厂商、模型与推理强度，并维护 Worker 轮询使用的多个 API Key。',
+  model:
+    '配置 AI 厂商、模型、思考模式和思考强度，并维护 Worker 轮询使用的多个 API Key。',
   composer:
     '展示四个生成阶段的 Prompt 编排；相邻规则自动合并，数据引用只读且可移动。',
   banned_words:
@@ -203,6 +235,20 @@ function normalizeAiModelConfig(value) {
     aiReasoningEffortOptions.value.find(
       (item) => item.value === source?.reasoning_effort,
     )?.value || DEFAULT_AI_MODEL_CONFIG.reasoning_effort
+  let extraBody =
+    source && Object.prototype.hasOwnProperty.call(source, 'extra_body')
+      ? source.extra_body
+      : DEFAULT_AI_MODEL_CONFIG.extra_body
+  if (typeof extraBody === 'string') {
+    try {
+      extraBody = JSON.parse(extraBody)
+    } catch {
+      extraBody = null
+    }
+  }
+  if (!extraBody || typeof extraBody !== 'object' || Array.isArray(extraBody)) {
+    extraBody = {}
+  }
   const apiKeys = Array.isArray(source?.api_keys)
     ? source.api_keys.map((item) => String(item || '').trim()).filter(Boolean)
     : []
@@ -210,6 +256,7 @@ function normalizeAiModelConfig(value) {
     provider: provider?.value || DEFAULT_AI_MODEL_CONFIG.provider,
     model: model?.value || DEFAULT_AI_MODEL_CONFIG.model,
     reasoning_effort: reasoningEffort,
+    extra_body: extraBody,
     api_keys: apiKeys,
   }
 }
@@ -336,7 +383,7 @@ function validateAiModelConfig() {
     return false
   }
   if (!form.ai_model_config.reasoning_effort) {
-    ElMessage.warning('请选择推理强度')
+    ElMessage.warning('请选择思考强度')
     return false
   }
   if (!cleanApiKeys().length) {
@@ -680,10 +727,6 @@ onMounted(loadConfig)
           <div class="model-config-intro">
             <div>
               <strong>AI Worker 模型配置</strong>
-              <p>
-                保存后立即用于新的 Listing 生成任务；服务重启后 Key
-                轮询游标从第一个重新开始。
-              </p>
             </div>
             <el-tag type="success" effect="plain">
               {{ apiKeyCount }} /
@@ -691,9 +734,12 @@ onMounted(loadConfig)
             </el-tag>
           </div>
 
-          <div class="model-config-grid">
-            <section class="model-config-section">
-              <label class="model-field-label">选择厂商</label>
+          <el-form
+            class="model-config-grid"
+            label-position="top"
+            @submit.prevent
+          >
+            <el-form-item label="厂商">
               <el-select
                 v-model="form.ai_model_config.provider"
                 class="model-full-control"
@@ -708,13 +754,9 @@ onMounted(loadConfig)
                   :value="provider.value"
                 />
               </el-select>
-              <p class="model-field-hint">
-                当前仅开放 DeepSeek，后续厂商会出现在这里。
-              </p>
-            </section>
+            </el-form-item>
 
-            <section class="model-config-section">
-              <label class="model-field-label">选择模型</label>
+            <el-form-item label="模型">
               <el-select
                 v-model="form.ai_model_config.model"
                 class="model-full-control"
@@ -728,16 +770,35 @@ onMounted(loadConfig)
                   :value="model.value"
                 />
               </el-select>
-              <p class="model-field-hint">下拉项只来自所选厂商的模型目录。</p>
-            </section>
+            </el-form-item>
 
-            <section class="model-config-section model-reasoning-field">
-              <label class="model-field-label">选择推理强度</label>
+            <el-form-item label="思考模式">
+              <el-radio-group
+                v-model="thinkingMode"
+                class="model-full-control thinking-mode-group"
+                :disabled="!canEdit"
+              >
+                <el-radio-button value="enabled">
+                  <span class="thinking-mode-option">
+                    <span>enabled</span>
+                    <small>开</small>
+                  </span>
+                </el-radio-button>
+                <el-radio-button value="disabled">
+                  <span class="thinking-mode-option">
+                    <span>disabled</span>
+                    <small>关</small>
+                  </span>
+                </el-radio-button>
+              </el-radio-group>
+            </el-form-item>
+
+            <el-form-item label="思考强度">
               <el-select
                 v-model="form.ai_model_config.reasoning_effort"
                 class="model-full-control"
-                placeholder="请选择推理强度"
-                :disabled="!canEdit"
+                placeholder="请选择思考强度"
+                :disabled="!canEdit || !thinkingEnabled"
               >
                 <el-option
                   v-for="effort in aiReasoningEffortOptions"
@@ -747,25 +808,15 @@ onMounted(loadConfig)
                 >
                   <div class="reasoning-option">
                     <span>{{ effort.label }}</span>
-                    <small>{{ effort.hint }}</small>
+                    <small>{{ effort.label_en || effort.value }}</small>
                   </div>
                 </el-option>
               </el-select>
-              <p class="model-field-hint">
-                推理强度会随每次 AI 请求发送给当前模型。
+              <p v-if="!thinkingEnabled" class="model-field-warning">
+                请先开启思考模式
               </p>
-            </section>
-
-            <section class="model-selection-summary">
-              <span>当前运行参数</span>
-              <strong>{{ selectedProvider?.label || '未选择厂商' }}</strong>
-              <code>{{ form.ai_model_config.model || '未选择模型' }}</code>
-              <code
-                >reasoning:
-                {{ form.ai_model_config.reasoning_effort || '未选择' }}</code
-              >
-            </section>
-          </div>
+            </el-form-item>
+          </el-form>
 
           <section class="api-key-panel">
             <div class="api-key-head">
@@ -1251,7 +1302,6 @@ onMounted(loadConfig)
 
 .model-config-intro p,
 .api-key-head p,
-.model-field-hint,
 .api-key-import-hint {
   margin: 0;
   color: #7a8699;
@@ -1262,58 +1312,25 @@ onMounted(loadConfig)
 .model-config-grid {
   display: grid;
   flex: 0 0 auto;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   gap: 12px;
 }
 
-.model-config-section,
-.model-selection-summary,
-.api-key-panel {
-  border: 1px solid #e6ebf2;
-  border-radius: 10px;
-  background: #fff;
-}
-
-.model-config-section {
-  display: flex;
+.model-config-grid :deep(.el-form-item) {
   min-width: 0;
-  flex-direction: column;
-  gap: 7px;
-  padding: 14px;
+  margin-bottom: 0;
 }
 
-.model-field-label {
+.model-config-grid :deep(.el-form-item__label) {
+  padding: 0 0 8px;
   color: #334155;
   font-size: 13px;
   font-weight: 600;
+  line-height: 1.4;
 }
 
 .model-full-control {
   width: 100%;
-}
-
-.model-selection-summary {
-  display: flex;
-  grid-column: 1 / -1;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 9px;
-  padding: 10px 14px;
-  background: #f8fafc;
-  color: #64748b;
-  font-size: 12px;
-}
-
-.model-selection-summary strong {
-  color: #0f172a;
-}
-
-.model-selection-summary code {
-  padding: 3px 7px;
-  border-radius: 5px;
-  background: #e2e8f0;
-  color: #334155;
-  font-family: Consolas, monospace;
 }
 
 .reasoning-option {
@@ -1325,7 +1342,39 @@ onMounted(loadConfig)
 
 .reasoning-option small {
   color: #94a3b8;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.thinking-mode-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.thinking-mode-group :deep(.el-radio-button),
+.thinking-mode-group :deep(.el-radio-button__inner) {
+  width: 100%;
+}
+
+.thinking-mode-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.thinking-mode-option small {
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.model-field-warning {
+  width: 100%;
+  margin: 5px 0 0;
+  color: #d97706;
   font-size: 11px;
+  line-height: 1.4;
 }
 
 .api-key-panel {
