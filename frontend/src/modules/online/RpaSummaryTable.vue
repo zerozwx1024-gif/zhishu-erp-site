@@ -1248,26 +1248,62 @@ onBeforeUnmount(() => {
   margin-bottom: var(--erp-space-3);
 }
 
+.rpa-edit-tabs :deep(.el-tabs__nav-wrap),
+.rpa-edit-tabs :deep(.el-tabs__nav-scroll) {
+  overflow: visible;
+}
+
+.rpa-edit-tabs :deep(.el-tabs__nav-wrap) {
+  padding: 0;
+}
+
+.rpa-edit-tabs :deep(.el-tabs__nav) {
+  display: grid;
+  float: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  transform: none !important;
+  white-space: normal;
+}
+
 .rpa-edit-tabs :deep(.el-tabs__nav-wrap::after) {
   height: 1px;
   background: var(--erp-color-border-soft);
 }
 
 .rpa-edit-tabs :deep(.el-tabs__item) {
-  height: 36px;
+  display: flex;
+  justify-content: flex-start;
+  height: 38px;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px solid var(--erp-color-border-soft);
+  border-radius: var(--erp-radius-sm);
+  background: #fff;
   color: var(--erp-color-text-secondary);
   font-size: var(--erp-font-size-sm);
   font-weight: var(--erp-font-weight-medium);
+  white-space: normal;
 }
 
 .rpa-edit-tabs :deep(.el-tabs__item.is-active) {
+  border-color: color-mix(
+    in srgb,
+    var(--erp-color-primary) 45%,
+    var(--erp-color-border-soft)
+  );
+  background: var(--erp-color-primary-soft);
   color: var(--erp-color-primary);
   font-weight: var(--erp-font-weight-semibold);
 }
 
 .rpa-edit-tabs :deep(.el-tabs__active-bar) {
-  height: 2px;
-  background: var(--erp-color-primary);
+  display: none;
+}
+
+.rpa-edit-tabs :deep(.el-tabs__nav-prev),
+.rpa-edit-tabs :deep(.el-tabs__nav-next) {
+  display: none;
 }
 
 .rpa-edit-tabs :deep(.el-tabs__content) {
