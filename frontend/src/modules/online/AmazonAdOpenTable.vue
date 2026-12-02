@@ -416,7 +416,7 @@ function resetFilters() {
           {{ row.id }}
         </template>
       </el-table-column>
-      <el-table-column label="导入日期" fixed="left">
+      <el-table-column label="导入日期" width="110" fixed="left">
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="formatDateOnly(row.date_time)"
@@ -425,42 +425,42 @@ function resetFilters() {
           />
         </template>
       </el-table-column>
-      <el-table-column label="MSKU" fixed="left">
+      <el-table-column label="MSKU" width="220" fixed="left">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.msku" :width="360" />
         </template>
       </el-table-column>
-      <el-table-column label="归属人" fixed="left">
+      <el-table-column label="归属人" width="110" fixed="left">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.owner_name" :width="220" />
         </template>
       </el-table-column>
-      <el-table-column label="部门">
+      <el-table-column label="部门" width="130">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.department" :width="220" />
         </template>
       </el-table-column>
-      <el-table-column label="组名" align="center">
+      <el-table-column label="组名" width="80" align="center">
         <template #default="{ row }">
           {{ row.group_name || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="店铺">
+      <el-table-column label="店铺" width="140">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.store" :width="300" />
         </template>
       </el-table-column>
-      <el-table-column label="国家">
+      <el-table-column label="国家" width="90">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.country" :width="180" />
         </template>
       </el-table-column>
-      <el-table-column label="站点" align="center">
+      <el-table-column label="站点" width="80" align="center">
         <template #default="{ row }">
           {{ row.site || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="ASIN">
+      <el-table-column label="ASIN" width="130">
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="resolveAdOpenAsin(row)"
@@ -469,7 +469,7 @@ function resetFilters() {
           />
         </template>
       </el-table-column>
-      <el-table-column label="产品中文名">
+      <el-table-column label="产品中文名" width="200">
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="row.chinese_keyword"
@@ -477,7 +477,7 @@ function resetFilters() {
           />
         </template>
       </el-table-column>
-      <el-table-column label="品牌">
+      <el-table-column label="品牌" width="120">
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="row.brand"
@@ -485,7 +485,7 @@ function resetFilters() {
           />
         </template>
       </el-table-column>
-      <el-table-column label="关键词">
+      <el-table-column label="关键词" width="320">
         <template #default="{ row }">
           <button
             v-if="canManageOnline"

@@ -474,47 +474,47 @@ onBeforeUnmount(() => {
           {{ row.id }}
         </template>
       </el-table-column>
-      <el-table-column label="导入日期" fixed="left">
+      <el-table-column label="导入日期" width="110" fixed="left">
         <template #default="{ row }">
           {{ formatDateOnly(row.date_time) || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="MSKU" fixed="left">
+      <el-table-column label="MSKU" width="220" fixed="left">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.msku" :width="360" />
         </template>
       </el-table-column>
-      <el-table-column label="归属人" fixed="left">
+      <el-table-column label="归属人" width="110" fixed="left">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.owner_name" :width="220" />
         </template>
       </el-table-column>
-      <el-table-column label="部门">
+      <el-table-column label="部门" width="130">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.department" :width="220" />
         </template>
       </el-table-column>
-      <el-table-column label="组名" align="center">
+      <el-table-column label="组名" width="80" align="center">
         <template #default="{ row }">
           {{ row.group_name || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="店铺">
+      <el-table-column label="店铺" width="140">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.store" :width="300" />
         </template>
       </el-table-column>
-      <el-table-column label="国家">
+      <el-table-column label="国家" width="90">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.country" :width="180" />
         </template>
       </el-table-column>
-      <el-table-column label="站点" align="center">
+      <el-table-column label="站点" width="80" align="center">
         <template #default="{ row }">
           {{ row.site || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="英文核心关键词">
+      <el-table-column label="英文核心关键词" width="220">
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="row.english_keyword"
@@ -522,12 +522,12 @@ onBeforeUnmount(() => {
           />
         </template>
       </el-table-column>
-      <el-table-column label="新/老品">
+      <el-table-column label="新/老品" width="90">
         <template #default="{ row }">
           {{ row.product_type || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="ASIN">
+      <el-table-column label="ASIN" width="130">
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="row.restock_test_asin"
@@ -536,7 +536,7 @@ onBeforeUnmount(() => {
           />
         </template>
       </el-table-column>
-      <el-table-column label="原链接网址">
+      <el-table-column label="原链接网址" width="360">
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="originalLinkOf(row)"
@@ -546,7 +546,7 @@ onBeforeUnmount(() => {
           />
         </template>
       </el-table-column>
-      <el-table-column label="原链接抓取">
+      <el-table-column label="原链接抓取" width="130">
         <template #default="{ row }">
           <el-tag
             :type="onlineStatusMeta(row.image_scrape_status).type"
@@ -556,7 +556,7 @@ onBeforeUnmount(() => {
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="视频链接">
+      <el-table-column label="视频链接" width="320">
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="row.m3u8_url"
@@ -566,7 +566,7 @@ onBeforeUnmount(() => {
           />
         </template>
       </el-table-column>
-      <el-table-column label="发补货结果">
+      <el-table-column label="发补货结果" width="130">
         <template #default="{ row }">
           <el-tag
             :type="
@@ -582,7 +582,7 @@ onBeforeUnmount(() => {
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="自动开启条件">
+      <el-table-column label="自动开启条件" width="300">
         <template #default="{ row }">
           <div class="upload-video-condition">
             <el-tag
@@ -612,7 +612,7 @@ onBeforeUnmount(() => {
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="上传视频开关" align="center">
+      <el-table-column label="上传视频开关" width="140" align="center">
         <template #default="{ row }">
           <el-switch
             :model-value="row.upload_video === '开'"
@@ -629,7 +629,7 @@ onBeforeUnmount(() => {
           />
         </template>
       </el-table-column>
-      <el-table-column label="上传结果">
+      <el-table-column label="上传结果" width="140">
         <template #default="{ row }">
           <div class="upload-video-record-cell">
             <el-tag
@@ -648,7 +648,7 @@ onBeforeUnmount(() => {
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="重新上传" align="center">
+      <el-table-column label="重新上传" width="110" align="center">
         <template #default="{ row }">
           <el-tooltip
             :content="resetUploadVideoBlockedReason(row)"

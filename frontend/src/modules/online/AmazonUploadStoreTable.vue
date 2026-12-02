@@ -731,7 +731,7 @@ const pagedRows = computed(() => props.products);
           {{ row.id }}
         </template>
       </el-table-column>
-      <el-table-column label="导入日期" fixed="left">
+      <el-table-column label="导入日期" width="110" fixed="left">
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="formatDateOnly(row.date_time)"
@@ -739,7 +739,7 @@ const pagedRows = computed(() => props.products);
           />
         </template>
       </el-table-column>
-      <el-table-column label="MSKU" fixed="left">
+      <el-table-column label="MSKU" width="220" fixed="left">
         <template #default="{ row }">
           <div class="import-status-msku-cell">
             <AmazonUploadStoreCell
@@ -759,47 +759,47 @@ const pagedRows = computed(() => props.products);
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="归属人" fixed="left">
+      <el-table-column label="归属人" width="110" fixed="left">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.owner_name" :width="220" />
         </template>
       </el-table-column>
-      <el-table-column label="部门">
+      <el-table-column label="部门" width="130">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.department" :width="220" />
         </template>
       </el-table-column>
-      <el-table-column label="组名" align="center">
+      <el-table-column label="组名" width="80" align="center">
         <template #default="{ row }">
           {{ row.group_name || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="店铺">
+      <el-table-column label="店铺" width="140">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.store" :width="300" />
         </template>
       </el-table-column>
-      <el-table-column label="国家">
+      <el-table-column label="国家" width="90">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.country" :width="180" />
         </template>
       </el-table-column>
-      <el-table-column label="站点" align="center">
+      <el-table-column label="站点" width="80" align="center">
         <template #default="{ row }">
           {{ row.site || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="货币" align="center">
+      <el-table-column label="货币" width="80" align="center">
         <template #default="{ row }">
           {{ currencyOf(row) || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="品牌">
+      <el-table-column label="品牌" width="120">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.brand" :width="260" />
         </template>
       </el-table-column>
-      <el-table-column label="标题">
+      <el-table-column label="标题" width="360">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="titleOf(row)" :width="560" />
         </template>
@@ -808,47 +808,48 @@ const pagedRows = computed(() => props.products);
         v-for="index in 5"
         :key="`bullet-${index}`"
         :label="`五点${index}`"
+        width="320"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="bulletOf(row, index - 1)" :width="560" />
         </template>
       </el-table-column>
-      <el-table-column label="详情页">
+      <el-table-column label="详情页" width="120">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="detailHtml(row)" :width="640" mono />
         </template>
       </el-table-column>
-      <el-table-column label="ST词">
+      <el-table-column label="ST词" width="260">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="stWordsOf(row)" :width="560" />
         </template>
       </el-table-column>
-      <el-table-column label="类目节点">
+      <el-table-column label="类目节点" width="160">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.category_node" :width="300" />
         </template>
       </el-table-column>
-      <el-table-column label="售价" align="right">
+      <el-table-column label="售价" width="100" align="right">
         <template #default="{ row }">
           {{ priceOf(row) || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="长(cm)" align="right">
+      <el-table-column label="长(cm)" width="100" align="right">
         <template #default="{ row }">
           {{ row.length_cm ?? "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="宽(cm)" align="right">
+      <el-table-column label="宽(cm)" width="100" align="right">
         <template #default="{ row }">
           {{ row.width_cm ?? "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="高(cm)" align="right">
+      <el-table-column label="高(cm)" width="100" align="right">
         <template #default="{ row }">
           {{ row.height_cm ?? "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="重量(g)" align="right">
+      <el-table-column label="重量(g)" width="110" align="right">
         <template #default="{ row }">
           {{ row.weight_g ?? "-" }}
         </template>
@@ -857,6 +858,7 @@ const pagedRows = computed(() => props.products);
         v-for="index in 9"
         :key="`image-${index}`"
         :label="`图片链接${index}`"
+        width="320"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell
@@ -867,7 +869,7 @@ const pagedRows = computed(() => props.products);
           />
         </template>
       </el-table-column>
-      <el-table-column label="新/老品" align="center">
+      <el-table-column label="新/老品" width="90" align="center">
         <template #default="{ row }">
           {{ row.product_type || "-" }}
         </template>
@@ -875,6 +877,7 @@ const pagedRows = computed(() => props.products);
       <el-table-column
         v-if="canManageOnline"
         label="上传开关"
+        width="120"
         align="center"
       >
         <template #default="{ row }">
@@ -900,6 +903,7 @@ const pagedRows = computed(() => props.products);
       <el-table-column
         v-if="canManageOnline"
         label="数据调整"
+        width="110"
         align="center"
       >
         <template #default="{ row }">
@@ -913,7 +917,7 @@ const pagedRows = computed(() => props.products);
           </el-button>
         </template>
       </el-table-column>
-      <el-table-column label="图片抓取" align="center">
+      <el-table-column label="图片抓取" width="120" align="center">
         <template #default="{ row }">
           <span class="table-status-cell">
             <el-tag :type="imageScrapeMeta(row).type" effect="plain">
@@ -922,7 +926,7 @@ const pagedRows = computed(() => props.products);
           </span>
         </template>
       </el-table-column>
-      <el-table-column label="图片抓取失败原因">
+      <el-table-column label="图片抓取失败原因" width="300">
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="row.image_scrape_status === 'failed' ? row.image_scrape_error : ''"
@@ -930,7 +934,7 @@ const pagedRows = computed(() => props.products);
           />
         </template>
       </el-table-column>
-      <el-table-column label="上传条件">
+      <el-table-column label="上传条件" width="300">
         <template #default="{ row }">
           <div class="upload-store-eligibility-cell">
             <span
@@ -948,7 +952,7 @@ const pagedRows = computed(() => props.products);
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="上传文件">
+      <el-table-column label="上传文件" width="240">
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="row.upload_file_name"
@@ -957,7 +961,7 @@ const pagedRows = computed(() => props.products);
           />
         </template>
       </el-table-column>
-      <el-table-column label="上传结果">
+      <el-table-column label="上传结果" width="140">
         <template #default="{ row }">
           <div class="upload-store-record-cell">
             <el-tag :type="uploadRecordMeta(row).type" effect="plain">
@@ -973,7 +977,7 @@ const pagedRows = computed(() => props.products);
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="重新上传" align="center">
+      <el-table-column label="重新上传" width="110" align="center">
         <template #default="{ row }">
           <el-tooltip :content="resetUploadBlockedReason(row)" placement="top">
             <span>

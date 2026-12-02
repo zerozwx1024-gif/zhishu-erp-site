@@ -362,47 +362,47 @@ onBeforeUnmount(() => {
           {{ row.id }}
         </template>
       </el-table-column>
-      <el-table-column label="导入日期" fixed="left">
+      <el-table-column label="导入日期" width="110" fixed="left">
         <template #default="{ row }">
           {{ formatDateOnly(row.date_time) || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="MSKU" fixed="left">
+      <el-table-column label="MSKU" width="220" fixed="left">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.msku" :width="360" />
         </template>
       </el-table-column>
-      <el-table-column label="归属人" fixed="left">
+      <el-table-column label="归属人" width="110" fixed="left">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.owner_name" :width="220" />
         </template>
       </el-table-column>
-      <el-table-column label="部门">
+      <el-table-column label="部门" width="130">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.department" :width="220" />
         </template>
       </el-table-column>
-      <el-table-column label="组名" align="center">
+      <el-table-column label="组名" width="80" align="center">
         <template #default="{ row }">
           {{ row.group_name || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="店铺">
+      <el-table-column label="店铺" width="140">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.store" :width="300" />
         </template>
       </el-table-column>
-      <el-table-column label="国家">
+      <el-table-column label="国家" width="90">
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.country" :width="180" />
         </template>
       </el-table-column>
-      <el-table-column label="站点" align="center">
+      <el-table-column label="站点" width="80" align="center">
         <template #default="{ row }">
           {{ row.site || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="ASIN">
+      <el-table-column label="ASIN" width="130">
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="row.restock_test_asin"
@@ -411,7 +411,7 @@ onBeforeUnmount(() => {
           />
         </template>
       </el-table-column>
-      <el-table-column label="FNSKU">
+      <el-table-column label="FNSKU" width="150">
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="row.restock_test_fnsku"
@@ -420,7 +420,7 @@ onBeforeUnmount(() => {
           />
         </template>
       </el-table-column>
-      <el-table-column label="仓储类型">
+      <el-table-column label="仓储类型" width="130">
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="row.restock_test_storage_type"
@@ -428,7 +428,7 @@ onBeforeUnmount(() => {
           />
         </template>
       </el-table-column>
-      <el-table-column label="发补货开关" align="center">
+      <el-table-column label="发补货开关" width="130" align="center">
         <template #default="{ row }">
           <el-switch
             :model-value="row.restock_test === '开'"
@@ -440,7 +440,7 @@ onBeforeUnmount(() => {
           />
         </template>
       </el-table-column>
-      <el-table-column label="发补货进度" align="center">
+      <el-table-column label="发补货进度" width="180" align="center">
         <template #default="{ row }">
           <span class="table-status-cell">
             <el-tag :type="restockCondition(row).type" effect="plain">
@@ -449,12 +449,12 @@ onBeforeUnmount(() => {
           </span>
         </template>
       </el-table-column>
-      <el-table-column label="链接状态" align="center">
+      <el-table-column label="链接状态" width="110" align="center">
         <template #default="{ row }">
           {{ restockLinkStatusText(row.restock_test_link_status) || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="发补货结果">
+      <el-table-column label="发补货结果" width="130">
         <template #default="{ row }">
           <div class="restock-test-record-cell">
             <el-tag
@@ -475,7 +475,7 @@ onBeforeUnmount(() => {
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="失败原因">
+      <el-table-column label="失败原因" width="320">
         <template #default="{ row }">
           <span
             v-if="cellText(row.restock_test_error)"
@@ -486,12 +486,12 @@ onBeforeUnmount(() => {
           <span v-else class="restock-test-empty">-</span>
         </template>
       </el-table-column>
-      <el-table-column label="测试次数" align="center">
+      <el-table-column label="测试次数" width="100" align="center">
         <template #default="{ row }">
           {{ row.restock_test_count || 0 }}
         </template>
       </el-table-column>
-      <el-table-column label="重新测试" align="center">
+      <el-table-column label="重新测试" width="110" align="center">
         <template #default="{ row }">
           <el-tooltip
             :content="

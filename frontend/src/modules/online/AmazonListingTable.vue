@@ -192,13 +192,13 @@ onDeactivated(() => {
 });
 
 const productAttributeColumns = [
-  { prop: "quantity", label: "数量", align: "center" },
-  { prop: "color", label: "颜色" },
-  { prop: "capacity", label: "容量" },
-  { prop: "size", label: "尺寸" },
-  { prop: "product_weight", label: "产品重量" },
-  { prop: "power", label: "功率" },
-  { prop: "other", label: "其他" },
+  { prop: "quantity", label: "数量", align: "center", width: 100 },
+  { prop: "color", label: "颜色", width: 110 },
+  { prop: "capacity", label: "容量", width: 110 },
+  { prop: "size", label: "尺寸", width: 110 },
+  { prop: "product_weight", label: "产品重量", width: 120 },
+  { prop: "power", label: "功率", width: 110 },
+  { prop: "other", label: "其他", width: 220 },
 ];
 
 const tableRows = computed(() =>
@@ -1453,6 +1453,7 @@ async function applyListingSelection() {
       />
       <el-table-column
         label="导入日期"
+        width="110"
         fixed="left"
         align="center"
       >
@@ -1460,7 +1461,7 @@ async function applyListingSelection() {
           {{ formatDateOnly(row.date_time) || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="MSKU" fixed="left">
+      <el-table-column label="MSKU" width="220" fixed="left">
         <template #default="{ row }">
           <div class="import-status-msku-cell">
             <span class="import-status-msku-text">
@@ -1481,47 +1482,57 @@ async function applyListingSelection() {
       <el-table-column
         prop="owner_name"
         label="归属人"
+        width="110"
         fixed="left"
       />
       <el-table-column
         prop="department"
         label="部门"
+        width="130"
       />
       <el-table-column
         prop="group_name"
         label="组名"
+        width="80"
         align="center"
       />
       <el-table-column
         prop="store"
         label="店铺"
+        width="140"
       />
       <el-table-column
         prop="country"
         label="国家"
+        width="90"
         align="center"
       />
       <el-table-column
         prop="site"
         label="站点"
+        width="80"
         align="center"
       />
       <el-table-column
         prop="product_type"
         label="新/老品"
+        width="90"
         align="center"
       />
       <el-table-column
         prop="chinese_keyword"
         label="中文核心关键词"
+        width="170"
       />
       <el-table-column
         prop="english_keyword"
         label="英文核心关键词"
+        width="220"
       />
       <el-table-column
         prop="brand"
         label="品牌"
+        width="120"
       />
       <el-table-column
         v-for="attribute in productAttributeColumns"
@@ -1529,6 +1540,7 @@ async function applyListingSelection() {
         :prop="attribute.prop"
         :label="attribute.label"
         :align="attribute.align"
+        :width="attribute.width"
       >
         <template #default="{ row }">
           {{ row[attribute.prop] ?? "" }}
@@ -1537,6 +1549,7 @@ async function applyListingSelection() {
       <el-table-column
         prop="ai_listing"
         label="生成开关"
+        width="150"
         align="center"
       >
         <template #default="{ row }">
@@ -1566,6 +1579,7 @@ async function applyListingSelection() {
       <el-table-column
         prop="sample_scrape_status"
         label="样本抓取"
+        width="120"
         align="center"
       >
         <template #default="{ row }">
@@ -1583,6 +1597,7 @@ async function applyListingSelection() {
       <el-table-column
         v-if="canViewSample"
         label="样本预览"
+        width="300"
       >
         <template #default="{ row }">
           <el-popover
@@ -1722,6 +1737,7 @@ async function applyListingSelection() {
       <el-table-column
         v-if="canManageOnline && canViewSample"
         label="样本来源调整"
+        width="180"
         align="center"
       >
         <template #default="{ row }">
@@ -1741,6 +1757,7 @@ async function applyListingSelection() {
 
       <el-table-column
         label="判断说明"
+        width="320"
       >
         <template #default="{ row }">
           <span
@@ -1756,6 +1773,7 @@ async function applyListingSelection() {
       <el-table-column
         v-if="canViewPrompt"
         label="Prompt预览"
+        width="120"
         align="center"
       >
         <template #default="{ row }">
@@ -1802,7 +1820,7 @@ async function applyListingSelection() {
           </el-popover>
         </template>
       </el-table-column>
-      <el-table-column label="AI生成结果" align="center">
+      <el-table-column label="AI生成结果" width="130" align="center">
         <template #default="{ row }">
           <span class="table-status-cell">
             <el-tag :type="generationStatusMeta(row).type" effect="plain">
@@ -1814,6 +1832,7 @@ async function applyListingSelection() {
       <el-table-column
         v-if="canViewListing"
         label="结果选择"
+        width="120"
         align="center"
       >
         <template #default="{ row }">
@@ -1834,6 +1853,7 @@ async function applyListingSelection() {
       <el-table-column
         v-if="canViewListing"
         label="结果预览"
+        width="360"
       >
         <template #default="{ row }">
           <el-popover
@@ -1927,6 +1947,7 @@ async function applyListingSelection() {
       <el-table-column
         v-if="canViewListing"
         label="确认结果"
+        width="130"
         align="center"
       >
         <template #default="{ row }">
