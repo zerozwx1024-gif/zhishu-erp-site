@@ -21,8 +21,8 @@ const FALLBACK_AI_PROVIDER_CATALOG = [
     value: 'deepseek',
     label: 'DeepSeek',
     models: [
-      { value: 'deepseek-flash', label: 'DeepSeek Flash' },
-      { value: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro' },
+      { value: 'deepseek-flash', label: 'deepseek-flash' },
+      { value: 'deepseek-v4-pro', label: 'deepseek-v4-pro' },
     ],
   },
 ]

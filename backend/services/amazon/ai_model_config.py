@@ -18,11 +18,11 @@ AI_PROVIDER_CATALOG = (
         "models": (
             {
                 "value": "deepseek-flash",
-                "label": "DeepSeek Flash",
+                "label": "deepseek-flash",
             },
             {
                 "value": "deepseek-v4-pro",
-                "label": "DeepSeek V4 Pro",
+                "label": "deepseek-v4-pro",
             },
         ),
     },
