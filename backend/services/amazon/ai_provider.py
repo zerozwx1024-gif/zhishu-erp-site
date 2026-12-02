@@ -1,4 +1,5 @@
 import json
+from collections.abc import Callable
 from urllib import error as urllib_error
 from urllib import request as urllib_request
 
@@ -13,6 +14,7 @@ def call_ai_chat(
     api_base: str,
     api_key: str,
     model: str,
+    reasoning_effort: str = "",
     proxy_url: str,
     timeout: int,
     usage_sink: list[dict] | None = None,
@@ -25,9 +27,13 @@ def call_ai_chat(
     payload = {
         "model": model,
         "messages": messages,
+        "stream": False,
         "temperature": 0.7,
         "max_tokens": 2500,
     }
+    if reasoning_effort in {"low", "medium", "high"}:
+        payload["reasoning_effort"] = reasoning_effort
+        payload["thinking"] = {"type": "enabled"}
     headers = {
         "Content-Type": "application/json",
         "Accept": "application/json",
@@ -83,12 +89,14 @@ def generate_listing_outputs(
     api_base: str,
     api_key: str,
     model: str,
+    reasoning_effort: str = "",
     proxy_url: str,
     timeout: int,
     usage_sink: list[dict] | None = None,
+    api_key_provider: Callable[[], str] | None = None,
 ) -> dict:
-    if not api_key and "api.openai.com" in api_base:
-        raise AIProviderError("请先在 backend/.env 配置 AI_API_KEY")
+    if not api_key and api_key_provider is None:
+        raise AIProviderError("请先在“模型选择”中配置 API Key")
 
     conversation = []
     system_prompt = str(prompts.get("system") or "").strip()
@@ -100,11 +108,17 @@ def generate_listing_outputs(
         if not prompt:
             raise ValueError(f"缺少 Prompt：{key}")
         conversation.append({"role": "user", "content": prompt})
+        current_api_key = (
+            api_key_provider() if api_key_provider is not None else api_key
+        )
+        if not current_api_key:
+            raise AIProviderError("请先在“模型选择”中配置 API Key")
         answer = call_ai_chat(
             conversation,
             api_base=api_base,
-            api_key=api_key,
+            api_key=current_api_key,
             model=model,
+            reasoning_effort=reasoning_effort,
             proxy_url=proxy_url,
             timeout=timeout,
             usage_sink=usage_sink,

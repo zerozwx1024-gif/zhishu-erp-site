@@ -16,7 +16,33 @@ const FALLBACK_STAGES = [
   { key: 'keywords', label: '关键词生成', role: 'user' },
 ]
 
-const activeTab = ref('composer')
+const FALLBACK_AI_PROVIDER_CATALOG = [
+  {
+    value: 'deepseek',
+    label: 'DeepSeek',
+    models: [
+      { value: 'deepseek-flash', label: 'DeepSeek Flash' },
+      { value: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro' },
+    ],
+  },
+]
+const FALLBACK_AI_REASONING_EFFORTS = [
+  { value: 'low', label: '低', hint: '速度优先，推理开销最低' },
+  { value: 'medium', label: '中', hint: '速度与推理深度平衡' },
+  { value: 'high', label: '高', hint: '推理更深入，耗时与费用更高' },
+]
+const FALLBACK_API_KEY_ROTATION_RULE =
+  '所有 Worker 共享同一个进程级游标；每次调用 AI 接口前按保存顺序取下一个 Key，' +
+  '使用后游标后移，最后一个之后回到第一个。Key 列表或顺序变化后，下一条请求' +
+  '从第一个 Key 重新开始。'
+const DEFAULT_AI_MODEL_CONFIG = {
+  provider: 'deepseek',
+  model: 'deepseek-flash',
+  reasoning_effort: 'high',
+  api_keys: [],
+}
+
+const activeTab = ref('model')
 const activeStage = ref('system')
 const previewMode = ref('stages')
 const loading = ref(false)
@@ -27,16 +53,21 @@ const form = reactive({
   banned_words: '',
   banned_brands: '',
   listing_prompt_schema: null,
+  ai_model_config: clone(DEFAULT_AI_MODEL_CONFIG),
 })
 const baseline = ref('')
 const meta = reactive({
   banned_words: { updated_by: '', updated_at: '' },
   banned_brands: { updated_by: '', updated_at: '' },
   listing_prompt_schema: { updated_by: '', updated_at: '' },
+  ai_model_config: { updated_by: '', updated_at: '' },
 })
 const stageMeta = ref(FALLBACK_STAGES)
 const blockCatalog = ref({})
 const tokenCatalog = ref([])
+const aiProviderCatalog = ref(FALLBACK_AI_PROVIDER_CATALOG)
+const aiReasoningEffortOptions = ref(FALLBACK_AI_REASONING_EFFORTS)
+const apiKeyRotationRule = ref(FALLBACK_API_KEY_ROTATION_RULE)
 const previewProducts = ref([])
 const previewProductId = ref('')
 const previewStages = ref([])
@@ -47,6 +78,8 @@ const canEdit = ref(true)
 const editingBlock = ref(null)
 const editingContent = ref('')
 const editingVisible = ref(false)
+const apiKeyImportVisible = ref(false)
+const apiKeyImportText = ref('')
 const dragIndex = ref(-1)
 const dragOverIndex = ref(-1)
 let previewTimer = null
@@ -56,13 +89,24 @@ const counts = computed(() => ({
   banned_words: countLines(form.banned_words),
   banned_brands: countLines(form.banned_brands),
 }))
+const selectedProvider = computed(
+  () =>
+    aiProviderCatalog.value.find(
+      (item) => item.value === form.ai_model_config.provider,
+    ) || aiProviderCatalog.value[0],
+)
+const availableModels = computed(() => selectedProvider.value?.models || [])
+const apiKeyCount = computed(
+  () => form.ai_model_config.api_keys.filter((item) => String(item || '').trim()).length,
+)
 const TAB_DESCRIPTIONS = {
+  model: '配置 AI 厂商、模型与推理强度，并维护 Worker 轮询使用的多个 API Key。',
   composer: '完整展示五段 Prompt 的组合方式，规则可编辑，数据引用只读且可移动。',
   banned_words: '维护所有商品共用的违禁词清单。每行填写一个违禁词，保存后立即用于新建 AI Listing 任务。',
   banned_brands: '维护所有商品共用的违禁品牌清单。每行填写一个违禁品牌，保存后立即用于新建 AI Listing 任务。',
 }
 const activeTabDescription = computed(
-  () => TAB_DESCRIPTIONS[activeTab.value] || TAB_DESCRIPTIONS.composer,
+  () => TAB_DESCRIPTIONS[activeTab.value] || TAB_DESCRIPTIONS.model,
 )
 const currentStageMeta = computed(
   () =>
@@ -104,11 +148,52 @@ function normalizeSchema(value) {
   return value
 }
 
+function normalizeAiModelConfig(value) {
+  let source = value
+  if (typeof value === 'string') {
+    try {
+      source = JSON.parse(value)
+    } catch {
+      source = null
+    }
+  }
+  const provider =
+    aiProviderCatalog.value.find(
+      (item) => item.value === source?.provider,
+    ) || aiProviderCatalog.value[0]
+  const models = provider?.models || []
+  const model =
+    models.find((item) => item.value === source?.model) ||
+    models[0]
+  const reasoningEffort =
+    aiReasoningEffortOptions.value.find(
+      (item) => item.value === source?.reasoning_effort,
+    )?.value || DEFAULT_AI_MODEL_CONFIG.reasoning_effort
+  const apiKeys = Array.isArray(source?.api_keys)
+    ? source.api_keys.map((item) => String(item || '').trim()).filter(Boolean)
+    : []
+  return {
+    provider: provider?.value || DEFAULT_AI_MODEL_CONFIG.provider,
+    model: model?.value || DEFAULT_AI_MODEL_CONFIG.model,
+    reasoning_effort: reasoningEffort,
+    api_keys: apiKeys,
+  }
+}
+
+function promptStateSnapshot() {
+  return JSON.stringify({
+    banned_words: form.banned_words,
+    banned_brands: form.banned_brands,
+    listing_prompt_schema: form.listing_prompt_schema,
+  })
+}
+
 function stateSnapshot() {
   return JSON.stringify({
     banned_words: form.banned_words,
     banned_brands: form.banned_brands,
     listing_prompt_schema: form.listing_prompt_schema,
+    ai_model_config: form.ai_model_config,
   })
 }
 
@@ -138,14 +223,30 @@ function stageCount(stageKey) {
 function applySnapshot(data) {
   const nextDefault = clone(data?.default_listing_prompt_schema || null)
   if (nextDefault) defaultSchema.value = nextDefault
+  aiProviderCatalog.value = data?.ai_provider_catalog?.length
+    ? data.ai_provider_catalog
+    : FALLBACK_AI_PROVIDER_CATALOG
+  aiReasoningEffortOptions.value = data?.ai_reasoning_effort_options?.length
+    ? data.ai_reasoning_effort_options
+    : FALLBACK_AI_REASONING_EFFORTS
+  apiKeyRotationRule.value =
+    data?.ai_api_key_rotation_rule || FALLBACK_API_KEY_ROTATION_RULE
   form.banned_words = String(data?.banned_words?.value || '')
   form.banned_brands = String(data?.banned_brands?.value || '')
+  form.ai_model_config = normalizeAiModelConfig(
+    data?.ai_model_config?.value || DEFAULT_AI_MODEL_CONFIG,
+  )
   form.listing_prompt_schema = clone(
     normalizeSchema(data?.listing_prompt_schema?.value) ||
       defaultSchema.value ||
       null,
   )
-  for (const key of ['banned_words', 'banned_brands', 'listing_prompt_schema']) {
+  for (const key of [
+    'banned_words',
+    'banned_brands',
+    'listing_prompt_schema',
+    'ai_model_config',
+  ]) {
     const item = data?.[key] || {}
     meta[key] = {
       updated_by: item.updated_by || '',
@@ -180,24 +281,116 @@ async function loadConfig() {
   }
 }
 
+function cleanApiKeys() {
+  return [
+    ...new Set(
+      form.ai_model_config.api_keys
+        .map((item) => String(item || '').trim())
+        .filter(Boolean),
+    ),
+  ]
+}
+
+function validateAiModelConfig() {
+  if (!form.ai_model_config.provider) {
+    ElMessage.warning('请选择 AI 厂商')
+    return false
+  }
+  if (!availableModels.value.some((item) => item.value === form.ai_model_config.model)) {
+    ElMessage.warning('请选择当前厂商支持的模型')
+    return false
+  }
+  if (!form.ai_model_config.reasoning_effort) {
+    ElMessage.warning('请选择推理强度')
+    return false
+  }
+  if (!cleanApiKeys().length) {
+    ElMessage.warning('请至少填写一个 API Key')
+    return false
+  }
+  return true
+}
+
 async function saveConfig() {
   if (!isDirty.value || saving.value) return
+  if (!validateAiModelConfig()) return
+  form.ai_model_config.api_keys = cleanApiKeys()
   saving.value = true
   try {
     const { data } = await saveAiPromptConfig({
       banned_words: form.banned_words,
       banned_brands: form.banned_brands,
       listing_prompt_schema: form.listing_prompt_schema,
+      ai_model_config: form.ai_model_config,
     })
     applySnapshot(data)
-    ElMessage.success('Prompt 配置已保存')
+    ElMessage.success('AI 模型与 Prompt 配置已保存')
   } catch (error) {
     ElMessage.error(
-      error.response?.data?.detail || error.message || '保存 Prompt 配置失败',
+      error.response?.data?.detail || error.message || '保存配置失败',
     )
   } finally {
     saving.value = false
   }
+}
+
+function onProviderChange() {
+  if (!availableModels.value.some((item) => item.value === form.ai_model_config.model)) {
+    form.ai_model_config.model = availableModels.value[0]?.value || ''
+  }
+}
+
+function addApiKey() {
+  form.ai_model_config.api_keys.push('')
+}
+
+function removeApiKey(index) {
+  form.ai_model_config.api_keys.splice(index, 1)
+}
+
+function openApiKeyImport() {
+  apiKeyImportText.value = ''
+  apiKeyImportVisible.value = true
+}
+
+async function loadApiKeyFile(uploadFile) {
+  const file = uploadFile?.raw
+  if (!file) return
+  try {
+    apiKeyImportText.value = await file.text()
+    ElMessage.success(`已读取 ${file.name}`)
+  } catch {
+    ElMessage.error('读取 API Key 文件失败')
+  }
+}
+
+function importApiKeys() {
+  const incoming = apiKeyImportText.value
+    .split(/[\r\n,]+/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+  if (!incoming.length) {
+    ElMessage.warning('请至少粘贴一个 API Key')
+    return
+  }
+  const next = new Set(
+    form.ai_model_config.api_keys
+      .map((item) => String(item || '').trim())
+      .filter(Boolean),
+  )
+  let added = 0
+  for (const key of incoming) {
+    if (next.has(key)) continue
+    next.add(key)
+    added += 1
+  }
+  form.ai_model_config.api_keys = [...next]
+  apiKeyImportVisible.value = false
+  ElMessage.success(
+    added
+      ? `已导入 ${added} 个 API Key`
+      : '没有新增 API Key，列表中的 Key 已存在',
+  )
 }
 
 function schedulePreview(delay = 350) {
@@ -416,7 +609,7 @@ function previewSegmentClass(segment) {
   }
 }
 
-watch(stateSnapshot, () => schedulePreview())
+watch(promptStateSnapshot, () => schedulePreview())
 watch(previewProductId, () => schedulePreview(0))
 onMounted(loadConfig)
 onBeforeUnmount(() => window.clearTimeout(previewTimer))
@@ -445,13 +638,183 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
     </header>
 
     <el-alert
-      title="拥有 Prompt 管理权限的账号可修改；规则保存后立即用于所有新建 AI Listing 任务，历史生成结果不会重算。"
+      title="拥有 Prompt 管理权限的账号可修改；模型、Key 与 Prompt 规则保存后立即用于所有新建 AI Listing 任务，历史生成结果不会重算。"
       type="warning"
       :closable="false"
       show-icon
     />
 
     <el-tabs v-model="activeTab" class="prompt-config-tabs">
+      <el-tab-pane label="模型选择" name="model">
+        <div class="model-config-pane">
+          <div class="model-config-intro">
+            <div>
+              <strong>AI Worker 模型配置</strong>
+              <p>保存后立即用于新的 Listing 生成任务；服务重启后 Key 轮询游标从第一个重新开始。</p>
+            </div>
+            <el-tag type="success" effect="plain">
+              {{ apiKeyCount }} / {{ form.ai_model_config.api_keys.length }} 个有效 Key
+            </el-tag>
+          </div>
+
+          <div class="model-config-grid">
+            <section class="model-config-section">
+              <label class="model-field-label">选择厂商</label>
+              <el-select
+                v-model="form.ai_model_config.provider"
+                class="model-full-control"
+                placeholder="请选择厂商"
+                :disabled="!canEdit"
+                @change="onProviderChange"
+              >
+                <el-option
+                  v-for="provider in aiProviderCatalog"
+                  :key="provider.value"
+                  :label="provider.label"
+                  :value="provider.value"
+                />
+              </el-select>
+              <p class="model-field-hint">
+                当前仅开放 DeepSeek，后续厂商会出现在这里。
+              </p>
+            </section>
+
+            <section class="model-config-section">
+              <label class="model-field-label">选择模型</label>
+              <el-select
+                v-model="form.ai_model_config.model"
+                class="model-full-control"
+                placeholder="请选择当前厂商支持的模型"
+                :disabled="!canEdit"
+              >
+                <el-option
+                  v-for="model in availableModels"
+                  :key="model.value"
+                  :label="model.label"
+                  :value="model.value"
+                />
+              </el-select>
+              <p class="model-field-hint">
+                下拉项只来自所选厂商的模型目录。
+              </p>
+            </section>
+
+            <section class="model-config-section model-reasoning-field">
+              <label class="model-field-label">选择推理强度</label>
+              <el-select
+                v-model="form.ai_model_config.reasoning_effort"
+                class="model-full-control"
+                placeholder="请选择推理强度"
+                :disabled="!canEdit"
+              >
+                <el-option
+                  v-for="effort in aiReasoningEffortOptions"
+                  :key="effort.value"
+                  :label="effort.label"
+                  :value="effort.value"
+                >
+                  <div class="reasoning-option">
+                    <span>{{ effort.label }}</span>
+                    <small>{{ effort.hint }}</small>
+                  </div>
+                </el-option>
+              </el-select>
+              <p class="model-field-hint">
+                推理强度会随每次 AI 请求发送给当前模型。
+              </p>
+            </section>
+
+            <section class="model-selection-summary">
+              <span>当前运行参数</span>
+              <strong>{{ selectedProvider?.label || '未选择厂商' }}</strong>
+              <code>{{ form.ai_model_config.model || '未选择模型' }}</code>
+              <code>reasoning: {{ form.ai_model_config.reasoning_effort || '未选择' }}</code>
+            </section>
+          </div>
+
+          <section class="api-key-panel">
+            <div class="api-key-head">
+              <div>
+                <strong>API Key 轮询池</strong>
+                <p>
+                  按列表顺序轮询，允许同一厂商配置多个 Key。
+                </p>
+              </div>
+              <div class="api-key-actions">
+                <el-button :disabled="!canEdit" @click="openApiKeyImport">
+                  批量导入
+                </el-button>
+                <el-button type="primary" plain :disabled="!canEdit" @click="addApiKey">
+                  新增 Key
+                </el-button>
+              </div>
+            </div>
+
+            <div v-if="form.ai_model_config.api_keys.length" class="api-key-list">
+              <div
+                v-for="(_, index) in form.ai_model_config.api_keys"
+                :key="index"
+                class="api-key-row"
+              >
+                <span class="api-key-index">Key #{{ index + 1 }}</span>
+                <el-input
+                  v-model="form.ai_model_config.api_keys[index]"
+                  class="api-key-input"
+                  type="password"
+                  show-password
+                  autocomplete="new-password"
+                  :placeholder="`填写 ${selectedProvider?.label || 'AI'} API Key`"
+                  :disabled="!canEdit"
+                />
+                <el-button
+                  link
+                  type="danger"
+                  :disabled="!canEdit"
+                  @click="removeApiKey(index)"
+                >
+                  删除
+                </el-button>
+              </div>
+            </div>
+            <el-empty
+              v-else
+              :image-size="64"
+              description="还没有 API Key"
+            >
+              <el-button type="primary" :disabled="!canEdit" @click="addApiKey">
+                添加第一个 Key
+              </el-button>
+            </el-empty>
+
+            <div class="rotation-rule">
+              <div class="rotation-rule-title">
+                <el-tag type="warning" effect="plain">
+                  轮询规则
+                </el-tag>
+                <span>Round Robin · 全局共享游标</span>
+              </div>
+              <p>{{ apiKeyRotationRule }}</p>
+              <div v-if="apiKeyCount" class="rotation-sequence">
+                <code
+                  v-for="index in Math.min(apiKeyCount + 1, 8)"
+                  :key="index"
+                >
+                  Key #{{ ((index - 1) % apiKeyCount) + 1 }}
+                </code>
+                <span>…</span>
+              </div>
+            </div>
+
+            <el-alert
+              title="API Key 会以明文保存在服务端配置表中，仅拥有 Prompt 管理权限的账号可读取。建议使用独立、可随时吊销的 Key。"
+              type="info"
+              :closable="false"
+              show-icon
+            />
+          </section>
+        </div>
+      </el-tab-pane>
+
       <el-tab-pane label="Prompt 编排" name="composer">
         <div class="composer-layout">
           <section class="composer-main">
@@ -715,9 +1078,10 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
     </el-tabs>
 
     <footer class="prompt-config-footer">
-      <span>保存后新任务立即使用最新配置；历史任务 Prompt 已单独保存，不会自动重算。</span>
+      <span>保存后新任务立即使用最新的模型、Key 轮询池和 Prompt 配置；历史任务不会自动重算。</span>
       <div class="footer-meta">
-        <span>最近更新：{{ formatMeta(meta.listing_prompt_schema) }}</span>
+        <span>模型配置：{{ formatMeta(meta.ai_model_config) }}</span>
+        <span>Prompt：{{ formatMeta(meta.listing_prompt_schema) }}</span>
         <span v-if="isDirty" class="prompt-config-dirty">有未保存的修改</span>
       </div>
     </footer>
@@ -766,6 +1130,42 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
         </el-button>
         <el-button type="primary" @click="saveRuleEdit">
           保存块
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="apiKeyImportVisible"
+      title="批量导入 API Key"
+      width="560px"
+      :close-on-click-modal="false"
+    >
+      <p class="api-key-import-hint">
+        每行一个 API Key，也支持用英文逗号分隔。重复 Key 会自动跳过。
+      </p>
+      <div class="api-key-file-picker">
+        <el-upload
+          :auto-upload="false"
+          :show-file-list="false"
+          accept=".txt,.csv"
+          :on-change="loadApiKeyFile"
+        >
+          <el-button>从 TXT / CSV 文件读取</el-button>
+        </el-upload>
+        <span>文件内容会先读取到下方文本框，确认后再导入。</span>
+      </div>
+      <el-input
+        v-model="apiKeyImportText"
+        type="textarea"
+        :rows="9"
+        placeholder="sk-key-1&#10;sk-key-2&#10;sk-key-3"
+      />
+      <template #footer>
+        <el-button @click="apiKeyImportVisible = false">
+          取消
+        </el-button>
+        <el-button type="primary" @click="importApiKeys">
+          导入到轮询池
         </el-button>
       </template>
     </el-dialog>
@@ -849,6 +1249,241 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
   font-size: 12px;
 }
 
+.model-config-pane {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  gap: 14px;
+  padding: 2px 4px 4px 0;
+  overflow: auto;
+}
+
+.model-config-intro {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1px solid #dbeafe;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #f8fbff 0%, #eff6ff 100%);
+}
+
+.model-config-intro > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.model-config-intro strong {
+  color: #1e3a8a;
+  font-size: 15px;
+}
+
+.model-config-intro p,
+.api-key-head p,
+.model-field-hint,
+.api-key-import-hint {
+  margin: 0;
+  color: #7a8699;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.model-config-grid {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.model-config-section,
+.model-selection-summary,
+.api-key-panel {
+  border: 1px solid #e6ebf2;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.model-config-section {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 7px;
+  padding: 14px;
+}
+
+.model-field-label {
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.model-full-control {
+  width: 100%;
+}
+
+.model-selection-summary {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding: 10px 14px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.model-selection-summary strong {
+  color: #0f172a;
+}
+
+.model-selection-summary code {
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: #e2e8f0;
+  color: #334155;
+  font-family: Consolas, monospace;
+}
+
+.reasoning-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.reasoning-option small {
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.api-key-panel {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+
+.api-key-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.api-key-head > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.api-key-head strong {
+  color: #1f2d3d;
+  font-size: 14px;
+}
+
+.api-key-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.api-key-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.api-key-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  padding: 8px;
+  border: 1px solid #eef2f7;
+  border-radius: 8px;
+  background: #fbfcfe;
+}
+
+.api-key-index {
+  color: #64748b;
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.api-key-input {
+  width: 100%;
+}
+
+.api-key-input :deep(.el-input__inner) {
+  font-family: Consolas, monospace;
+}
+
+.rotation-rule {
+  padding: 12px;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  background: #fffbeb;
+}
+
+.rotation-rule-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #92400e;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rotation-rule p {
+  margin: 8px 0 0;
+  color: #785a28;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.rotation-sequence {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.rotation-sequence code {
+  padding: 3px 7px;
+  border: 1px solid #fcd34d;
+  border-radius: 5px;
+  background: #fff;
+  color: #92400e;
+  font-family: Consolas, monospace;
+  font-size: 11px;
+}
+
+.rotation-sequence span {
+  color: #b45309;
+}
+
+.api-key-import-hint {
+  margin: -4px 0 10px;
+}
+
+.api-key-file-picker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  color: #94a3b8;
+  font-size: 11px;
+}
+
 .prompt-config-textarea {
   display: flex;
   flex: 1 1 auto;
@@ -890,6 +1525,24 @@ onBeforeUnmount(() => window.clearTimeout(previewTimer))
   .prompt-config-footer {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .model-config-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .model-config-intro,
+  .api-key-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .api-key-actions {
+    flex-wrap: wrap;
+  }
+
+  .api-key-row {
+    grid-template-columns: 62px minmax(0, 1fr) auto;
   }
 }
 

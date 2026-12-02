@@ -39,6 +39,16 @@ try:
     from .ai_provider import AIProviderError
     from .ai_provider import call_ai_chat as provider_call_ai_chat
     from .ai_provider import generate_listing_outputs as provider_generate_listing_outputs
+    from .ai_model_config import (
+        AI_API_KEY_ROTATION_RULE,
+        AI_MODEL_CONFIG_KEY,
+        AI_PROVIDER_CATALOG,
+        AI_REASONING_EFFORT_OPTIONS,
+        DEFAULT_AI_MODEL_CONFIG,
+        get_ai_provider,
+        next_ai_api_key,
+        normalize_ai_model_config,
+    )
     from .rpa_feedback_history import (
         build_grouped_rpa_feedback_snapshot,
         rpa_summary_task_catalog,
@@ -47,6 +57,16 @@ except ImportError:
     from ai_provider import AIProviderError
     from ai_provider import call_ai_chat as provider_call_ai_chat
     from ai_provider import generate_listing_outputs as provider_generate_listing_outputs
+    from ai_model_config import (
+        AI_API_KEY_ROTATION_RULE,
+        AI_MODEL_CONFIG_KEY,
+        AI_PROVIDER_CATALOG,
+        AI_REASONING_EFFORT_OPTIONS,
+        DEFAULT_AI_MODEL_CONFIG,
+        get_ai_provider,
+        next_ai_api_key,
+        normalize_ai_model_config,
+    )
     from rpa_feedback_history import (
         build_grouped_rpa_feedback_snapshot,
         rpa_summary_task_catalog,
@@ -640,6 +660,10 @@ except Exception:
 PROMPT_CONFIG_DEFAULTS = {
     "banned_words": LISTING_TEMPLATES.get("bannedWords", ""),
     "banned_brands": LISTING_TEMPLATES.get("bannedBrands", ""),
+    AI_MODEL_CONFIG_KEY: json.dumps(
+        DEFAULT_AI_MODEL_CONFIG,
+        ensure_ascii=False,
+    ),
 }
 PROMPT_CONFIG_LABELS = {
     "banned_words": "违禁词",
@@ -1731,6 +1755,7 @@ def normalize_prompt_config_text(value) -> str:
 def get_prompt_config_values() -> dict:
     values = dict(PROMPT_CONFIG_DEFAULTS)
     values["listing_prompt_schema"] = PROMPT_SCHEMA_DEFAULT
+    values[AI_MODEL_CONFIG_KEY] = dict(DEFAULT_AI_MODEL_CONFIG)
     connection = connect_db()
     try:
         with connection.cursor() as cursor:
@@ -1738,7 +1763,9 @@ def get_prompt_config_values() -> dict:
                 """
                 SELECT config_key, config_value
                 FROM erp_ai_prompt_config
-                WHERE config_key IN ('banned_words', 'banned_brands', 'listing_prompt_schema')
+                WHERE config_key IN
+                    ('banned_words', 'banned_brands', 'listing_prompt_schema',
+                     'ai_model_config')
                 """
             )
             for row in cursor.fetchall():
@@ -1750,6 +1777,10 @@ def get_prompt_config_values() -> dict:
                         )
                     except (TypeError, ValueError):
                         values[config_key] = PROMPT_SCHEMA_DEFAULT
+                elif config_key == AI_MODEL_CONFIG_KEY:
+                    values[config_key] = normalize_ai_model_config(
+                        row["config_value"]
+                    )
                 else:
                     values[config_key] = normalize_prompt_config_text(
                         row["config_value"]
@@ -1758,6 +1789,9 @@ def get_prompt_config_values() -> dict:
         connection.close()
     values["listing_prompt_schema"] = apply_listing_length_prompt_rules(
         values["listing_prompt_schema"]
+    )
+    values[AI_MODEL_CONFIG_KEY] = normalize_ai_model_config(
+        values[AI_MODEL_CONFIG_KEY]
     )
     return values
 
@@ -2351,6 +2385,12 @@ def get_prompt_config_snapshot() -> dict:
             "updated_at": "",
         }
         for config_key, config_value in PROMPT_CONFIG_DEFAULTS.items()
+        if config_key != AI_MODEL_CONFIG_KEY
+    }
+    snapshot[AI_MODEL_CONFIG_KEY] = {
+        "value": dict(DEFAULT_AI_MODEL_CONFIG),
+        "updated_by": "",
+        "updated_at": "",
     }
     snapshot["listing_prompt_schema"] = {
         "value": PROMPT_SCHEMA_DEFAULT,
@@ -2364,7 +2404,9 @@ def get_prompt_config_snapshot() -> dict:
                 """
                 SELECT config_key, config_value, updated_by_name, updated_at
                 FROM erp_ai_prompt_config
-                WHERE config_key IN ('banned_words', 'banned_brands', 'listing_prompt_schema')
+                WHERE config_key IN
+                    ('banned_words', 'banned_brands', 'listing_prompt_schema',
+                     'ai_model_config')
                 """
             )
             for row in cursor.fetchall():
@@ -2375,6 +2417,8 @@ def get_prompt_config_snapshot() -> dict:
                         value = migrate_prompt_schema(json.loads(row["config_value"]))
                     except (TypeError, ValueError):
                         value = PROMPT_SCHEMA_DEFAULT
+                elif config_key == AI_MODEL_CONFIG_KEY:
+                    value = normalize_ai_model_config(row["config_value"])
                 else:
                     value = normalize_prompt_config_text(row["config_value"])
                 snapshot[config_key] = {
@@ -2412,6 +2456,13 @@ def save_prompt_config_values(
             raise ImportValidationError("Prompt 编排内容过长")
         updates["listing_prompt_schema"] = serialized_schema
 
+    if AI_MODEL_CONFIG_KEY in payload:
+        model_config = normalize_ai_model_config(payload.get(AI_MODEL_CONFIG_KEY))
+        updates[AI_MODEL_CONFIG_KEY] = json.dumps(
+            model_config,
+            ensure_ascii=False,
+        )
+
     now = datetime.now()
     operator_id = operator.get("id")
     operator_name = operator.get("user_name") or operator.get("username") or ""
@@ -2441,6 +2492,10 @@ def save_prompt_config_values(
         raise
     finally:
         connection.close()
+    if AI_MODEL_CONFIG_KEY in updates:
+        with AI_BALANCE_CACHE_LOCK:
+            AI_BALANCE_CACHE["value"] = None
+            AI_BALANCE_CACHE["expires_at"] = 0.0
     return get_prompt_config_snapshot()
 
 
@@ -2931,12 +2986,28 @@ def check_ai_quota(account: dict) -> None:
         )
 
 
-def resolve_ai_balance_url() -> str:
+def get_ai_runtime_config() -> dict:
+    config = normalize_ai_model_config(
+        get_prompt_config_values().get(AI_MODEL_CONFIG_KEY)
+    )
+    provider = get_ai_provider(config["provider"])
+    api_keys = list(config["api_keys"])
+    if not api_keys and AI_API_KEY:
+        api_keys = [AI_API_KEY]
+    return {
+        **config,
+        "provider_label": provider["label"],
+        "api_base": provider["api_base"],
+        "api_keys": api_keys,
+    }
+
+
+def resolve_ai_balance_url(api_base: str = "") -> str:
     if AI_BALANCE_API_URL:
         return AI_BALANCE_API_URL
     from urllib.parse import urlparse
 
-    parsed = urlparse(AI_API_BASE)
+    parsed = urlparse(api_base or AI_API_BASE)
     if parsed.netloc.lower().endswith("deepseek.com"):
         return f"{parsed.scheme}://{parsed.netloc}/user/balance"
     return ""
@@ -3008,7 +3079,8 @@ def normalize_ai_balance_payload(payload: dict) -> dict:
 
 
 def fetch_ai_provider_balance() -> dict:
-    endpoint = resolve_ai_balance_url()
+    runtime_config = get_ai_runtime_config()
+    endpoint = resolve_ai_balance_url(runtime_config["api_base"])
     checked_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     if not endpoint:
         return {
@@ -3022,12 +3094,13 @@ def fetch_ai_provider_balance() -> dict:
             "criticalThreshold": AI_BALANCE_CRITICAL_THRESHOLD,
             "checkedAt": checked_at,
         }
-    if not AI_API_KEY:
+    api_keys = runtime_config["api_keys"]
+    if not api_keys:
         return {
             "supported": True,
             "available": False,
             "level": "error",
-            "message": "尚未配置 AI_API_KEY",
+            "message": "尚未在“模型选择”中配置 API Key",
             "balance": None,
             "balances": [],
             "warningThreshold": AI_BALANCE_WARNING_THRESHOLD,
@@ -3038,7 +3111,7 @@ def fetch_ai_provider_balance() -> dict:
     request = urllib_request.Request(
         endpoint,
         headers={
-            "Authorization": f"Bearer {AI_API_KEY}",
+            "Authorization": f"Bearer {api_keys[0]}",
             "Accept": "application/json",
         },
     )
@@ -5333,11 +5406,16 @@ def call_ai_chat(
     messages: list[dict],
     usage_sink: list[dict] | None = None,
 ) -> str:
+    runtime_config = get_ai_runtime_config()
+    api_key = next_ai_api_key(runtime_config["api_keys"])
+    if not api_key:
+        raise AIProviderError("请先在“模型选择”中配置 API Key")
     return provider_call_ai_chat(
         messages,
-        api_base=AI_API_BASE,
-        api_key=AI_API_KEY,
-        model=AI_MODEL,
+        api_base=runtime_config["api_base"],
+        api_key=api_key,
+        model=runtime_config["model"],
+        reasoning_effort=runtime_config["reasoning_effort"],
         proxy_url=AI_PROXY_URL,
         timeout=AI_REQUEST_TIMEOUT,
         usage_sink=usage_sink,
@@ -5348,23 +5426,29 @@ def generate_listing_outputs(
     prompts: dict,
     usage_sink: list[dict] | None = None,
 ) -> dict:
-    if AI_ALLOWED_MODELS and AI_MODEL not in AI_ALLOWED_MODELS:
-        raise AIProviderError("当前 AI 模型不在允许列表中")
+    runtime_config = get_ai_runtime_config()
     return provider_generate_listing_outputs(
         prompts,
         prompt_order=LISTING_PROMPT_ORDER,
-        api_base=AI_API_BASE,
-        api_key=AI_API_KEY,
-        model=AI_MODEL,
+        api_base=runtime_config["api_base"],
+        api_key="",
+        model=runtime_config["model"],
+        reasoning_effort=runtime_config["reasoning_effort"],
         proxy_url=AI_PROXY_URL,
         timeout=AI_REQUEST_TIMEOUT,
         usage_sink=usage_sink,
+        api_key_provider=lambda: next_ai_api_key(
+            runtime_config["api_keys"]
+        ),
     )
 
 
-def summarize_ai_usage(entries: list[dict]) -> dict:
+def summarize_ai_usage(entries: list[dict], model: str = "") -> dict:
+    runtime_config = get_ai_runtime_config()
     return {
-        "model": AI_MODEL,
+        "model": model or runtime_config["model"],
+        "provider": runtime_config["provider"],
+        "reasoning_effort": runtime_config["reasoning_effort"],
         "requests": len(entries),
         "prompt_tokens": sum(int(item.get("prompt_tokens") or 0) for item in entries),
         "completion_tokens": sum(
@@ -8219,6 +8303,11 @@ def build_prompt_preview(
 
 def get_prompt_config_payload() -> dict:
     payload = get_prompt_config_snapshot()
+    payload["ai_provider_catalog"] = list(AI_PROVIDER_CATALOG)
+    payload["ai_reasoning_effort_options"] = list(
+        AI_REASONING_EFFORT_OPTIONS
+    )
+    payload["ai_api_key_rotation_rule"] = AI_API_KEY_ROTATION_RULE
     payload["stage_meta"] = list(PROMPT_STAGE_META)
     payload["block_catalog"] = [
         {"source": source, **meta}
