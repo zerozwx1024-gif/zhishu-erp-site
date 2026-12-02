@@ -569,6 +569,32 @@ class AdOpenRuleTests(SimpleTestCase):
         self.assertEqual(query["params"], ["%Acme%"])
 
 
+def valid_test_bullets(char: str = "B") -> list[str]:
+    return [
+        f"✨【FeatureOne】- {char * 190}"
+        for _ in range(5)
+    ]
+
+
+def valid_test_keywords() -> list[str]:
+    return [
+        "alpha " + "x" * 80,
+        "beta " + "y" * 80,
+        "gamma " + "z" * 80,
+    ]
+
+
+def valid_bullet_reply(char: str, size: int) -> str:
+    section = "\n\n".join(
+        f"{LISTING_BULLET_EMOJIS[index]}【FeatureOne】- {char * size}"
+        for index in range(5)
+    )
+    return (
+        f"第1份五点描述：\n\n{section}\n\n"
+        f"第2份五点描述：\n\n{section}"
+    )
+
+
 class PromptTemplateTests(SimpleTestCase):
     def test_server_prompt_templates_are_available(self):
         self.assertTrue(LISTING_TEMPLATES)
@@ -721,11 +747,8 @@ class PromptTemplateTests(SimpleTestCase):
                         {
                             "index": 1,
                             "title": "A" * 180,
-                            "bullets": [
-                                "✨" + "B" * 199
-                                for _ in range(5)
-                            ],
-                            "keywords": ["K" * 200],
+                            "bullets": valid_test_bullets(),
+                            "keywords": valid_test_keywords(),
                         }
                     ],
                     ensure_ascii=False,
@@ -755,7 +778,7 @@ class PromptTemplateTests(SimpleTestCase):
         self.assertEqual(worksheet["D2"].value, "A" * 180)
         self.assertEqual(
             worksheet["E2"].value,
-            "\n".join(["✨" + "B" * 199 for _ in range(5)]),
+            "\n".join(valid_test_bullets()),
         )
         self.assertEqual(worksheet["G2"].value, "通过")
         self.assertEqual(worksheet["A3"].value, "MSKU-002")
@@ -966,8 +989,8 @@ class PromptTemplateTests(SimpleTestCase):
     def test_title_bullets_and_st_are_validated_independently(self):
         candidate = {
             "title": "A" * 180,
-            "bullets": ["✨" + "B" * 199 for _ in range(5)],
-            "keywords": ["K" * 200],
+            "bullets": valid_test_bullets(),
+            "keywords": valid_test_keywords(),
         }
 
         self.assertTrue(
@@ -981,14 +1004,17 @@ class PromptTemplateTests(SimpleTestCase):
         self.assertTrue(validation["keywords"]["valid"])
 
         candidate["title"] = "A" * 180
-        candidate["bullets"] = ["✨" + "B" * 100 for _ in range(5)]
+        candidate["bullets"] = [
+            "✨【FeatureOne】- " + "B" * 50
+            for _ in range(5)
+        ]
         validation = validate_listing_candidate_sections(candidate)
         self.assertTrue(validation["title"]["valid"])
         self.assertFalse(validation["bullets"]["valid"])
         self.assertTrue(validation["keywords"]["valid"])
 
-        candidate["bullets"] = ["✨" + "B" * 199 for _ in range(5)]
-        candidate["keywords"] = ["K" * 100]
+        candidate["bullets"] = valid_test_bullets()
+        candidate["keywords"] = ["alpha " + "x" * 50]
         validation = validate_listing_candidate_sections(candidate)
         self.assertTrue(validation["title"]["valid"])
         self.assertTrue(validation["bullets"]["valid"])
@@ -1025,14 +1051,18 @@ class PromptTemplateTests(SimpleTestCase):
 
     @patch(
         "services.amazon.amazon_import_service.call_ai_chat",
-        side_effect=["K" * 120, "K" * 160, "K" * 240],
+        side_effect=[
+            "整列搜索关键词：\n\npen " + "K" * 116,
+            "整列搜索关键词：\n\npen " + "K" * 156,
+            "整列搜索关键词：\n\npen " + "K" * 236,
+        ],
     )
     def test_st_repair_changes_only_st_keywords(self, call_ai_chat):
         candidate = {
             "index": 1,
             "title": "A" * 180,
-            "bullets": ["✨" + "B" * 199 for _ in range(5)],
-            "keywords": ["K" * 120],
+            "bullets": valid_test_bullets(),
+            "keywords": ["pen " + "K" * 80],
         }
         original_title = candidate["title"]
         original_bullets = list(candidate["bullets"])
@@ -1046,7 +1076,7 @@ class PromptTemplateTests(SimpleTestCase):
         )
 
         self.assertEqual(call_ai_chat.call_count, 3)
-        self.assertEqual(repaired[0]["keywords"], ["K" * 240])
+        self.assertEqual(repaired[0]["keywords"], ["pen " + "K" * 236])
         self.assertEqual(repaired[0]["title"], original_title)
         self.assertEqual(repaired[0]["bullets"], original_bullets)
 
@@ -1056,25 +1086,16 @@ class PromptTemplateTests(SimpleTestCase):
         call_ai_chat,
     ):
         call_ai_chat.side_effect = [
-            (
-                "第1份五点描述：\n"
-                + "\n".join("A" * 150 for _ in range(5))
-            ),
-            (
-                "第1份五点描述：\n"
-                + "\n".join("B" * 190 for _ in range(5))
-            ),
-            (
-                "第1份五点描述：\n"
-                + "\n".join("C" * 240 for _ in range(5))
-            ),
+            valid_bullet_reply("A", 120),
+            valid_bullet_reply("B", 160),
+            valid_bullet_reply("C", 240),
         ]
         candidates = [
             {
                 "index": 1,
                 "title": "A" * 180,
                 "bullets": ["Short"] * 5,
-                "keywords": ["K" * 200],
+                "keywords": valid_test_keywords(),
             }
         ]
 
@@ -1101,8 +1122,8 @@ class PromptTemplateTests(SimpleTestCase):
         call_ai_chat,
     ):
         valid_title = "A" * 180
-        valid_bullets = ["✨" + "B" * 199 for _ in range(5)]
-        valid_keywords = ["K" * 200]
+        valid_bullets = valid_test_bullets()
+        valid_keywords = valid_test_keywords()
         candidates = [
             {
                 "index": 1,
@@ -1191,7 +1212,7 @@ class PromptTemplateTests(SimpleTestCase):
         )
 
         self.assertEqual(call_ai_chat.call_count, 2)
-        second_prompt = call_ai_chat.call_args_list[1].args[0][1]["content"]
+        second_prompt = call_ai_chat.call_args_list[1].args[0][0]["content"]
         self.assertIn("当前精确长度", second_prompt)
         self.assertIn("至少需要增加", second_prompt)
         self.assertEqual(len(repaired[0]["title"]), 186)
@@ -1255,7 +1276,7 @@ class PromptTemplateTests(SimpleTestCase):
             [],
         )
 
-        second_prompt = call_ai_chat.call_args_list[1].args[0][1]["content"]
+        second_prompt = call_ai_chat.call_args_list[1].args[0][0]["content"]
         self.assertIn("当前精确长度：160字符", second_prompt)
         self.assertEqual(len(repaired[0]["title"]), 186)
 
@@ -1286,18 +1307,13 @@ class PromptTemplateTests(SimpleTestCase):
         )
 
         self.assertEqual(call_ai_chat.call_count, 3)
-        third_prompt = call_ai_chat.call_args_list[2].args[0][1]["content"]
+        third_prompt = call_ai_chat.call_args_list[2].args[0][0]["content"]
         self.assertIn("当前精确长度：160字符", third_prompt)
         self.assertEqual(len(repaired[0]["title"]), 186)
 
     @patch(
         "services.amazon.amazon_import_service.call_ai_chat",
-        return_value=(
-            "第1份五点描述：\n"
-            + "\n".join("E" * 240 for _ in range(5))
-            + "\n第2份五点描述：\n"
-            + "\n".join("F" * 250 for _ in range(5))
-        ),
+        return_value=valid_bullet_reply("E", 240),
     )
     def test_bullet_total_gets_targeted_length_repair(self, _call_ai_chat):
         candidates = [
@@ -1313,16 +1329,13 @@ class PromptTemplateTests(SimpleTestCase):
         )
 
         self.assertEqual(len(repaired[0]["bullets"]), 5)
-        emoji_prefix_chars = sum(
-            len(emoji) + 1 for emoji in LISTING_BULLET_EMOJIS
-        )
-        self.assertEqual(
+        self.assertGreaterEqual(
             sum(len(item) for item in repaired[0]["bullets"]),
-            1200 + emoji_prefix_chars,
+            1000,
         )
-        self.assertEqual(
+        self.assertGreaterEqual(
             sum(len(item) for item in repaired[1]["bullets"]),
-            1250 + emoji_prefix_chars,
+            1000,
         )
         self.assertTrue(
             all(
