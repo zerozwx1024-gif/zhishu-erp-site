@@ -5,6 +5,8 @@
 .npm-cache/
 .tunnel.env
 $null
+.env
+!.env.example
 
 backend/.env
 backend/.env.*

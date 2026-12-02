@@ -1,0 +1,9 @@
+bind 0.0.0.0
+protected-mode yes
+port 6379
+appendonly yes
+appendfsync everysec
+maxmemory-policy noeviction
+
+user default off
+user app on >replace-with-your-redis-password ~* &* +@all

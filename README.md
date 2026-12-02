@@ -265,3 +265,23 @@ docker compose run --rm backend python manage.py create_erp_superadmin --usernam
 
 脚本会从 `frontend/` 重新构建，并将生成文件同步到 `zhishu-erp-site`
 根目录。生产构建地址由 `frontend/.env.production` 配置。
+
+## MySQL 与 Redis 配置
+
+根目录 `.env.example` 同时包含 MySQL、Redis、Django 和任务服务配置。
+启用 Redis ACL 认证时：
+
+```bash
+cp .env.example .env
+cp redis-auth.conf.example redis-auth.conf
+# 将 .env 的 REDIS_PASSWORD 与 redis-auth.conf 中的密码改为同一个强密码
+
+docker compose \
+  -f docker-compose.yml \
+  -f docker-compose.redis.yml \
+  up --build -d
+```
+
+直接使用 systemd 部署时，以 `backend/.env.example` 为模板创建
+`backend/.env`。真实 `.env`、`redis-auth.conf` 和
+`backend/.env.*` 均不会提交到 Git。
