@@ -1,0 +1,25 @@
+name: zhishu-erp
+
+services:
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    ports:
+      - "0.0.0.0:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - ./redis-auth.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis_data:/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "password=$$(awk '/^user app on /{gsub(\">\",\"\",$$4); print $$4}' /usr/local/etc/redis/redis.conf); REDISCLI_AUTH=$$password redis-cli --user app ping",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  redis_data:
+    name: zhishu-erp_redis_data
