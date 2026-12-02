@@ -3,23 +3,14 @@ import { onBeforeUnmount, onMounted, ref } from "vue";
 
 import {
   applyStructuredCellClass,
-  distributeColumnWidths,
   findTruncatedElement,
   getCellDisplayText,
-  protectShortHeaderWidth,
-  selectTableColumnWidth,
 } from "./tableTextOverflow";
 import {
   TABLE_LAYOUT_REFRESH_EVENT,
-  TABLE_SCROLL_SYNC_EVENT,
 } from "@/shared/ui/tableLayout";
-import {
-  applyCachedColumnWidths,
-  cachedColumnWidthsOf,
-} from "@/shared/ui/columnResize";
 
 const OPEN_DELAY = 260;
-const MAX_MEASURED_ROWS = 40;
 
 const visible = ref(false);
 const text = ref("");
@@ -29,9 +20,7 @@ let pendingCell = null;
 let openTimer = null;
 let closeTimer = null;
 let scanFrame = 0;
-let measureContext = null;
 let scrollingUntil = 0;
-const tableColumnWidths = new WeakMap();
 const tableLayoutSignatures = new WeakMap();
 
 function clearOpenTimer() {
@@ -149,14 +138,6 @@ function handleTableLayoutRefresh() {
   scheduleStructuredCellScan();
 }
 
-function handleTableScrollSync() {
-  document.querySelectorAll(".el-table").forEach((table) => {
-    syncTableScrollPosition(table);
-    const widths = tableColumnWidths.get(table);
-    if (widths) applyFixedColumnOffsets(table, widths, true);
-  });
-}
-
 function tableLayoutSignature(table) {
   const rows = table.querySelectorAll(
     ".el-table__body-wrapper tr.el-table__row",
@@ -181,7 +162,6 @@ function scanStructuredCells() {
     table
       .querySelectorAll("td.el-table__cell")
       .forEach((cell) => applyStructuredCellClass(cell));
-    fitTableColumnWidths(table);
   });
 }
 
@@ -193,299 +173,6 @@ function scheduleStructuredCellScan() {
       scanStructuredCells();
     });
   });
-}
-
-function sampleRowsForMeasurement(rows) {
-  if (rows.length <= MAX_MEASURED_ROWS) return rows;
-  const sampled = [];
-  const step = (rows.length - 1) / (MAX_MEASURED_ROWS - 1);
-  for (let index = 0; index < MAX_MEASURED_ROWS; index += 1) {
-    sampled.push(rows[Math.round(index * step)]);
-  }
-  return sampled;
-}
-
-function getTagCellRequiredWidth(cell) {
-  const content = cell.querySelector(":scope > .cell");
-  const tags = Array.from(content?.querySelectorAll(".el-tag") || []);
-  const icons = Array.from(
-    content?.querySelectorAll("[data-table-status-icon]") || [],
-  );
-  const details = Array.from(
-    content?.querySelectorAll("[data-table-status-detail]") || [],
-  );
-  if (!content || (!tags.length && !icons.length && !details.length)) {
-    return 0;
-  }
-
-  const contentStyle = window.getComputedStyle(content);
-  const statusCell = icons[0]?.closest(".table-status-cell");
-  const layoutStyle = statusCell
-    ? window.getComputedStyle(statusCell)
-    : contentStyle;
-  const paddingWidth =
-    (Number.parseFloat(contentStyle.paddingLeft) || 0) +
-    (Number.parseFloat(contentStyle.paddingRight) || 0);
-  const gap = Number.parseFloat(layoutStyle.columnGap) || 0;
-  let width =
-    paddingWidth +
-    Math.max(0, tags.length + icons.length + details.length - 1) * gap;
-
-  tags.forEach((tag) => {
-    const style = window.getComputedStyle(tag);
-    width +=
-      tag.scrollWidth +
-      (Number.parseFloat(style.marginLeft) || 0) +
-      (Number.parseFloat(style.marginRight) || 0);
-  });
-
-  icons.forEach((icon) => {
-    const style = window.getComputedStyle(icon);
-    const renderedWidth = icon.getBoundingClientRect().width;
-    width +=
-      (renderedWidth ||
-        Number.parseFloat(style.width) ||
-        Number.parseFloat(style.fontSize) ||
-        16) +
-      (Number.parseFloat(style.marginLeft) || 0) +
-      (Number.parseFloat(style.marginRight) || 0);
-  });
-
-  details.forEach((detail) => {
-    width += getMeasuredTextWidth(
-      detail,
-      getCellDisplayText(detail),
-    );
-  });
-
-  return Math.ceil(width + 6);
-}
-
-function getMeasuredTextWidth(element, text) {
-  if (!text) return 0;
-  if (!measureContext) {
-    measureContext = document.createElement("canvas").getContext("2d");
-  }
-  if (!measureContext) return text.length * 14;
-
-  const style = window.getComputedStyle(element);
-  measureContext.font = [
-    style.fontStyle,
-    style.fontWeight,
-    style.fontSize,
-    style.fontFamily,
-  ].join(" ");
-  const padding =
-    (Number.parseFloat(style.paddingLeft) || 0) +
-    (Number.parseFloat(style.paddingRight) || 0);
-  return Math.ceil(measureContext.measureText(text).width + padding + 8);
-}
-
-function getCellTextWidth(cell) {
-  const content = cell.querySelector(":scope > .cell") || cell;
-  return getMeasuredTextWidth(content, getCellDisplayText(cell));
-}
-
-function getColumnWidth(table, columnIndex, headerCells, rows) {
-  let requiredWidth = 0;
-  let hasTag = false;
-  let hasStatusDetail = false;
-
-  rows.forEach((row) => {
-    const cell = row.cells[columnIndex];
-    if (!cell) return;
-    requiredWidth = Math.max(requiredWidth, getCellTextWidth(cell));
-    const hasStatusContent = Boolean(
-      cell.querySelector(
-        "[data-table-status-icon], [data-table-status-detail]",
-      ),
-    );
-    hasStatusDetail ||= Boolean(
-      cell.querySelector("[data-table-status-detail]"),
-    );
-    if (
-      !cell.classList.contains("table-cell--tag-value") &&
-      !hasStatusContent
-    ) {
-      return;
-    }
-    hasTag = true;
-    requiredWidth = Math.max(
-      requiredWidth,
-      getTagCellRequiredWidth(cell),
-    );
-  });
-
-  const selectedWidth = selectTableColumnWidth(Math.ceil(requiredWidth));
-  const headerCell = headerCells[columnIndex];
-  let headerRequiredWidth = 0;
-  if (headerCell) {
-    const headerContent =
-      headerCell.querySelector(":scope > .cell") || headerCell;
-    headerRequiredWidth = getMeasuredTextWidth(
-      headerContent,
-      getCellDisplayText(headerCell),
-    );
-  }
-  return {
-    hasTag: hasTag && !hasStatusDetail,
-    width: protectShortHeaderWidth(
-      selectedWidth,
-      headerRequiredWidth,
-    ),
-  };
-}
-
-function setTableColumnWidths(table, widths) {
-  tableColumnWidths.set(table, widths);
-  const widthSignature = widths.join(",");
-  const totalWidth = widths.reduce((sum, width) => sum + width, 0);
-  const columnGroups = Array.from(table.querySelectorAll("colgroup"));
-  const needsColumnLayout = columnGroups.some(
-    (group) => group.dataset.columnLayout !== widthSignature,
-  );
-
-  if (needsColumnLayout) {
-    columnGroups.forEach((group) => {
-      widths.forEach((width, index) => {
-        const column = group.children[index];
-        if (!column) return;
-        column.style.width = `${width}px`;
-        column.setAttribute("width", String(width));
-      });
-      group.dataset.columnLayout = widthSignature;
-    });
-  }
-
-  const tableWidth = `${totalWidth}px`;
-  table
-    .querySelectorAll(
-      ".el-table__header, .el-table__body, .el-table__footer",
-    )
-    .forEach((tableElement) => {
-      if (tableElement.style.width !== tableWidth) {
-        tableElement.style.width = tableWidth;
-      }
-    });
-
-  table
-    .querySelectorAll(
-      ".el-table__header-wrapper tr, .el-table__body-wrapper tr, .el-table__footer-wrapper tr",
-    )
-    .forEach((row) => {
-      Array.from(row.cells).forEach((cell, index) => {
-        const widthValue = widths[index] || 0;
-        const width = `${widthValue}px`;
-        if (cell.style.width !== width) cell.style.width = width;
-        if (cell.style.minWidth !== width) cell.style.minWidth = width;
-        if (cell.style.maxWidth !== width) cell.style.maxWidth = width;
-      });
-    });
-  applyFixedColumnOffsets(table, widths);
-  syncTableScrollPosition(table);
-}
-
-function syncTableScrollPosition(table) {
-  const scrollLeft = table.querySelector(".el-scrollbar__wrap")?.scrollLeft || 0;
-  const headerWrapper = table.querySelector(".el-table__header-wrapper");
-  const footerWrapper = table.querySelector(".el-table__footer-wrapper");
-  if (headerWrapper && headerWrapper.scrollLeft !== scrollLeft) {
-    headerWrapper.scrollLeft = scrollLeft;
-  }
-  if (footerWrapper && footerWrapper.scrollLeft !== scrollLeft) {
-    footerWrapper.scrollLeft = scrollLeft;
-  }
-}
-
-function applyFixedColumnOffsets(table, widths, useRenderedWidths = false) {
-  const headerCells = useRenderedWidths
-    ? Array.from(
-        table.querySelectorAll(
-          ".el-table__header-wrapper tr:first-child th.el-table__cell",
-        ),
-      )
-    : [];
-  const offsetWidths = useRenderedWidths
-    ? widths.map((width, index) => {
-        const renderedWidth = headerCells[index]?.getBoundingClientRect().width;
-        return renderedWidth > 0 ? renderedWidth : width;
-      })
-    : widths;
-  const offsetSignature = [
-    offsetWidths.join(","),
-    tableLayoutSignature(table),
-  ].join("|");
-  if (table.dataset.fixedOffsetSignature === offsetSignature) return;
-  table.dataset.fixedOffsetSignature = offsetSignature;
-
-  const rows = table.querySelectorAll(
-    ".el-table__header-wrapper tr, .el-table__body-wrapper tr, .el-table__footer-wrapper tr",
-  );
-  rows.forEach((row) => {
-    const cells = Array.from(row.cells);
-
-    let left = 0;
-    cells.forEach((cell, index) => {
-      if (!cell.classList.contains("el-table-fixed-column--left")) {
-        return;
-      }
-      const nextLeft = `${left}px`;
-      if (cell.style.left !== nextLeft) cell.style.left = nextLeft;
-      left += offsetWidths[index] || 0;
-    });
-
-    let right = 0;
-    for (let index = cells.length - 1; index >= 0; index -= 1) {
-      const cell = cells[index];
-      if (!cell.classList.contains("el-table-fixed-column--right")) {
-        continue;
-      }
-      const nextRight = `${right}px`;
-      if (cell.style.right !== nextRight) cell.style.right = nextRight;
-      right += offsetWidths[index] || 0;
-    }
-  });
-}
-
-function fitTableColumnWidths(table) {
-  if (applyCachedColumnWidths(table)) {
-    const widths = cachedColumnWidthsOf(table);
-    if (widths) {
-      tableColumnWidths.set(table, widths);
-      applyFixedColumnOffsets(table, widths, true);
-      syncTableScrollPosition(table);
-    }
-    return;
-  }
-  const allRows = Array.from(
-    table.querySelectorAll(".el-table__body-wrapper tr.el-table__row"),
-  );
-  if (!allRows.length) return;
-  const rows = sampleRowsForMeasurement(allRows);
-  const headerCells = Array.from(
-    table.querySelectorAll(
-      ".el-table__header-wrapper th.el-table__cell",
-    ),
-  );
-  const columnCount = Math.max(
-    headerCells.length,
-    rows[0]?.cells.length || 0,
-  );
-  if (!columnCount) return;
-
-  const widths = [];
-  for (let index = 0; index < columnCount; index += 1) {
-    widths.push(
-      getColumnWidth(table, index, headerCells, rows).width,
-    );
-  }
-  const scrollWrap = table.querySelector(".el-scrollbar__wrap");
-  const containerWidth = scrollWrap?.clientWidth || 0;
-  const distributedWidths = distributeColumnWidths(
-    widths,
-    containerWidth,
-  );
-  setTableColumnWidths(table, distributedWidths);
 }
 
 onMounted(() => {
@@ -500,7 +187,6 @@ onMounted(() => {
     TABLE_LAYOUT_REFRESH_EVENT,
     handleTableLayoutRefresh,
   );
-  window.addEventListener(TABLE_SCROLL_SYNC_EVENT, handleTableScrollSync);
   scheduleStructuredCellScan();
 });
 
@@ -515,7 +201,6 @@ onBeforeUnmount(() => {
     TABLE_LAYOUT_REFRESH_EVENT,
     handleTableLayoutRefresh,
   );
-  window.removeEventListener(TABLE_SCROLL_SYNC_EVENT, handleTableScrollSync);
 });
 </script>
 
