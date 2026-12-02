@@ -15,7 +15,6 @@ import {
 } from "@/shared/ui/tableLayout";
 import {
   applyCachedColumnWidths,
-  cacheColumnWidths,
   cachedColumnWidthsOf,
 } from "@/shared/ui/columnResize";
 
@@ -487,7 +486,6 @@ function fitTableColumnWidths(table) {
     containerWidth,
   );
   setTableColumnWidths(table, distributedWidths);
-  cacheColumnWidths(table, distributedWidths);
 }
 
 onMounted(() => {

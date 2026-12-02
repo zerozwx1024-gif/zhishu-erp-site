@@ -4,13 +4,15 @@ import {
   fitColumnWidths,
 } from "./tableAutoWidth"
 
-const COLUMN_WIDTH_CACHE_KEY = "erp:online-column-widths:v1"
+const COLUMN_WIDTH_CACHE_KEY = "erp:online-column-widths:v2"
+const LEGACY_COLUMN_WIDTH_CACHE_KEY = "erp:online-column-widths:v1"
 const MIN_COLUMN_WIDTH = 60
 const RESIZE_EDGE_SIZE = 12
 
 function readWidthCache() {
   if (typeof window === "undefined") return {}
   try {
+    window.sessionStorage.removeItem(LEGACY_COLUMN_WIDTH_CACHE_KEY)
     const value = JSON.parse(
       window.sessionStorage.getItem(COLUMN_WIDTH_CACHE_KEY) || "{}",
     )
@@ -38,13 +40,41 @@ function persistWidthCache() {
 
 function tableCacheKey(table) {
   if (!table.dataset.columnWidthCacheKey) {
-    const hashPath = window.location.hash
-      .replace(/^#/, "")
-      .split("?")[0]
     table.dataset.columnWidthCacheKey =
-      hashPath || window.location.pathname || "online-table"
+      defaultTableCacheKey()
   }
   return table.dataset.columnWidthCacheKey
+}
+
+function defaultTableCacheKey() {
+  const hashPath = window.location.hash
+    .replace(/^#/, "")
+    .split("?")[0]
+  return hashPath || window.location.pathname || "online-table"
+}
+
+function tableColumnSignature(table) {
+  const headerRow = table.querySelector(
+    ".el-table__header-wrapper thead tr, thead tr",
+  )
+  const cells = headerRow
+    ? Array.from(headerRow.children).filter(
+        (cell) => cell instanceof HTMLTableCellElement,
+      )
+    : []
+  if (!cells.length) return ""
+  return cells
+    .map((cell) => {
+      const label = cell.textContent?.replace(/\s+/g, " ").trim() || ""
+      const fixed =
+        cell.classList.contains("el-table-fixed-column--left")
+          ? "L"
+          : cell.classList.contains("el-table-fixed-column--right")
+            ? "R"
+            : ""
+      return `${label}:${fixed}`
+    })
+    .join("|")
 }
 
 function tableColumnGroups(table) {
@@ -102,7 +132,7 @@ function tableAvailableWidth(table) {
 
 function tableFixedColumnIndexes(table) {
   const headerRow = table.querySelector(
-    ".el-table__header-wrapper thead tr",
+    ".el-table__header-wrapper thead tr, thead tr",
   )
   const cells = headerRow
     ? Array.from(headerRow.children).filter(
@@ -242,12 +272,31 @@ function moveResize(table, event) {
 }
 
 export function cachedColumnWidthsOf(table) {
-  return widthCache[tableCacheKey(table)] || null
+  const entry = widthCache[tableCacheKey(table)]
+  const signature = tableColumnSignature(table)
+  if (
+    !entry ||
+    !signature ||
+    entry.signature !== signature ||
+    !Array.isArray(entry.widths)
+  ) {
+    if (entry) {
+      delete widthCache[tableCacheKey(table)]
+      persistWidthCache()
+    }
+    return null
+  }
+  return entry.widths.slice()
 }
 
 export function cacheColumnWidths(table, widths) {
   if (!Array.isArray(widths) || !widths.length) return
-  widthCache[tableCacheKey(table)] = widths.slice()
+  const signature = tableColumnSignature(table)
+  if (!signature) return
+  widthCache[tableCacheKey(table)] = {
+    signature,
+    widths: widths.slice(),
+  }
   persistWidthCache()
   applyWidths(table, widths)
 }
@@ -262,14 +311,18 @@ export function applyCachedColumnWidths(table) {
 export function clearColumnWidthCache() {
   Object.keys(widthCache).forEach((key) => delete widthCache[key])
   persistWidthCache()
+  if (typeof window !== "undefined") {
+    window.sessionStorage.removeItem(LEGACY_COLUMN_WIDTH_CACHE_KEY)
+  }
 }
 
 export const onlineColumnResize = {
   mounted(table, binding = {}) {
     table.classList.add("online-column-resize-enabled")
     table.classList.add("online-column-auto-fit")
-    table.dataset.columnWidthCacheKey =
-      String(binding.value || window.location.pathname || "online-table")
+    table.dataset.columnWidthCacheKey = String(
+      binding.value || defaultTableCacheKey(),
+    )
     table.__onlineColumnResizePointerDown = (event) => {
       if (event.button !== 0 || !isHeaderResizeStart(table, event)) return
       cancelScheduledAutoFit(table)
