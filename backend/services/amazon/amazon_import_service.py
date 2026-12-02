@@ -2076,6 +2076,25 @@ def validate_listing_candidate_sections(
         title,
         settings.get("banned_brands") or [],
     )
+    if title and title.count(",") < 3:
+        title_issues.append(f"标题英文逗号数量不足，当前{title.count(',')}个，至少3个")
+    if title and not re.fullmatch(r"[A-Za-z0-9 ,.'&+/%-]+", title):
+        title_issues.append("标题包含不允许的字符")
+    title_word_counts = {}
+    for word in re.findall(
+        r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)?",
+        title.casefold(),
+    ):
+        if word in TITLE_COMMON_WORDS:
+            continue
+        title_word_counts[word] = title_word_counts.get(word, 0) + 1
+    repeated_title_words = [
+        word for word, count in title_word_counts.items() if count > 2
+    ]
+    if repeated_title_words:
+        title_issues.append(
+            "标题重复单词：" + "、".join(sorted(repeated_title_words))
+        )
     if title_banned_words:
         title_issues.append("标题命中违禁词：" + "、".join(title_banned_words))
     if title_banned_brands:
@@ -2088,6 +2107,15 @@ def validate_listing_candidate_sections(
         bullet_issues.append(f"五点应为5条，当前{len(bullets)}条")
     if any(not length for length in bullet_lengths):
         bullet_issues.append("五点不能包含空条目")
+    for index, bullet in enumerate(bullets, start=1):
+        if not _starts_with_emoji(bullet):
+            bullet_issues.append(f"五条第{index}条缺少开头Emoji")
+        if "【" not in bullet or "】" not in bullet or "-" not in bullet:
+            bullet_issues.append(f"五条第{index}条格式不完整")
+        if bullet.count(",") < 4:
+            bullet_issues.append(
+                f"五条第{index}条英文逗号不足，当前{bullet.count(',')}个，至少4个"
+            )
     if not (
         int(limits["bullet_total_min_chars"])
         <= bullet_total
@@ -2116,6 +2144,23 @@ def validate_listing_candidate_sections(
     keyword_total = len(keyword_text)
     if not keywords:
         keyword_issues.append("ST词为空")
+    elif not 10 <= len(keywords) <= 13:
+        keyword_issues.append(f"ST词应为10-13个，当前{len(keywords)}个")
+    if len({item.casefold() for item in keywords}) != len(keywords):
+        keyword_issues.append("ST词存在重复项")
+    invalid_keyword_lengths = []
+    for keyword in keywords:
+        english_words = re.findall(
+            r"[A-Za-z0-9]+(?:['-][A-Za-z0-9]+)?",
+            keyword,
+        )
+        has_arabic = bool(re.search(r"[\u0600-\u06ff]", keyword))
+        if not has_arabic and not 2 <= len(english_words) <= 5:
+            invalid_keyword_lengths.append(keyword)
+    if invalid_keyword_lengths:
+        keyword_issues.append(
+            "ST词单词数应为2-5个：" + "、".join(invalid_keyword_lengths[:5])
+        )
     if not (
         int(limits["st_total_min_chars"])
         <= keyword_total
@@ -5512,49 +5557,137 @@ def parse_labeled_sections(text: str, labels: list[str]):
     return sections
 
 
-def parse_ai_listing_candidates(result: dict) -> list[dict]:
-    title_sections = parse_labeled_sections(
-        result.get("title", ""),
-        [r"\**\s*商品标题\s*1\s*[：:]", r"\**\s*商品标题\s*2\s*[：:]"],
-    )
-    bullet_sections = parse_labeled_sections(
-        result.get("bullets", ""),
-        [r"\**\s*第\s*1\s*份五点描述\s*[：:]", r"\**\s*第\s*2\s*份五点描述\s*[：:]"],
-    )
-    keyword_text = clean_model_text(result.get("keywords", ""))
-    keyword_text = re.sub(
-        r"^\**\s*整列搜索关键词\s*[：:]\s*\**", "", keyword_text, flags=re.IGNORECASE
-    ).strip()
-    keywords = [
-        line.strip()
-        for line in keyword_text.splitlines()
-        if line.strip() and line.strip() != "***"
-    ]
+STAGE_TITLE_LABEL_PATTERN = re.compile(
+    r"(?im)^[ \t]*(?:[-*]\s*)?(?:\*\*)?商品标题[ \t]*([12])"
+    r"[ \t]*[：:][ \t]*(?:\*\*)?[ \t]*(.*)$"
+)
+STAGE_BULLET_LABEL_PATTERN = re.compile(
+    r"(?im)^[ \t]*(?:[-*]\s*)?(?:\*\*)?第[ \t]*([12])[ \t]*份"
+    r"五点描述[ \t]*[：:][ \t]*(?:\*\*)?[ \t]*(.*)$"
+)
+STAGE_KEYWORD_LABEL_PATTERN = re.compile(
+    r"(?im)^[ \t]*(?:[-*]\s*)?(?:\*\*)?整列搜索关键词"
+    r"[ \t]*[：:][ \t]*(?:\*\*)?[ \t]*(.*)$"
+)
 
-    if not title_sections:
-        raw_title = clean_model_text(result.get("title", ""))
-        title_sections = {1: raw_title} if raw_title else {}
-    if not bullet_sections:
-        raw_bullets = clean_model_text(result.get("bullets", ""))
-        bullet_sections = {1: raw_bullets} if raw_bullets else {}
 
-    count = max(len(title_sections), len(bullet_sections), 1)
-    candidates = []
-    for number in range(1, count + 1):
-        title = re.sub(r"\s+", " ", clean_model_text(title_sections.get(number, ""))).strip()
-        bullet_text = clean_model_text(bullet_sections.get(number, ""))
-        bullets = [
-            line.strip()
-            for line in bullet_text.splitlines()
-            if line.strip()
-            and line.strip() != "***"
-            and not re.fullmatch(r"描述\s*[1-5]", line.strip())
-        ]
-        if not title and not bullets:
+def normalize_stage_reply(value) -> str:
+    text = str(value or "").replace("\r\n", "\n").replace("\r", "\n")
+    text = re.sub(r"```[A-Za-z0-9_-]*", "", text)
+    return text.strip()
+
+
+def extract_numbered_stage_sections(text: str, pattern: re.Pattern) -> dict[int, str]:
+    source = normalize_stage_reply(text)
+    matches = list(pattern.finditer(source))
+    sections = {}
+    for index, match in enumerate(matches):
+        number = int(match.group(1))
+        if number in sections:
+            return {}
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(source)
+        inline = match.group(2) or ""
+        sections[number] = inline + "\n" + source[match.end():end]
+    return sections
+
+
+def clean_stage_section_lines(value: str) -> list[str]:
+    lines = []
+    for line in normalize_stage_reply(value).splitlines():
+        cleaned = line.strip().strip("*").strip("`").strip()
+        if not cleaned or cleaned == "***":
             continue
+        if re.fullmatch(r"描述\s*[1-5](?:\s*[：:])?", cleaned):
+            continue
+        lines.append(cleaned)
+    return lines
+
+
+def parse_stage_title_reply(value) -> list[str]:
+    sections = extract_numbered_stage_sections(value, STAGE_TITLE_LABEL_PATTERN)
+    if set(sections) != {1, 2}:
+        return []
+    titles = []
+    for number in (1, 2):
+        lines = clean_stage_section_lines(sections[number])
+        title = re.sub(r"\s+", " ", " ".join(lines)).strip(" ,.-")
+        if not title or "步骤" in title:
+            return []
+        titles.append(title)
+    return titles
+
+
+def parse_stage_bullet_reply(value) -> list[list[str]]:
+    sections = extract_numbered_stage_sections(value, STAGE_BULLET_LABEL_PATTERN)
+    if set(sections) != {1, 2}:
+        return []
+    result = []
+    for number in (1, 2):
+        body = normalize_stage_reply(sections[number])
+        paragraphs = []
+        for block in re.split(r"\n[ \t]*\n+", body):
+            lines = clean_stage_section_lines(block)
+            if lines:
+                paragraphs.append(re.sub(r"\s+", " ", " ".join(lines)).strip())
+        if len(paragraphs) != 5:
+            lines = clean_stage_section_lines(body)
+            paragraphs = lines if len(lines) == 5 else []
+        if len(paragraphs) != 5 or any(not item for item in paragraphs):
+            return []
+        result.append(paragraphs)
+    return result
+
+
+def parse_stage_keyword_lines(value) -> list[str]:
+    source = normalize_stage_reply(value)
+    match = STAGE_KEYWORD_LABEL_PATTERN.search(source)
+    if not match:
+        return []
+    body = (match.group(1) or "") + "\n" + source[match.end():]
+    items = []
+    for line in body.splitlines():
+        cleaned = line.strip().strip("*").strip("`").strip()
+        cleaned = re.sub(r"^(?:[-*•]\s*|\d+[.)、]\s*)", "", cleaned)
+        if not cleaned or cleaned == "***":
+            continue
+        if re.fullmatch(r"(?:搜索)?关键词\s*\d+", cleaned, flags=re.IGNORECASE):
+            continue
+        items.append(cleaned)
+    if len(items) < 2:
+        inline = re.split(r"[,，、]", " ".join(items))
+        items = [item.strip() for item in inline if item.strip()]
+    return items
+
+
+def parse_stage_keyword_reply(value) -> list[str]:
+    keywords = parse_stage_keyword_lines(value)
+    if not 10 <= len(keywords) <= 13:
+        return []
+    if len({item.casefold() for item in keywords}) != len(keywords):
+        return []
+    for keyword in keywords:
+        english_words = re.findall(
+            r"[A-Za-z0-9]+(?:['-][A-Za-z0-9]+)?",
+            keyword,
+        )
+        has_arabic = bool(re.search(r"[\u0600-\u06ff]", keyword))
+        if not has_arabic and not 2 <= len(english_words) <= 5:
+            return []
+    return keywords
+
+
+def parse_ai_listing_candidates(result: dict) -> list[dict]:
+    titles = parse_stage_title_reply(result.get("title", ""))
+    bullet_sets = parse_stage_bullet_reply(result.get("bullets", ""))
+    keywords = parse_stage_keyword_reply(result.get("keywords", ""))
+    if len(titles) != 2 or len(bullet_sets) != 2 or not keywords:
+        raise AIProviderError("AI 返回内容不符合四阶段 Prompt 输出契约，请重新生成")
+
+    candidates = []
+    for index, (title, bullets) in enumerate(zip(titles, bullet_sets), start=1):
         candidates.append(
             {
-                "index": number,
+                "index": index,
                 "title": title,
                 "bullets": bullets,
                 "keywords": keywords,
@@ -5975,23 +6108,10 @@ def build_bullet_length_repair_prompt(
 
 
 def parse_bullet_candidates(text: str) -> dict[int, list[str]]:
-    sections = parse_labeled_sections(
-        text,
-        [
-            r"\**\s*第\s*1\s*份五点描述\s*[：:]",
-            r"\**\s*第\s*2\s*份五点描述\s*[：:]",
-        ],
-    )
-    parsed = {}
-    for number, section in sections.items():
-        lines = [
-            line.strip().strip("*").strip()
-            for line in clean_model_text(section).splitlines()
-            if line.strip().strip("*").strip()
-            and not re.fullmatch(r"描述\s*[1-5]", line.strip().strip("*").strip())
-        ]
-        parsed[number] = lines[:5]
-    return parsed
+    bullet_sets = parse_stage_bullet_reply(text)
+    if len(bullet_sets) != 2:
+        return {}
+    return {1: bullet_sets[0], 2: bullet_sets[1]}
 
 
 def _starts_with_emoji(value: str) -> bool:
@@ -6109,24 +6229,7 @@ def repair_listing_bullet_lengths(
 
 
 def parse_listing_keywords(value) -> list[str]:
-    keyword_text = clean_model_text(value)
-    keyword_text = re.sub(
-        r"^\**\s*整列搜索关键词\s*[：:]\s*\**",
-        "",
-        keyword_text,
-        flags=re.IGNORECASE,
-    ).strip()
-    return [
-        line.strip().strip("*").strip()
-        for line in keyword_text.splitlines()
-        if line.strip()
-        and line.strip() != "***"
-        and not re.fullmatch(
-            r"(?:搜索)?关键词\s*\d+",
-            line.strip().strip("*").strip(),
-            flags=re.IGNORECASE,
-        )
-    ]
+    return parse_stage_keyword_lines(value)
 
 
 def validate_listing_stage_reply(stage_key: str, answer: str) -> bool:
@@ -6140,19 +6243,11 @@ def validate_listing_stage_reply(stage_key: str, answer: str) -> bool:
             for marker in ("学习完成", "已学习完毕", "learning complete")
         )
     if stage_key == "title":
-        sections = parse_labeled_sections(
-            text,
-            [r"\**\s*商品标题\s*1\s*[：:]", r"\**\s*商品标题\s*2\s*[：:]"],
-        )
-        return all(
-            clean_model_text(sections.get(index, "")).strip()
-            for index in (1, 2)
-        )
+        return len(parse_stage_title_reply(text)) == 2
     if stage_key == "bullets":
-        sections = parse_bullet_candidates(text)
-        return all(len(sections.get(index) or []) == 5 for index in (1, 2))
+        return len(parse_stage_bullet_reply(text)) == 2
     if stage_key == "keywords":
-        return len(parse_listing_keywords(text)) >= 10
+        return bool(parse_stage_keyword_reply(text))
     return False
 
 
