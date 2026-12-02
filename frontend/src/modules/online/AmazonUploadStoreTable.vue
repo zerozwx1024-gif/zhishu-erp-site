@@ -840,6 +840,12 @@ function loadExportRows(onProgress) {
       empty-text="暂无商品数据"
     >
       <el-table-column
+        type="selection"
+        width="40"
+        fixed="left"
+        align="center"
+      />
+      <el-table-column
         v-if="isUploadStoreColumnVisible('id')"
         label="ID"
         width="72"

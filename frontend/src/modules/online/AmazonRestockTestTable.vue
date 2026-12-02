@@ -435,6 +435,12 @@ onBeforeUnmount(() => {
       empty-text="暂无发补货测试数据"
     >
       <el-table-column
+        type="selection"
+        width="40"
+        fixed="left"
+        align="center"
+      />
+      <el-table-column
         v-if="isRestockColumnVisible('id')"
         label="ID"
         width="72"

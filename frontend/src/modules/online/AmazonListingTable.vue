@@ -1610,6 +1610,12 @@ async function applyListingSelection() {
       empty-text="暂无商品数据"
     >
       <el-table-column
+        type="selection"
+        width="40"
+        fixed="left"
+        align="center"
+      />
+      <el-table-column
         v-if="isListingColumnVisible('id')"
         prop="id"
         label="ID"

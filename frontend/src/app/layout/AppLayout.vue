@@ -23,9 +23,6 @@ import AppTabBar from "./AppTabBar.vue";
 const route = useRoute();
 const auth = useAuthStore();
 
-const pageSubtitle = computed(
-  () => route.meta.description || "指数 ERP 管理后台",
-);
 const activeMenuIndex = computed(() => {
   if (
     !route.path.startsWith("/online/") ||
@@ -36,11 +33,6 @@ const activeMenuIndex = computed(() => {
   }
   return `/online/${route.meta.onlineTableKey}/${route.meta.onlineSheetKey}`;
 });
-const environmentLabel = computed(
-  () =>
-    import.meta.env.VITE_APP_ENV ||
-    (import.meta.env.PROD ? "生产环境" : "开发环境"),
-);
 const hasOrganizationMenu = computed(() =>
   auth.canAccessOrganizationManagement &&
   [
@@ -183,16 +175,10 @@ onMounted(() => {
     <el-container class="workspace">
       <AppTabBar />
 
-      <el-header class="app-header">
-        <div class="app-header-copy">
-          <p>{{ pageSubtitle }}</p>
-        </div>
-        <el-tag type="success" effect="plain">
-          {{ environmentLabel }}
-        </el-tag>
-      </el-header>
-
-      <el-main class="app-main">
+      <el-main
+        class="app-main"
+        :class="{ 'is-online-workspace': route.path.startsWith('/online') }"
+      >
         <router-view v-slot="{ Component, route: viewRoute }">
           <KeepAlive :max="6">
             <component

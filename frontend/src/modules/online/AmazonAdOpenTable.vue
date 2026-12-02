@@ -496,6 +496,12 @@ function loadExportRows(onProgress) {
       empty-text="暂无开广告数据"
     >
       <el-table-column
+        type="selection"
+        width="40"
+        fixed="left"
+        align="center"
+      />
+      <el-table-column
         v-if="isAdOpenColumnVisible('id')"
         label="ID"
         width="72"

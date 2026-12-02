@@ -552,6 +552,12 @@ onBeforeUnmount(() => {
       empty-text="暂无上传视频数据"
     >
       <el-table-column
+        type="selection"
+        width="40"
+        fixed="left"
+        align="center"
+      />
+      <el-table-column
         v-if="isUploadVideoColumnVisible('id')"
         label="ID"
         width="72"

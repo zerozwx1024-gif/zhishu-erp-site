@@ -74,7 +74,7 @@ const props = defineProps({
   },
 });
 const DEFAULT_PAGE_SIZE = 200;
-const SHEET_PAGE_SIZES = [100, 200, 500, 1000];
+const SHEET_PAGE_SIZES = [50, 100, 200, 500, 1000];
 const SHEET_PAGINATION_STORAGE_KEY =
   "erp:amazon-automation:sheet-pagination:v1";
 const importRecordColumns =
@@ -756,6 +756,12 @@ function handleRpaSummaryFilterChange(filters) {
           :empty-text="loading ? '正在加载数据…' : '暂无数据'"
           scrollbar-always-on
         >
+          <el-table-column
+            type="selection"
+            width="40"
+            fixed="left"
+            align="center"
+          />
           <el-table-column
             v-for="column in displayColumns"
             :key="column.prop"
