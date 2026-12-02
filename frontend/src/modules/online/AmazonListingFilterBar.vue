@@ -50,10 +50,6 @@ const props = defineProps({
       { label: '品牌', value: 'brand' },
     ],
   },
-  stackedActions: {
-    type: Boolean,
-    default: false,
-  },
 })
 
 const emit = defineEmits([
@@ -141,134 +137,129 @@ function resetFilters() {
 </script>
 
 <template>
-  <div
-    class="online-filter-bar"
-    :class="{ 'is-stacked-actions': stackedActions }"
-  >
-    <div class="online-filter-row">
-      <template
-        v-for="item in filterConfig"
-        :key="item.key"
+  <div class="online-filter-bar">
+    <template
+      v-for="item in filterConfig"
+      :key="item.key"
+    >
+      <el-date-picker
+        v-if="item.type === 'date'"
+        :model-value="filters[item.key]"
+        :placeholder="item.label"
+        style="width: 90px"
+        type="date"
+        value-format="YYYY-MM-DD"
+        format="YYYY-MM-DD"
+        clearable
+        size="small"
+        class="online-filter-control"
+        @update:model-value="updateFilter(item.key, $event)"
+      />
+      <el-select
+        v-else
+        :model-value="filters[item.key]"
+        :placeholder="item.label"
+        style="width: 90px"
+        clearable
+        size="small"
+        class="online-filter-control"
+        @update:model-value="updateFilter(item.key, $event)"
       >
-        <el-date-picker
-          v-if="item.type === 'date'"
-          :model-value="filters[item.key]"
-          :placeholder="item.label"
-          style="width: 90px"
-          type="date"
-          value-format="YYYY-MM-DD"
-          format="YYYY-MM-DD"
-          clearable
-          size="small"
-          class="online-filter-control"
-          @update:model-value="updateFilter(item.key, $event)"
+        <el-option
+          v-for="option in options[item.key] || []"
+          :key="option"
+          :label="option"
+          :value="option"
         />
-        <el-select
-          v-else
-          :model-value="filters[item.key]"
-          :placeholder="item.label"
-          style="width: 90px"
-          clearable
+      </el-select>
+    </template>
+    <div class="online-filter-search-group">
+      <el-select
+        :model-value="searchTypeDraft"
+        size="small"
+        class="online-filter-search-type"
+        @update:model-value="searchTypeDraft = $event"
+      >
+        <el-option
+          v-for="option in searchOptions"
+          :key="option.value"
+          :label="option.label"
+          :value="option.value"
+        />
+      </el-select>
+      <div class="online-filter-search-box">
+        <el-input
+          :model-value="searchTextDraft"
+          :placeholder="placeholder"
           size="small"
-          class="online-filter-control"
-          @update:model-value="updateFilter(item.key, $event)"
-        >
-          <el-option
-            v-for="option in options[item.key] || []"
-            :key="option"
-            :label="option"
-            :value="option"
-          />
-        </el-select>
-      </template>
-      <div class="online-filter-search-group">
-        <el-select
-          :model-value="searchTypeDraft"
-          size="small"
-          class="online-filter-search-type"
-          @update:model-value="searchTypeDraft = $event"
-        >
-          <el-option
-            v-for="option in searchOptions"
-            :key="option.value"
-            :label="option.label"
-            :value="option.value"
-          />
-        </el-select>
-        <div class="online-filter-search-box">
-          <el-input
-            :model-value="searchTextDraft"
-            :placeholder="placeholder"
-            size="small"
-            class="online-filter-search-input"
-            @update:model-value="handleSearchInput"
-            @keyup.enter="applySearch"
-          />
-          <div class="online-filter-search-actions">
-            <el-popover
-              v-model:visible="visible"
-              placement="bottom-end"
-              :width="340"
-              trigger="click"
-            >
-              <template #reference>
-                <button
-                  type="button"
-                  class="online-filter-batch-toggle"
-                  :class="{ 'is-active': batchActive || visible }"
-                >
-                  <el-icon><Operation /></el-icon>
-                </button>
-              </template>
-              <div class="online-filter-batch-search">
-                <el-input
-                  v-model="draft"
-                  type="textarea"
-                  :rows="10"
-                  resize="none"
-                  :placeholder="`精确搜索，一行一项，最多支持${MAX_BATCH_SEARCH_LINES}行`"
-                />
-                <div class="online-filter-batch-search__footer">
-                  <el-button size="small" @click="draft = ''">
-                    清空
+          class="online-filter-search-input"
+          @update:model-value="handleSearchInput"
+          @keyup.enter="applySearch"
+        />
+        <div class="online-filter-search-actions">
+          <el-popover
+            v-model:visible="visible"
+            placement="bottom-end"
+            :width="340"
+            trigger="click"
+          >
+            <template #reference>
+              <button
+                type="button"
+                class="online-filter-batch-toggle"
+                :class="{ 'is-active': batchActive || visible }"
+              >
+                <el-icon><Operation /></el-icon>
+              </button>
+            </template>
+            <div class="online-filter-batch-search">
+              <el-input
+                v-model="draft"
+                type="textarea"
+                :rows="10"
+                resize="none"
+                :placeholder="`精确搜索，一行一项，最多支持${MAX_BATCH_SEARCH_LINES}行`"
+              />
+              <div class="online-filter-batch-search__footer">
+                <el-button size="small" @click="draft = ''">
+                  清空
+                </el-button>
+                <div class="online-filter-batch-search__actions">
+                  <el-button size="small" @click="visible = false">
+                    关闭
                   </el-button>
-                  <div class="online-filter-batch-search__actions">
-                    <el-button size="small" @click="visible = false">
-                      关闭
-                    </el-button>
-                    <el-button
-                      size="small"
-                      type="primary"
-                      @click="applyBatchSearch"
-                    >
-                      搜索
-                    </el-button>
-                  </div>
+                  <el-button
+                    size="small"
+                    type="primary"
+                    @click="applyBatchSearch"
+                  >
+                    搜索
+                  </el-button>
                 </div>
               </div>
-            </el-popover>
-            <button
-              type="button"
-              class="online-filter-search-submit"
-              aria-label="搜索"
-              title="搜索"
-              @click="applySearch"
-            >
-              <el-icon class="online-filter-search-icon">
-                <Search />
-              </el-icon>
-            </button>
-          </div>
+            </div>
+          </el-popover>
+          <button
+            type="button"
+            class="online-filter-search-submit"
+            aria-label="搜索"
+            title="搜索"
+            @click="applySearch"
+          >
+            <el-icon class="online-filter-search-icon">
+              <Search />
+            </el-icon>
+          </button>
         </div>
       </div>
-      <el-button
-        size="small"
-        class="online-filter-reset"
-        @click="resetFilters"
-      >
-        重置
-      </el-button>
     </div>
+    <el-button
+      size="small"
+      class="online-filter-reset"
+      @click="resetFilters"
+    >
+      重置
+    </el-button>
     <div v-if="$slots.actions" class="online-filter-actions">
       <slot name="actions" />
     </div>
@@ -279,25 +270,12 @@ function resetFilters() {
 .online-filter-bar {
   display: flex;
   flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  min-height: 32px;
-  padding: 0 0 6px;
-}
-
-.online-filter-row {
-  display: flex;
-  flex: 1 1 auto;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
-  min-width: 0;
+  min-height: 28px;
   overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.online-filter-row::-webkit-scrollbar {
-  display: none;
+  padding: 0 0 6px;
 }
 
 .online-filter-actions {
@@ -305,15 +283,6 @@ function resetFilters() {
   flex: none;
   align-items: center;
   margin-left: auto;
-}
-
-.online-filter-bar.is-stacked-actions .online-filter-actions {
-  flex: 0 0 100%;
-  width: 100%;
-  min-height: 32px;
-  margin-left: 0;
-  padding-top: 2px;
-  border-top: 1px solid #eceff3;
 }
 
 .online-filter-actions :deep(.el-button) {
