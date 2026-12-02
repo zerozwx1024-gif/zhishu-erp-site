@@ -105,36 +105,61 @@ def generate_listing_outputs(
     timeout: int,
     usage_sink: list[dict] | None = None,
     api_key_provider: Callable[[], str] | None = None,
+    stage_validator: Callable[[str, str], bool] | None = None,
+    max_stage_attempts: int = 2,
 ) -> dict:
     if not api_key and api_key_provider is None:
         raise AIProviderError("请先在“模型选择”中配置 API Key")
 
+    attempts_limit = max(1, int(max_stage_attempts or 1))
     conversation = []
-    system_prompt = str(prompts.get("system") or "").strip()
-    if system_prompt:
-        conversation.append({"role": "system", "content": system_prompt})
     results = {}
     for key in prompt_order:
         prompt = str(prompts.get(key) or "").strip()
         if not prompt:
             raise ValueError(f"缺少 Prompt：{key}")
-        conversation.append({"role": "user", "content": prompt})
-        current_api_key = (
-            api_key_provider() if api_key_provider is not None else api_key
-        )
-        if not current_api_key:
-            raise AIProviderError("请先在“模型选择”中配置 API Key")
-        answer = call_ai_chat(
-            conversation,
-            api_base=api_base,
-            api_key=current_api_key,
-            model=model,
-            reasoning_effort=reasoning_effort,
-            extra_body=extra_body,
-            proxy_url=proxy_url,
-            timeout=timeout,
-            usage_sink=usage_sink,
-        )
-        conversation.append({"role": "assistant", "content": answer})
-        results[key] = answer
+        stage_history_length = len(conversation)
+        last_error = None
+        accepted = False
+        for attempt in range(1, attempts_limit + 1):
+            conversation.append({"role": "user", "content": prompt})
+            current_api_key = (
+                api_key_provider() if api_key_provider is not None else api_key
+            )
+            if not current_api_key:
+                conversation.pop()
+                raise AIProviderError("请先在“模型选择”中配置 API Key")
+            try:
+                answer = call_ai_chat(
+                    conversation,
+                    api_base=api_base,
+                    api_key=current_api_key,
+                    model=model,
+                    reasoning_effort=reasoning_effort,
+                    extra_body=extra_body,
+                    proxy_url=proxy_url,
+                    timeout=timeout,
+                    usage_sink=usage_sink,
+                )
+            except AIProviderError as exc:
+                last_error = exc
+                del conversation[stage_history_length:]
+                if attempt < attempts_limit:
+                    continue
+                raise
+
+            valid = stage_validator is None or stage_validator(key, answer)
+            if valid:
+                conversation.append({"role": "assistant", "content": answer})
+                results[key] = answer
+                accepted = True
+                break
+
+            last_error = AIProviderError(
+                f"阶段 {key} 第 {attempt} 次返回内容未通过校验"
+            )
+            del conversation[stage_history_length:]
+
+        if not accepted:
+            raise last_error or AIProviderError(f"阶段 {key} 未返回有效结果")
     return results

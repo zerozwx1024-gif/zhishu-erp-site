@@ -608,6 +608,13 @@ TRANSLATE_MAX_CHARS = max(
     ),
 )
 LISTING_PROMPT_ORDER = ("learning", "title", "bullets", "keywords")
+AI_LISTING_STAGE_ATTEMPTS = max(
+    1,
+    int(
+        os.getenv("AI_LISTING_STAGE_ATTEMPTS")
+        or ENV.get("AI_LISTING_STAGE_ATTEMPTS", "2")
+    ),
+)
 PRODUCT_ATTRIBUTE_FIELDS = (
     "quantity", "color", "capacity", "size", "product_weight", "power", "other",
 )
@@ -794,21 +801,15 @@ LISTING_KEYWORD_LENGTH_RULE = (
 )
 
 PROMPT_STAGE_META = (
-    {"key": "system", "label": "系统约束", "role": "system"},
     {"key": "learning", "label": "竞品学习", "role": "user"},
     {"key": "title", "label": "标题生成", "role": "user"},
     {"key": "bullets", "label": "五点生成", "role": "user"},
     {"key": "keywords", "label": "关键词生成", "role": "user"},
 )
 PROMPT_STAGE_KEYS = tuple(item["key"] for item in PROMPT_STAGE_META)
+PROMPT_SCHEMA_VERSION = 5
 
 DATA_BLOCK_CATALOG = {
-    "product.msku": {"label": "MSKU", "group": "身份数据", "editable_source": False},
-    "product.store": {"label": "店铺", "group": "身份数据", "editable_source": False},
-    "product.country": {"label": "站点/国家", "group": "身份数据", "editable_source": False},
-    "product.product_type": {"label": "产品类型", "group": "身份数据", "editable_source": False},
-    "product.sample_source": {"label": "样本来源", "group": "身份数据", "editable_source": False},
-    "product.differentiation_profile": {"label": "差异化档案编号", "group": "身份数据", "editable_source": False},
     "samples.titles": {"label": "竞品标题", "group": "竞品样本", "editable_source": False},
     "samples.bullets": {"label": "竞品五点", "group": "竞品样本", "editable_source": False},
     "samples.brands": {"label": "竞品品牌", "group": "竞品样本", "editable_source": False},
@@ -818,8 +819,6 @@ DATA_BLOCK_CATALOG = {
     "product.attributes": {"label": "产品属性参数", "group": "商品数据", "editable_source": False},
     "banned.words": {"label": "违禁词", "group": "违禁数据", "editable_source": True},
     "banned.brands": {"label": "违禁品牌", "group": "违禁数据", "editable_source": True},
-    "avoid.titles": {"label": "已有标题黑名单", "group": "差异化数据", "editable_source": False},
-    "product.identity_notice": {"label": "商品唯一标识提示", "group": "身份数据", "editable_source": False},
 }
 
 PROMPT_TOKEN_CATALOG = {
@@ -827,24 +826,6 @@ PROMPT_TOKEN_CATALOG = {
     "differentiation.structure": {"label": "差异化结构", "group": "差异化档案"},
     "differentiation.tone": {"label": "表达风格", "group": "差异化档案"},
 }
-
-IDENTITY_RULE_TEXTS = (
-    "1. 本任务只服务上述 MSKU。即使其他 MSKU 的核心关键词、品牌、样本来源、产品属性完全相同，也必须为当前 MSKU 独立创作，严禁复用、复制、改写或套用其他 MSKU 已生成的标题、五点描述和搜索关键词。",
-    "2. 当前 MSKU 的差异化方向：结合产品属性、竞品文案和核心关键词，提炼与其他 MSKU 明显不同的核心卖点。标题第二部分先写核心差异化卖点，再补充关键参数；五点描述按“核心卖点—使用场景—性能—兼容—保障”的顺序展开。",
-    "3. 表达风格：参数前置、短句密集，尽量避免形容词堆叠。",
-    "4. 标题不得与其他 MSKU 的标题相同或仅替换少量词；必须改变开头结构、属性排列顺序和实词搭配。",
-    "5. 五点描述的五条句首表达、卖点顺序和句式必须与差异化方向一致，禁止使用通用模板句；不得与其他 MSKU 的五点逐句相同或仅做同义词替换。",
-    "6. 搜索关键词要围绕当前 MSKU 的差异化方向调整排序与组合，不得直接复制其他 MSKU 的整列关键词。",
-    "7. 上述差异化只能改变表达方式、信息顺序和侧重点，不得虚构产品不存在的功能、参数、认证或配件；所有事实必须来自已提供的产品属性、竞品文案和关键词。",
-    "8. MSKU、店铺名称、差异化档案编号只用于内部区分，不得写入商品标题、五点描述或搜索关键词。",
-)
-IDENTITY_AVOID_HEADER = (
-    "\n\n【本次必须避开的已有标题】\n"
-    "以下标题已经被其他 MSKU 使用，本次生成的结果严禁与它们相同或高度相似：\n"
-)
-IDENTITY_AVOID_NOTE = (
-    "请彻底更换开头结构、属性顺序、核心实词搭配和五点句首表达，而不是只替换个别同义词。"
-)
 
 PROMPT_TOKEN_PATTERN = re.compile(r"\{\{\s*([A-Za-z0-9_.]+)\s*\}\}")
 
@@ -891,48 +872,6 @@ def split_rule_blocks(text: str, prefix: str) -> list[dict]:
 
 
 def build_default_prompt_schema() -> dict:
-    identity_blocks = [
-        {"id": "identity.msku", "type": "data", "source": "product.msku"},
-        {"id": "identity.store", "type": "data", "source": "product.store"},
-        {"id": "identity.country", "type": "data", "source": "product.country"},
-        {"id": "identity.product_type", "type": "data", "source": "product.product_type"},
-        {"id": "identity.sample_source", "type": "data", "source": "product.sample_source"},
-        {
-            "id": "identity.differentiation_profile",
-            "type": "data",
-            "source": "product.differentiation_profile",
-        },
-    ]
-    identity_blocks.append(
-        {
-            "id": "identity.rules",
-            "type": "rule",
-            "content": "\n\n".join(IDENTITY_RULE_TEXTS),
-        }
-    )
-    identity_blocks.extend(
-        [
-            {
-                "id": "identity.avoid_header",
-                "type": "rule",
-                "content": compact_prompt_text(IDENTITY_AVOID_HEADER),
-                "when": "avoid_titles",
-            },
-            {
-                "id": "identity.avoid_titles",
-                "type": "data",
-                "source": "avoid.titles",
-                "when": "avoid_titles",
-            },
-            {
-                "id": "identity.avoid_note",
-                "type": "rule",
-                "content": compact_prompt_text(IDENTITY_AVOID_NOTE),
-                "when": "avoid_titles",
-            },
-        ]
-    )
-
     learning_blocks = [
         {
             "id": "learning.intro",
@@ -965,10 +904,8 @@ def build_default_prompt_schema() -> dict:
         ]
 
     return {
-        "version": 4,
-        "shared": {"identity": identity_blocks},
+        "version": PROMPT_SCHEMA_VERSION,
         "stages": {
-            "system": [{"id": "system.identity_ref", "type": "ref", "target": "identity"}],
             "learning": learning_blocks,
             "title": stage_blocks("titlePrompt", "title"),
             "bullets": stage_blocks("bulletsPrompt", "bullets"),
@@ -1972,6 +1909,58 @@ def persist_listing_length_prompt_rules(
                 WHERE config_key='listing_prompt_schema'
                 """,
                 (json.dumps(schema, ensure_ascii=False), datetime.now()),
+            )
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def persist_four_stage_prompt_schema(
+    database_name: str | None = None,
+) -> None:
+    connection = connect_db(database_name)
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT config_value
+                FROM erp_ai_prompt_config
+                WHERE config_key='listing_prompt_schema'
+                """
+            )
+            row = cursor.fetchone()
+            now = datetime.now()
+            if not row:
+                cursor.execute(
+                    """
+                    INSERT INTO erp_ai_prompt_config
+                        (config_key, config_value, updated_by_name,
+                         created_at, updated_at)
+                    VALUES ('listing_prompt_schema', %s, '系统迁移', %s, %s)
+                    """,
+                    (
+                        json.dumps(PROMPT_SCHEMA_DEFAULT, ensure_ascii=False),
+                        now,
+                        now,
+                    ),
+                )
+                connection.commit()
+                return
+            try:
+                schema = json.loads(row["config_value"])
+            except (TypeError, ValueError):
+                schema = PROMPT_SCHEMA_DEFAULT
+            schema = migrate_prompt_schema(schema)
+            cursor.execute(
+                """
+                UPDATE erp_ai_prompt_config
+                SET config_value=%s, updated_by_name='系统迁移', updated_at=%s
+                WHERE config_key='listing_prompt_schema'
+                """,
+                (json.dumps(schema, ensure_ascii=False), now),
             )
         connection.commit()
     except Exception:
@@ -5449,6 +5438,8 @@ def generate_listing_outputs(
         api_key_provider=lambda: next_ai_api_key(
             runtime_config["api_keys"]
         ),
+        stage_validator=validate_listing_stage_reply,
+        max_stage_attempts=AI_LISTING_STAGE_ATTEMPTS,
     )
 
 
@@ -5817,19 +5808,17 @@ def repair_listing_title_lengths(
 
         prompts = [
             {
-                "role": "system",
+                "role": "user",
                 "content": (
                     "你是严谨的亚马逊 Listing 标题编辑，只修改用户提供的标题，"
                     "不得虚构不存在的产品参数。必须按给出的精确字符差额修正。"
-                ),
-            },
-            {
-                "role": "user",
-                "content": build_title_length_repair_prompt(
-                    product,
-                    invalid,
-                    title_prompt,
-                    settings,
+                    "\n\n"
+                    + build_title_length_repair_prompt(
+                        product,
+                        invalid,
+                        title_prompt,
+                        settings,
+                    )
                 ),
             },
         ]
@@ -6067,19 +6056,17 @@ def repair_listing_bullet_lengths(
             break
         prompts = [
             {
-                "role": "system",
+                "role": "user",
                 "content": (
                     "你是严谨的亚马逊五点描述编辑，只修改提供的五点描述，"
                     "必须按精确字符差额补充事实信息，不得虚构产品参数。"
-                ),
-            },
-            {
-                "role": "user",
-                "content": build_bullet_length_repair_prompt(
-                    product,
-                    invalid,
-                    bullet_prompt,
-                    settings,
+                    "\n\n"
+                    + build_bullet_length_repair_prompt(
+                        product,
+                        invalid,
+                        bullet_prompt,
+                        settings,
+                    )
                 ),
             },
         ]
@@ -6140,6 +6127,33 @@ def parse_listing_keywords(value) -> list[str]:
             flags=re.IGNORECASE,
         )
     ]
+
+
+def validate_listing_stage_reply(stage_key: str, answer: str) -> bool:
+    text = str(answer or "").strip()
+    if not text:
+        return False
+    if stage_key == "learning":
+        normalized = re.sub(r"\s+", " ", text).casefold()
+        return any(
+            marker in normalized
+            for marker in ("学习完成", "已学习完毕", "learning complete")
+        )
+    if stage_key == "title":
+        sections = parse_labeled_sections(
+            text,
+            [r"\**\s*商品标题\s*1\s*[：:]", r"\**\s*商品标题\s*2\s*[：:]"],
+        )
+        return all(
+            clean_model_text(sections.get(index, "")).strip()
+            for index in (1, 2)
+        )
+    if stage_key == "bullets":
+        sections = parse_bullet_candidates(text)
+        return all(len(sections.get(index) or []) == 5 for index in (1, 2))
+    if stage_key == "keywords":
+        return len(parse_listing_keywords(text)) >= 10
+    return False
 
 
 def build_keyword_validation_repair_prompt(
@@ -6231,19 +6245,17 @@ def repair_listing_keyword_lengths(
                 break
             prompts = [
                 {
-                    "role": "system",
+                    "role": "user",
                     "content": (
                         "你是严谨的亚马逊搜索关键词编辑，只修改ST词，"
                         "不得虚构单词，不得输出标题或五点描述。"
-                    ),
-                },
-                {
-                    "role": "user",
-                    "content": build_keyword_validation_repair_prompt(
-                        product,
-                        representative,
-                        keyword_prompt,
-                        settings,
+                        "\n\n"
+                        + build_keyword_validation_repair_prompt(
+                            product,
+                            representative,
+                            keyword_prompt,
+                            settings,
+                        )
                     ),
                 },
             ]
@@ -7717,15 +7729,6 @@ def product_samples(product: dict) -> list[dict]:
     return normalized[:8]
 
 
-def build_listing_identity_block(
-    product: dict,
-    attempt: int = 1,
-    avoid_titles: list[str] | None = None,
-) -> str:
-    context = build_prompt_context(product, attempt, avoid_titles)
-    return render_prompt_stage(PROMPT_SCHEMA_DEFAULT, "system", context)["text"]
-
-
 def extract_prompt_tokens(content) -> set[str]:
     return {match.group(1) for match in PROMPT_TOKEN_PATTERN.finditer(str(content or ""))}
 
@@ -7737,110 +7740,48 @@ def migrate_prompt_schema(schema) -> dict:
         migrated = json.loads(json.dumps(schema, ensure_ascii=False))
     except (TypeError, ValueError):
         return schema
-    try:
-        version = int(migrated.get("version") or 0)
-    except (TypeError, ValueError):
-        version = 0
-    if version >= 4:
-        return migrated
+    source_stages = migrated.get("stages")
+    source_stages = source_stages if isinstance(source_stages, dict) else {}
 
-    shared = migrated.get("shared")
-    identity_blocks = shared.get("identity") if isinstance(shared, dict) else None
-    if isinstance(identity_blocks, list):
-        fixed_identity_rules = {
-            "identity.rule.2": IDENTITY_RULE_TEXTS[1],
-            "identity.rule.3": IDENTITY_RULE_TEXTS[2],
-        }
-        normalized_identity = []
-        for block in identity_blocks:
+    def normalize_blocks(blocks) -> list[dict]:
+        normalized = []
+        for block in blocks if isinstance(blocks, list) else []:
             if not isinstance(block, dict):
-                normalized_identity.append(block)
+                continue
+            block_type = block.get("type")
+            if block_type not in {"rule", "data"}:
                 continue
             current = dict(block)
-            if current.get("type") == "rule":
-                current["content"] = fixed_identity_rules.get(
-                    current.get("id"),
-                    compact_prompt_text(current.get("content")),
-                )
-            normalized_identity.append(current)
-        legacy_rule_ids = {
-            block.get("id")
-            for block in normalized_identity
-            if block.get("type") == "rule"
-            and str(block.get("id") or "").startswith("identity.rule.")
-        }
-        if legacy_rule_ids and "identity.rules" not in {
-            block.get("id") for block in normalized_identity
-        }:
-            merged_content = "\n\n".join(
-                compact_prompt_text(block.get("content"))
-                for block in normalized_identity
-                if block.get("id") in legacy_rule_ids
-            )
-            merged_blocks = []
-            inserted = False
-            for block in normalized_identity:
-                if block.get("id") in legacy_rule_ids:
-                    if not inserted:
-                        merged_blocks.append(
-                            {
-                                "id": "identity.rules",
-                                "type": "rule",
-                                "content": merged_content,
-                            }
+            current.pop("when", None)
+            if block_type == "rule":
+                current["content"] = compact_prompt_text(current.get("content"))
+                previous = normalized[-1] if normalized else None
+                if previous and previous.get("type") == "rule":
+                    previous["content"] = "\n\n".join(
+                        item
+                        for item in (
+                            compact_prompt_text(previous.get("content")),
+                            current["content"],
                         )
-                        inserted = True
+                        if item
+                    )
                     continue
-                merged_blocks.append(block)
-            normalized_identity = merged_blocks
-        shared["identity"] = normalized_identity
+            normalized.append(current)
+        return normalized
 
-    def migrate_rule_runs(blocks, prefix):
-        result = []
-        index = 0
-        while index < len(blocks):
-            block = blocks[index]
-            if not isinstance(block, dict) or block.get("type") != "rule":
-                if isinstance(block, dict) and block.get("type") == "rule":
-                    block = {**block, "content": compact_prompt_text(block.get("content"))}
-                result.append(block)
-                index += 1
-                continue
-            condition = block.get("when")
-            run = [block]
-            cursor = index + 1
-            while (
-                cursor < len(blocks)
-                and isinstance(blocks[cursor], dict)
-                and blocks[cursor].get("type") == "rule"
-                and blocks[cursor].get("when") == condition
-            ):
-                run.append(blocks[cursor])
-                cursor += 1
-            if len(run) == 1:
-                result.append(
-                    {**block, "content": compact_prompt_text(block.get("content"))}
-                )
-            else:
-                combined = "\n\n".join(
-                    compact_prompt_text(item.get("content")) for item in run
-                )
-                groups = split_rule_blocks(combined, prefix)
-                for group in groups:
-                    if condition:
-                        group["when"] = condition
-                result.extend(groups)
-            index = cursor
-        return result
+    normalized_stages = {}
+    for stage_key in PROMPT_STAGE_KEYS:
+        default_blocks = PROMPT_SCHEMA_DEFAULT["stages"][stage_key]
+        blocks = normalize_blocks(source_stages.get(stage_key))
+        if stage_key == "learning":
+            required_ids = {block["id"] for block in default_blocks}
+            if required_ids - {block.get("id") for block in blocks}:
+                blocks = json.loads(json.dumps(default_blocks, ensure_ascii=False))
+        elif not any(block.get("type") == "rule" for block in blocks):
+            blocks = json.loads(json.dumps(default_blocks, ensure_ascii=False))
+        normalized_stages[stage_key] = blocks
 
-    stages = migrated.get("stages")
-    if isinstance(stages, dict):
-        for stage_key, blocks in stages.items():
-            if not isinstance(blocks, list):
-                continue
-            stages[stage_key] = migrate_rule_runs(blocks, f"{stage_key}.rule")
-    migrated["version"] = 3
-    return migrated
+    return {"version": PROMPT_SCHEMA_VERSION, "stages": normalized_stages}
 
 
 def validate_prompt_schema(schema) -> dict:
@@ -7851,12 +7792,14 @@ def validate_prompt_schema(schema) -> dict:
     except (TypeError, ValueError) as exc:
         raise ImportValidationError("Prompt 编排内容不是合法 JSON") from exc
 
-    shared = normalized.get("shared")
     stages = normalized.get("stages")
-    if not isinstance(shared, dict) or not isinstance(shared.get("identity"), list):
-        raise ImportValidationError("Prompt 编排缺少共享身份约束")
     if not isinstance(stages, dict):
         raise ImportValidationError("Prompt 编排缺少阶段配置")
+    extra_stages = set(stages) - set(PROMPT_STAGE_KEYS)
+    if extra_stages:
+        raise ImportValidationError(
+            f"Prompt 编排包含不可见阶段：{', '.join(sorted(extra_stages))}"
+        )
     for stage_key in PROMPT_STAGE_KEYS:
         if not isinstance(stages.get(stage_key), list):
             raise ImportValidationError(f"Prompt 编排缺少阶段：{stage_key}")
@@ -7874,10 +7817,10 @@ def validate_prompt_schema(schema) -> dict:
         seen_ids.add(block_id)
 
         block_type = block.get("type")
-        if block_type not in {"rule", "data", "ref"}:
+        if block_type not in {"rule", "data"}:
             raise ImportValidationError(f"Prompt 块类型错误：{block_id}")
-        if block.get("when") not in (None, "avoid_titles"):
-            raise ImportValidationError(f"Prompt 块条件错误：{block_id}")
+        if block.get("when") is not None:
+            raise ImportValidationError(f"Prompt 块不能设置隐藏条件：{block_id}")
         if block_type == "rule":
             content = compact_prompt_text(block.get("content"))
             block["content"] = content
@@ -7895,60 +7838,10 @@ def validate_prompt_schema(schema) -> dict:
                 raise ImportValidationError(f"数据块来源不支持：{block_id}")
             if "content" in block:
                 raise ImportValidationError(f"数据块不可写入内容：{block_id}")
-        else:
-            target = block.get("target")
-            if target not in shared or not isinstance(shared[target], list):
-                raise ImportValidationError(f"共享块引用不存在：{block_id}")
-            if "content" in block:
-                raise ImportValidationError(f"引用块不可写入内容：{block_id}")
-
-    for group_name, blocks in shared.items():
-        if not isinstance(blocks, list):
-            raise ImportValidationError(f"共享块组格式错误：{group_name}")
-        for block in blocks:
-            check_block(block, f"shared.{group_name}")
     for stage_key in PROMPT_STAGE_KEYS:
         for block in stages[stage_key]:
             check_block(block, f"stages.{stage_key}")
 
-    identity_blocks = shared["identity"]
-    identity_ids = {block.get("id") for block in identity_blocks}
-    required_identity_ids = {"identity.rules"}
-    missing_ids = required_identity_ids - identity_ids
-    if missing_ids:
-        raise ImportValidationError(
-            f"系统约束缺少必需规则块：{', '.join(sorted(missing_ids))}"
-        )
-    identity_sources = {
-        block.get("source") for block in identity_blocks if block.get("type") == "data"
-    }
-    required_identity_sources = {
-        "product.msku",
-        "product.store",
-        "product.country",
-        "product.product_type",
-        "product.sample_source",
-        "product.differentiation_profile",
-    }
-    missing_sources = required_identity_sources - identity_sources
-    if missing_sources:
-        raise ImportValidationError(
-            f"系统约束缺少必需数据块：{', '.join(sorted(missing_sources))}"
-        )
-    if not any(
-        block.get("type") == "rule" and block.get("id") not in required_identity_ids
-        for block in identity_blocks
-    ):
-        raise ImportValidationError("系统约束缺少生成规则块")
-
-    def has_ref(blocks) -> bool:
-        return any(
-            block.get("type") == "ref" and block.get("target") == "identity"
-            for block in blocks
-        )
-
-    if not has_ref(stages["system"]):
-        raise ImportValidationError("系统约束阶段必须保留共享身份引用")
     learning_ids = {block.get("id") for block in stages["learning"]}
     if {"learning.intro", "learning.rule"} - learning_ids:
         raise ImportValidationError("竞品学习阶段缺少必需规则块")
@@ -7977,7 +7870,7 @@ def validate_prompt_schema(schema) -> dict:
         if not any(block.get("type") == "rule" for block in blocks):
             raise ImportValidationError(f"{stage_key} 阶段缺少生成规则块")
 
-    normalized["version"] = 4
+    normalized["version"] = PROMPT_SCHEMA_VERSION
     return normalized
 
 
@@ -8021,14 +7914,6 @@ def build_prompt_context(
         if cleaned:
             cleaned_avoid_titles.append(cleaned)
 
-    identity_notice = (
-        "【当前商品唯一标识】"
-        f"MSKU：{msku}；"
-        f"店铺：{store}；"
-        f"站点/国家：{country}。"
-        "本商品必须与其他 MSKU 的标题、五点描述和搜索关键词明显不同，"
-        "禁止复用、复制或仅做同义词替换。\n\n"
-    )
     return {
         "product": product,
         "samples": product_samples(product),
@@ -8045,7 +7930,6 @@ def build_prompt_context(
         "banned_words": normalize_prompt_config_text(banned_words),
         "banned_brands": normalize_prompt_config_text(banned_brands),
         "avoid_titles": cleaned_avoid_titles[:10],
-        "identity_notice": identity_notice,
         "token_values": {
             "differentiation.focus": angle["focus"],
             "differentiation.structure": angle["structure"],
@@ -8127,10 +8011,6 @@ def render_data_block(source: str, context: dict) -> str:
         return labels.get("bannedWords", "") + context["banned_words"]
     if source == "banned.brands":
         return labels.get("bannedBrands", "") + context["banned_brands"]
-    if source == "avoid.titles":
-        return "\n".join(f"- {title}" for title in context["avoid_titles"])
-    if source == "product.identity_notice":
-        return context["identity_notice"]
     raise ValueError(f"未知数据块来源：{source}")
 
 
@@ -8142,12 +8022,6 @@ def render_prompt_stage(schema: dict, stage_key: str, context: dict) -> dict:
             if not block_is_active(block, context):
                 continue
             block_type = block.get("type")
-            if block_type == "ref":
-                target = block.get("target")
-                if target in active_refs:
-                    raise ValueError(f"共享块引用循环：{target}")
-                walk(schema["shared"][target], active_refs | {target})
-                continue
             if block_type == "rule":
                 text = render_rule_text(block.get("content", ""), context)
                 if text:

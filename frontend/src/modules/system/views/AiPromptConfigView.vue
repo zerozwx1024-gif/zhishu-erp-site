@@ -152,9 +152,7 @@ const currentStageMeta = computed(
 const currentBlocks = computed(() => {
   const schema = form.listing_prompt_schema
   if (!schema) return []
-  return (schema.stages?.[activeStage.value] || []).filter(
-    (block) => block.type !== 'ref',
-  )
+  return schema.stages?.[activeStage.value] || []
 })
 const editingTokens = computed(() => {
   const tokens = new Set()
@@ -212,7 +210,6 @@ function mergeAdjacentRuleBlocks(blocks) {
 
 function mergeSchemaRuleRuns(schema) {
   if (!schema || typeof schema !== 'object') return schema
-  Object.values(schema.shared || {}).forEach(mergeAdjacentRuleBlocks)
   Object.values(schema.stages || {}).forEach(mergeAdjacentRuleBlocks)
   return schema
 }
@@ -289,9 +286,7 @@ function formatMeta(item) {
 function stageCount(stageKey) {
   const schema = form.listing_prompt_schema
   if (!schema) return 0
-  return (schema.stages?.[stageKey] || []).filter(
-    (block) => block.type !== 'ref',
-  ).length
+  return (schema.stages?.[stageKey] || []).length
 }
 
 function applySnapshot(data) {
@@ -329,9 +324,9 @@ function applySnapshot(data) {
       updated_at: item.updated_at || '',
     }
   }
-  stageMeta.value = (
-    data?.stage_meta?.length ? data.stage_meta : FALLBACK_STAGES
-  ).filter((stage) => stage.key !== 'system')
+  stageMeta.value = data?.stage_meta?.length
+    ? data.stage_meta
+    : FALLBACK_STAGES
   blockCatalog.value = Object.fromEntries(
     (data?.block_catalog || []).map((item) => [item.source, item]),
   )
@@ -542,14 +537,14 @@ function blockTitle(block) {
     return RULE_BLOCK_SUMMARIES[block.id] || '生成规则'
   }
   if (block.type === 'data') return blockMeta(block).label || block.source
-  return '共享身份约束'
+  return '未知块'
 }
 
 function blockTypeLabel(block) {
   if (block.type === 'rule') return '生成规则'
   if (block.type === 'data')
     return blockMeta(block).editable_source ? '可编辑数据源' : '只读数据'
-  return '只读引用'
+  return '未知块'
 }
 
 function blockTagType(block) {
@@ -563,7 +558,6 @@ function blockClass(block) {
   return {
     'is-rule': block.type === 'rule',
     'is-data': block.type === 'data',
-    'is-ref': block.type === 'ref',
     'is-editable-data': blockMeta(block).editable_source,
   }
 }
@@ -588,10 +582,7 @@ function saveRuleEdit() {
 
 function findBlockById(schema, blockId) {
   if (!schema) return null
-  const groups = [
-    schema.shared?.identity || [],
-    ...Object.values(schema.stages || {}),
-  ]
+  const groups = Object.values(schema.stages || {})
   for (const group of groups) {
     const found = group.find((block) => block.id === blockId)
     if (found) return found

@@ -732,7 +732,6 @@ function displayListing(row) {
 }
 
 const promptSectionMeta = [
-  ["system", "系统约束"],
   ["learning", "竞品学习"],
   ["title", "标题生成"],
   ["bullets", "五点生成"],
