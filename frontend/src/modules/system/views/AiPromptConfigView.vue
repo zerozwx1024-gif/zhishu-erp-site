@@ -1230,7 +1230,6 @@ onMounted(loadConfig)
   flex: 1 1 auto;
   min-height: 0;
   flex-direction: column;
-  margin-top: 12px;
   overflow: hidden;
 }
 
