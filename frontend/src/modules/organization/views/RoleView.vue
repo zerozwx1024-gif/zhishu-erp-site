@@ -1,14 +1,13 @@
 <script setup>
 import { Plus, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 
 import { readPage, roleApi } from '../organization.api'
 import { statusTagType } from '../organization.utils'
-import ListPagination from '../components/ListPagination.vue'
 import RolePermissionEditor from '../components/RolePermissionEditor.vue'
 import { useAuthStore } from '@/modules/auth/auth.store'
-import { refreshTableColumnLayouts } from '@/shared/ui/tableLayout'
+import ProTable from '@/shared/components/ProTable.vue'
 
 const auth = useAuthStore()
 
@@ -19,10 +18,21 @@ const roles = ref([])
 const total = ref(0)
 const currentPage = ref(1)
 const pageSize = ref(20)
+const loadError = ref('')
 const permissionGroups = ref([])
 const dialogVisible = ref(false)
 const formRef = ref()
 const form = reactive(defaultForm())
+
+const columns = [
+  { field: 'name', title: '角色名称', minWidth: 150 },
+  { field: 'code', title: '角色编码', minWidth: 150 },
+  { field: 'description', title: '描述', minWidth: 240 },
+  { field: 'account_count', title: '账号数', width: 90, align: 'center' },
+  { field: 'permission_count', title: '权限数', width: 90, align: 'center' },
+  { field: 'status', title: '状态', width: 100 },
+  { field: 'sort', title: '排序', width: 80, align: 'center' },
+]
 
 const rules = {
   name: [{ required: true, message: '请输入角色名称', trigger: 'blur' }],
@@ -43,6 +53,7 @@ function defaultForm() {
 
 async function load() {
   loading.value = true
+  loadError.value = ''
   try {
     const response = await roleApi.list({
       page: currentPage.value,
@@ -54,11 +65,11 @@ async function load() {
     total.value = page.count
     if (!page.results.length && page.count && currentPage.value > 1) {
       currentPage.value -= 1
+      await load()
       return
     }
-    await nextTick()
-    refreshTableColumnLayouts()
-  } catch {
+  } catch (error) {
+    loadError.value = error?.message || '请检查网络或稍后重试'
     ElMessage.error('加载角色数据失败')
   } finally {
     loading.value = false
@@ -131,11 +142,20 @@ async function remove(row) {
 }
 
 function search() {
-  if (currentPage.value !== 1) currentPage.value = 1
-  else load()
+  currentPage.value = 1
+  load()
 }
 
-watch([currentPage, pageSize], load)
+function changePage(value) {
+  currentPage.value = Number(value)
+  load()
+}
+
+function changePageSize(value) {
+  currentPage.value = 1
+  pageSize.value = Number(value)
+  load()
+}
 
 onMounted(async () => {
   const [, permissionResponse] = await Promise.all([
@@ -149,77 +169,67 @@ onMounted(async () => {
 <template>
   <section class="page">
     <el-card shadow="never" class="table-card">
-      <div class="table-toolbar">
-        <el-input
-          v-model="keyword"
-          placeholder="搜索角色名称或编码"
-          clearable
-          style="width: 260px"
-          @keyup.enter="search"
-        >
-          <template #prefix>
-            <el-icon><Search /></el-icon>
-          </template>
-        </el-input>
-        <el-button
-          v-if="auth.hasPermission('role.create')"
-          type="primary"
-          @click="openCreate"
-        >
-          <el-icon><Plus /></el-icon>
-          新增角色
-        </el-button>
-      </div>
-
-      <el-table
-        v-loading="loading"
-        :data="roles"
-        row-key="id"
-        scrollbar-always-on
-      >
-        <el-table-column prop="name" label="角色名称" />
-        <el-table-column prop="code" label="角色编码" />
-        <el-table-column prop="description" label="描述">
-          <template #default="{ row }">
-            {{ row.description || '-' }}
-          </template>
-        </el-table-column>
-        <el-table-column prop="account_count" label="账号数" align="center" />
-        <el-table-column prop="permission_count" label="权限数" align="center" />
-        <el-table-column prop="status" label="状态">
-          <template #default="{ row }">
-            <el-tag :type="statusTagType(row.status)" effect="plain">
-              {{ row.status_display }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="sort" label="排序" align="center" />
-        <el-table-column label="操作" fixed="right">
-          <template #default="{ row }">
-            <el-button
-              v-if="auth.hasPermission('role.update')"
-              link
-              type="primary"
-              @click="openEdit(row)"
-            >
-              编辑
-            </el-button>
-            <el-button
-              v-if="auth.hasPermission('role.delete')"
-              link
-              type="danger"
-              @click="remove(row)"
-            >
-              删除
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-      <ListPagination
-        v-model:page="currentPage"
-        v-model:page-size="pageSize"
+      <ProTable
+        :rows="roles"
+        :columns="columns"
+        :loading="loading"
+        :error="loadError"
         :total="total"
-      />
+        :page="currentPage"
+        :page-size="pageSize"
+        storage-key="organization-roles"
+        @page-change="changePage"
+        @page-size-change="changePageSize"
+        @retry="load"
+      >
+        <template #toolbar>
+          <el-input
+            v-model="keyword"
+            placeholder="搜索角色名称或编码"
+            clearable
+            style="width: 260px"
+            @keyup.enter="search"
+          >
+            <template #prefix>
+              <el-icon><Search /></el-icon>
+            </template>
+          </el-input>
+          <el-button
+            v-if="auth.hasPermission('role.create')"
+            type="primary"
+            @click="openCreate"
+          >
+            <el-icon><Plus /></el-icon>
+            新增角色
+          </el-button>
+        </template>
+        <template #cell-description="{ row }">
+          {{ row.description || '-' }}
+        </template>
+        <template #cell-status="{ row }">
+          <el-tag :type="statusTagType(row.status)" effect="plain">
+            {{ row.status_display }}
+          </el-tag>
+        </template>
+        <template #actions="{ row }">
+          <el-button
+            v-if="auth.hasPermission('role.update')"
+            link
+            type="primary"
+            @click="openEdit(row)"
+          >
+            编辑
+          </el-button>
+          <el-button
+            v-if="auth.hasPermission('role.delete')"
+            link
+            type="danger"
+            @click="remove(row)"
+          >
+            删除
+          </el-button>
+        </template>
+      </ProTable>
     </el-card>
 
     <el-dialog

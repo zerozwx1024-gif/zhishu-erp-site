@@ -1,3 +1,8 @@
+import {
+  formatDateTime as formatEnterpriseDateTime,
+  toZonedTime,
+} from '@/shared/utils/date'
+
 export function buildTree(items) {
   const map = new Map()
   const roots = []
@@ -40,9 +45,8 @@ export function flattenTree(nodes) {
 
 export function formatDateTime(value) {
   if (!value) return '-'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleString('zh-CN', { hour12: false })
+  if (!toZonedTime(value)) return value
+  return formatEnterpriseDateTime(value)
 }
 
 export function statusTagType(status) {

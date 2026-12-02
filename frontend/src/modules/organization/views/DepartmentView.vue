@@ -1,13 +1,12 @@
 <script setup>
 import { Plus, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 
 import { departmentApi, organizationApi, readPage, userApi } from '../organization.api'
 import { buildTree, statusTagType, withoutSubtree } from '../organization.utils'
-import ListPagination from '../components/ListPagination.vue'
 import { useAuthStore } from '@/modules/auth/auth.store'
-import { refreshTableColumnLayouts } from '@/shared/ui/tableLayout'
+import ProTable from '@/shared/components/ProTable.vue'
 
 const auth = useAuthStore()
 
@@ -22,9 +21,21 @@ const users = ref([])
 const total = ref(0)
 const currentPage = ref(1)
 const pageSize = ref(20)
+const loadError = ref('')
 const dialogVisible = ref(false)
 const formRef = ref()
 const form = reactive(defaultForm())
+
+const columns = [
+  { field: 'name', title: '部门名称', minWidth: 150 },
+  { field: 'code', title: '部门编码', minWidth: 140 },
+  { field: 'organization_name', title: '所属组织', minWidth: 140 },
+  { field: 'parent_name', title: '上级部门', minWidth: 140 },
+  { field: 'leader_name', title: '负责人', minWidth: 120 },
+  { field: 'member_count', title: '人数', width: 80, align: 'center' },
+  { field: 'status', title: '状态', width: 100 },
+  { field: 'sort', title: '排序', width: 80, align: 'center' },
+]
 
 const rules = {
   organization: [{ required: true, message: '请选择所属组织', trigger: 'change' }],
@@ -55,6 +66,7 @@ function defaultForm() {
 
 async function load() {
   loading.value = true
+  loadError.value = ''
   try {
     const response = await departmentApi.list({
       page: currentPage.value,
@@ -67,10 +79,10 @@ async function load() {
     total.value = page.count
     if (!page.results.length && page.count && currentPage.value > 1) {
       currentPage.value -= 1
+      await load()
     }
-    await nextTick()
-    refreshTableColumnLayouts()
-  } catch {
+  } catch (error) {
+    loadError.value = error?.message || '请检查网络或稍后重试'
     ElMessage.error('加载部门数据失败')
   } finally {
     loading.value = false
@@ -167,11 +179,20 @@ async function remove(row) {
 }
 
 function search() {
-  if (currentPage.value !== 1) currentPage.value = 1
-  else load()
+  currentPage.value = 1
+  load()
 }
 
-watch([currentPage, pageSize], load)
+function changePage(value) {
+  currentPage.value = Number(value)
+  load()
+}
+
+function changePageSize(value) {
+  currentPage.value = 1
+  pageSize.value = Number(value)
+  load()
+}
 
 onMounted(async () => {
   await Promise.all([load(), loadLookups()])
@@ -181,81 +202,70 @@ onMounted(async () => {
 <template>
   <section class="page">
     <el-card shadow="never" class="table-card">
-      <div class="table-toolbar">
-        <el-input
-          v-model="keyword"
-          placeholder="搜索部门名称或编码"
-          clearable
-          style="width: 240px"
-          @keyup.enter="search"
-        >
-          <template #prefix>
-            <el-icon><Search /></el-icon>
-          </template>
-        </el-input>
-        <el-select v-model="orgFilter" placeholder="全部组织" clearable style="width: 200px" @change="search">
-          <el-option v-for="org in organizations" :key="org.id" :label="org.name" :value="org.id" />
-        </el-select>
-        <el-button
-          v-if="auth.hasPermission('department.create')"
-          type="primary"
-          @click="openCreate"
-        >
-          <el-icon><Plus /></el-icon>
-          新增部门
-        </el-button>
-      </div>
-
-      <el-table
-        v-loading="loading"
-        :data="departments"
-        row-key="id"
-        scrollbar-always-on
-      >
-        <el-table-column prop="name" label="部门名称" />
-        <el-table-column prop="code" label="部门编码" />
-        <el-table-column prop="organization_name" label="所属组织" />
-        <el-table-column prop="parent_name" label="上级部门" />
-        <el-table-column prop="leader_name" label="负责人">
-          <template #default="{ row }">
-            {{ row.leader_name || '-' }}
-          </template>
-        </el-table-column>
-        <el-table-column prop="member_count" label="人数" align="center" />
-        <el-table-column prop="status" label="状态">
-          <template #default="{ row }">
-            <el-tag :type="statusTagType(row.status)" effect="plain">
-              {{ row.status_display }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="sort" label="排序" align="center" />
-        <el-table-column label="操作" fixed="right">
-          <template #default="{ row }">
-            <el-button
-              v-if="auth.hasPermission('department.update')"
-              link
-              type="primary"
-              @click="openEdit(row)"
-            >
-              编辑
-            </el-button>
-            <el-button
-              v-if="auth.hasPermission('department.delete')"
-              link
-              type="danger"
-              @click="remove(row)"
-            >
-              删除
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-      <ListPagination
-        v-model:page="currentPage"
-        v-model:page-size="pageSize"
+      <ProTable
+        :rows="departments"
+        :columns="columns"
+        :loading="loading"
+        :error="loadError"
         :total="total"
-      />
+        :page="currentPage"
+        :page-size="pageSize"
+        storage-key="organization-departments"
+        @page-change="changePage"
+        @page-size-change="changePageSize"
+        @retry="load"
+      >
+        <template #toolbar>
+          <el-input
+            v-model="keyword"
+            placeholder="搜索部门名称或编码"
+            clearable
+            style="width: 240px"
+            @keyup.enter="search"
+          >
+            <template #prefix>
+              <el-icon><Search /></el-icon>
+            </template>
+          </el-input>
+          <el-select v-model="orgFilter" placeholder="全部组织" clearable style="width: 200px" @change="search">
+            <el-option v-for="org in organizations" :key="org.id" :label="org.name" :value="org.id" />
+          </el-select>
+          <el-button
+            v-if="auth.hasPermission('department.create')"
+            type="primary"
+            @click="openCreate"
+          >
+            <el-icon><Plus /></el-icon>
+            新增部门
+          </el-button>
+        </template>
+        <template #cell-leader_name="{ row }">
+          {{ row.leader_name || '-' }}
+        </template>
+        <template #cell-status="{ row }">
+          <el-tag :type="statusTagType(row.status)" effect="plain">
+            {{ row.status_display }}
+          </el-tag>
+        </template>
+        <template #actions="{ row }">
+          <el-button
+            v-if="auth.hasPermission('department.update')"
+            link
+            type="primary"
+            @click="openEdit(row)"
+          >
+            编辑
+          </el-button>
+          <el-button
+            v-if="auth.hasPermission('department.delete')"
+            link
+            type="danger"
+            @click="remove(row)"
+          >
+            删除
+          </el-button>
+        </template>
+      </ProTable>
     </el-card>
 
     <el-dialog

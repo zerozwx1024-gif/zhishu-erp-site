@@ -1,8 +1,64 @@
 :root {
-  font-family:
-    Inter, "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
-  color: #1f2937;
-  background: #f4f6f8;
+  --erp-font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei",
+    "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif;
+  --erp-font-size-xs: 12px;
+  --erp-font-size-sm: 13px;
+  --erp-font-size-base: 14px;
+  --erp-font-size-lg: 16px;
+  --erp-font-weight-regular: 400;
+  --erp-font-weight-medium: 500;
+  --erp-font-weight-semibold: 600;
+  --erp-line-height-compact: 1.25;
+  --erp-line-height-base: 1.5;
+  --erp-space-1: 4px;
+  --erp-space-2: 8px;
+  --erp-space-3: 12px;
+  --erp-space-4: 16px;
+  --erp-space-5: 20px;
+  --erp-space-6: 24px;
+  --erp-space-8: 32px;
+  --erp-radius-sm: 6px;
+  --erp-radius-md: 8px;
+  --erp-radius-lg: 12px;
+  --erp-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --erp-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.1);
+  --erp-color-primary: #2563eb;
+  --erp-color-primary-hover: #1d4ed8;
+  --erp-color-primary-soft: #eff6ff;
+  --erp-color-success: #15803d;
+  --erp-color-warning: #b45309;
+  --erp-color-danger: #dc2626;
+  --erp-color-text: #1f2937;
+  --erp-color-text-secondary: #64748b;
+  --erp-color-text-muted: #94a3b8;
+  --erp-color-border: #e2e8f0;
+  --erp-color-border-soft: #eef2f7;
+  --erp-color-surface: #ffffff;
+  --erp-color-surface-subtle: #f8fafc;
+  --erp-color-canvas: #f4f6f8;
+  --erp-color-sidebar: #172033;
+  --erp-color-sidebar-hover: #223047;
+  --erp-control-height: 32px;
+  --erp-control-height-sm: 28px;
+  --el-color-primary: var(--erp-color-primary);
+  --el-color-success: var(--erp-color-success);
+  --el-color-warning: var(--erp-color-warning);
+  --el-color-danger: var(--erp-color-danger);
+  --el-text-color-primary: var(--erp-color-text);
+  --el-text-color-regular: #475569;
+  --el-text-color-secondary: var(--erp-color-text-secondary);
+  --el-border-color: var(--erp-color-border);
+  --el-border-color-light: var(--erp-color-border-soft);
+  --el-border-radius-base: var(--erp-radius-sm);
+  --el-border-radius-small: 4px;
+  --el-font-size-base: var(--erp-font-size-base);
+  --el-font-family: var(--erp-font-family);
+  font-family: var(--erp-font-family);
+  color: var(--erp-color-text);
+  background: var(--erp-color-canvas);
+  font-size: var(--erp-font-size-base);
+  line-height: var(--erp-line-height-base);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -25,6 +81,7 @@ body,
 
 body {
   min-height: 100vh;
+  background: var(--erp-color-canvas);
 }
 
 button,
@@ -46,13 +103,13 @@ select {
   flex-direction: column;
   overflow: hidden;
   color: #f8fafc;
-  background: #172033;
+  background: var(--erp-color-sidebar);
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--erp-space-3);
   height: 72px;
   padding: 0 10px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
@@ -73,8 +130,9 @@ select {
 }
 
 .brand-copy strong {
-  color: #ffffff;
-  font-size: 16px;
+  color: var(--erp-color-surface);
+  font-size: var(--erp-font-size-lg);
+  font-weight: var(--erp-font-weight-semibold);
   line-height: 1.4;
 }
 
@@ -101,7 +159,7 @@ select {
 .main-menu .el-menu-item {
   height: 44px;
   margin-bottom: 4px;
-  border-radius: 6px;
+  border-radius: var(--erp-radius-sm);
   color: #cbd5e1;
 }
 
@@ -125,8 +183,8 @@ select {
 }
 
 .main-menu .el-menu-item.is-active {
-  color: #ffffff;
-  background: #2563eb;
+  color: var(--erp-color-surface);
+  background: var(--erp-color-primary);
 }
 
 .sidebar-footer {
@@ -150,9 +208,9 @@ select {
   justify-content: space-between;
   height: 40px;
   padding: 0 28px;
-  border-bottom: 1px solid #e5e7eb;
-  border-left: 1px solid #e5e7eb;
-  background: #ffffff;
+  border-bottom: 1px solid var(--erp-color-border);
+  border-left: 1px solid var(--erp-color-border);
+  background: var(--erp-color-surface);
 }
 
 .app-header-copy {
@@ -172,7 +230,7 @@ select {
   flex: 1;
   min-height: 0;
   padding: 12px;
-  border-left: 1px solid #e5e7eb;
+  border-left: 1px solid var(--erp-color-border);
   overflow: hidden;
 }
 
@@ -185,7 +243,7 @@ select {
   gap: 12px;
   height: var(--tab-height);
   padding: 0 18px 0 0;
-  background: #172033;
+  background: var(--erp-color-sidebar);
 }
 
 .page-tabs {
@@ -233,7 +291,7 @@ select {
   padding: 0 var(--tab-padding-x);
   border: 0;
   border-radius: 0;
-  background: #172033;
+  background: var(--erp-color-sidebar);
   color: #cbd5e1;
   font-size: 13px;
   font-weight: 500;
@@ -258,13 +316,13 @@ select {
 }
 
 .page-tabs.el-tabs--card > .el-tabs__header .el-tabs__item:hover {
-  background: #223047;
-  color: #ffffff;
+  background: var(--erp-color-sidebar-hover);
+  color: var(--erp-color-surface);
 }
 
 .page-tabs.el-tabs--card > .el-tabs__header .el-tabs__item.is-active {
-  background: #ffffff;
-  color: #2563eb;
+  background: var(--erp-color-surface);
+  color: var(--erp-color-primary);
 }
 
 .page-tabs.el-tabs--card > .el-tabs__header .el-tabs__item .is-icon-close {
@@ -355,7 +413,7 @@ select {
 }
 
 .account-menu-item:focus-visible {
-  outline: 2px solid #2563eb;
+  outline: 2px solid var(--erp-color-primary);
   outline-offset: -2px;
 }
 
@@ -405,8 +463,8 @@ select {
 
 .account-avatar {
   flex: 0 0 24px;
-  color: #ffffff;
-  background: #2563eb;
+  color: var(--erp-color-surface);
+  background: var(--erp-color-primary);
   font-size: 12px;
   font-weight: 600;
 }
@@ -448,8 +506,8 @@ select {
 .account-role {
   padding: 1px 6px;
   border-radius: 4px;
-  background: #eff6ff;
-  color: #2563eb;
+  background: var(--erp-color-primary-soft);
+  color: var(--erp-color-primary);
   font-size: 11px;
   font-weight: 500;
 }
@@ -565,8 +623,9 @@ select {
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
-  border-color: #e5e7eb;
-  border-radius: 8px;
+  border-color: var(--erp-color-border);
+  border-radius: var(--erp-radius-md);
+  box-shadow: var(--erp-shadow-sm);
   --el-card-padding: 10px 12px 8px;
 }
 

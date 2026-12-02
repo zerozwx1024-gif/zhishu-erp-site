@@ -1,9 +1,8 @@
 import { defineStore } from 'pinia'
-import { ref, watch } from 'vue'
+import { ref } from 'vue'
 
 import { onlineTables } from '@/modules/online/online.config'
 
-const STORAGE_KEY = 'erp_open_tabs'
 const ONLINE_TAB_TITLES = new Map(
   onlineTables.flatMap((table) =>
     table.sheets
@@ -36,24 +35,8 @@ function normalizeTabs(value) {
   return [{ ...HOME_TAB }, ...rest]
 }
 
-function readTabs() {
-  try {
-    return normalizeTabs(JSON.parse(sessionStorage.getItem(STORAGE_KEY) || '[]'))
-  } catch {
-    return [{ ...HOME_TAB }]
-  }
-}
-
 export const useTabsStore = defineStore('tabs', () => {
-  const tabs = ref(readTabs())
-
-  watch(
-    tabs,
-    (value) => {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(value))
-    },
-    { deep: true },
-  )
+  const tabs = ref([{ ...HOME_TAB }])
 
   function addTab(tab) {
     if (!tab?.path || tab.path === HOME_TAB.path) return
@@ -75,8 +58,18 @@ export const useTabsStore = defineStore('tabs', () => {
 
   function reset() {
     tabs.value = [{ ...HOME_TAB }]
-    sessionStorage.removeItem(STORAGE_KEY)
   }
 
   return { tabs, addTab, removeTab, reset }
+}, {
+  persist: {
+    key: 'erp_open_tabs',
+    storage: sessionStorage,
+    // Only navigation labels are persisted. Authentication stays in the
+    // dedicated session helper and is deliberately excluded from Pinia state.
+    pick: ['tabs'],
+    afterHydrate: ({ store }) => {
+      store.tabs = normalizeTabs(store.tabs)
+    },
+  },
 })

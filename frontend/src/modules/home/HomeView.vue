@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { useAuthStore } from '@/modules/auth/auth.store'
+import { currentDateTime } from '@/shared/utils/date'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -16,12 +17,7 @@ const shortcuts = [
   { title: '角色管理', description: '角色与权限配置', path: '/organization/roles', icon: Avatar },
 ]
 
-const today = new Date().toLocaleDateString('zh-CN', {
-  year: 'numeric',
-  month: 'long',
-  day: 'numeric',
-  weekday: 'long',
-})
+const today = currentDateTime('YYYY年M月D日')
 
 const displayRole = computed(() => auth.accountRole || '-')
 </script>

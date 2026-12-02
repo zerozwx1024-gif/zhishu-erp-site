@@ -12,7 +12,9 @@ export default defineConfig(({ mode }) => {
     env.VITE_ONLINE_PROXY_TARGET || 'http://127.0.0.1:8013'
 
   return {
-    base: env.VITE_BASE_PATH || '/',
+    // Relative assets keep the build portable across GitHub Pages and other
+    // static hosts, including direct deployment below the domain root.
+    base: './',
     plugins: [
       vue(),
       Components({

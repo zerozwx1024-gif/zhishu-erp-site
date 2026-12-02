@@ -4,6 +4,8 @@ import {
   CircleCheckFilled,
   CircleCloseFilled,
   Clock,
+  Connection,
+  InfoFilled,
   WarningFilled,
 } from "@element-plus/icons-vue";
 import {
@@ -41,6 +43,18 @@ import {
 } from "./online.api";
 import { validateRpaSwitchChange } from "./online-switch-guard";
 import { formatDateOnly } from "./online.date";
+import {
+  RPA_PRODUCT_EDIT_FIELD_META,
+  RPA_PRODUCT_EDIT_SECTIONS,
+  applyOwnerRelation,
+  applyStoreRelation,
+  buildProductEditOptions,
+  buildProductEditPayload,
+  createProductEditForm,
+  isProductEditFieldRequired,
+  productEditRelationWarnings,
+  validateProductEditForm,
+} from "./rpa-product-edit";
 import {
   RPA_FEEDBACK_STATES,
   RPA_IMPORT_DATA_COLUMNS,
@@ -352,22 +366,84 @@ function imageLink(row, index) {
 function openEditDialog(row) {
   if (!canManageRows.value) return;
   editingRow.value = row;
-  RPA_IMPORT_DATA_COLUMNS.forEach((column) => {
-    editForm[column.prop] = row[column.prop] ?? "";
-  });
+  Object.keys(editForm).forEach((key) => delete editForm[key]);
+  Object.assign(editForm, createProductEditForm(row));
   editVisible.value = true;
+}
+
+const editOptions = computed(() =>
+  buildProductEditOptions(
+    remoteFilterRows.value || props.products,
+    editingRow.value,
+  ),
+);
+
+const editErrors = computed(() =>
+  validateProductEditForm(editForm, {
+    uploadStore: editingRow.value?.upload_store || "",
+  }),
+);
+
+const editWarnings = computed(() =>
+  productEditRelationWarnings(editForm, editOptions.value),
+);
+
+const editStoreUploadEnabled = computed(
+  () => editingRow.value?.upload_store === "开",
+);
+
+const editUploadRequirements = computed(() => {
+  if (!editStoreUploadEnabled.value) return [];
+  return [
+    "category_node",
+    "price",
+    "length_cm",
+    "width_cm",
+    "height_cm",
+    "weight_g",
+  ].map((field) => ({
+    field,
+    label: RPA_PRODUCT_EDIT_FIELD_META[field].label,
+    complete: String(editForm[field] ?? "").trim() !== "",
+  }));
+});
+
+const editProcessItems = computed(() => {
+  if (!editingRow.value) return [];
+  return RPA_SUMMARY_TASKS.map((task) => ({
+    key: task.key,
+    label: task.label,
+    value: taskSwitchValue(editingRow.value, task) || "关",
+  }));
+});
+
+function editFieldRequired(field) {
+  return isProductEditFieldRequired(field, {
+    uploadStore: editingRow.value?.upload_store || "",
+  });
+}
+
+function editFieldError(field) {
+  return editErrors.value[field] || "";
+}
+
+function changeEditOwner(value) {
+  applyOwnerRelation(editForm, editOptions.value, value);
+}
+
+function changeEditStore(value) {
+  applyStoreRelation(editForm, editOptions.value, value);
 }
 
 async function saveProductEdit() {
   if (!editingRow.value || editSaving.value) return;
+  if (Object.keys(editErrors.value).length) {
+    ElMessage.warning("请先修正弹窗中标记的字段");
+    return;
+  }
   editSaving.value = true;
   try {
-    const payload = Object.fromEntries(
-      RPA_IMPORT_DATA_COLUMNS.map((column) => [
-        column.prop,
-        editForm[column.prop],
-      ]),
-    );
+    const payload = buildProductEditPayload(editForm);
     await updateAmazonProductSummary(editingRow.value.id, payload);
     ElMessage.success("商品数据已更新");
     editVisible.value = false;
@@ -716,40 +792,250 @@ onBeforeUnmount(() => {
 
     <el-dialog
       v-model="editVisible"
-      :title="`编辑商品 · ${editingRow?.msku || ''}`"
-      width="920px"
+      width="1120px"
       class="rpa-product-edit-dialog"
       align-center
       :close-on-click-modal="false"
     >
-      <el-form label-position="top" class="rpa-product-edit-form">
-        <el-form-item
-          v-for="column in RPA_IMPORT_DATA_COLUMNS"
-          :key="column.prop"
-          :label="column.label"
-          :class="{
-            'is-wide-field': ['other', 'category_node'].includes(column.prop),
-          }"
+      <template #header>
+        <div class="rpa-edit-dialog-header">
+          <div>
+            <span class="rpa-edit-dialog-eyebrow">商品资料</span>
+            <h3>编辑商品 · {{ editingRow?.msku || "" }}</h3>
+            <p>按导入模板的配置关系维护资料，关联字段会随归属人和店铺自动带出。</p>
+          </div>
+          <div class="rpa-edit-dialog-badges">
+            <el-tag effect="plain">
+              {{ editingRow?.store || "未设置店铺" }}
+            </el-tag>
+            <el-tag
+              :type="editStoreUploadEnabled ? 'warning' : 'info'"
+              effect="plain"
+            >
+              上传店铺：{{ editingRow?.upload_store || "未设置" }}
+            </el-tag>
+          </div>
+        </div>
+      </template>
+
+      <div class="rpa-edit-layout">
+        <el-form
+          label-position="top"
+          class="rpa-product-edit-form"
+          @submit.prevent
         >
-          <el-input
-            v-model="editForm[column.prop]"
-            :type="column.prop === 'other' ? 'textarea' : 'text'"
-            :rows="column.prop === 'other' ? 3 : 1"
-            clearable
-          />
-        </el-form-item>
-      </el-form>
+          <section
+            v-for="(section, sectionIndex) in RPA_PRODUCT_EDIT_SECTIONS"
+            :key="section.key"
+            class="rpa-edit-section"
+          >
+            <div class="rpa-edit-section-heading">
+              <span class="rpa-edit-section-index">
+                {{ String(sectionIndex + 1).padStart(2, "0") }}
+              </span>
+              <div>
+                <h4>{{ section.title }}</h4>
+                <p>{{ section.description }}</p>
+              </div>
+            </div>
+
+            <div class="rpa-edit-field-grid">
+              <el-form-item
+                v-for="field in section.fields"
+                :key="field.field"
+                :error="editFieldError(field.field)"
+                :class="{
+                  'is-wide-field': field.wide,
+                  'is-readonly-field': field.readonly,
+                }"
+              >
+                <template #label>
+                  <span class="rpa-edit-field-label">
+                    {{ field.label }}
+                    <em v-if="editFieldRequired(field.field)">必填</em>
+                    <span v-else-if="field.requiredWhenStoreUpload">
+                      上传时必填
+                    </span>
+                  </span>
+                </template>
+
+                <el-select
+                  v-if="field.type === 'owner'"
+                  v-model="editForm.owner_name"
+                  filterable
+                  allow-create
+                  default-first-option
+                  clearable
+                  placeholder="选择归属人"
+                  @change="changeEditOwner"
+                >
+                  <el-option
+                    v-for="owner in editOptions.owners"
+                    :key="owner"
+                    :label="owner"
+                    :value="owner"
+                  />
+                </el-select>
+
+                <el-select
+                  v-else-if="field.type === 'store'"
+                  v-model="editForm.store"
+                  filterable
+                  allow-create
+                  default-first-option
+                  clearable
+                  placeholder="选择店铺"
+                  @change="changeEditStore"
+                >
+                  <el-option
+                    v-for="store in editOptions.stores"
+                    :key="store"
+                    :label="store"
+                    :value="store"
+                  />
+                </el-select>
+
+                <el-select
+                  v-else-if="field.type === 'select'"
+                  v-model="editForm[field.field]"
+                  placeholder="请选择"
+                >
+                  <el-option
+                    v-for="option in field.options"
+                    :key="option"
+                    :label="option"
+                    :value="option"
+                  />
+                </el-select>
+
+                <el-input-number
+                  v-else-if="field.type === 'number'"
+                  v-model="editForm[field.field]"
+                  :min="field.min ?? 0"
+                  :precision="field.field === 'quantity' ? 0 : 2"
+                  :controls="false"
+                  placeholder="填写数字"
+                />
+
+                <el-input
+                  v-else
+                  v-model="editForm[field.field]"
+                  :type="field.multiline ? 'textarea' : 'text'"
+                  :rows="field.multiline ? 4 : 1"
+                  :readonly="field.readonly"
+                  :placeholder="field.readonly ? '自动带出' : `填写${field.label}`"
+                  clearable
+                >
+                  <template v-if="field.readonly" #suffix>
+                    <el-icon><Connection /></el-icon>
+                  </template>
+                </el-input>
+
+                <div v-if="field.hint" class="rpa-edit-field-hint">
+                  {{ field.hint }}
+                </div>
+              </el-form-item>
+            </div>
+          </section>
+        </el-form>
+
+        <aside class="rpa-edit-side">
+          <div class="rpa-edit-side-card">
+            <div class="rpa-edit-side-title">
+              <el-icon><Connection /></el-icon>
+              关联校验
+            </div>
+            <div class="rpa-edit-relation">
+              <span>归属人</span>
+              <strong>{{ editForm.owner_name || "未设置" }}</strong>
+              <el-icon><Connection /></el-icon>
+              <span>{{ editForm.department || "部门缺失" }} · {{ editForm.group_name || "组名缺失" }}</span>
+            </div>
+            <div class="rpa-edit-relation">
+              <span>店铺</span>
+              <strong>{{ editForm.store || "未设置" }}</strong>
+              <el-icon><Connection /></el-icon>
+              <span>{{ editForm.country || "国家缺失" }} · {{ editForm.site || "站点缺失" }}</span>
+            </div>
+            <div v-if="editWarnings.length" class="rpa-edit-warning-list">
+              <p v-for="warning in editWarnings" :key="warning">
+                <el-icon><WarningFilled /></el-icon>
+                {{ warning }}
+              </p>
+            </div>
+            <div v-else class="rpa-edit-success-note">
+              <el-icon><CircleCheckFilled /></el-icon>
+              归属与店铺关系匹配
+            </div>
+          </div>
+
+          <div class="rpa-edit-side-card">
+            <div class="rpa-edit-side-title">
+              <el-icon><InfoFilled /></el-icon>
+              上传店铺前置条件
+            </div>
+            <p class="rpa-edit-side-copy">
+              当前上传店铺开关为
+              <strong>{{ editingRow?.upload_store || "未设置" }}</strong>。
+              {{ editStoreUploadEnabled ? "以下资料必须完整。" : "开关未开启时，以下字段可暂不填写。" }}
+            </p>
+            <div class="rpa-edit-requirement-list">
+              <span
+                v-for="item in editUploadRequirements"
+                :key="item.field"
+                :class="{ 'is-complete': item.complete }"
+              >
+                <el-icon>
+                  <CircleCheckFilled v-if="item.complete" />
+                  <WarningFilled v-else />
+                </el-icon>
+                {{ item.label }}
+              </span>
+            </div>
+          </div>
+
+          <div class="rpa-edit-side-card">
+            <div class="rpa-edit-side-title">
+              当前流程开关
+            </div>
+            <div class="rpa-edit-process-grid">
+              <span
+                v-for="item in editProcessItems"
+                :key="item.key"
+                :class="{ 'is-on': item.value === '开' }"
+              >
+                {{ item.label }}
+                <strong>{{ item.value }}</strong>
+              </span>
+            </div>
+            <p class="rpa-edit-side-copy">
+              保存只更新商品资料，不会自动重跑 Listing、上传或广告任务。
+            </p>
+          </div>
+        </aside>
+      </div>
       <template #footer>
-        <el-button :disabled="editSaving" @click="editVisible = false">
-          取消
-        </el-button>
-        <el-button
-          type="primary"
-          :loading="editSaving"
-          @click="saveProductEdit"
-        >
-          保存
-        </el-button>
+        <div class="rpa-edit-footer">
+          <span v-if="Object.keys(editErrors).length" class="rpa-edit-footer-warning">
+            还有 {{ Object.keys(editErrors).length }} 个字段需要修正
+          </span>
+          <span v-else class="rpa-edit-footer-ready">
+            资料校验通过
+          </span>
+          <div>
+            <el-button :disabled="editSaving" @click="editVisible = false">
+              取消
+            </el-button>
+            <el-button
+              type="primary"
+              :loading="editSaving"
+              :disabled="Object.keys(editErrors).length > 0"
+              @click="saveProductEdit"
+            >
+              保存商品资料
+            </el-button>
+          </div>
+        </div>
       </template>
     </el-dialog>
   </div>
@@ -812,26 +1098,385 @@ onBeforeUnmount(() => {
   margin-left: 0;
 }
 
-.rpa-product-edit-form {
+.rpa-edit-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  padding-right: 32px;
+}
+
+.rpa-edit-dialog-eyebrow {
+  color: var(--erp-color-primary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.rpa-edit-dialog-header h3 {
+  margin: 4px 0 6px;
+  color: var(--erp-color-text);
+  font-size: 20px;
+}
+
+.rpa-edit-dialog-header p {
+  margin: 0;
+  color: var(--erp-color-text-secondary);
+  font-size: 12px;
+}
+
+.rpa-edit-dialog-badges {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.rpa-edit-layout {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px 14px;
-  max-height: 60vh;
+  grid-template-columns: minmax(0, 1fr) 290px;
+  gap: 18px;
+  max-height: calc(100vh - 250px);
+  min-height: 420px;
+}
+
+.rpa-product-edit-form {
+  min-width: 0;
   overflow-y: auto;
-  padding-right: 6px;
+  padding-right: 8px;
 }
 
-.rpa-product-edit-form .is-wide-field {
-  grid-column: span 2;
+.rpa-edit-section {
+  padding: 16px;
+  border: 1px solid var(--erp-color-border-soft);
+  border-radius: var(--erp-radius-md);
+  background: #fff;
 }
 
-@media (max-width: 760px) {
-  .rpa-product-edit-form {
+.rpa-edit-section + .rpa-edit-section {
+  margin-top: 12px;
+}
+
+.rpa-edit-section-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--erp-color-border-soft);
+}
+
+.rpa-edit-section-index {
+  display: inline-grid;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--erp-color-primary-soft);
+  color: var(--erp-color-primary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.rpa-edit-section-heading h4 {
+  margin: 1px 0 4px;
+  color: var(--erp-color-text);
+  font-size: 14px;
+}
+
+.rpa-edit-section-heading p {
+  margin: 0;
+  color: var(--erp-color-text-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.rpa-edit-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 14px;
+}
+
+.rpa-edit-field-grid .is-wide-field {
+  grid-column: 1 / -1;
+}
+
+.rpa-edit-field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--erp-color-text);
+  font-weight: 600;
+}
+
+.rpa-edit-field-label em,
+.rpa-edit-field-label > span {
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 500;
+}
+
+.rpa-edit-field-label em {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.rpa-edit-field-label > span {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.rpa-product-edit-form :deep(.el-form-item) {
+  margin-bottom: 13px;
+}
+
+.rpa-product-edit-form :deep(.el-form-item__label) {
+  height: auto;
+  margin-bottom: 6px;
+  line-height: 1.35;
+}
+
+.rpa-product-edit-form :deep(.el-select),
+.rpa-product-edit-form :deep(.el-input-number),
+.rpa-product-edit-form :deep(.el-input) {
+  width: 100%;
+}
+
+.rpa-product-edit-form :deep(.is-readonly-field .el-input__wrapper) {
+  background: var(--erp-color-surface-subtle);
+}
+
+.rpa-edit-field-hint {
+  margin-top: 5px;
+  color: var(--erp-color-text-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.rpa-edit-side {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+}
+
+.rpa-edit-side-card {
+  padding: 14px;
+  border: 1px solid var(--erp-color-border);
+  border-radius: var(--erp-radius-md);
+  background: var(--erp-color-surface-subtle);
+}
+
+.rpa-edit-side-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 10px;
+  color: var(--erp-color-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.rpa-edit-side-title .el-icon {
+  color: var(--erp-color-primary);
+}
+
+.rpa-edit-relation {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 9px 10px;
+  border-radius: 6px;
+  background: #fff;
+  font-size: 11px;
+}
+
+.rpa-edit-relation + .rpa-edit-relation {
+  margin-top: 7px;
+}
+
+.rpa-edit-relation > span:first-child {
+  color: var(--erp-color-text-muted);
+}
+
+.rpa-edit-relation > strong {
+  color: var(--erp-color-text);
+  font-size: 12px;
+}
+
+.rpa-edit-relation > .el-icon {
+  color: var(--erp-color-primary);
+}
+
+.rpa-edit-relation > span:last-child {
+  color: var(--erp-color-text-secondary);
+  text-align: right;
+}
+
+.rpa-edit-warning-list {
+  margin-top: 10px;
+  padding: 9px 10px;
+  border-radius: 6px;
+  background: #fffbeb;
+}
+
+.rpa-edit-warning-list p {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: #92400e;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.rpa-edit-warning-list p + p {
+  margin-top: 5px;
+}
+
+.rpa-edit-warning-list .el-icon {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.rpa-edit-success-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  color: #15803d;
+  font-size: 11px;
+}
+
+.rpa-edit-side-copy {
+  margin: 0;
+  color: var(--erp-color-text-secondary);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.rpa-edit-side-copy strong {
+  color: var(--erp-color-text);
+}
+
+.rpa-edit-requirement-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 10px 0;
+}
+
+.rpa-edit-requirement-list span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 10px;
+}
+
+.rpa-edit-requirement-list span.is-complete {
+  background: #ecfdf5;
+  color: #15803d;
+}
+
+.rpa-edit-process-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.rpa-edit-process-grid > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 7px;
+  border: 1px solid var(--erp-color-border);
+  border-radius: 5px;
+  background: #fff;
+  color: var(--erp-color-text-secondary);
+  font-size: 10px;
+}
+
+.rpa-edit-process-grid strong {
+  color: var(--erp-color-text-muted);
+}
+
+.rpa-edit-process-grid > span.is-on {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+
+.rpa-edit-process-grid > span.is-on strong {
+  color: #15803d;
+}
+
+.rpa-edit-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.rpa-edit-footer > div {
+  display: flex;
+  gap: 8px;
+}
+
+.rpa-edit-footer-warning {
+  color: #b45309;
+  font-size: 12px;
+}
+
+.rpa-edit-footer-ready {
+  color: #15803d;
+  font-size: 12px;
+}
+
+@media (max-width: 980px) {
+  .rpa-edit-layout {
+    grid-template-columns: 1fr;
+    max-height: calc(100vh - 250px);
+  }
+
+  .rpa-edit-side {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .rpa-edit-dialog-header {
+    flex-direction: column;
+  }
+
+  .rpa-edit-dialog-badges {
+    justify-content: flex-start;
+  }
+
+  .rpa-edit-field-grid,
+  .rpa-edit-side {
     grid-template-columns: 1fr;
   }
 
-  .rpa-product-edit-form .is-wide-field {
-    grid-column: span 1;
+  .rpa-edit-footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .rpa-edit-footer > div {
+    justify-content: flex-end;
   }
 }
 </style>
@@ -839,5 +1484,17 @@ onBeforeUnmount(() => {
 <style>
 .rpa-product-edit-dialog {
   max-width: calc(100vw - 32px);
+  margin-top: 3vh !important;
+  margin-bottom: 3vh !important;
+}
+
+.rpa-product-edit-dialog .el-dialog__body {
+  overflow: hidden;
+}
+
+.rpa-product-edit-dialog .el-dialog__footer {
+  padding-top: 12px;
+  border-top: 1px solid var(--erp-color-border-soft);
+  background: #fff;
 }
 </style>

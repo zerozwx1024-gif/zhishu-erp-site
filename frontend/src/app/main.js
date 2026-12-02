@@ -3,6 +3,7 @@ import '@/shared/styles/index.css'
 import '@/modules/auth/auth.http'
 
 import { createPinia } from 'pinia'
+import piniaPluginPersistedstate from 'pinia-plugin-persistedstate'
 import { createApp } from 'vue'
 
 import App from './App.vue'
@@ -20,9 +21,11 @@ import router from './router'
 installAuthGuard(router)
 
 const app = createApp(App)
+const pinia = createPinia()
+pinia.use(piniaPluginPersistedstate)
 
 app.directive('online-row-selection', onlineRowSelection)
 app.directive('online-column-resize', onlineColumnResize)
-app.use(createPinia())
+app.use(pinia)
 app.use(router)
 app.mount('#app')

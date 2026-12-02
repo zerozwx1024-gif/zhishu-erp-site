@@ -11,8 +11,7 @@ http.interceptors.request.use((config) => {
 })
 
 function loginPath() {
-  const base = import.meta.env.BASE_URL || '/'
-  return `${base.replace(/\/$/, '')}/login`
+  return `${window.location.pathname}${window.location.search}#/login`
 }
 
 http.interceptors.response.use(
@@ -24,7 +23,7 @@ http.interceptors.response.use(
       clearSession()
       sessionStorage.removeItem('erp_open_tabs')
       const target = loginPath()
-      if (window.location.pathname !== target) {
+      if (!window.location.hash.startsWith('#/login')) {
         window.location.replace(target)
       }
     }

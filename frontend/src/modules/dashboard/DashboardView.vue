@@ -3,6 +3,7 @@ import { Coin, Connection, Monitor, Refresh } from '@element-plus/icons-vue'
 import { computed, onMounted, ref } from 'vue'
 
 import http from '@/shared/api/http'
+import { currentDateTime } from '@/shared/utils/date'
 
 const backendState = ref('checking')
 const backendTime = ref('')
@@ -54,9 +55,7 @@ async function checkBackend() {
     backendTime.value = ''
     databaseState.value = 'error'
   } finally {
-    checkedAt.value = new Date().toLocaleTimeString('zh-CN', {
-      hour12: false,
-    })
+    checkedAt.value = currentDateTime('HH:mm:ss')
     checking.value = false
   }
 }
