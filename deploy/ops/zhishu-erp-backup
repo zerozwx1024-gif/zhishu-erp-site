@@ -1,0 +1,46 @@
+#!/bin/bash
+set -euo pipefail
+
+ENV_FILE=/opt/zhishu-erp/backend/.env
+BACKUP_DIR=/opt/backups/zhishu-erp
+MYSQL_CONTAINER=mysql
+
+set -a
+source "$ENV_FILE"
+set +a
+
+mkdir -p "$BACKUP_DIR"
+chmod 700 "$BACKUP_DIR"
+
+stamp="$(date +%Y%m%d_%H%M%S)"
+target="$BACKUP_DIR/zhishu_erp_${stamp}.sql.gz"
+partial="${target}.partial"
+
+cleanup() {
+  rm -f -- "$partial"
+}
+trap cleanup EXIT
+
+docker exec -e MYSQL_PWD="$DB_PASSWORD" "$MYSQL_CONTAINER" \
+  mysqldump \
+  -u"$DB_USER" \
+  --no-tablespaces \
+  --single-transaction \
+  --quick \
+  --routines \
+  --events \
+  "$DB_NAME" \
+  | gzip -9 > "$partial"
+
+gzip -t "$partial"
+size="$(stat -c '%s' "$partial")"
+if [ "$size" -lt 1024 ]; then
+  echo "Database backup is unexpectedly small: $size bytes" >&2
+  exit 1
+fi
+
+chmod 600 "$partial"
+mv -- "$partial" "$target"
+find "$BACKUP_DIR" -type f -name 'zhishu_erp_*.sql.gz' -mtime +14 -delete
+
+echo "Backup created: $target ($size bytes)"

@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+
+SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DEPLOY_DIR="$(cd "$SOURCE_DIR/.." && pwd)"
+
+install -m 0755 "$SOURCE_DIR/zhishu-erp-backup" /usr/local/sbin/zhishu-erp-backup
+install -m 0755 "$SOURCE_DIR/zhishu-erp-health-check" /usr/local/sbin/zhishu-erp-health-check
+install -m 0755 "$SOURCE_DIR/zhishu-erp-restore-check" /usr/local/sbin/zhishu-erp-restore-check
+
+install -m 0644 \
+  "$DEPLOY_DIR/systemd/zhishu-health-check.service" \
+  /etc/systemd/system/zhishu-health-check.service
+install -m 0644 \
+  "$DEPLOY_DIR/systemd/zhishu-health-check.timer" \
+  /etc/systemd/system/zhishu-health-check.timer
+install -m 0644 \
+  "$DEPLOY_DIR/systemd/zhishu-restore-check.service" \
+  /etc/systemd/system/zhishu-restore-check.service
+install -m 0644 \
+  "$DEPLOY_DIR/systemd/zhishu-restore-check.timer" \
+  /etc/systemd/system/zhishu-restore-check.timer
+
+systemctl daemon-reload
+systemctl enable --now zhishu-health-check.timer zhishu-restore-check.timer

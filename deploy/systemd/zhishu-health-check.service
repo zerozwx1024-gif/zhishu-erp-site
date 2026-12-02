@@ -1,0 +1,9 @@
+[Unit]
+Description=Zhishu ERP health and backup freshness check
+After=network.target docker.service zhishu-backend.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/zhishu-erp-health-check
+Nice=10
+NoNewPrivileges=true

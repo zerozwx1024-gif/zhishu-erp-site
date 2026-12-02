@@ -66,6 +66,28 @@ certbot --nginx \
 
 ## Update
 
+Use the repeatable deployment script from the repository root:
+
+```powershell
+.\deploy\Deploy-Server.ps1
+```
+
+The script:
+
+- requires a clean Git working tree;
+- builds production source from the committed `HEAD`;
+- refuses deployment while AI tasks are pending or running;
+- stores the previous backend and frontend files under
+  `/opt/backups/zhishu-erp/deploy/releases`;
+- installs dependencies, runs migrations, restarts services and verifies the
+  health endpoint;
+- runs a verified database backup after deployment.
+
+Use `-SkipFrontend` for a backend-only release. A backend-only deployment does
+not modify `/var/www/zhishu-erp`.
+
+Manual release remains available for recovery:
+
 ```bash
 cd /opt/zhishu-erp/backend
 .venv/bin/pip install -r requirements.txt
@@ -87,4 +109,20 @@ For GitHub Pages, build and publish from the repository root:
 
 `/usr/local/sbin/zhishu-erp-backup` creates a compressed `mysqldump`.
 `/etc/cron.d/zhishu-erp-backup` runs it daily at 02:30 and keeps 14 days.
+The backup is written to a temporary file, gzip-tested, size-checked and only
+then promoted to the final `.sql.gz` file.
+
+## Single-server guardrails
+
+The application is still a single-server deployment. The following operational
+guards reduce failure risk but do not provide high availability:
+
+- `zhishu-health-check.timer` runs every 15 minutes.
+- Health state is appended to `/var/log/zhishu-erp-health.jsonl`.
+- The check covers services, HTTP health, MySQL, Redis, disk, memory and backup
+  freshness.
+- `zhishu-restore-check.timer` restores the latest backup into a temporary
+  database every Sunday at 03:30 and verifies it has the expected tables.
+- A real multi-host deployment requires a second host plus shared database and
+  Redis infrastructure.
 

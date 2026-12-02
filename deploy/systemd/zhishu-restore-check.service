@@ -1,0 +1,9 @@
+[Unit]
+Description=Restore latest Zhishu ERP database backup into a temporary database
+After=network.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/zhishu-erp-restore-check
+Nice=15
+NoNewPrivileges=true
