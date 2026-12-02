@@ -15,6 +15,7 @@ import {
 
 import { useAuthStore } from "@/modules/auth/auth.store";
 import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
+import OnlineTableTools from "./OnlineTableTools.vue";
 import { productFilterConfig } from "./filter-config";
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
@@ -42,6 +43,7 @@ import {
   createListingMixSelection,
   listingMixSelectionLabel,
 } from "./listing-mix-selection";
+import { useOnlineTableColumns } from "./online-table-columns";
 import { formatDateOnly } from "./online.date";
 
 const props = defineProps({
@@ -209,6 +211,71 @@ const productAttributeColumns = [
   { prop: "power", label: "功率", width: 110 },
   { prop: "other", label: "其他", width: 220 },
 ];
+
+const listingColumnOptions = [
+  { key: "id", label: "ID" },
+  { key: "date_time", label: "导入日期" },
+  { key: "msku", label: "MSKU" },
+  { key: "owner_name", label: "归属人" },
+  { key: "department", label: "部门" },
+  { key: "group_name", label: "组名" },
+  { key: "store", label: "店铺" },
+  { key: "country", label: "国家" },
+  { key: "site", label: "站点" },
+  { key: "product_type", label: "新/老品" },
+  { key: "chinese_keyword", label: "中文核心关键词" },
+  { key: "english_keyword", label: "英文核心关键词" },
+  { key: "brand", label: "品牌" },
+  ...productAttributeColumns.map((column) => ({
+    key: `attribute:${column.prop}`,
+    label: column.label,
+  })),
+  { key: "ai_listing", label: "生成开关" },
+  { key: "sample_status", label: "样本抓取" },
+  { key: "sample_preview", label: "样本预览" },
+  { key: "sample_source", label: "样本来源调整" },
+  { key: "decision", label: "判断说明" },
+  { key: "prompt_preview", label: "Prompt预览" },
+  { key: "generation_status", label: "AI生成结果" },
+  { key: "result_selection", label: "结果选择" },
+  { key: "result_preview", label: "结果预览" },
+  { key: "confirmed", label: "确认结果" },
+];
+
+const {
+  hiddenKeys: listingHiddenColumns,
+  exportHiddenKeys: listingExportHiddenColumns,
+  isVisible: isListingColumnVisible,
+} = useOnlineTableColumns("temp-sheet", listingColumnOptions);
+
+const visibleProductAttributeColumns = computed(() =>
+  productAttributeColumns.filter((column) =>
+    isListingColumnVisible(`attribute:${column.prop}`),
+  ),
+);
+
+function listingExportValue(row, column) {
+  if (column.key.startsWith("attribute:")) {
+    return row[column.key.slice("attribute:".length)];
+  }
+  return {
+    date_time: formatDateOnly(row.date_time),
+    sample_status: onlineStatusMeta(row.sample_scrape_status).label,
+    sample_preview: rowSamples(row)
+      .map((sample) => sample.title || sample.brand || sample.asin)
+      .filter(Boolean)
+      .join("\n"),
+    sample_source: productSampleSourceLabel(row),
+    decision: getDecision(row).reason,
+    prompt_preview: promptSections(row)
+      .map((section) => `${section.label}\n${section.text}`)
+      .join("\n\n"),
+    generation_status: generationStatusMeta(row).label,
+    result_selection: selectionCellState(row).label,
+    result_preview: displayListing(row)?.title || "",
+    confirmed: listingDataLabel(row),
+  }[column.key] ?? row[column.key];
+}
 
 const tableRows = computed(() =>
   props.products.map((product) => {
@@ -1474,14 +1541,25 @@ async function applyListingSelection() {
       @reset="resetFilters"
     >
       <template #actions>
-        <el-button
-          v-if="canViewListing"
-          size="small"
-          :loading="exportingListing"
-          @click="downloadListingSheet"
-        >
-          {{ exportingListing ? "正在生成表格" : "下载 AI 生成结果.xlsx" }}
-        </el-button>
+        <div class="listing-toolbar-actions">
+          <el-button
+            v-if="canViewListing"
+            size="small"
+            :loading="exportingListing"
+            @click="downloadListingSheet"
+          >
+            {{ exportingListing ? "正在生成表格" : "下载全部 AI 结果" }}
+          </el-button>
+          <OnlineTableTools
+            v-model:hidden-keys="listingHiddenColumns"
+            v-model:export-hidden-keys="listingExportHiddenColumns"
+            :columns="listingColumnOptions"
+            :rows="tableRows"
+            :get-value="listingExportValue"
+            file-name="AI-Listing生成"
+            sheet-name="AI Listing 生成"
+          />
+        </div>
       </template>
     </AmazonListingFilterBar>
 
@@ -1509,6 +1587,7 @@ async function applyListingSelection() {
       empty-text="暂无商品数据"
     >
       <el-table-column
+        v-if="isListingColumnVisible('id')"
         prop="id"
         label="ID"
         width="72"
@@ -1516,6 +1595,7 @@ async function applyListingSelection() {
         align="center"
       />
       <el-table-column
+        v-if="isListingColumnVisible('date_time')"
         label="导入日期"
         width="110"
         fixed="left"
@@ -1525,7 +1605,12 @@ async function applyListingSelection() {
           {{ formatDateOnly(row.date_time) || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="MSKU" width="220" fixed="left">
+      <el-table-column
+        v-if="isListingColumnVisible('msku')"
+        label="MSKU"
+        width="220"
+        fixed="left"
+      >
         <template #default="{ row }">
           <div class="import-status-msku-cell">
             <span class="import-status-msku-text">
@@ -1544,62 +1629,72 @@ async function applyListingSelection() {
         </template>
       </el-table-column>
       <el-table-column
+        v-if="isListingColumnVisible('owner_name')"
         prop="owner_name"
         label="归属人"
         width="110"
         fixed="left"
       />
       <el-table-column
+        v-if="isListingColumnVisible('department')"
         prop="department"
         label="部门"
         width="130"
       />
       <el-table-column
+        v-if="isListingColumnVisible('group_name')"
         prop="group_name"
         label="组名"
         width="80"
         align="center"
       />
       <el-table-column
+        v-if="isListingColumnVisible('store')"
         prop="store"
         label="店铺"
         width="140"
       />
       <el-table-column
+        v-if="isListingColumnVisible('country')"
         prop="country"
         label="国家"
         width="90"
         align="center"
       />
       <el-table-column
+        v-if="isListingColumnVisible('site')"
         prop="site"
         label="站点"
         width="80"
         align="center"
       />
       <el-table-column
+        v-if="isListingColumnVisible('product_type')"
         prop="product_type"
         label="新/老品"
         width="90"
         align="center"
       />
       <el-table-column
+        v-if="isListingColumnVisible('chinese_keyword')"
         prop="chinese_keyword"
         label="中文核心关键词"
         width="170"
       />
       <el-table-column
+        v-if="isListingColumnVisible('english_keyword')"
         prop="english_keyword"
         label="英文核心关键词"
         width="220"
       />
       <el-table-column
+        v-if="isListingColumnVisible('brand')"
         prop="brand"
         label="品牌"
         width="120"
       />
       <el-table-column
-        v-for="attribute in productAttributeColumns"
+        v-for="attribute in visibleProductAttributeColumns"
         :key="attribute.prop"
         :prop="attribute.prop"
         :label="attribute.label"
@@ -1611,6 +1706,7 @@ async function applyListingSelection() {
         </template>
       </el-table-column>
       <el-table-column
+        v-if="isListingColumnVisible('ai_listing')"
         prop="ai_listing"
         label="生成开关"
         width="150"
@@ -1641,6 +1737,7 @@ async function applyListingSelection() {
         </template>
       </el-table-column>
       <el-table-column
+        v-if="isListingColumnVisible('sample_status')"
         prop="sample_scrape_status"
         label="样本抓取"
         width="120"
@@ -1659,7 +1756,7 @@ async function applyListingSelection() {
       </el-table-column>
 
       <el-table-column
-        v-if="canViewSample"
+        v-if="canViewSample && isListingColumnVisible('sample_preview')"
         label="样本预览"
         width="300"
       >
@@ -1799,7 +1896,11 @@ async function applyListingSelection() {
       </el-table-column>
 
       <el-table-column
-        v-if="canManageOnline && canViewSample"
+        v-if="
+          canManageOnline &&
+            canViewSample &&
+            isListingColumnVisible('sample_source')
+        "
         label="样本来源调整"
         width="180"
         align="center"
@@ -1820,6 +1921,7 @@ async function applyListingSelection() {
       </el-table-column>
 
       <el-table-column
+        v-if="isListingColumnVisible('decision')"
         label="判断说明"
         width="320"
       >
@@ -1835,7 +1937,7 @@ async function applyListingSelection() {
       </el-table-column>
 
       <el-table-column
-        v-if="canViewPrompt"
+        v-if="canViewPrompt && isListingColumnVisible('prompt_preview')"
         label="Prompt预览"
         width="120"
         align="center"
@@ -1884,7 +1986,12 @@ async function applyListingSelection() {
           </el-popover>
         </template>
       </el-table-column>
-      <el-table-column label="AI生成结果" width="130" align="center">
+      <el-table-column
+        v-if="isListingColumnVisible('generation_status')"
+        label="AI生成结果"
+        width="130"
+        align="center"
+      >
         <template #default="{ row }">
           <span class="table-status-cell">
             <el-tag :type="generationStatusMeta(row).type" effect="plain">
@@ -1894,7 +2001,7 @@ async function applyListingSelection() {
         </template>
       </el-table-column>
       <el-table-column
-        v-if="canViewListing"
+        v-if="canViewListing && isListingColumnVisible('result_selection')"
         label="结果选择"
         width="120"
         align="center"
@@ -1915,7 +2022,7 @@ async function applyListingSelection() {
       </el-table-column>
 
       <el-table-column
-        v-if="canViewListing"
+        v-if="canViewListing && isListingColumnVisible('result_preview')"
         label="结果预览"
         width="360"
       >
@@ -2009,7 +2116,7 @@ async function applyListingSelection() {
       </el-table-column>
 
       <el-table-column
-        v-if="canViewListing"
+        v-if="canViewListing && isListingColumnVisible('confirmed')"
         label="确认结果"
         width="130"
         align="center"
@@ -2537,6 +2644,12 @@ async function applyListingSelection() {
 .ai-balance-alert {
   flex: 0 0 auto;
   margin-bottom: 8px;
+}
+
+.listing-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .listing-result-cell {

@@ -22,6 +22,7 @@ import {
 
 import { useAuthStore } from "@/modules/auth/auth.store";
 import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
+import OnlineTableTools from "./OnlineTableTools.vue";
 import {
   productBaseFilterState,
   productFilterConfig,
@@ -71,6 +72,7 @@ import {
   rpaTaskFeedback,
   rpaTaskSwitch,
 } from "./rpa-summary";
+import { useOnlineTableColumns } from "./online-table-columns";
 
 const props = defineProps({
   products: {
@@ -81,6 +83,133 @@ const props = defineProps({
 const summaryDataColumns = RPA_IMPORT_DATA_COLUMNS.filter(
   (column) => !["A", "B", "C", "D", "E", "F", "G"].includes(column.letter),
 );
+
+const rpaSummaryColumnOptions = [
+  { key: "id", label: "ID" },
+  { key: "import_date", label: "导入日期" },
+  { key: "msku", label: "MSKU" },
+  { key: "owner_name", label: "归属人" },
+  { key: "department", label: "部门" },
+  { key: "group_name", label: "组名" },
+  { key: "store", label: "店铺" },
+  { key: "country", label: "国家" },
+  { key: "site", label: "站点" },
+  ...summaryDataColumns.map((column) => ({
+    key: `data:${column.letter}`,
+    label: column.label,
+  })),
+  { key: "listing_title", label: "Listing标题" },
+  ...Array.from({ length: 5 }, (_, index) => ({
+    key: `listing_point:${index + 1}`,
+    label: `五点${index + 1}`,
+  })),
+  { key: "listing_keywords", label: "Listing ST词" },
+  ...Array.from({ length: 9 }, (_, index) => ({
+    key: `image:${index + 1}`,
+    label: `图片${index + 1}`,
+  })),
+  { key: "restock_asin", label: "ASIN" },
+  { key: "restock_fnsku", label: "FNSKU" },
+  { key: "restock_storage", label: "仓储类型" },
+  ...RPA_SUMMARY_TASKS.flatMap((task) => [
+    { key: `switch:${task.key}`, label: `${task.label}-开关` },
+    { key: `feedback:${task.key}`, label: `${task.label}-反馈` },
+  ]),
+  { key: "overall_feedback", label: "综合反馈" },
+  { key: "actions", label: "操作" },
+];
+
+const {
+  hiddenKeys: summaryHiddenColumns,
+  exportHiddenKeys: summaryExportHiddenColumns,
+  isVisible: isSummaryColumnVisible,
+} = useOnlineTableColumns("rpa-summary", rpaSummaryColumnOptions);
+
+const visibleSummaryDataColumns = computed(() =>
+  summaryDataColumns.filter((column) =>
+    isSummaryColumnVisible(`data:${column.letter}`),
+  ),
+);
+
+const visibleSummaryListingPointIndexes = computed(() =>
+  Array.from({ length: 5 }, (_, index) => index + 1).filter((index) =>
+    isSummaryColumnVisible(`listing_point:${index}`),
+  ),
+);
+
+const visibleSummaryImageIndexes = computed(() =>
+  Array.from({ length: 9 }, (_, index) => index + 1).filter((index) =>
+    isSummaryColumnVisible(`image:${index}`),
+  ),
+);
+
+const visibleSummarySwitchTasks = computed(() =>
+  RPA_SUMMARY_TASKS.filter((task) =>
+    isSummaryColumnVisible(`switch:${task.key}`),
+  ),
+);
+
+const visibleSummaryFeedbackTasks = computed(() =>
+  RPA_SUMMARY_TASKS.filter((task) =>
+    isSummaryColumnVisible(`feedback:${task.key}`),
+  ),
+);
+
+function summaryListingPoints(row) {
+  const listing = rpaSummaryListing(row);
+  const points = Array.isArray(listing.bullets)
+    ? listing.bullets
+    : Array.isArray(listing.points)
+      ? listing.points
+      : [];
+  return Array.from({ length: 5 }, (_, index) => text(points[index]));
+}
+
+function summaryListingKeywords(row) {
+  const listing = rpaSummaryListing(row);
+  return Array.isArray(listing.keywords)
+    ? listing.keywords.map(text).filter(Boolean).join("、")
+    : text(listing.keywords);
+}
+
+function rpaSummaryExportValue(row, column) {
+  if (column.key.startsWith("data:")) {
+    const dataColumn = summaryDataColumns.find(
+      (item) => `data:${item.letter}` === column.key,
+    );
+    return dataColumn ? uploadedValue(row, dataColumn) : "";
+  }
+  if (column.key.startsWith("listing_point:")) {
+    return summaryListingPoints(row)[
+      Number(column.key.split(":")[1]) - 1
+    ];
+  }
+  if (column.key.startsWith("image:")) {
+    return imageLink(row, Number(column.key.split(":")[1]) - 1);
+  }
+  if (column.key.startsWith("switch:")) {
+    const task = RPA_SUMMARY_TASKS.find(
+      (item) => `switch:${item.key}` === column.key,
+    );
+    return task ? taskSwitchValue(row, task) : "";
+  }
+  if (column.key.startsWith("feedback:")) {
+    const task = RPA_SUMMARY_TASKS.find(
+      (item) => `feedback:${item.key}` === column.key,
+    );
+    return task ? row.feedbackValues?.[task.key] || "" : "";
+  }
+  return {
+    import_date: formatDateOnly(row.date_time),
+    listing_title: text(rpaSummaryListing(row).title),
+    listing_keywords: summaryListingKeywords(row),
+    restock_asin: row.restock_test_asin,
+    restock_fnsku: row.restock_test_fnsku,
+    restock_storage: row.restock_test_storage_type,
+    overall_feedback: overallFeedbackLabel(row.overallFeedback || ""),
+    actions: "编辑/删除",
+  }[column.key] ?? row[column.key];
+}
 
 const emit = defineEmits(["refresh", "filterChange"]);
 const filterConfig = productFilterConfig();
@@ -616,7 +745,19 @@ onBeforeUnmount(() => {
       @update:filters="(next) => Object.assign(filterState, next)"
       @search-input="handleSearchInput"
       @reset="resetFilters"
-    />
+    >
+      <template #actions>
+        <OnlineTableTools
+          v-model:hidden-keys="summaryHiddenColumns"
+          v-model:export-hidden-keys="summaryExportHiddenColumns"
+          :columns="rpaSummaryColumnOptions"
+          :rows="rows"
+          :get-value="rpaSummaryExportValue"
+          file-name="全自动化总表"
+          sheet-name="总表"
+        />
+      </template>
+    </AmazonListingFilterBar>
     <el-table
       v-online-row-selection
       v-online-column-resize
@@ -629,6 +770,7 @@ onBeforeUnmount(() => {
       empty-text="暂无总表数据"
     >
       <el-table-column
+        v-if="isSummaryColumnVisible('id')"
         prop="id"
         label="ID"
         width="72"
@@ -636,30 +778,60 @@ onBeforeUnmount(() => {
         fixed="left"
       />
       <el-table-column
+        v-if="isSummaryColumnVisible('import_date')"
         prop="importDate"
         label="导入日期"
         width="110"
         fixed="left"
       />
       <el-table-column
+        v-if="isSummaryColumnVisible('msku')"
         prop="msku"
         label="MSKU"
         width="180"
         fixed="left"
       />
       <el-table-column
+        v-if="isSummaryColumnVisible('owner_name')"
         prop="owner_name"
         label="归属人"
         width="100"
         fixed="left"
       />
-      <el-table-column prop="department" label="部门" width="100" />
-      <el-table-column prop="group_name" label="组名" width="76" align="center" />
-      <el-table-column prop="store" label="店铺" width="110" />
-      <el-table-column prop="country" label="国家" width="84" />
-      <el-table-column prop="site" label="站点" width="80" align="center" />
       <el-table-column
-        v-for="column in summaryDataColumns"
+        v-if="isSummaryColumnVisible('department')"
+        prop="department"
+        label="部门"
+        width="130"
+      />
+      <el-table-column
+        v-if="isSummaryColumnVisible('group_name')"
+        prop="group_name"
+        label="组名"
+        width="76"
+        align="center"
+      />
+      <el-table-column
+        v-if="isSummaryColumnVisible('store')"
+        prop="store"
+        label="店铺"
+        width="130"
+      />
+      <el-table-column
+        v-if="isSummaryColumnVisible('country')"
+        prop="country"
+        label="国家"
+        width="84"
+      />
+      <el-table-column
+        v-if="isSummaryColumnVisible('site')"
+        prop="site"
+        label="站点"
+        width="80"
+        align="center"
+      />
+      <el-table-column
+        v-for="column in visibleSummaryDataColumns"
         :key="column.letter"
         :label="column.label"
         :width="
@@ -672,13 +844,14 @@ onBeforeUnmount(() => {
       </el-table-column>
 
       <el-table-column
+        v-if="isSummaryColumnVisible('listing_title')"
         prop="listingTitle"
         label="Listing标题"
         width="360"
       />
 
       <el-table-column
-        v-for="index in 5"
+        v-for="index in visibleSummaryListingPointIndexes"
         :key="`point-${index}`"
         :label="`五点${index}`"
         width="320"
@@ -689,13 +862,14 @@ onBeforeUnmount(() => {
       </el-table-column>
 
       <el-table-column
+        v-if="isSummaryColumnVisible('listing_keywords')"
         prop="listingKeywords"
         label="Listing ST词"
         width="320"
       />
 
       <el-table-column
-        v-for="index in 9"
+        v-for="index in visibleSummaryImageIndexes"
         :key="`image-${index}`"
         :label="`图片${index}`"
         width="320"
@@ -706,23 +880,26 @@ onBeforeUnmount(() => {
       </el-table-column>
 
       <el-table-column
+        v-if="isSummaryColumnVisible('restock_asin')"
         prop="restock_test_asin"
         label="ASIN"
         width="130"
       />
       <el-table-column
+        v-if="isSummaryColumnVisible('restock_fnsku')"
         prop="restock_test_fnsku"
         label="FNSKU"
         width="150"
       />
       <el-table-column
+        v-if="isSummaryColumnVisible('restock_storage')"
         prop="restock_test_storage_type"
         label="仓储类型"
         width="130"
       />
 
       <el-table-column
-        v-for="task in RPA_SUMMARY_TASKS"
+        v-for="task in visibleSummarySwitchTasks"
         :key="`switch-${task.key}`"
         :label="`${task.label}-开关`"
         width="180"
@@ -742,7 +919,7 @@ onBeforeUnmount(() => {
       </el-table-column>
 
       <el-table-column
-        v-for="task in RPA_SUMMARY_TASKS"
+        v-for="task in visibleSummaryFeedbackTasks"
         :key="`feedback-${task.key}`"
         :label="`${task.label}-反馈`"
         width="130"
@@ -767,6 +944,7 @@ onBeforeUnmount(() => {
       </el-table-column>
 
       <el-table-column
+        v-if="isSummaryColumnVisible('overall_feedback')"
         prop="overallFeedback"
         label="综合反馈"
         width="150"
@@ -792,6 +970,7 @@ onBeforeUnmount(() => {
       </el-table-column>
 
       <el-table-column
+        v-if="isSummaryColumnVisible('actions')"
         label="操作"
         width="140"
         align="center"

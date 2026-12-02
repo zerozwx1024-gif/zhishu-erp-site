@@ -14,11 +14,13 @@ import {
 
 import { useAuthStore } from "@/modules/auth/auth.store";
 import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
+import OnlineTableTools from "./OnlineTableTools.vue";
 import { productFilterConfig } from "./filter-config";
 import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
+import { useOnlineTableColumns } from "./online-table-columns";
 import {
   buildRestockCondition,
   canRestockRetest,
@@ -266,6 +268,49 @@ function resetFilters() {
   batchSearchApplied.value = "";
 }
 
+const restockColumnOptions = [
+  { key: "id", label: "ID" },
+  { key: "date_time", label: "导入日期" },
+  { key: "msku", label: "MSKU" },
+  { key: "owner_name", label: "归属人" },
+  { key: "department", label: "部门" },
+  { key: "group_name", label: "组名" },
+  { key: "store", label: "店铺" },
+  { key: "country", label: "国家" },
+  { key: "site", label: "站点" },
+  { key: "asin", label: "ASIN" },
+  { key: "fnsku", label: "FNSKU" },
+  { key: "storage_type", label: "仓储类型" },
+  { key: "restock_switch", label: "发补货开关" },
+  { key: "restock_progress", label: "发补货进度" },
+  { key: "link_status", label: "链接状态" },
+  { key: "restock_result", label: "发补货结果" },
+  { key: "failure_reason", label: "失败原因" },
+  { key: "test_count", label: "测试次数" },
+  { key: "retest", label: "重新测试" },
+];
+
+const {
+  hiddenKeys: restockHiddenColumns,
+  exportHiddenKeys: restockExportHiddenColumns,
+  isVisible: isRestockColumnVisible,
+} = useOnlineTableColumns("restock-test", restockColumnOptions);
+
+function restockExportValue(row, column) {
+  return {
+    date_time: formatDateOnly(row.date_time),
+    asin: row.restock_test_asin,
+    fnsku: row.restock_test_fnsku,
+    storage_type: row.restock_test_storage_type,
+    restock_switch: row.restock_test,
+    restock_progress: restockCondition(row).label,
+    link_status: restockLinkStatusText(row.restock_test_link_status),
+    restock_result: restockTestMeta(row).label,
+    failure_reason: row.restock_test_error,
+    test_count: row.restock_test_count || 0,
+  }[column.key] ?? row[column.key];
+}
+
 async function loadFilterRows() {
   if (!auth.hasPermission("online.view")) return;
   loadingFilterRows.value = true;
@@ -343,7 +388,19 @@ onBeforeUnmount(() => {
       @update:filters="replaceFilterState"
       @search-input="handleSearchInput"
       @reset="resetFilters"
-    />
+    >
+      <template #actions>
+        <OnlineTableTools
+          v-model:hidden-keys="restockHiddenColumns"
+          v-model:export-hidden-keys="restockExportHiddenColumns"
+          :columns="restockColumnOptions"
+          :rows="products"
+          :get-value="restockExportValue"
+          file-name="发补货测试"
+          sheet-name="发补货测试"
+        />
+      </template>
+    </AmazonListingFilterBar>
 
     <el-table
       v-online-row-selection
@@ -357,52 +414,99 @@ onBeforeUnmount(() => {
       class="restock-test-table"
       empty-text="暂无发补货测试数据"
     >
-      <el-table-column label="ID" width="72" fixed="left" align="center">
+      <el-table-column
+        v-if="isRestockColumnVisible('id')"
+        label="ID"
+        width="72"
+        fixed="left"
+        align="center"
+      >
         <template #default="{ row }">
           {{ row.id }}
         </template>
       </el-table-column>
-      <el-table-column label="导入日期" width="110" fixed="left">
+      <el-table-column
+        v-if="isRestockColumnVisible('date_time')"
+        label="导入日期"
+        width="110"
+        fixed="left"
+      >
         <template #default="{ row }">
           {{ formatDateOnly(row.date_time) || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="MSKU" width="220" fixed="left">
+      <el-table-column
+        v-if="isRestockColumnVisible('msku')"
+        label="MSKU"
+        width="220"
+        fixed="left"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.msku" :width="360" />
         </template>
       </el-table-column>
-      <el-table-column label="归属人" width="110" fixed="left">
+      <el-table-column
+        v-if="isRestockColumnVisible('owner_name')"
+        label="归属人"
+        width="110"
+        fixed="left"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.owner_name" :width="220" />
         </template>
       </el-table-column>
-      <el-table-column label="部门" width="130">
+      <el-table-column
+        v-if="isRestockColumnVisible('department')"
+        label="部门"
+        width="130"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.department" :width="220" />
         </template>
       </el-table-column>
-      <el-table-column label="组名" width="80" align="center">
+      <el-table-column
+        v-if="isRestockColumnVisible('group_name')"
+        label="组名"
+        width="80"
+        align="center"
+      >
         <template #default="{ row }">
           {{ row.group_name || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="店铺" width="140">
+      <el-table-column
+        v-if="isRestockColumnVisible('store')"
+        label="店铺"
+        width="140"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.store" :width="300" />
         </template>
       </el-table-column>
-      <el-table-column label="国家" width="90">
+      <el-table-column
+        v-if="isRestockColumnVisible('country')"
+        label="国家"
+        width="90"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.country" :width="180" />
         </template>
       </el-table-column>
-      <el-table-column label="站点" width="80" align="center">
+      <el-table-column
+        v-if="isRestockColumnVisible('site')"
+        label="站点"
+        width="80"
+        align="center"
+      >
         <template #default="{ row }">
           {{ row.site || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="ASIN" width="130">
+      <el-table-column
+        v-if="isRestockColumnVisible('asin')"
+        label="ASIN"
+        width="130"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="row.restock_test_asin"
@@ -411,7 +515,11 @@ onBeforeUnmount(() => {
           />
         </template>
       </el-table-column>
-      <el-table-column label="FNSKU" width="150">
+      <el-table-column
+        v-if="isRestockColumnVisible('fnsku')"
+        label="FNSKU"
+        width="150"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="row.restock_test_fnsku"
@@ -420,7 +528,11 @@ onBeforeUnmount(() => {
           />
         </template>
       </el-table-column>
-      <el-table-column label="仓储类型" width="130">
+      <el-table-column
+        v-if="isRestockColumnVisible('storage_type')"
+        label="仓储类型"
+        width="130"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="row.restock_test_storage_type"
@@ -428,7 +540,12 @@ onBeforeUnmount(() => {
           />
         </template>
       </el-table-column>
-      <el-table-column label="发补货开关" width="130" align="center">
+      <el-table-column
+        v-if="isRestockColumnVisible('restock_switch')"
+        label="发补货开关"
+        width="130"
+        align="center"
+      >
         <template #default="{ row }">
           <el-switch
             :model-value="row.restock_test === '开'"
@@ -440,7 +557,12 @@ onBeforeUnmount(() => {
           />
         </template>
       </el-table-column>
-      <el-table-column label="发补货进度" width="180" align="center">
+      <el-table-column
+        v-if="isRestockColumnVisible('restock_progress')"
+        label="发补货进度"
+        width="180"
+        align="center"
+      >
         <template #default="{ row }">
           <span class="table-status-cell">
             <el-tag :type="restockCondition(row).type" effect="plain">
@@ -449,12 +571,21 @@ onBeforeUnmount(() => {
           </span>
         </template>
       </el-table-column>
-      <el-table-column label="链接状态" width="110" align="center">
+      <el-table-column
+        v-if="isRestockColumnVisible('link_status')"
+        label="链接状态"
+        width="110"
+        align="center"
+      >
         <template #default="{ row }">
           {{ restockLinkStatusText(row.restock_test_link_status) || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="发补货结果" width="130">
+      <el-table-column
+        v-if="isRestockColumnVisible('restock_result')"
+        label="发补货结果"
+        width="130"
+      >
         <template #default="{ row }">
           <div class="restock-test-record-cell">
             <el-tag
@@ -475,7 +606,11 @@ onBeforeUnmount(() => {
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="失败原因" width="320">
+      <el-table-column
+        v-if="isRestockColumnVisible('failure_reason')"
+        label="失败原因"
+        width="320"
+      >
         <template #default="{ row }">
           <span
             v-if="cellText(row.restock_test_error)"
@@ -486,12 +621,22 @@ onBeforeUnmount(() => {
           <span v-else class="restock-test-empty">-</span>
         </template>
       </el-table-column>
-      <el-table-column label="测试次数" width="100" align="center">
+      <el-table-column
+        v-if="isRestockColumnVisible('test_count')"
+        label="测试次数"
+        width="100"
+        align="center"
+      >
         <template #default="{ row }">
           {{ row.restock_test_count || 0 }}
         </template>
       </el-table-column>
-      <el-table-column label="重新测试" width="110" align="center">
+      <el-table-column
+        v-if="isRestockColumnVisible('retest')"
+        label="重新测试"
+        width="110"
+        align="center"
+      >
         <template #default="{ row }">
           <el-tooltip
             :content="

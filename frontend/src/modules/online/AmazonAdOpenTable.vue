@@ -11,6 +11,7 @@ import {
 
 import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
 import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
+import OnlineTableTools from "./OnlineTableTools.vue";
 import { productFilterConfig } from "./filter-config";
 import {
   AD_OPEN_CAMPAIGNS,
@@ -27,6 +28,7 @@ import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { useAuthStore } from "@/modules/auth/auth.store";
 import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
+import { useOnlineTableColumns } from "./online-table-columns";
 import {
   fetchAmazonProductFilterOptions,
   resetAmazonProductAdOpenFeedback,
@@ -379,6 +381,56 @@ function resetFilters() {
   searchText.value = "";
   batchSearchApplied.value = "";
 }
+
+const adOpenColumnOptions = [
+  { key: "id", label: "ID" },
+  { key: "date_time", label: "导入日期" },
+  { key: "msku", label: "MSKU" },
+  { key: "owner_name", label: "归属人" },
+  { key: "department", label: "部门" },
+  { key: "group_name", label: "组名" },
+  { key: "store", label: "店铺" },
+  { key: "country", label: "国家" },
+  { key: "site", label: "站点" },
+  { key: "asin", label: "ASIN" },
+  { key: "chinese_keyword", label: "产品中文名" },
+  { key: "brand", label: "品牌" },
+  { key: "keywords", label: "关键词" },
+  ...adCampaigns.flatMap((campaign) => [
+    { key: `switch:${campaign.key}`, label: `${campaign.label}-广告开关` },
+    { key: `condition:${campaign.key}`, label: `${campaign.label}-广告创建条件` },
+    { key: `result:${campaign.key}`, label: `${campaign.label}-广告创建结果` },
+  ]),
+  { key: "reset", label: "重新创建" },
+];
+
+const {
+  hiddenKeys: adOpenHiddenColumns,
+  exportHiddenKeys: adOpenExportHiddenColumns,
+  isVisible: isAdOpenColumnVisible,
+} = useOnlineTableColumns("ad-open", adOpenColumnOptions);
+
+function visibleAdCampaigns(kind) {
+  return adCampaigns.filter((campaign) =>
+    isAdOpenColumnVisible(`${kind}:${campaign.key}`),
+  );
+}
+
+function adOpenExportValue(row, column) {
+  if (column.key.includes(":")) {
+    const [kind, campaignKey] = column.key.split(":")
+    const campaign = adCampaigns.find((item) => item.key === campaignKey)
+    if (!campaign) return ""
+    if (kind === "switch") return row[campaign.switchField]
+    if (kind === "condition") return createdCondition(row, campaign).label
+    if (kind === "result") return feedbackRecord(row, campaign).label
+  }
+  return {
+    date_time: formatDateOnly(row.date_time),
+    asin: resolveAdOpenAsin(row),
+    keywords: adOpenKeywordsText(row),
+  }[column.key] ?? row[column.key];
+}
 </script>
 
 <template>
@@ -397,7 +449,19 @@ function resetFilters() {
       @update:filters="replaceFilterState"
       @search-input="handleSearchInput"
       @reset="resetFilters"
-    />
+    >
+      <template #actions>
+        <OnlineTableTools
+          v-model:hidden-keys="adOpenHiddenColumns"
+          v-model:export-hidden-keys="adOpenExportHiddenColumns"
+          :columns="adOpenColumnOptions"
+          :rows="products"
+          :get-value="adOpenExportValue"
+          file-name="开广告"
+          sheet-name="开广告"
+        />
+      </template>
+    </AmazonListingFilterBar>
 
     <el-table
       v-online-row-selection
@@ -411,12 +475,23 @@ function resetFilters() {
       class="ad-open-table"
       empty-text="暂无开广告数据"
     >
-      <el-table-column label="ID" width="72" fixed="left" align="center">
+      <el-table-column
+        v-if="isAdOpenColumnVisible('id')"
+        label="ID"
+        width="72"
+        fixed="left"
+        align="center"
+      >
         <template #default="{ row }">
           {{ row.id }}
         </template>
       </el-table-column>
-      <el-table-column label="导入日期" width="110" fixed="left">
+      <el-table-column
+        v-if="isAdOpenColumnVisible('date_time')"
+        label="导入日期"
+        width="110"
+        fixed="left"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="formatDateOnly(row.date_time)"
@@ -425,42 +500,78 @@ function resetFilters() {
           />
         </template>
       </el-table-column>
-      <el-table-column label="MSKU" width="220" fixed="left">
+      <el-table-column
+        v-if="isAdOpenColumnVisible('msku')"
+        label="MSKU"
+        width="220"
+        fixed="left"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.msku" :width="360" />
         </template>
       </el-table-column>
-      <el-table-column label="归属人" width="110" fixed="left">
+      <el-table-column
+        v-if="isAdOpenColumnVisible('owner_name')"
+        label="归属人"
+        width="110"
+        fixed="left"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.owner_name" :width="220" />
         </template>
       </el-table-column>
-      <el-table-column label="部门" width="130">
+      <el-table-column
+        v-if="isAdOpenColumnVisible('department')"
+        label="部门"
+        width="130"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.department" :width="220" />
         </template>
       </el-table-column>
-      <el-table-column label="组名" width="80" align="center">
+      <el-table-column
+        v-if="isAdOpenColumnVisible('group_name')"
+        label="组名"
+        width="80"
+        align="center"
+      >
         <template #default="{ row }">
           {{ row.group_name || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="店铺" width="140">
+      <el-table-column
+        v-if="isAdOpenColumnVisible('store')"
+        label="店铺"
+        width="140"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.store" :width="300" />
         </template>
       </el-table-column>
-      <el-table-column label="国家" width="90">
+      <el-table-column
+        v-if="isAdOpenColumnVisible('country')"
+        label="国家"
+        width="90"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.country" :width="180" />
         </template>
       </el-table-column>
-      <el-table-column label="站点" width="80" align="center">
+      <el-table-column
+        v-if="isAdOpenColumnVisible('site')"
+        label="站点"
+        width="80"
+        align="center"
+      >
         <template #default="{ row }">
           {{ row.site || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="ASIN" width="130">
+      <el-table-column
+        v-if="isAdOpenColumnVisible('asin')"
+        label="ASIN"
+        width="130"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="resolveAdOpenAsin(row)"
@@ -469,7 +580,11 @@ function resetFilters() {
           />
         </template>
       </el-table-column>
-      <el-table-column label="产品中文名" width="200">
+      <el-table-column
+        v-if="isAdOpenColumnVisible('chinese_keyword')"
+        label="产品中文名"
+        width="200"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="row.chinese_keyword"
@@ -477,7 +592,11 @@ function resetFilters() {
           />
         </template>
       </el-table-column>
-      <el-table-column label="品牌" width="120">
+      <el-table-column
+        v-if="isAdOpenColumnVisible('brand')"
+        label="品牌"
+        width="120"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="row.brand"
@@ -485,7 +604,11 @@ function resetFilters() {
           />
         </template>
       </el-table-column>
-      <el-table-column label="关键词" width="320">
+      <el-table-column
+        v-if="isAdOpenColumnVisible('keywords')"
+        label="关键词"
+        width="320"
+      >
         <template #default="{ row }">
           <button
             v-if="canManageOnline"
@@ -505,7 +628,7 @@ function resetFilters() {
       </el-table-column>
 
       <el-table-column
-        v-for="campaign in adCampaigns"
+        v-for="campaign in visibleAdCampaigns('switch')"
         :key="`${campaign.key}-switch-column`"
         :label="`${campaign.label}-广告开关`"
         width="130"
@@ -545,7 +668,7 @@ function resetFilters() {
       </el-table-column>
 
       <el-table-column
-        v-for="campaign in adCampaigns"
+        v-for="campaign in visibleAdCampaigns('condition')"
         :key="`${campaign.key}-condition-column`"
         :label="`${campaign.label}-广告创建条件`"
         width="150"
@@ -580,7 +703,7 @@ function resetFilters() {
       </el-table-column>
 
       <el-table-column
-        v-for="campaign in adCampaigns"
+        v-for="campaign in visibleAdCampaigns('result')"
         :key="`${campaign.key}-record-column`"
         :label="`${campaign.label}-广告创建结果`"
         width="190"
@@ -624,7 +747,13 @@ function resetFilters() {
         </template>
       </el-table-column>
 
-      <el-table-column label="重新创建" width="96" align="center" fixed="right">
+      <el-table-column
+        v-if="isAdOpenColumnVisible('reset')"
+        label="重新创建"
+        width="96"
+        align="center"
+        fixed="right"
+      >
         <template #default="{ row }">
           <el-tooltip
             :content="resetBlockedReason(row)"

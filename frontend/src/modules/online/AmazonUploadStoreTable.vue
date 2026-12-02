@@ -15,12 +15,14 @@ import {
 
 import { useAuthStore } from "@/modules/auth/auth.store";
 import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
+import OnlineTableTools from "./OnlineTableTools.vue";
 import { productFilterConfig } from "./filter-config";
 import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
 import { onlineStatusMeta } from "./online.status";
+import { useOnlineTableColumns } from "./online-table-columns";
 import {
   fetchAmazonProductFilterOptions,
   resetAmazonProductUpload,
@@ -695,6 +697,85 @@ function resetFilters() {
 }
 
 const pagedRows = computed(() => props.products);
+
+const uploadStoreColumnOptions = [
+  { key: "id", label: "ID" },
+  { key: "date_time", label: "导入日期" },
+  { key: "msku", label: "MSKU" },
+  { key: "owner_name", label: "归属人" },
+  { key: "department", label: "部门" },
+  { key: "group_name", label: "组名" },
+  { key: "store", label: "店铺" },
+  { key: "country", label: "国家" },
+  { key: "site", label: "站点" },
+  { key: "currency", label: "货币" },
+  { key: "brand", label: "品牌" },
+  { key: "title", label: "标题" },
+  ...Array.from({ length: 5 }, (_, index) => ({
+    key: `bullet:${index + 1}`,
+    label: `五点${index + 1}`,
+  })),
+  { key: "detail", label: "详情页" },
+  { key: "st_words", label: "ST词" },
+  { key: "category_node", label: "类目节点" },
+  { key: "price", label: "售价" },
+  { key: "length_cm", label: "长(cm)" },
+  { key: "width_cm", label: "宽(cm)" },
+  { key: "height_cm", label: "高(cm)" },
+  { key: "weight_g", label: "重量(g)" },
+  ...Array.from({ length: 9 }, (_, index) => ({
+    key: `image:${index + 1}`,
+    label: `图片链接${index + 1}`,
+  })),
+  { key: "product_type", label: "新/老品" },
+  { key: "upload_switch", label: "上传开关" },
+  { key: "data_adjust", label: "数据调整" },
+  { key: "image_scrape", label: "图片抓取" },
+  { key: "image_error", label: "图片抓取失败原因" },
+  { key: "upload_condition", label: "上传条件" },
+  { key: "upload_file", label: "上传文件" },
+  { key: "upload_result", label: "上传结果" },
+  { key: "reupload", label: "重新上传" },
+];
+
+const {
+  hiddenKeys: uploadStoreHiddenColumns,
+  exportHiddenKeys: uploadStoreExportHiddenColumns,
+  isVisible: isUploadStoreColumnVisible,
+} = useOnlineTableColumns("upload-store", uploadStoreColumnOptions);
+
+const visibleUploadBulletIndexes = computed(() =>
+  Array.from({ length: 5 }, (_, index) => index + 1).filter((index) =>
+    isUploadStoreColumnVisible(`bullet:${index}`),
+  ),
+);
+const visibleUploadImageIndexes = computed(() =>
+  Array.from({ length: 9 }, (_, index) => index + 1).filter((index) =>
+    isUploadStoreColumnVisible(`image:${index}`),
+  ),
+);
+
+function uploadStoreExportValue(row, column) {
+  if (column.key.startsWith("bullet:")) {
+    return bulletOf(row, Number(column.key.split(":")[1]) - 1);
+  }
+  if (column.key.startsWith("image:")) {
+    return imageOf(row, Number(column.key.split(":")[1]) - 1);
+  }
+  return {
+    date_time: formatDateOnly(row.date_time),
+    currency: currencyOf(row),
+    title: titleOf(row),
+    detail: detailHtml(row),
+    st_words: stWordsOf(row),
+    price: priceOf(row),
+    image_scrape: imageScrapeMeta(row).label,
+    upload_condition: uploadCheck(row).allowed
+      ? "可上传"
+      : uploadCheck(row).reason,
+    upload_result: uploadRecordMeta(row).label,
+  }[column.key] ?? row[column.key];
+}
 </script>
 
 <template>
@@ -713,7 +794,19 @@ const pagedRows = computed(() => props.products);
       @update:filters="replaceFilterState"
       @search-input="handleSearchInput"
       @reset="resetFilters"
-    />
+    >
+      <template #actions>
+        <OnlineTableTools
+          v-model:hidden-keys="uploadStoreHiddenColumns"
+          v-model:export-hidden-keys="uploadStoreExportHiddenColumns"
+          :columns="uploadStoreColumnOptions"
+          :rows="pagedRows"
+          :get-value="uploadStoreExportValue"
+          file-name="上传店铺"
+          sheet-name="上传店铺"
+        />
+      </template>
+    </AmazonListingFilterBar>
     <el-table
       v-online-row-selection
       v-online-column-resize
@@ -726,12 +819,23 @@ const pagedRows = computed(() => props.products);
       class="upload-store-table"
       empty-text="暂无商品数据"
     >
-      <el-table-column label="ID" width="72" fixed="left" align="center">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('id')"
+        label="ID"
+        width="72"
+        fixed="left"
+        align="center"
+      >
         <template #default="{ row }">
           {{ row.id }}
         </template>
       </el-table-column>
-      <el-table-column label="导入日期" width="110" fixed="left">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('date_time')"
+        label="导入日期"
+        width="110"
+        fixed="left"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="formatDateOnly(row.date_time)"
@@ -739,7 +843,12 @@ const pagedRows = computed(() => props.products);
           />
         </template>
       </el-table-column>
-      <el-table-column label="MSKU" width="220" fixed="left">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('msku')"
+        label="MSKU"
+        width="220"
+        fixed="left"
+      >
         <template #default="{ row }">
           <div class="import-status-msku-cell">
             <AmazonUploadStoreCell
@@ -759,53 +868,93 @@ const pagedRows = computed(() => props.products);
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="归属人" width="110" fixed="left">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('owner_name')"
+        label="归属人"
+        width="110"
+        fixed="left"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.owner_name" :width="220" />
         </template>
       </el-table-column>
-      <el-table-column label="部门" width="130">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('department')"
+        label="部门"
+        width="130"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.department" :width="220" />
         </template>
       </el-table-column>
-      <el-table-column label="组名" width="80" align="center">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('group_name')"
+        label="组名"
+        width="80"
+        align="center"
+      >
         <template #default="{ row }">
           {{ row.group_name || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="店铺" width="140">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('store')"
+        label="店铺"
+        width="140"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.store" :width="300" />
         </template>
       </el-table-column>
-      <el-table-column label="国家" width="90">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('country')"
+        label="国家"
+        width="90"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.country" :width="180" />
         </template>
       </el-table-column>
-      <el-table-column label="站点" width="80" align="center">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('site')"
+        label="站点"
+        width="80"
+        align="center"
+      >
         <template #default="{ row }">
           {{ row.site || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="货币" width="80" align="center">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('currency')"
+        label="货币"
+        width="80"
+        align="center"
+      >
         <template #default="{ row }">
           {{ currencyOf(row) || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="品牌" width="120">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('brand')"
+        label="品牌"
+        width="120"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.brand" :width="260" />
         </template>
       </el-table-column>
-      <el-table-column label="标题" width="360">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('title')"
+        label="标题"
+        width="360"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="titleOf(row)" :width="560" />
         </template>
       </el-table-column>
       <el-table-column
-        v-for="index in 5"
+        v-for="index in visibleUploadBulletIndexes"
         :key="`bullet-${index}`"
         :label="`五点${index}`"
         width="320"
@@ -814,48 +963,85 @@ const pagedRows = computed(() => props.products);
           <AmazonUploadStoreCell :text="bulletOf(row, index - 1)" :width="560" />
         </template>
       </el-table-column>
-      <el-table-column label="详情页" width="120">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('detail')"
+        label="详情页"
+        width="120"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="detailHtml(row)" :width="640" mono />
         </template>
       </el-table-column>
-      <el-table-column label="ST词" width="260">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('st_words')"
+        label="ST词"
+        width="260"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="stWordsOf(row)" :width="560" />
         </template>
       </el-table-column>
-      <el-table-column label="类目节点" width="160">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('category_node')"
+        label="类目节点"
+        width="160"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.category_node" :width="300" />
         </template>
       </el-table-column>
-      <el-table-column label="售价" width="100" align="right">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('price')"
+        label="售价"
+        width="100"
+        align="right"
+      >
         <template #default="{ row }">
           {{ priceOf(row) || "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="长(cm)" width="100" align="right">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('length_cm')"
+        label="长(cm)"
+        width="100"
+        align="right"
+      >
         <template #default="{ row }">
           {{ row.length_cm ?? "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="宽(cm)" width="100" align="right">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('width_cm')"
+        label="宽(cm)"
+        width="100"
+        align="right"
+      >
         <template #default="{ row }">
           {{ row.width_cm ?? "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="高(cm)" width="100" align="right">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('height_cm')"
+        label="高(cm)"
+        width="100"
+        align="right"
+      >
         <template #default="{ row }">
           {{ row.height_cm ?? "-" }}
         </template>
       </el-table-column>
-      <el-table-column label="重量(g)" width="110" align="right">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('weight_g')"
+        label="重量(g)"
+        width="110"
+        align="right"
+      >
         <template #default="{ row }">
           {{ row.weight_g ?? "-" }}
         </template>
       </el-table-column>
       <el-table-column
-        v-for="index in 9"
+        v-for="index in visibleUploadImageIndexes"
         :key="`image-${index}`"
         :label="`图片链接${index}`"
         width="320"
@@ -869,13 +1055,18 @@ const pagedRows = computed(() => props.products);
           />
         </template>
       </el-table-column>
-      <el-table-column label="新/老品" width="90" align="center">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('product_type')"
+        label="新/老品"
+        width="90"
+        align="center"
+      >
         <template #default="{ row }">
           {{ row.product_type || "-" }}
         </template>
       </el-table-column>
       <el-table-column
-        v-if="canManageOnline"
+        v-if="canManageOnline && isUploadStoreColumnVisible('upload_switch')"
         label="上传开关"
         width="120"
         align="center"
@@ -901,7 +1092,7 @@ const pagedRows = computed(() => props.products);
         </template>
       </el-table-column>
       <el-table-column
-        v-if="canManageOnline"
+        v-if="canManageOnline && isUploadStoreColumnVisible('data_adjust')"
         label="数据调整"
         width="110"
         align="center"
@@ -917,7 +1108,12 @@ const pagedRows = computed(() => props.products);
           </el-button>
         </template>
       </el-table-column>
-      <el-table-column label="图片抓取" width="120" align="center">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('image_scrape')"
+        label="图片抓取"
+        width="120"
+        align="center"
+      >
         <template #default="{ row }">
           <span class="table-status-cell">
             <el-tag :type="imageScrapeMeta(row).type" effect="plain">
@@ -926,7 +1122,11 @@ const pagedRows = computed(() => props.products);
           </span>
         </template>
       </el-table-column>
-      <el-table-column label="图片抓取失败原因" width="300">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('image_error')"
+        label="图片抓取失败原因"
+        width="300"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="row.image_scrape_status === 'failed' ? row.image_scrape_error : ''"
@@ -934,7 +1134,11 @@ const pagedRows = computed(() => props.products);
           />
         </template>
       </el-table-column>
-      <el-table-column label="上传条件" width="300">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('upload_condition')"
+        label="上传条件"
+        width="300"
+      >
         <template #default="{ row }">
           <div class="upload-store-eligibility-cell">
             <span
@@ -952,7 +1156,11 @@ const pagedRows = computed(() => props.products);
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="上传文件" width="240">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('upload_file')"
+        label="上传文件"
+        width="240"
+      >
         <template #default="{ row }">
           <AmazonUploadStoreCell
             :text="row.upload_file_name"
@@ -961,7 +1169,11 @@ const pagedRows = computed(() => props.products);
           />
         </template>
       </el-table-column>
-      <el-table-column label="上传结果" width="140">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('upload_result')"
+        label="上传结果"
+        width="140"
+      >
         <template #default="{ row }">
           <div class="upload-store-record-cell">
             <el-tag :type="uploadRecordMeta(row).type" effect="plain">
@@ -977,7 +1189,12 @@ const pagedRows = computed(() => props.products);
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="重新上传" width="110" align="center">
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('reupload')"
+        label="重新上传"
+        width="110"
+        align="center"
+      >
         <template #default="{ row }">
           <el-tooltip :content="resetUploadBlockedReason(row)" placement="top">
             <span>
