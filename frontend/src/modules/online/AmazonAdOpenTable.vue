@@ -460,6 +460,7 @@ function loadExportRows(onProgress) {
       :search-type="searchType"
       :search-text="searchText"
       :batch-search-applied="batchSearchApplied"
+      stacked-actions
       @update:search-type="searchType = $event"
       @update:search-text="searchText = $event"
       @update:batch-search-applied="batchSearchApplied = $event"

@@ -689,7 +689,7 @@ function handleRpaSummaryFilterChange(filters) {
 </script>
 
 <template>
-  <section class="page">
+  <section class="page online-reference-page">
     <el-card shadow="never" class="table-card">
       <template v-if="table">
         <div
