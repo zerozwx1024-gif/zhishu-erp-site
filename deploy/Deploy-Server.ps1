@@ -3,7 +3,8 @@ param(
   [string]$ServerUser = 'root',
   [string]$SshKey = 'C:\Users\Administrator\.ssh\zhishu-erp-deploy',
   [switch]$SkipFrontend,
-  [switch]$SkipTests
+  [switch]$SkipTests,
+  [switch]$FreshFrontendInstall
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,7 +38,9 @@ try {
   if (-not $SkipFrontend) {
     Push-Location $frontendRoot
     try {
-      npm ci
+      if ($FreshFrontendInstall -or -not (Test-Path 'node_modules')) {
+        npm ci
+      }
       if (-not $SkipTests) {
         npm run lint
         npm run test
