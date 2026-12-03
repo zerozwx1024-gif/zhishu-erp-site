@@ -1,6 +1,6 @@
 <script setup>
 import {
-  Download,
+  MagicStick,
   WarningFilled,
 } from "@element-plus/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
@@ -1572,7 +1572,7 @@ async function applyListingSelection() {
             <el-button
               circle
               size="small"
-              :icon="Download"
+              :icon="MagicStick"
               :loading="exportingListing"
               aria-label="下载全部 AI 结果"
               @click="downloadListingSheet"
