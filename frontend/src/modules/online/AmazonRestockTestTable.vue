@@ -20,7 +20,10 @@ import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
-import { useOnlineTableColumns } from "./online-table-columns";
+import {
+  applyPinnedTableColumns,
+  useOnlineTableColumns,
+} from "./online-table-columns";
 import {
   buildRestockCondition,
   canRestockRetest,
@@ -302,8 +305,25 @@ const restockColumnOptions = [
 const {
   hiddenKeys: restockHiddenColumns,
   exportHiddenKeys: restockExportHiddenColumns,
+  pinnedKeys: restockPinnedColumns,
+  defaultPinnedKeys: restockDefaultPinnedColumns,
   isVisible: isRestockColumnVisible,
-} = useOnlineTableColumns("restock-test", restockColumnOptions);
+} = useOnlineTableColumns("restock-test", restockColumnOptions, {
+  defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
+});
+
+const tableRef = ref(null);
+watch(
+  [restockPinnedColumns, restockHiddenColumns, () => props.products],
+  () => {
+    void applyPinnedTableColumns(
+      tableRef,
+      restockColumnOptions,
+      restockPinnedColumns.value,
+    );
+  },
+  { deep: true },
+);
 
 function restockExportValue(row, column) {
   return {
@@ -410,6 +430,8 @@ onBeforeUnmount(() => {
         <OnlineTableTools
           v-model:hidden-keys="restockHiddenColumns"
           v-model:export-hidden-keys="restockExportHiddenColumns"
+          v-model:pinned-keys="restockPinnedColumns"
+          :default-pinned-keys="restockDefaultPinnedColumns"
           :columns="restockColumnOptions"
           :rows="products"
           :total-rows="totalRows"
@@ -422,6 +444,7 @@ onBeforeUnmount(() => {
     </AmazonListingFilterBar>
 
     <el-table
+      ref="tableRef"
       v-online-row-selection
       v-online-column-resize
       :data="products"

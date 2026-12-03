@@ -28,7 +28,10 @@ import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { useAuthStore } from "@/modules/auth/auth.store";
 import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
-import { useOnlineTableColumns } from "./online-table-columns";
+import {
+  applyPinnedTableColumns,
+  useOnlineTableColumns,
+} from "./online-table-columns";
 import {
   fetchAllAmazonProductPages,
   fetchAmazonProductFilterOptions,
@@ -416,8 +419,25 @@ const adOpenColumnOptions = [
 const {
   hiddenKeys: adOpenHiddenColumns,
   exportHiddenKeys: adOpenExportHiddenColumns,
+  pinnedKeys: adOpenPinnedColumns,
+  defaultPinnedKeys: adOpenDefaultPinnedColumns,
   isVisible: isAdOpenColumnVisible,
-} = useOnlineTableColumns("ad-open", adOpenColumnOptions);
+} = useOnlineTableColumns("ad-open", adOpenColumnOptions, {
+  defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
+});
+
+const tableRef = ref(null);
+watch(
+  [adOpenPinnedColumns, adOpenHiddenColumns, () => props.products],
+  () => {
+    void applyPinnedTableColumns(
+      tableRef,
+      adOpenColumnOptions,
+      adOpenPinnedColumns.value,
+    );
+  },
+  { deep: true },
+);
 
 function visibleAdCampaigns(kind) {
   return adCampaigns.filter((campaign) =>
@@ -471,6 +491,8 @@ function loadExportRows(onProgress) {
         <OnlineTableTools
           v-model:hidden-keys="adOpenHiddenColumns"
           v-model:export-hidden-keys="adOpenExportHiddenColumns"
+          v-model:pinned-keys="adOpenPinnedColumns"
+          :default-pinned-keys="adOpenDefaultPinnedColumns"
           :columns="adOpenColumnOptions"
           :rows="products"
           :total-rows="totalRows"
@@ -483,6 +505,7 @@ function loadExportRows(onProgress) {
     </AmazonListingFilterBar>
 
     <el-table
+      ref="tableRef"
       v-online-row-selection
       v-online-column-resize
       :data="products"

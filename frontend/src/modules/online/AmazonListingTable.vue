@@ -47,7 +47,10 @@ import {
   createListingMixSelection,
   listingMixSelectionLabel,
 } from "./listing-mix-selection";
-import { useOnlineTableColumns } from "./online-table-columns";
+import {
+  applyPinnedTableColumns,
+  useOnlineTableColumns,
+} from "./online-table-columns";
 import { formatDateOnly } from "./online.date";
 
 const props = defineProps({
@@ -253,8 +256,12 @@ const listingColumnOptions = [
 const {
   hiddenKeys: listingHiddenColumns,
   exportHiddenKeys: listingExportHiddenColumns,
+  pinnedKeys: listingPinnedColumns,
+  defaultPinnedKeys: listingDefaultPinnedColumns,
   isVisible: isListingColumnVisible,
-} = useOnlineTableColumns("temp-sheet", listingColumnOptions);
+} = useOnlineTableColumns("temp-sheet", listingColumnOptions, {
+  defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
+});
 
 const visibleProductAttributeColumns = computed(() =>
   productAttributeColumns.filter((column) =>
@@ -300,6 +307,18 @@ function enrichListingProduct(product) {
 
 const tableRows = computed(() =>
   props.products.map(enrichListingProduct),
+);
+
+watch(
+  [listingPinnedColumns, listingHiddenColumns, tableRows],
+  () => {
+    void applyPinnedTableColumns(
+      tableRef,
+      listingColumnOptions,
+      listingPinnedColumns.value,
+    );
+  },
+  { deep: true },
 );
 
 const hasWaitingGeneration = computed(() =>
@@ -1581,6 +1600,8 @@ async function applyListingSelection() {
           <OnlineTableTools
             v-model:hidden-keys="listingHiddenColumns"
             v-model:export-hidden-keys="listingExportHiddenColumns"
+            v-model:pinned-keys="listingPinnedColumns"
+            :default-pinned-keys="listingDefaultPinnedColumns"
             :columns="listingColumnOptions"
             :rows="tableRows"
             :total-rows="totalRows"

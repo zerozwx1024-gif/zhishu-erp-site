@@ -20,7 +20,10 @@ import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
 import { onlineStatusMeta } from "./online.status";
-import { useOnlineTableColumns } from "./online-table-columns";
+import {
+  applyPinnedTableColumns,
+  useOnlineTableColumns,
+} from "./online-table-columns";
 import {
   fetchAllAmazonProductPages,
   fetchAmazonProductFilterOptions,
@@ -397,8 +400,25 @@ const uploadVideoColumnOptions = [
 const {
   hiddenKeys: uploadVideoHiddenColumns,
   exportHiddenKeys: uploadVideoExportHiddenColumns,
+  pinnedKeys: uploadVideoPinnedColumns,
+  defaultPinnedKeys: uploadVideoDefaultPinnedColumns,
   isVisible: isUploadVideoColumnVisible,
-} = useOnlineTableColumns("upload-video", uploadVideoColumnOptions);
+} = useOnlineTableColumns("upload-video", uploadVideoColumnOptions, {
+  defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
+});
+
+const tableRef = ref(null);
+watch(
+  [uploadVideoPinnedColumns, uploadVideoHiddenColumns, () => props.products],
+  () => {
+    void applyPinnedTableColumns(
+      tableRef,
+      uploadVideoColumnOptions,
+      uploadVideoPinnedColumns.value,
+    );
+  },
+  { deep: true },
+);
 
 function uploadVideoExportValue(row, column) {
   return {
@@ -527,6 +547,8 @@ onBeforeUnmount(() => {
         <OnlineTableTools
           v-model:hidden-keys="uploadVideoHiddenColumns"
           v-model:export-hidden-keys="uploadVideoExportHiddenColumns"
+          v-model:pinned-keys="uploadVideoPinnedColumns"
+          :default-pinned-keys="uploadVideoDefaultPinnedColumns"
           :columns="uploadVideoColumnOptions"
           :rows="products"
           :total-rows="totalRows"
@@ -539,6 +561,7 @@ onBeforeUnmount(() => {
     </AmazonListingFilterBar>
 
     <el-table
+      ref="tableRef"
       v-online-row-selection
       v-online-column-resize
       :data="products"

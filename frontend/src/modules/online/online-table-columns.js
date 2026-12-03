@@ -1,4 +1,4 @@
-import { computed, ref, watch } from "vue"
+import { computed, nextTick, ref, watch } from "vue"
 
 const STORAGE_PREFIX = "erp:online-table-columns:v1:"
 
@@ -13,7 +13,7 @@ function storageKey(tableKey) {
 
 export function readOnlineTableColumnPreferences(tableKey) {
   if (typeof window === "undefined") {
-    return { hiddenKeys: [], exportHiddenKeys: [] }
+    return { hiddenKeys: [], exportHiddenKeys: [], pinnedKeys: null }
   }
   try {
     const value = JSON.parse(
@@ -22,9 +22,12 @@ export function readOnlineTableColumnPreferences(tableKey) {
     return {
       hiddenKeys: normalizeKeys(value?.hiddenKeys),
       exportHiddenKeys: normalizeKeys(value?.exportHiddenKeys),
+      pinnedKeys: Array.isArray(value?.pinnedKeys)
+        ? normalizeKeys(value.pinnedKeys)
+        : null,
     }
   } catch {
-    return { hiddenKeys: [], exportHiddenKeys: [] }
+    return { hiddenKeys: [], exportHiddenKeys: [], pinnedKeys: null }
   }
 }
 
@@ -32,6 +35,7 @@ export function writeOnlineTableColumnPreferences(
   tableKey,
   hiddenKeys,
   exportHiddenKeys,
+  pinnedKeys,
 ) {
   if (typeof window === "undefined") return
   window.localStorage.setItem(
@@ -39,11 +43,16 @@ export function writeOnlineTableColumnPreferences(
     JSON.stringify({
       hiddenKeys: normalizeKeys(hiddenKeys),
       exportHiddenKeys: normalizeKeys(exportHiddenKeys),
+      pinnedKeys: normalizeKeys(pinnedKeys),
     }),
   )
 }
 
-export function useOnlineTableColumns(tableKey, columns) {
+export function useOnlineTableColumns(
+  tableKey,
+  columns,
+  { defaultPinnedKeys = [] } = {},
+) {
   const preferences = readOnlineTableColumnPreferences(tableKey)
   const allKeys = columns.map((column) => column.key)
   const hiddenKeys = ref(
@@ -52,14 +61,27 @@ export function useOnlineTableColumns(tableKey, columns) {
   const exportHiddenKeys = ref(
     preferences.exportHiddenKeys.filter((key) => allKeys.includes(key)),
   )
+  const initialPinnedKeys =
+    preferences.pinnedKeys === null
+      ? normalizeKeys(defaultPinnedKeys)
+      : preferences.pinnedKeys
+  const pinnedKeys = ref(
+    initialPinnedKeys.filter(
+      (key) =>
+        allKeys.includes(key) && !hiddenKeys.value.includes(key),
+    ),
+  )
 
   watch(
-    [hiddenKeys, exportHiddenKeys],
-    ([nextHiddenKeys, nextExportHiddenKeys]) => {
+    [hiddenKeys, exportHiddenKeys, pinnedKeys],
+    ([nextHiddenKeys, nextExportHiddenKeys, nextPinnedKeys]) => {
       writeOnlineTableColumnPreferences(
         tableKey,
         nextHiddenKeys,
         nextExportHiddenKeys,
+        nextPinnedKeys.filter(
+          (key) => !nextHiddenKeys.includes(key),
+        ),
       )
     },
     { deep: true },
@@ -78,6 +100,9 @@ export function useOnlineTableColumns(tableKey, columns) {
 
   function setHiddenKeys(keys) {
     hiddenKeys.value = normalizeKeys(keys).filter((key) => allKeys.includes(key))
+    pinnedKeys.value = pinnedKeys.value.filter(
+      (key) => !hiddenKeys.value.includes(key),
+    )
   }
 
   function setExportHiddenKeys(keys) {
@@ -86,19 +111,37 @@ export function useOnlineTableColumns(tableKey, columns) {
     )
   }
 
+  function setPinnedKeys(keys) {
+    pinnedKeys.value = normalizeKeys(keys).filter(
+      (key) =>
+        allKeys.includes(key) && !hiddenKeys.value.includes(key),
+    )
+  }
+
+  function isPinned(key) {
+    return pinnedKeys.value.includes(key)
+  }
+
   function resetColumns() {
     hiddenKeys.value = []
     exportHiddenKeys.value = []
+    pinnedKeys.value = normalizeKeys(defaultPinnedKeys).filter((key) =>
+      allKeys.includes(key),
+    )
   }
 
   return {
     hiddenKeys,
     exportHiddenKeys,
+    pinnedKeys,
+    defaultPinnedKeys: normalizeKeys(defaultPinnedKeys),
     visibleColumns,
     exportColumns,
     isVisible,
+    isPinned,
     setHiddenKeys,
     setExportHiddenKeys,
+    setPinnedKeys,
     resetColumns,
   }
 }
@@ -115,4 +158,41 @@ export function tableExportCellValue(value) {
     return JSON.stringify(value)
   }
   return String(value)
+}
+
+export async function applyPinnedTableColumns(
+  tableRef,
+  columns,
+  pinnedKeys,
+) {
+  await nextTick()
+  const table = tableRef?.value || tableRef
+  const columnState =
+    table?.store?.states?._columns?.value ||
+    table?.store?.states?.columns?.value
+  if (!Array.isArray(columnState)) return false
+
+  const pinned = new Set(normalizeKeys(pinnedKeys))
+  const pinnedLabels = new Set(
+    columns
+      .filter((column) => pinned.has(column.key))
+      .map((column) => String(column.label || "")),
+  )
+  let changed = false
+  columnState.forEach((column) => {
+    if (!column?.label || column.fixed === "right") return
+    const nextFixed = pinnedLabels.has(String(column.label))
+      ? "left"
+      : false
+    if (column.fixed !== nextFixed) {
+      column.fixed = nextFixed
+      changed = true
+    }
+  })
+  if (changed) {
+    await nextTick()
+    table.store?.scheduleLayout?.(true, true)
+    table.doLayout?.()
+  }
+  return changed
 }

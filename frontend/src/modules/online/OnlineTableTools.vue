@@ -23,6 +23,14 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  pinnedKeys: {
+    type: Array,
+    default: () => [],
+  },
+  defaultPinnedKeys: {
+    type: Array,
+    default: () => [],
+  },
   fileName: {
     type: String,
     default: "online-table",
@@ -48,6 +56,7 @@ const props = defineProps({
 const emit = defineEmits([
   "update:hiddenKeys",
   "update:exportHiddenKeys",
+  "update:pinnedKeys",
 ])
 
 const columnDialogVisible = ref(false)
@@ -74,12 +83,13 @@ function excelValue(row, column) {
   return tableExportCellValue(value)
 }
 
-function saveColumnSettings(hiddenKeys) {
+function saveColumnSettings({ hiddenKeys, pinnedKeys }) {
   emit("update:hiddenKeys", hiddenKeys)
+  emit("update:pinnedKeys", pinnedKeys)
   columnDialogVisible.value = false
 }
 
-function saveExportSettings(hiddenKeys) {
+function saveExportSettings({ hiddenKeys }) {
   emit("update:exportHiddenKeys", hiddenKeys)
   exportDialogVisible.value = false
   void exportExcel(hiddenKeys)
@@ -206,6 +216,8 @@ async function exportExcel(hiddenKeys = props.exportHiddenKeys) {
       v-model="columnDialogVisible"
       :columns="columns"
       :hidden-keys="hiddenKeys"
+      :pinned-keys="pinnedKeys"
+      :default-pinned-keys="defaultPinnedKeys"
       :total-rows="totalRows"
       @save="saveColumnSettings"
     />

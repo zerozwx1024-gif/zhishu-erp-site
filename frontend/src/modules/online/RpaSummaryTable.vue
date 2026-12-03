@@ -73,7 +73,10 @@ import {
   rpaTaskFeedback,
   rpaTaskSwitch,
 } from "./rpa-summary";
-import { useOnlineTableColumns } from "./online-table-columns";
+import {
+  applyPinnedTableColumns,
+  useOnlineTableColumns,
+} from "./online-table-columns";
 
 const props = defineProps({
   products: {
@@ -127,8 +130,12 @@ const rpaSummaryColumnOptions = [
 const {
   hiddenKeys: summaryHiddenColumns,
   exportHiddenKeys: summaryExportHiddenColumns,
+  pinnedKeys: summaryPinnedColumns,
+  defaultPinnedKeys: summaryDefaultPinnedColumns,
   isVisible: isSummaryColumnVisible,
-} = useOnlineTableColumns("rpa-summary", rpaSummaryColumnOptions);
+} = useOnlineTableColumns("rpa-summary", rpaSummaryColumnOptions, {
+  defaultPinnedKeys: ["id", "import_date", "msku", "owner_name"],
+});
 
 const visibleSummaryDataColumns = computed(() =>
   summaryDataColumns.filter((column) =>
@@ -484,6 +491,19 @@ const rows = computed(() =>
   props.products.map((row) => buildSummaryRow(row)),
 );
 
+const tableRef = ref(null);
+watch(
+  [summaryPinnedColumns, summaryHiddenColumns, rows],
+  () => {
+    void applyPinnedTableColumns(
+      tableRef,
+      rpaSummaryColumnOptions,
+      summaryPinnedColumns.value,
+    );
+  },
+  { deep: true },
+);
+
 async function loadExportRows(onProgress) {
   const result = await fetchAllAmazonProductPages({
     filters: buildFilterQuery(),
@@ -773,6 +793,8 @@ onBeforeUnmount(() => {
         <OnlineTableTools
           v-model:hidden-keys="summaryHiddenColumns"
           v-model:export-hidden-keys="summaryExportHiddenColumns"
+          v-model:pinned-keys="summaryPinnedColumns"
+          :default-pinned-keys="summaryDefaultPinnedColumns"
           :columns="rpaSummaryColumnOptions"
           :rows="rows"
           :total-rows="totalRows"
@@ -784,6 +806,7 @@ onBeforeUnmount(() => {
       </template>
     </AmazonListingFilterBar>
     <el-table
+      ref="tableRef"
       v-online-row-selection
       v-online-column-resize
       :data="rows"

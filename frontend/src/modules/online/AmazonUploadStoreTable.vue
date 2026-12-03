@@ -22,7 +22,10 @@ import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
 import { onlineStatusMeta } from "./online.status";
-import { useOnlineTableColumns } from "./online-table-columns";
+import {
+  applyPinnedTableColumns,
+  useOnlineTableColumns,
+} from "./online-table-columns";
 import {
   fetchAllAmazonProductPages,
   fetchAmazonProductFilterOptions,
@@ -706,6 +709,7 @@ function resetFilters() {
 }
 
 const pagedRows = computed(() => props.products);
+const tableRef = ref(null);
 
 const uploadStoreColumnOptions = [
   { key: "id", label: "ID" },
@@ -750,8 +754,28 @@ const uploadStoreColumnOptions = [
 const {
   hiddenKeys: uploadStoreHiddenColumns,
   exportHiddenKeys: uploadStoreExportHiddenColumns,
+  pinnedKeys: uploadStorePinnedColumns,
+  defaultPinnedKeys: uploadStoreDefaultPinnedColumns,
   isVisible: isUploadStoreColumnVisible,
-} = useOnlineTableColumns("upload-store", uploadStoreColumnOptions);
+} = useOnlineTableColumns("upload-store", uploadStoreColumnOptions, {
+  defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
+});
+
+watch(
+  [
+    uploadStorePinnedColumns,
+    uploadStoreHiddenColumns,
+    pagedRows,
+  ],
+  () => {
+    void applyPinnedTableColumns(
+      tableRef,
+      uploadStoreColumnOptions,
+      uploadStorePinnedColumns.value,
+    );
+  },
+  { deep: true },
+);
 
 const visibleUploadBulletIndexes = computed(() =>
   Array.from({ length: 5 }, (_, index) => index + 1).filter((index) =>
@@ -816,6 +840,8 @@ function loadExportRows(onProgress) {
         <OnlineTableTools
           v-model:hidden-keys="uploadStoreHiddenColumns"
           v-model:export-hidden-keys="uploadStoreExportHiddenColumns"
+          v-model:pinned-keys="uploadStorePinnedColumns"
+          :default-pinned-keys="uploadStoreDefaultPinnedColumns"
           :columns="uploadStoreColumnOptions"
           :rows="pagedRows"
           :total-rows="totalRows"
@@ -827,6 +853,7 @@ function loadExportRows(onProgress) {
       </template>
     </AmazonListingFilterBar>
     <el-table
+      ref="tableRef"
       v-online-row-selection
       v-online-column-resize
       :data="pagedRows"

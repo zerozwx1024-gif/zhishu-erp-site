@@ -1,5 +1,5 @@
 <script setup>
-import { Rank, Search } from "@element-plus/icons-vue"
+import { Rank, Search, Top } from "@element-plus/icons-vue"
 import { ElMessage } from "element-plus"
 import { computed, ref, watch } from "vue"
 
@@ -20,6 +20,14 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  pinnedKeys: {
+    type: Array,
+    default: () => [],
+  },
+  defaultPinnedKeys: {
+    type: Array,
+    default: () => [],
+  },
   totalRows: {
     type: Number,
     default: 0,
@@ -27,10 +35,12 @@ const props = defineProps({
 })
 
 const emit = defineEmits(["update:modelValue", "save"])
+const MAX_PINNED_COLUMNS = 7
 
 const searchText = ref("")
 const selectedSearchText = ref("")
 const draftHiddenKeys = ref([])
+const draftPinnedKeys = ref([])
 
 const visible = computed({
   get: () => props.modelValue,
@@ -46,6 +56,13 @@ watch(
     draftHiddenKeys.value = props.columns
       .map((column) => column.key)
       .filter((key) => props.hiddenKeys.includes(key))
+    draftPinnedKeys.value = props.columns
+      .map((column) => column.key)
+      .filter(
+        (key) =>
+          props.pinnedKeys.includes(key) &&
+          !props.hiddenKeys.includes(key),
+      )
   },
   { immediate: true },
 )
@@ -106,8 +123,16 @@ const filteredGroups = computed(() => {
 
 const filteredSelectedColumns = computed(() => {
   const query = selectedSearchText.value.trim().toLowerCase()
-  if (!query) return selectedColumns.value
-  return selectedColumns.value.filter((column) =>
+  const ordered = [
+    ...selectedColumns.value.filter((column) =>
+      draftPinnedKeys.value.includes(column.key),
+    ),
+    ...selectedColumns.value.filter(
+      (column) => !draftPinnedKeys.value.includes(column.key),
+    ),
+  ]
+  if (!query) return ordered
+  return ordered.filter((column) =>
     `${column.label || ""} ${column.key || ""}`
       .toLowerCase()
       .includes(query),
@@ -125,6 +150,33 @@ function toggleColumn(column, checked) {
   draftHiddenKeys.value = props.columns
     .map((item) => item.key)
     .filter((key) => !next.has(key))
+  if (!checked) {
+    draftPinnedKeys.value = draftPinnedKeys.value.filter(
+      (key) => key !== column.key,
+    )
+  }
+}
+
+function normalizePinnedKeys(keys) {
+  const selected = new Set(selectedColumns.value.map((column) => column.key))
+  return [...new Set(keys)].filter((key) => selected.has(key))
+}
+
+function togglePinned(column) {
+  if (props.mode !== "columns") return
+  const current = new Set(draftPinnedKeys.value)
+  if (current.has(column.key)) {
+    current.delete(column.key)
+  } else {
+    if (current.size >= MAX_PINNED_COLUMNS) {
+      ElMessage.warning(`最多固定 ${MAX_PINNED_COLUMNS} 列`)
+      return
+    }
+    current.add(column.key)
+  }
+  draftPinnedKeys.value = props.columns
+    .map((item) => item.key)
+    .filter((key) => current.has(key))
 }
 
 function selectAll() {
@@ -133,6 +185,9 @@ function selectAll() {
 
 function restoreDefault() {
   draftHiddenKeys.value = []
+  draftPinnedKeys.value = normalizePinnedKeys(
+    props.defaultPinnedKeys,
+  )
 }
 
 function closeDialog() {
@@ -144,7 +199,11 @@ function save() {
     ElMessage.warning("至少保留一个字段")
     return
   }
-  emit("save", [...draftHiddenKeys.value])
+  emit("save", {
+    hiddenKeys: [...draftHiddenKeys.value],
+    pinnedKeys:
+      props.mode === "columns" ? [...draftPinnedKeys.value] : [],
+  })
 }
 </script>
 
@@ -228,7 +287,13 @@ function save() {
       <aside class="online-column-dialog__selected">
         <div class="online-column-dialog__selected-heading">
           <strong>已选（{{ selectedColumns.length }}）</strong>
-          <span>字段顺序</span>
+          <span>
+            {{
+              mode === "columns"
+                ? `已固定 ${draftPinnedKeys.length} / ${MAX_PINNED_COLUMNS}`
+                : "字段顺序"
+            }}
+          </span>
         </div>
         <el-input
           v-if="mode === 'export'"
@@ -243,9 +308,37 @@ function save() {
             v-for="column in filteredSelectedColumns"
             :key="column.key"
             class="online-column-dialog__selected-item"
+            :class="{
+              'is-pinned': draftPinnedKeys.includes(column.key),
+            }"
           >
             <el-icon><Rank /></el-icon>
             <span>{{ column.label }}</span>
+            <el-tooltip
+              v-if="mode === 'columns'"
+              :content="
+                draftPinnedKeys.includes(column.key)
+                  ? '取消固定'
+                  : '固定到表格左侧'
+              "
+              placement="left"
+            >
+              <button
+                type="button"
+                class="online-column-dialog__pin"
+                :class="{
+                  'is-active': draftPinnedKeys.includes(column.key),
+                }"
+                :aria-label="
+                  draftPinnedKeys.includes(column.key)
+                    ? `取消固定 ${column.label}`
+                    : `固定 ${column.label}`
+                "
+                @click="togglePinned(column)"
+              >
+                <el-icon><Top /></el-icon>
+              </button>
+            </el-tooltip>
           </div>
           <el-empty
             v-if="!filteredSelectedColumns.length"
@@ -353,6 +446,9 @@ function save() {
   min-height: 0;
   overflow: auto;
   padding-right: 6px;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #b8c0cb #f1f3f5;
 }
 
 .online-column-dialog__group + .online-column-dialog__group {
@@ -435,6 +531,28 @@ function save() {
   flex: 1;
   overflow: auto;
   padding: 6px 10px 12px;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #b8c0cb #f1f3f5;
+}
+
+.online-column-dialog__groups::-webkit-scrollbar,
+.online-column-dialog__selected-list::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.online-column-dialog__groups::-webkit-scrollbar-track,
+.online-column-dialog__selected-list::-webkit-scrollbar-track {
+  border-radius: 999px;
+  background: #f1f3f5;
+}
+
+.online-column-dialog__groups::-webkit-scrollbar-thumb,
+.online-column-dialog__selected-list::-webkit-scrollbar-thumb {
+  border: 2px solid #f1f3f5;
+  border-radius: 999px;
+  background: #b8c0cb;
 }
 
 .online-column-dialog__selected-item {
@@ -448,15 +566,46 @@ function save() {
   font-size: 12px;
 }
 
+.online-column-dialog__selected-item.is-pinned {
+  background: #f2f7ff;
+  color: #1f5da8;
+}
+
 .online-column-dialog__selected-item .el-icon {
   flex: 0 0 auto;
   color: #a0a8b3;
 }
 
-.online-column-dialog__selected-item span {
+.online-column-dialog__selected-item > span {
+  min-width: 0;
+  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.online-column-dialog__pin {
+  display: inline-flex;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #a0a8b3;
+  cursor: pointer;
+}
+
+.online-column-dialog__pin:hover {
+  background: #e7eef9;
+  color: #2563eb;
+}
+
+.online-column-dialog__pin.is-active {
+  color: #2563eb;
 }
 
 .online-column-dialog__footer {
