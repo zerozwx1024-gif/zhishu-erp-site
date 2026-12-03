@@ -350,6 +350,7 @@ describe("rpa product edit form causality", () => {
   it("maps validation errors to their owning edit section", () => {
     const errors = {
       category_node: "类目节点不能为空",
+      image_links: "新品至少填写 1 个普通图片链接",
       original_country: "原链接国家不能为空",
     }
     const basic = RPA_PRODUCT_EDIT_SECTIONS.find(
@@ -366,6 +367,7 @@ describe("rpa product edit form causality", () => {
       "类目节点不能为空",
     ])
     expect(productEditSectionErrors(images, errors)).toEqual([
+      "新品至少填写 1 个普通图片链接",
       "原链接国家不能为空",
     ])
     expect(productEditSectionErrors(logistics, errors)).toEqual([])

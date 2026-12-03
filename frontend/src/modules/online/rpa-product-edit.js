@@ -989,6 +989,8 @@ export function productEditRelationWarnings(form, options) {
 
 export function productEditSectionErrors(section, errors = {}) {
   const fieldNames = new Set(section.fields.map((field) => field.field))
+  if (section.key === "manual-images") fieldNames.add("manual_image_links")
+  if (section.key === "images") fieldNames.add("image_links")
   return Object.entries(errors)
     .filter(([field]) => fieldNames.has(field))
     .map(([, message]) => message)
