@@ -833,6 +833,10 @@ select {
   white-space: nowrap;
 }
 
+.el-table .online-table-flex-spacer .cell {
+  padding: 0;
+}
+
 .el-table td.el-table__cell .cell > * {
   max-width: 100%;
 }

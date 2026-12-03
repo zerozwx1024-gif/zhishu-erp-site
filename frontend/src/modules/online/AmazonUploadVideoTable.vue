@@ -897,6 +897,11 @@ onBeforeUnmount(() => {
           </el-tooltip>
         </template>
       </el-table-column>
+      <el-table-column
+        label=""
+        min-width="1"
+        class-name="online-table-flex-spacer"
+      />
     </el-table>
   </div>
 </template>

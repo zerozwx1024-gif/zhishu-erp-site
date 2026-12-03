@@ -838,6 +838,11 @@ function handleRpaSummaryFilterChange(filters) {
               </el-button>
             </template>
           </el-table-column>
+          <el-table-column
+            label=""
+            min-width="1"
+            class-name="online-table-flex-spacer"
+          />
         </el-table>
         <div
           v-else-if="activeSheet?.layout === 'custom'"
@@ -1152,6 +1157,24 @@ function handleRpaSummaryFilterChange(filters) {
   align-items: stretch;
   min-width: 0;
   min-height: 0;
+  padding: 0 10px;
+}
+
+.online-custom-stage
+  :deep(.ai-listing-sheet, .upload-store-sheet, .restock-test-sheet),
+.online-custom-stage
+  :deep(.ad-open-sheet, .upload-video-sheet, .rpa-summary-sheet) {
+  width: 100%;
+}
+
+.online-custom-stage :deep(.online-filter-bar) {
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.online-custom-stage :deep(.el-table) {
+  width: 100% !important;
+  margin-top: 10px;
 }
 
 .online-custom-sheet {
