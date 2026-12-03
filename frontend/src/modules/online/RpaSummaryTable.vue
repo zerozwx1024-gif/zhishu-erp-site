@@ -1558,7 +1558,8 @@ onBeforeUnmount(() => {
   white-space: normal;
 }
 
-.rpa-edit-tabs :deep(.el-tabs__item.is-active) {
+.rpa-edit-tabs
+  :deep(.el-tabs__header .el-tabs__nav > .el-tabs__item.is-active) {
   border-color: color-mix(
     in srgb,
     var(--erp-color-primary) 45%,
