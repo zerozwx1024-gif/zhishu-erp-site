@@ -351,10 +351,10 @@ function removeFilter(key) {
   flex: none;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 14px 18px;
-  min-height: 52px;
-  padding: 12px 10px 18px;
-  border-bottom: 1px solid #d8dee8;
+  gap: 10px 16px;
+  min-height: 46px;
+  padding: 10px 10px 12px;
+  border-bottom: 0;
   background: #fff;
 }
 
@@ -363,7 +363,7 @@ function removeFilter(key) {
   flex: 4 1 680px;
   min-width: 0;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
 }
 
 .online-filter-controls {
@@ -394,8 +394,7 @@ function removeFilter(key) {
 .online-filter-actions :deep(.el-button) {
   width: 28px;
   height: 28px;
-  min-height: 32px;
-  padding-top: 2px;
+  min-height: 28px;
   padding: 0;
   margin-left: 0;
 }
