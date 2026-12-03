@@ -1,5 +1,9 @@
 <script setup>
-import { Rank, Search, Top } from "@element-plus/icons-vue"
+import {
+  CircleClose,
+  Rank,
+  Search,
+} from "@element-plus/icons-vue"
 import { ElMessage } from "element-plus"
 import { computed, ref, watch } from "vue"
 
@@ -314,6 +318,15 @@ function save() {
           >
             <el-icon><Rank /></el-icon>
             <span>{{ column.label }}</span>
+            <button
+              type="button"
+              class="online-column-dialog__remove"
+              :aria-label="`移除 ${column.label}`"
+              title="从已选字段中移除"
+              @click="toggleColumn(column, false)"
+            >
+              <el-icon><CircleClose /></el-icon>
+            </button>
             <el-tooltip
               v-if="mode === 'columns'"
               :content="
@@ -336,7 +349,21 @@ function save() {
                 "
                 @click="togglePinned(column)"
               >
-                <el-icon><Top /></el-icon>
+                <svg
+                  viewBox="0 0 24 24"
+                  width="14"
+                  height="14"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M9 3h6l-.8 6 3.3 2.4v2.1h-4.2V20L12 21l-1.3-1v-6.5H6.5v-2.1L9.8 9 9 3Z"
+                  />
+                </svg>
               </button>
             </el-tooltip>
           </div>
@@ -422,8 +449,8 @@ function save() {
 .online-column-dialog__split {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 280px;
-  min-height: 520px;
-  max-height: 62vh;
+  height: min(540px, calc(100vh - 250px));
+  min-height: 360px;
   overflow: hidden;
   border: 1px solid #e1e5eb;
   border-radius: 4px;
@@ -444,6 +471,7 @@ function save() {
 
 .online-column-dialog__groups {
   min-height: 0;
+  flex: 1 1 auto;
   overflow: auto;
   padding-right: 6px;
   scrollbar-gutter: stable;
@@ -497,6 +525,7 @@ function save() {
 .online-column-dialog__selected {
   display: flex;
   min-width: 0;
+  min-height: 0;
   flex-direction: column;
   border-left: 1px solid #e1e5eb;
   background: #fbfcfd;
@@ -597,6 +626,26 @@ function save() {
   background: transparent;
   color: #a0a8b3;
   cursor: pointer;
+}
+
+.online-column-dialog__remove {
+  display: inline-flex;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #a0a8b3;
+  cursor: pointer;
+}
+
+.online-column-dialog__remove:hover {
+  background: #fef2f2;
+  color: #dc2626;
 }
 
 .online-column-dialog__pin:hover {

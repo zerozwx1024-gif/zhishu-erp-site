@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it } from "vitest"
 
 import {
-  applyPinnedTableColumns,
   readOnlineTableColumnPreferences,
   tableExportCellValue,
   useOnlineTableColumns,
@@ -43,45 +42,6 @@ describe("online table column preferences", () => {
       'A\n{"value":1}',
     )
     expect(tableExportCellValue(null)).toBe("")
-  })
-
-  it("applies pinned columns to the table column state", async () => {
-    const columns = [
-      { key: "id", label: "ID" },
-      { key: "msku", label: "MSKU" },
-      { key: "store", label: "店铺" },
-    ]
-    const tableColumns = columns.map((column) => ({
-      label: column.label,
-      fixed: false,
-    }))
-    const doLayout = vi.fn()
-    const scheduleLayout = vi.fn()
-    const tableRef = {
-      value: {
-        store: {
-          scheduleLayout,
-          states: {
-            _columns: { value: tableColumns },
-          },
-        },
-        doLayout,
-      },
-    }
-
-    await applyPinnedTableColumns(
-      tableRef,
-      columns,
-      ["msku", "store"],
-    )
-
-    expect(tableColumns.map((column) => column.fixed)).toEqual([
-      false,
-      "left",
-      "left",
-    ])
-    expect(scheduleLayout).toHaveBeenCalledWith(true, true)
-    expect(doLayout).toHaveBeenCalledOnce()
   })
 
   it("uses default pins and removes hidden pinned columns", () => {

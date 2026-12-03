@@ -73,10 +73,7 @@ import {
   rpaTaskFeedback,
   rpaTaskSwitch,
 } from "./rpa-summary";
-import {
-  applyPinnedTableColumns,
-  useOnlineTableColumns,
-} from "./online-table-columns";
+import { useOnlineTableColumns } from "./online-table-columns";
 
 const props = defineProps({
   products: {
@@ -133,6 +130,7 @@ const {
   pinnedKeys: summaryPinnedColumns,
   defaultPinnedKeys: summaryDefaultPinnedColumns,
   isVisible: isSummaryColumnVisible,
+  isPinned: isSummaryColumnPinned,
 } = useOnlineTableColumns("rpa-summary", rpaSummaryColumnOptions, {
   defaultPinnedKeys: ["id", "import_date", "msku", "owner_name"],
 });
@@ -491,19 +489,6 @@ const rows = computed(() =>
   props.products.map((row) => buildSummaryRow(row)),
 );
 
-const tableRef = ref(null);
-watch(
-  [summaryPinnedColumns, summaryHiddenColumns, rows],
-  () => {
-    void applyPinnedTableColumns(
-      tableRef,
-      rpaSummaryColumnOptions,
-      summaryPinnedColumns.value,
-    );
-  },
-  { deep: true },
-);
-
 async function loadExportRows(onProgress) {
   const result = await fetchAllAmazonProductPages({
     filters: buildFilterQuery(),
@@ -806,7 +791,6 @@ onBeforeUnmount(() => {
       </template>
     </AmazonListingFilterBar>
     <el-table
-      ref="tableRef"
       v-online-row-selection
       v-online-column-resize
       :data="rows"
@@ -823,34 +807,35 @@ onBeforeUnmount(() => {
         label="ID"
         width="72"
         align="center"
-        fixed="left"
+        :fixed="isSummaryColumnPinned('id') ? 'left' : false"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('import_date')"
         prop="importDate"
         label="导入日期"
         width="110"
-        fixed="left"
+        :fixed="isSummaryColumnPinned('import_date') ? 'left' : false"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('msku')"
         prop="msku"
         label="MSKU"
         width="180"
-        fixed="left"
+        :fixed="isSummaryColumnPinned('msku') ? 'left' : false"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('owner_name')"
         prop="owner_name"
         label="归属人"
         width="100"
-        fixed="left"
+        :fixed="isSummaryColumnPinned('owner_name') ? 'left' : false"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('department')"
         prop="department"
         label="部门"
         width="130"
+        :fixed="isSummaryColumnPinned('department') ? 'left' : false"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('group_name')"
@@ -858,18 +843,21 @@ onBeforeUnmount(() => {
         label="组名"
         width="76"
         align="center"
+        :fixed="isSummaryColumnPinned('group_name') ? 'left' : false"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('store')"
         prop="store"
         label="店铺"
         width="130"
+        :fixed="isSummaryColumnPinned('store') ? 'left' : false"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('country')"
         prop="country"
         label="国家"
         width="84"
+        :fixed="isSummaryColumnPinned('country') ? 'left' : false"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('site')"
@@ -877,6 +865,7 @@ onBeforeUnmount(() => {
         label="站点"
         width="80"
         align="center"
+        :fixed="isSummaryColumnPinned('site') ? 'left' : false"
       />
       <el-table-column
         v-for="column in visibleSummaryDataColumns"
@@ -884,6 +873,11 @@ onBeforeUnmount(() => {
         :label="column.label"
         :width="
           ['I', 'J', 'K', 'L'].includes(column.letter) ? 180 : 120
+        "
+        :fixed="
+          isSummaryColumnPinned(`data:${column.letter}`)
+            ? 'left'
+            : false
         "
       >
         <template #default="{ row }">
@@ -896,6 +890,7 @@ onBeforeUnmount(() => {
         prop="listingTitle"
         label="Listing标题"
         width="360"
+        :fixed="isSummaryColumnPinned('listing_title') ? 'left' : false"
       />
 
       <el-table-column
@@ -903,6 +898,11 @@ onBeforeUnmount(() => {
         :key="`point-${index}`"
         :label="`五点${index}`"
         width="320"
+        :fixed="
+          isSummaryColumnPinned(`listing_point:${index}`)
+            ? 'left'
+            : false
+        "
       >
         <template #default="{ row }">
           {{ listingPoint(row, index - 1) }}
@@ -914,6 +914,7 @@ onBeforeUnmount(() => {
         prop="listingKeywords"
         label="Listing ST词"
         width="320"
+        :fixed="isSummaryColumnPinned('listing_keywords') ? 'left' : false"
       />
 
       <el-table-column
@@ -921,6 +922,9 @@ onBeforeUnmount(() => {
         :key="`image-${index}`"
         :label="`图片${index}`"
         width="320"
+        :fixed="
+          isSummaryColumnPinned(`image:${index}`) ? 'left' : false
+        "
       >
         <template #default="{ row }">
           {{ imageLink(row, index - 1) }}
@@ -932,18 +936,21 @@ onBeforeUnmount(() => {
         prop="restock_test_asin"
         label="ASIN"
         width="130"
+        :fixed="isSummaryColumnPinned('restock_asin') ? 'left' : false"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('restock_fnsku')"
         prop="restock_test_fnsku"
         label="FNSKU"
         width="150"
+        :fixed="isSummaryColumnPinned('restock_fnsku') ? 'left' : false"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('restock_storage')"
         prop="restock_test_storage_type"
         label="仓储类型"
         width="130"
+        :fixed="isSummaryColumnPinned('restock_storage') ? 'left' : false"
       />
 
       <el-table-column
@@ -952,6 +959,11 @@ onBeforeUnmount(() => {
         :label="`${task.label}-开关`"
         width="180"
         align="center"
+        :fixed="
+          isSummaryColumnPinned(`switch:${task.key}`)
+            ? 'left'
+            : false
+        "
       >
         <template #default="{ row }">
           <el-switch
@@ -972,6 +984,11 @@ onBeforeUnmount(() => {
         :label="`${task.label}-反馈`"
         width="130"
         align="center"
+        :fixed="
+          isSummaryColumnPinned(`feedback:${task.key}`)
+            ? 'left'
+            : false
+        "
       >
         <template #default="{ row }">
           <span

@@ -28,10 +28,7 @@ import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { useAuthStore } from "@/modules/auth/auth.store";
 import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
-import {
-  applyPinnedTableColumns,
-  useOnlineTableColumns,
-} from "./online-table-columns";
+import { useOnlineTableColumns } from "./online-table-columns";
 import {
   fetchAllAmazonProductPages,
   fetchAmazonProductFilterOptions,
@@ -422,22 +419,10 @@ const {
   pinnedKeys: adOpenPinnedColumns,
   defaultPinnedKeys: adOpenDefaultPinnedColumns,
   isVisible: isAdOpenColumnVisible,
+  isPinned: isAdOpenColumnPinned,
 } = useOnlineTableColumns("ad-open", adOpenColumnOptions, {
   defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
 });
-
-const tableRef = ref(null);
-watch(
-  [adOpenPinnedColumns, adOpenHiddenColumns, () => props.products],
-  () => {
-    void applyPinnedTableColumns(
-      tableRef,
-      adOpenColumnOptions,
-      adOpenPinnedColumns.value,
-    );
-  },
-  { deep: true },
-);
 
 function visibleAdCampaigns(kind) {
   return adCampaigns.filter((campaign) =>
@@ -505,7 +490,6 @@ function loadExportRows(onProgress) {
     </AmazonListingFilterBar>
 
     <el-table
-      ref="tableRef"
       v-online-row-selection
       v-online-column-resize
       :data="products"
@@ -521,8 +505,8 @@ function loadExportRows(onProgress) {
         v-if="isAdOpenColumnVisible('id')"
         label="ID"
         width="72"
-        fixed="left"
         align="center"
+        :fixed="isAdOpenColumnPinned('id') ? 'left' : false"
       >
         <template #default="{ row }">
           {{ row.id }}
@@ -532,7 +516,7 @@ function loadExportRows(onProgress) {
         v-if="isAdOpenColumnVisible('date_time')"
         label="导入日期"
         width="110"
-        fixed="left"
+        :fixed="isAdOpenColumnPinned('date_time') ? 'left' : false"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell
@@ -546,7 +530,7 @@ function loadExportRows(onProgress) {
         v-if="isAdOpenColumnVisible('msku')"
         label="MSKU"
         width="220"
-        fixed="left"
+        :fixed="isAdOpenColumnPinned('msku') ? 'left' : false"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.msku" :width="360" />
@@ -556,7 +540,7 @@ function loadExportRows(onProgress) {
         v-if="isAdOpenColumnVisible('owner_name')"
         label="归属人"
         width="110"
-        fixed="left"
+        :fixed="isAdOpenColumnPinned('owner_name') ? 'left' : false"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.owner_name" :width="220" />
@@ -566,6 +550,7 @@ function loadExportRows(onProgress) {
         v-if="isAdOpenColumnVisible('department')"
         label="部门"
         width="130"
+        :fixed="isAdOpenColumnPinned('department') ? 'left' : false"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.department" :width="220" />
@@ -576,6 +561,7 @@ function loadExportRows(onProgress) {
         label="组名"
         width="80"
         align="center"
+        :fixed="isAdOpenColumnPinned('group_name') ? 'left' : false"
       >
         <template #default="{ row }">
           {{ row.group_name || "-" }}
@@ -585,6 +571,7 @@ function loadExportRows(onProgress) {
         v-if="isAdOpenColumnVisible('store')"
         label="店铺"
         width="140"
+        :fixed="isAdOpenColumnPinned('store') ? 'left' : false"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.store" :width="300" />
@@ -594,6 +581,7 @@ function loadExportRows(onProgress) {
         v-if="isAdOpenColumnVisible('country')"
         label="国家"
         width="90"
+        :fixed="isAdOpenColumnPinned('country') ? 'left' : false"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.country" :width="180" />
@@ -604,6 +592,7 @@ function loadExportRows(onProgress) {
         label="站点"
         width="80"
         align="center"
+        :fixed="isAdOpenColumnPinned('site') ? 'left' : false"
       >
         <template #default="{ row }">
           {{ row.site || "-" }}
@@ -613,6 +602,7 @@ function loadExportRows(onProgress) {
         v-if="isAdOpenColumnVisible('asin')"
         label="ASIN"
         width="130"
+        :fixed="isAdOpenColumnPinned('asin') ? 'left' : false"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell
@@ -626,6 +616,7 @@ function loadExportRows(onProgress) {
         v-if="isAdOpenColumnVisible('chinese_keyword')"
         label="产品中文名"
         width="200"
+        :fixed="isAdOpenColumnPinned('chinese_keyword') ? 'left' : false"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell
@@ -638,6 +629,7 @@ function loadExportRows(onProgress) {
         v-if="isAdOpenColumnVisible('brand')"
         label="品牌"
         width="120"
+        :fixed="isAdOpenColumnPinned('brand') ? 'left' : false"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell
@@ -650,6 +642,7 @@ function loadExportRows(onProgress) {
         v-if="isAdOpenColumnVisible('keywords')"
         label="关键词"
         width="320"
+        :fixed="isAdOpenColumnPinned('keywords') ? 'left' : false"
       >
         <template #default="{ row }">
           <button
@@ -675,6 +668,11 @@ function loadExportRows(onProgress) {
         :label="`${campaign.label}-广告开关`"
         width="130"
         align="center"
+        :fixed="
+          isAdOpenColumnPinned(`switch:${campaign.key}`)
+            ? 'left'
+            : false
+        "
       >
         <template #header>
           <span class="ad-open-column-header">
@@ -715,6 +713,11 @@ function loadExportRows(onProgress) {
         :label="`${campaign.label}-广告创建条件`"
         width="150"
         align="center"
+        :fixed="
+          isAdOpenColumnPinned(`condition:${campaign.key}`)
+            ? 'left'
+            : false
+        "
       >
         <template #header>
           <span class="ad-open-column-header">
@@ -749,6 +752,11 @@ function loadExportRows(onProgress) {
         :key="`${campaign.key}-record-column`"
         :label="`${campaign.label}-广告创建结果`"
         width="190"
+        :fixed="
+          isAdOpenColumnPinned(`result:${campaign.key}`)
+            ? 'left'
+            : false
+        "
       >
         <template #header>
           <span class="ad-open-column-header">

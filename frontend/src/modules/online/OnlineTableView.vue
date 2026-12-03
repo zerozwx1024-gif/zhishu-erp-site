@@ -28,10 +28,7 @@ import {
   getCachedAmazonImportView,
   uploadAmazonImportFile,
 } from "./online.api";
-import {
-  applyPinnedTableColumns,
-  useOnlineTableColumns,
-} from "./online-table-columns";
+import { useOnlineTableColumns } from "./online-table-columns";
 import {
   getTemplateFileHandle,
   writeTemplateFile,
@@ -96,6 +93,7 @@ const {
   pinnedKeys: importRecordPinnedColumns,
   defaultPinnedKeys: importRecordDefaultPinnedColumns,
   isVisible: isImportRecordColumnVisible,
+  isPinned: isImportRecordColumnPinned,
 } = useOnlineTableColumns(
   "product-data",
   importRecordColumnOptions,
@@ -138,7 +136,6 @@ const activeSheetKey = ref("");
 const currentPage = ref(1);
 const pageSize = ref(DEFAULT_PAGE_SIZE);
 const fileInput = ref(null);
-const importRecordTableRef = ref(null);
 const rowsBySheet = shallowRef({});
 const loading = ref(false);
 const uploading = ref(false);
@@ -293,17 +290,6 @@ const pagedRows = computed(() => {
   return tableRows.value.slice(start, start + pageSize.value);
 });
 
-watch(
-  [importRecordPinnedColumns, importRecordHiddenColumns, tableRows],
-  () => {
-    void applyPinnedTableColumns(
-      importRecordTableRef,
-      importRecordColumnOptions,
-      importRecordPinnedColumns.value,
-    );
-  },
-  { deep: true },
-);
 const resultDialogTitle = computed(() =>
   uploadFailureMessage.value ? "上传失败" : "上传结果",
 );
@@ -765,7 +751,6 @@ function handleRpaSummaryFilterChange(filters) {
 
         <el-table
           v-if="activeSheet?.columns?.length"
-          ref="importRecordTableRef"
           :key="activeSheet.key"
           v-online-row-selection
           v-online-column-resize
@@ -783,6 +768,11 @@ function handleRpaSummaryFilterChange(filters) {
             :prop="column.prop"
             :label="column.label"
             :align="column.align"
+            :fixed="
+              isImportRecordColumnPinned(column.prop)
+                ? 'left'
+                : false
+            "
           >
             <template #default="{ row }">
               <span

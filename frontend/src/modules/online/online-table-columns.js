@@ -1,4 +1,4 @@
-import { computed, nextTick, ref, watch } from "vue"
+import { computed, ref, watch } from "vue"
 
 const STORAGE_PREFIX = "erp:online-table-columns:v1:"
 
@@ -158,41 +158,4 @@ export function tableExportCellValue(value) {
     return JSON.stringify(value)
   }
   return String(value)
-}
-
-export async function applyPinnedTableColumns(
-  tableRef,
-  columns,
-  pinnedKeys,
-) {
-  await nextTick()
-  const table = tableRef?.value || tableRef
-  const columnState =
-    table?.store?.states?._columns?.value ||
-    table?.store?.states?.columns?.value
-  if (!Array.isArray(columnState)) return false
-
-  const pinned = new Set(normalizeKeys(pinnedKeys))
-  const pinnedLabels = new Set(
-    columns
-      .filter((column) => pinned.has(column.key))
-      .map((column) => String(column.label || "")),
-  )
-  let changed = false
-  columnState.forEach((column) => {
-    if (!column?.label || column.fixed === "right") return
-    const nextFixed = pinnedLabels.has(String(column.label))
-      ? "left"
-      : false
-    if (column.fixed !== nextFixed) {
-      column.fixed = nextFixed
-      changed = true
-    }
-  })
-  if (changed) {
-    await nextTick()
-    table.store?.scheduleLayout?.(true, true)
-    table.doLayout?.()
-  }
-  return changed
 }
