@@ -195,15 +195,19 @@ function toggleColumn(column, checked) {
   draftHiddenKeys.value = props.columns
     .map((item) => item.key)
     .filter((key) => !next.has(key))
+  const remainingOrder = draftColumnOrder.value.filter(
+    (key) => key !== column.key,
+  )
   if (!checked) {
+    draftColumnOrder.value = remainingOrder
     draftPinnedKeys.value = draftPinnedKeys.value.filter(
       (key) => key !== column.key,
     )
     draftRightPinnedKeys.value = draftRightPinnedKeys.value.filter(
       (key) => key !== column.key,
     )
-  } else if (!draftColumnOrder.value.includes(column.key)) {
-    draftColumnOrder.value.push(column.key)
+  } else {
+    draftColumnOrder.value = [...remainingOrder, column.key]
   }
 }
 
