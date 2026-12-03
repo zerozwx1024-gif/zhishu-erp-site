@@ -2,8 +2,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
+  appendOrderKey,
   applyTableColumnOrder,
   readOnlineTableColumnPreferences,
+  removeOrderKey,
   tableExportCellValue,
   useOnlineTableColumns,
   writeOnlineTableColumnPreferences,
@@ -49,6 +51,18 @@ describe("online table column preferences", () => {
       'A\n{"value":1}',
     )
     expect(tableExportCellValue(null)).toBe("")
+  })
+
+  it("removes hidden columns and appends reselected columns to the end", () => {
+    expect(removeOrderKey(["id", "msku", "status"], "msku")).toEqual([
+      "id",
+      "status",
+    ])
+    expect(appendOrderKey(["id", "status"], "msku")).toEqual([
+      "id",
+      "status",
+      "msku",
+    ])
   })
 
   it("uses default pins and removes hidden pinned columns", () => {

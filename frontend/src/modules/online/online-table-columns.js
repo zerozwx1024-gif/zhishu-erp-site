@@ -300,3 +300,14 @@ export function tableExportCellValue(value) {
   }
   return String(value)
 }
+
+export function appendOrderKey(columnOrder, key) {
+  return [
+    ...normalizeKeys(columnOrder).filter((item) => item !== key),
+    key,
+  ]
+}
+
+export function removeOrderKey(columnOrder, key) {
+  return normalizeKeys(columnOrder).filter((item) => item !== key)
+}

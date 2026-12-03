@@ -8,6 +8,11 @@ import {
 import { ElMessage } from "element-plus"
 import { computed, ref, watch } from "vue"
 
+import {
+  appendOrderKey,
+  removeOrderKey,
+} from "./online-table-columns"
+
 const props = defineProps({
   modelValue: {
     type: Boolean,
@@ -195,11 +200,11 @@ function toggleColumn(column, checked) {
   draftHiddenKeys.value = props.columns
     .map((item) => item.key)
     .filter((key) => !next.has(key))
-  const remainingOrder = draftColumnOrder.value.filter(
-    (key) => key !== column.key,
-  )
   if (!checked) {
-    draftColumnOrder.value = remainingOrder
+    draftColumnOrder.value = removeOrderKey(
+      draftColumnOrder.value,
+      column.key,
+    )
     draftPinnedKeys.value = draftPinnedKeys.value.filter(
       (key) => key !== column.key,
     )
@@ -207,7 +212,10 @@ function toggleColumn(column, checked) {
       (key) => key !== column.key,
     )
   } else {
-    draftColumnOrder.value = [...remainingOrder, column.key]
+    draftColumnOrder.value = appendOrderKey(
+      draftColumnOrder.value,
+      column.key,
+    )
   }
 }
 
