@@ -353,7 +353,7 @@ function removeFilter(key) {
   align-items: flex-start;
   gap: 10px 16px;
   min-height: 46px;
-  margin: 4px;
+  margin: 0 0 4px;
   padding: 10px 10px 12px;
   border-bottom: 0;
   background: #fff;
