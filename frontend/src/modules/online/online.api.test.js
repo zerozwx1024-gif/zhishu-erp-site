@@ -122,7 +122,12 @@ describe("online import view cache", () => {
       2,
       "/online/amazon-products/",
       expect.objectContaining({
+        headers: expect.objectContaining({
+          "Cache-Control": "no-cache",
+          Pragma: "no-cache",
+        }),
         params: expect.objectContaining({
+          _ts: expect.any(Number),
           page: 2,
           page_size: 2,
           store: "Demo",
