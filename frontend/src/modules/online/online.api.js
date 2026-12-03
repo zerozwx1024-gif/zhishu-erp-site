@@ -8,10 +8,6 @@ function onlinePath(path) {
 
 const FILTER_OPTIONS_CACHE_TTL_MS = 15000
 const IMPORT_VIEW_CACHE_TTL_MS = 30000
-const LIVE_READ_HEADERS = {
-  "Cache-Control": "no-cache",
-  Pragma: "no-cache",
-}
 let filterOptionsCache = null
 let filterOptionsCacheTime = 0
 let filterOptionsRequest = null
@@ -95,7 +91,6 @@ export async function fetchAmazonImportView({
   const request = http
     .get(onlinePath('/amazon-products/'), {
       params: { ...common, ...filters, _ts: Date.now() },
-      headers: LIVE_READ_HEADERS,
       timeout: 20000,
     })
     .then((response) => {
@@ -122,7 +117,6 @@ export async function fetchAmazonImportView({
 export async function fetchAmazonBatches({ page = 1, pageSize = 20 } = {}) {
   const response = await http.get(onlinePath('/amazon-import-batches/'), {
     params: { page, page_size: pageSize, _ts: Date.now() },
-    headers: LIVE_READ_HEADERS,
     timeout: 20000,
   })
   return pagedData(response)
