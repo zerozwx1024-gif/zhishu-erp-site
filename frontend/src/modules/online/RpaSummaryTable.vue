@@ -1543,7 +1543,7 @@ onBeforeUnmount(() => {
   background: var(--erp-color-border-soft);
 }
 
-.rpa-edit-tabs :deep(.el-tabs__item) {
+.rpa-edit-tabs :deep(.el-tabs__header .el-tabs__nav > .el-tabs__item) {
   display: flex;
   justify-content: flex-start;
   height: 38px;
