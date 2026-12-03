@@ -1174,7 +1174,7 @@ function handleRpaSummaryFilterChange(filters) {
 
 .online-custom-stage :deep(.el-table) {
   width: 100% !important;
-  margin-top: 12px;
+  margin-top: 0;
 }
 
 .online-custom-sheet {

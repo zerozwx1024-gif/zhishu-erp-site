@@ -353,6 +353,7 @@ function removeFilter(key) {
   align-items: flex-start;
   gap: 10px 16px;
   min-height: 46px;
+  margin-bottom: 16px;
   padding: 10px 10px 12px;
   border-bottom: 0;
   background: #fff;
@@ -363,7 +364,7 @@ function removeFilter(key) {
   flex: 4 1 680px;
   min-width: 0;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .online-filter-controls {
