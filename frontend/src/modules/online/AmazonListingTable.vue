@@ -47,7 +47,10 @@ import {
   createListingMixSelection,
   listingMixSelectionLabel,
 } from "./listing-mix-selection";
-import { useOnlineTableColumns } from "./online-table-columns";
+import {
+  applyTableColumnOrder,
+  useOnlineTableColumns,
+} from "./online-table-columns";
 import { formatDateOnly } from "./online.date";
 
 const props = defineProps({
@@ -254,9 +257,13 @@ const {
   hiddenKeys: listingHiddenColumns,
   exportHiddenKeys: listingExportHiddenColumns,
   pinnedKeys: listingPinnedColumns,
+  rightPinnedKeys: listingRightPinnedColumns,
+  columnOrder: listingColumnOrder,
   defaultPinnedKeys: listingDefaultPinnedColumns,
+  defaultRightPinnedKeys: listingDefaultRightPinnedColumns,
+  defaultColumnOrder: listingDefaultColumnOrder,
   isVisible: isListingColumnVisible,
-  isPinned: isListingColumnPinned,
+  fixedPosition: isListingColumnFixed,
 } = useOnlineTableColumns("temp-sheet", listingColumnOptions, {
   defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
 });
@@ -305,6 +312,24 @@ function enrichListingProduct(product) {
 
 const tableRows = computed(() =>
   props.products.map(enrichListingProduct),
+);
+
+watch(
+  [
+    listingColumnOrder,
+    listingHiddenColumns,
+    listingPinnedColumns,
+    listingRightPinnedColumns,
+    tableRows,
+  ],
+  () => {
+    void applyTableColumnOrder(
+      tableRef,
+      listingColumnOptions,
+      listingColumnOrder.value,
+    );
+  },
+  { deep: true },
 );
 
 const hasWaitingGeneration = computed(() =>
@@ -1587,7 +1612,13 @@ async function applyListingSelection() {
             v-model:hidden-keys="listingHiddenColumns"
             v-model:export-hidden-keys="listingExportHiddenColumns"
             v-model:pinned-keys="listingPinnedColumns"
+            v-model:right-pinned-keys="listingRightPinnedColumns"
+            v-model:column-order="listingColumnOrder"
             :default-pinned-keys="listingDefaultPinnedColumns"
+            :default-right-pinned-keys="
+              listingDefaultRightPinnedColumns
+            "
+            :default-column-order="listingDefaultColumnOrder"
             :columns="listingColumnOptions"
             :rows="tableRows"
             :total-rows="totalRows"
@@ -1629,14 +1660,14 @@ async function applyListingSelection() {
         label="ID"
         width="72"
         align="center"
-        :fixed="isListingColumnPinned('id') ? 'left' : false"
+        :fixed="isListingColumnFixed('id')"
       />
       <el-table-column
         v-if="isListingColumnVisible('date_time')"
         label="导入日期"
         width="110"
         align="center"
-        :fixed="isListingColumnPinned('date_time') ? 'left' : false"
+        :fixed="isListingColumnFixed('date_time')"
       >
         <template #default="{ row }">
           {{ formatDateOnly(row.date_time) || "-" }}
@@ -1646,7 +1677,7 @@ async function applyListingSelection() {
         v-if="isListingColumnVisible('msku')"
         label="MSKU"
         width="220"
-        :fixed="isListingColumnPinned('msku') ? 'left' : false"
+        :fixed="isListingColumnFixed('msku')"
       >
         <template #default="{ row }">
           <div class="import-status-msku-cell">
@@ -1670,14 +1701,14 @@ async function applyListingSelection() {
         prop="owner_name"
         label="归属人"
         width="110"
-        :fixed="isListingColumnPinned('owner_name') ? 'left' : false"
+        :fixed="isListingColumnFixed('owner_name')"
       />
       <el-table-column
         v-if="isListingColumnVisible('department')"
         prop="department"
         label="部门"
         width="130"
-        :fixed="isListingColumnPinned('department') ? 'left' : false"
+        :fixed="isListingColumnFixed('department')"
       />
       <el-table-column
         v-if="isListingColumnVisible('group_name')"
@@ -1685,14 +1716,14 @@ async function applyListingSelection() {
         label="组名"
         width="80"
         align="center"
-        :fixed="isListingColumnPinned('group_name') ? 'left' : false"
+        :fixed="isListingColumnFixed('group_name')"
       />
       <el-table-column
         v-if="isListingColumnVisible('store')"
         prop="store"
         label="店铺"
         width="140"
-        :fixed="isListingColumnPinned('store') ? 'left' : false"
+        :fixed="isListingColumnFixed('store')"
       />
       <el-table-column
         v-if="isListingColumnVisible('country')"
@@ -1700,7 +1731,7 @@ async function applyListingSelection() {
         label="国家"
         width="90"
         align="center"
-        :fixed="isListingColumnPinned('country') ? 'left' : false"
+        :fixed="isListingColumnFixed('country')"
       />
       <el-table-column
         v-if="isListingColumnVisible('site')"
@@ -1708,7 +1739,7 @@ async function applyListingSelection() {
         label="站点"
         width="80"
         align="center"
-        :fixed="isListingColumnPinned('site') ? 'left' : false"
+        :fixed="isListingColumnFixed('site')"
       />
       <el-table-column
         v-if="isListingColumnVisible('product_type')"
@@ -1716,28 +1747,28 @@ async function applyListingSelection() {
         label="新/老品"
         width="90"
         align="center"
-        :fixed="isListingColumnPinned('product_type') ? 'left' : false"
+        :fixed="isListingColumnFixed('product_type')"
       />
       <el-table-column
         v-if="isListingColumnVisible('chinese_keyword')"
         prop="chinese_keyword"
         label="中文核心关键词"
         width="170"
-        :fixed="isListingColumnPinned('chinese_keyword') ? 'left' : false"
+        :fixed="isListingColumnFixed('chinese_keyword')"
       />
       <el-table-column
         v-if="isListingColumnVisible('english_keyword')"
         prop="english_keyword"
         label="英文核心关键词"
         width="220"
-        :fixed="isListingColumnPinned('english_keyword') ? 'left' : false"
+        :fixed="isListingColumnFixed('english_keyword')"
       />
       <el-table-column
         v-if="isListingColumnVisible('brand')"
         prop="brand"
         label="品牌"
         width="120"
-        :fixed="isListingColumnPinned('brand') ? 'left' : false"
+        :fixed="isListingColumnFixed('brand')"
       />
       <el-table-column
         v-for="attribute in visibleProductAttributeColumns"
@@ -1747,9 +1778,7 @@ async function applyListingSelection() {
         :align="attribute.align"
         :width="attribute.width"
         :fixed="
-          isListingColumnPinned(`attribute:${attribute.prop}`)
-            ? 'left'
-            : false
+          isListingColumnFixed(`attribute:${attribute.prop}`)
         "
       >
         <template #default="{ row }">
@@ -1762,7 +1791,7 @@ async function applyListingSelection() {
         label="生成开关"
         width="150"
         align="center"
-        :fixed="isListingColumnPinned('ai_listing') ? 'left' : false"
+        :fixed="isListingColumnFixed('ai_listing')"
       >
         <template #default="{ row }">
           <div class="ai-listing-switch-cell">
@@ -1794,7 +1823,7 @@ async function applyListingSelection() {
         label="样本抓取"
         width="120"
         align="center"
-        :fixed="isListingColumnPinned('sample_status') ? 'left' : false"
+        :fixed="isListingColumnFixed('sample_status')"
       >
         <template #default="{ row }">
           <span class="table-status-cell">
@@ -1812,7 +1841,7 @@ async function applyListingSelection() {
         v-if="canViewSample && isListingColumnVisible('sample_preview')"
         label="样本预览"
         width="300"
-        :fixed="isListingColumnPinned('sample_preview') ? 'left' : false"
+        :fixed="isListingColumnFixed('sample_preview')"
       >
         <template #default="{ row }">
           <el-popover
@@ -1958,7 +1987,7 @@ async function applyListingSelection() {
         label="样本来源调整"
         width="180"
         align="center"
-        :fixed="isListingColumnPinned('sample_source') ? 'left' : false"
+        :fixed="isListingColumnFixed('sample_source')"
       >
         <template #default="{ row }">
           <div class="sample-source-actions">
@@ -1979,7 +2008,7 @@ async function applyListingSelection() {
         v-if="isListingColumnVisible('decision')"
         label="判断说明"
         width="320"
-        :fixed="isListingColumnPinned('decision') ? 'left' : false"
+        :fixed="isListingColumnFixed('decision')"
       >
         <template #default="{ row }">
           <span
@@ -1997,7 +2026,7 @@ async function applyListingSelection() {
         label="Prompt预览"
         width="120"
         align="center"
-        :fixed="isListingColumnPinned('prompt_preview') ? 'left' : false"
+        :fixed="isListingColumnFixed('prompt_preview')"
       >
         <template #default="{ row }">
           <el-popover
@@ -2048,7 +2077,7 @@ async function applyListingSelection() {
         label="AI生成结果"
         width="130"
         align="center"
-        :fixed="isListingColumnPinned('generation_status') ? 'left' : false"
+        :fixed="isListingColumnFixed('generation_status')"
       >
         <template #default="{ row }">
           <span class="table-status-cell">
@@ -2063,7 +2092,7 @@ async function applyListingSelection() {
         label="结果选择"
         width="120"
         align="center"
-        :fixed="isListingColumnPinned('result_selection') ? 'left' : false"
+        :fixed="isListingColumnFixed('result_selection')"
       >
         <template #default="{ row }">
           <div class="listing-selection-cell">
@@ -2084,7 +2113,7 @@ async function applyListingSelection() {
         v-if="canViewListing && isListingColumnVisible('result_preview')"
         label="结果预览"
         width="360"
-        :fixed="isListingColumnPinned('result_preview') ? 'left' : false"
+        :fixed="isListingColumnFixed('result_preview')"
       >
         <template #default="{ row }">
           <el-popover
@@ -2180,7 +2209,7 @@ async function applyListingSelection() {
         label="确认结果"
         width="130"
         align="center"
-        :fixed="isListingColumnPinned('confirmed') ? 'left' : false"
+        :fixed="isListingColumnFixed('confirmed')"
       >
         <template #default="{ row }">
           <span class="table-status-cell">

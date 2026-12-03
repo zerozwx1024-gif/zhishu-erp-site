@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
+  applyTableColumnOrder,
   readOnlineTableColumnPreferences,
   tableExportCellValue,
   useOnlineTableColumns,
@@ -19,12 +20,16 @@ describe("online table column preferences", () => {
       ["id", "owner_name"],
       ["category_node"],
       ["msku", "store"],
+      ["reupload"],
+      ["msku", "store", "id"],
     )
 
     expect(readOnlineTableColumnPreferences("upload-store")).toEqual({
       hiddenKeys: ["id", "owner_name"],
       exportHiddenKeys: ["category_node"],
       pinnedKeys: ["msku", "store"],
+      rightPinnedKeys: ["reupload"],
+      columnOrder: ["msku", "store", "id"],
     })
   })
 
@@ -34,6 +39,8 @@ describe("online table column preferences", () => {
       hiddenKeys: [],
       exportHiddenKeys: [],
       pinnedKeys: null,
+      rightPinnedKeys: null,
+      columnOrder: null,
     })
   })
 
@@ -56,5 +63,40 @@ describe("online table column preferences", () => {
     expect(tableColumns.pinnedKeys.value).toEqual(["id", "msku"])
     tableColumns.setHiddenKeys(["msku"])
     expect(tableColumns.pinnedKeys.value).toEqual(["id"])
+  })
+
+  it("reorders Element Plus column state", async () => {
+    const columns = [
+      { key: "id", label: "ID" },
+      { key: "msku", label: "MSKU" },
+      { key: "store", label: "店铺" },
+    ]
+    const state = columns.map((column, index) => ({
+      label: column.label,
+      no: index,
+    }))
+    const scheduleLayout = vi.fn()
+    const tableRef = {
+      value: {
+        store: {
+          scheduleLayout,
+          states: { _columns: { value: state } },
+        },
+        doLayout: vi.fn(),
+      },
+    }
+
+    await applyTableColumnOrder(
+      tableRef,
+      columns,
+      ["store", "id", "msku"],
+    )
+
+    expect(state.map((column) => column.label)).toEqual([
+      "店铺",
+      "ID",
+      "MSKU",
+    ])
+    expect(scheduleLayout).toHaveBeenCalledWith(true, true)
   })
 })

@@ -27,7 +27,23 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  rightPinnedKeys: {
+    type: Array,
+    default: () => [],
+  },
+  columnOrder: {
+    type: Array,
+    default: () => [],
+  },
   defaultPinnedKeys: {
+    type: Array,
+    default: () => [],
+  },
+  defaultRightPinnedKeys: {
+    type: Array,
+    default: () => [],
+  },
+  defaultColumnOrder: {
     type: Array,
     default: () => [],
   },
@@ -57,6 +73,8 @@ const emit = defineEmits([
   "update:hiddenKeys",
   "update:exportHiddenKeys",
   "update:pinnedKeys",
+  "update:rightPinnedKeys",
+  "update:columnOrder",
 ])
 
 const columnDialogVisible = ref(false)
@@ -83,9 +101,16 @@ function excelValue(row, column) {
   return tableExportCellValue(value)
 }
 
-function saveColumnSettings({ hiddenKeys, pinnedKeys }) {
+function saveColumnSettings({
+  hiddenKeys,
+  pinnedKeys,
+  rightPinnedKeys,
+  columnOrder,
+}) {
   emit("update:hiddenKeys", hiddenKeys)
   emit("update:pinnedKeys", pinnedKeys)
+  emit("update:rightPinnedKeys", rightPinnedKeys)
+  emit("update:columnOrder", columnOrder)
   columnDialogVisible.value = false
 }
 
@@ -217,7 +242,11 @@ async function exportExcel(hiddenKeys = props.exportHiddenKeys) {
       :columns="columns"
       :hidden-keys="hiddenKeys"
       :pinned-keys="pinnedKeys"
+      :right-pinned-keys="rightPinnedKeys"
+      :column-order="columnOrder"
       :default-pinned-keys="defaultPinnedKeys"
+      :default-right-pinned-keys="defaultRightPinnedKeys"
+      :default-column-order="defaultColumnOrder"
       :total-rows="totalRows"
       @save="saveColumnSettings"
     />

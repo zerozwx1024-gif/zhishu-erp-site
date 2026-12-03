@@ -28,7 +28,10 @@ import {
   getCachedAmazonImportView,
   uploadAmazonImportFile,
 } from "./online.api";
-import { useOnlineTableColumns } from "./online-table-columns";
+import {
+  applyTableColumnOrder,
+  useOnlineTableColumns,
+} from "./online-table-columns";
 import {
   getTemplateFileHandle,
   writeTemplateFile,
@@ -91,9 +94,13 @@ const {
   hiddenKeys: importRecordHiddenColumns,
   exportHiddenKeys: importRecordExportHiddenColumns,
   pinnedKeys: importRecordPinnedColumns,
+  rightPinnedKeys: importRecordRightPinnedColumns,
+  columnOrder: importRecordColumnOrder,
   defaultPinnedKeys: importRecordDefaultPinnedColumns,
+  defaultRightPinnedKeys: importRecordDefaultRightPinnedColumns,
+  defaultColumnOrder: importRecordDefaultColumnOrder,
   isVisible: isImportRecordColumnVisible,
-  isPinned: isImportRecordColumnPinned,
+  fixedPosition: isImportRecordColumnFixed,
 } = useOnlineTableColumns(
   "product-data",
   importRecordColumnOptions,
@@ -136,6 +143,7 @@ const activeSheetKey = ref("");
 const currentPage = ref(1);
 const pageSize = ref(DEFAULT_PAGE_SIZE);
 const fileInput = ref(null);
+const importRecordTableRef = ref(null);
 const rowsBySheet = shallowRef({});
 const loading = ref(false);
 const uploading = ref(false);
@@ -289,6 +297,24 @@ const pagedRows = computed(() => {
   const start = (currentPage.value - 1) * pageSize.value;
   return tableRows.value.slice(start, start + pageSize.value);
 });
+
+watch(
+  [
+    importRecordColumnOrder,
+    importRecordHiddenColumns,
+    importRecordPinnedColumns,
+    importRecordRightPinnedColumns,
+    tableRows,
+  ],
+  () => {
+    void applyTableColumnOrder(
+      importRecordTableRef,
+      importRecordColumnOptions,
+      importRecordColumnOrder.value,
+    );
+  },
+  { deep: true },
+);
 
 const resultDialogTitle = computed(() =>
   uploadFailureMessage.value ? "上传失败" : "上传结果",
@@ -731,7 +757,17 @@ function handleRpaSummaryFilterChange(filters) {
               v-model:hidden-keys="importRecordHiddenColumns"
               v-model:export-hidden-keys="importRecordExportHiddenColumns"
               v-model:pinned-keys="importRecordPinnedColumns"
+              v-model:right-pinned-keys="
+                importRecordRightPinnedColumns
+              "
+              v-model:column-order="importRecordColumnOrder"
               :default-pinned-keys="importRecordDefaultPinnedColumns"
+              :default-right-pinned-keys="
+                importRecordDefaultRightPinnedColumns
+              "
+              :default-column-order="
+                importRecordDefaultColumnOrder
+              "
               :columns="importRecordColumnOptions"
               :rows="tableRows"
               :total-rows="importRecordCount"
@@ -751,6 +787,7 @@ function handleRpaSummaryFilterChange(filters) {
 
         <el-table
           v-if="activeSheet?.columns?.length"
+          ref="importRecordTableRef"
           :key="activeSheet.key"
           v-online-row-selection
           v-online-column-resize
@@ -769,9 +806,7 @@ function handleRpaSummaryFilterChange(filters) {
             :label="column.label"
             :align="column.align"
             :fixed="
-              isImportRecordColumnPinned(column.prop)
-                ? 'left'
-                : false
+              isImportRecordColumnFixed(column.prop)
             "
           >
             <template #default="{ row }">

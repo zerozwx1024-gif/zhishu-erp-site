@@ -3,6 +3,7 @@ import {
   CircleClose,
   Rank,
   Search,
+  Top,
 } from "@element-plus/icons-vue"
 import { ElMessage } from "element-plus"
 import { computed, ref, watch } from "vue"
@@ -28,7 +29,23 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  rightPinnedKeys: {
+    type: Array,
+    default: () => [],
+  },
+  columnOrder: {
+    type: Array,
+    default: () => [],
+  },
   defaultPinnedKeys: {
+    type: Array,
+    default: () => [],
+  },
+  defaultRightPinnedKeys: {
+    type: Array,
+    default: () => [],
+  },
+  defaultColumnOrder: {
     type: Array,
     default: () => [],
   },
@@ -45,6 +62,8 @@ const searchText = ref("")
 const selectedSearchText = ref("")
 const draftHiddenKeys = ref([])
 const draftPinnedKeys = ref([])
+const draftRightPinnedKeys = ref([])
+const draftColumnOrder = ref([])
 
 const visible = computed({
   get: () => props.modelValue,
@@ -67,15 +86,44 @@ watch(
           props.pinnedKeys.includes(key) &&
           !props.hiddenKeys.includes(key),
       )
+    draftRightPinnedKeys.value = props.columns
+      .map((column) => column.key)
+      .filter(
+        (key) =>
+          props.rightPinnedKeys.includes(key) &&
+          !props.hiddenKeys.includes(key) &&
+          !draftPinnedKeys.value.includes(key),
+      )
+    const order =
+      props.columnOrder.length
+        ? props.columnOrder
+        : props.columns.map((column) => column.key)
+    draftColumnOrder.value = [
+      ...order.filter((key) =>
+        props.columns.some((column) => column.key === key),
+      ),
+      ...props.columns
+        .map((column) => column.key)
+        .filter((key) => !order.includes(key)),
+    ]
   },
   { immediate: true },
 )
 
-const selectedColumns = computed(() =>
-  props.columns.filter(
-    (column) => !draftHiddenKeys.value.includes(column.key),
-  ),
-)
+const selectedColumns = computed(() => {
+  const rank = new Map(
+    draftColumnOrder.value.map((key, index) => [key, index]),
+  )
+  return props.columns
+    .filter(
+      (column) => !draftHiddenKeys.value.includes(column.key),
+    )
+    .sort(
+      (left, right) =>
+        (rank.get(left.key) ?? Number.MAX_SAFE_INTEGER) -
+        (rank.get(right.key) ?? Number.MAX_SAFE_INTEGER),
+    )
+})
 
 function groupOf(column) {
   const key = String(column.key || "")
@@ -127,14 +175,7 @@ const filteredGroups = computed(() => {
 
 const filteredSelectedColumns = computed(() => {
   const query = selectedSearchText.value.trim().toLowerCase()
-  const ordered = [
-    ...selectedColumns.value.filter((column) =>
-      draftPinnedKeys.value.includes(column.key),
-    ),
-    ...selectedColumns.value.filter(
-      (column) => !draftPinnedKeys.value.includes(column.key),
-    ),
-  ]
+  const ordered = selectedColumns.value
   if (!query) return ordered
   return ordered.filter((column) =>
     `${column.label || ""} ${column.key || ""}`
@@ -158,6 +199,11 @@ function toggleColumn(column, checked) {
     draftPinnedKeys.value = draftPinnedKeys.value.filter(
       (key) => key !== column.key,
     )
+    draftRightPinnedKeys.value = draftRightPinnedKeys.value.filter(
+      (key) => key !== column.key,
+    )
+  } else if (!draftColumnOrder.value.includes(column.key)) {
+    draftColumnOrder.value.push(column.key)
   }
 }
 
@@ -166,21 +212,48 @@ function normalizePinnedKeys(keys) {
   return [...new Set(keys)].filter((key) => selected.has(key))
 }
 
-function togglePinned(column) {
+function pinnedSide(key) {
+  if (draftPinnedKeys.value.includes(key)) return "left"
+  if (draftRightPinnedKeys.value.includes(key)) return "right"
+  return null
+}
+
+function setPinnedSide(column, side) {
   if (props.mode !== "columns") return
-  const current = new Set(draftPinnedKeys.value)
-  if (current.has(column.key)) {
-    current.delete(column.key)
-  } else {
-    if (current.size >= MAX_PINNED_COLUMNS) {
+  const currentSide = pinnedSide(column.key)
+  const nextLeft = new Set(draftPinnedKeys.value)
+  const nextRight = new Set(draftRightPinnedKeys.value)
+  nextLeft.delete(column.key)
+  nextRight.delete(column.key)
+  if (side && currentSide !== side) {
+    if (nextLeft.size + nextRight.size >= MAX_PINNED_COLUMNS) {
       ElMessage.warning(`最多固定 ${MAX_PINNED_COLUMNS} 列`)
       return
     }
-    current.add(column.key)
+    if (side === "left") nextLeft.add(column.key)
+    else nextRight.add(column.key)
   }
   draftPinnedKeys.value = props.columns
     .map((item) => item.key)
-    .filter((key) => current.has(key))
+    .filter((key) => nextLeft.has(key))
+  draftRightPinnedKeys.value = props.columns
+    .map((item) => item.key)
+    .filter((key) => nextRight.has(key))
+}
+
+function moveToTop(column) {
+  draftColumnOrder.value = [
+    column.key,
+    ...draftColumnOrder.value.filter((key) => key !== column.key),
+  ]
+}
+
+function moveColumnUp(column) {
+  const index = draftColumnOrder.value.indexOf(column.key)
+  if (index <= 0) return
+  const next = [...draftColumnOrder.value]
+  ;[next[index - 1], next[index]] = [next[index], next[index - 1]]
+  draftColumnOrder.value = next
 }
 
 function selectAll() {
@@ -192,6 +265,17 @@ function restoreDefault() {
   draftPinnedKeys.value = normalizePinnedKeys(
     props.defaultPinnedKeys,
   )
+  draftRightPinnedKeys.value = normalizePinnedKeys(
+    props.defaultRightPinnedKeys,
+  ).filter((key) => !draftPinnedKeys.value.includes(key))
+  draftColumnOrder.value = [
+    ...normalizePinnedKeys(props.defaultColumnOrder),
+    ...props.columns
+      .map((column) => column.key)
+      .filter(
+        (key) => !props.defaultColumnOrder.includes(key),
+      ),
+  ]
 }
 
 function closeDialog() {
@@ -207,6 +291,12 @@ function save() {
     hiddenKeys: [...draftHiddenKeys.value],
     pinnedKeys:
       props.mode === "columns" ? [...draftPinnedKeys.value] : [],
+    rightPinnedKeys:
+      props.mode === "columns"
+        ? [...draftRightPinnedKeys.value]
+        : [],
+    columnOrder:
+      props.mode === "columns" ? [...draftColumnOrder.value] : [],
   })
 }
 </script>
@@ -294,7 +384,10 @@ function save() {
           <span>
             {{
               mode === "columns"
-                ? `已固定 ${draftPinnedKeys.length} / ${MAX_PINNED_COLUMNS}`
+                ? `已固定 ${
+                  draftPinnedKeys.length +
+                  draftRightPinnedKeys.length
+                } / ${MAX_PINNED_COLUMNS}`
                 : "字段顺序"
             }}
           </span>
@@ -309,14 +402,26 @@ function save() {
         />
         <div class="online-column-dialog__selected-list">
           <div
-            v-for="column in filteredSelectedColumns"
+            v-for="(column, index) in filteredSelectedColumns"
             :key="column.key"
             class="online-column-dialog__selected-item"
             :class="{
-              'is-pinned': draftPinnedKeys.includes(column.key),
+              'is-pinned-left': pinnedSide(column.key) === 'left',
+              'is-pinned-right': pinnedSide(column.key) === 'right',
             }"
           >
-            <el-icon><Rank /></el-icon>
+            <el-icon class="online-column-dialog__rank">
+              <Rank />
+            </el-icon>
+            <button
+              type="button"
+              class="online-column-dialog__order"
+              title="点击置顶"
+              :aria-label="`将 ${column.label} 移到最前`"
+              @click="moveToTop(column)"
+            >
+              {{ index + 1 }}
+            </button>
             <span>{{ column.label }}</span>
             <button
               type="button"
@@ -327,45 +432,74 @@ function save() {
             >
               <el-icon><CircleClose /></el-icon>
             </button>
-            <el-tooltip
-              v-if="mode === 'columns'"
-              :content="
-                draftPinnedKeys.includes(column.key)
-                  ? '取消固定'
-                  : '固定到表格左侧'
-              "
-              placement="left"
+            <button
+              type="button"
+              class="online-column-dialog__move-up"
+              title="上移一列"
+              :disabled="index === 0"
+              :aria-label="`上移 ${column.label}`"
+              @click="moveColumnUp(column)"
             >
-              <button
-                type="button"
-                class="online-column-dialog__pin"
-                :class="{
-                  'is-active': draftPinnedKeys.includes(column.key),
-                }"
-                :aria-label="
-                  draftPinnedKeys.includes(column.key)
-                    ? `取消固定 ${column.label}`
-                    : `固定 ${column.label}`
-                "
-                @click="togglePinned(column)"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  width="14"
-                  height="14"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
+              <el-icon><Top /></el-icon>
+            </button>
+            <el-popover
+              v-if="mode === 'columns'"
+              placement="left-end"
+              :width="172"
+              trigger="click"
+            >
+              <template #reference>
+                <button
+                  type="button"
+                  class="online-column-dialog__pin"
+                  :class="{
+                    'is-left': pinnedSide(column.key) === 'left',
+                    'is-right': pinnedSide(column.key) === 'right',
+                  }"
+                  :aria-label="`设置 ${column.label} 固定方式`"
                 >
-                  <path
-                    d="M9 3h6l-.8 6 3.3 2.4v2.1h-4.2V20L12 21l-1.3-1v-6.5H6.5v-2.1L9.8 9 9 3Z"
-                  />
-                </svg>
-              </button>
-            </el-tooltip>
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="14"
+                    height="14"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M9 3h6l-.8 6 3.3 2.4v2.1h-4.2V20L12 21l-1.3-1v-6.5H6.5v-2.1L9.8 9 9 3Z"
+                    />
+                  </svg>
+                  <em v-if="pinnedSide(column.key)">
+                    {{ pinnedSide(column.key) === "left" ? "L" : "R" }}
+                  </em>
+                </button>
+              </template>
+              <div class="online-column-dialog__pin-menu">
+                <button
+                  type="button"
+                  @click="setPinnedSide(column, 'left')"
+                >
+                  固定在左侧
+                </button>
+                <button
+                  type="button"
+                  @click="setPinnedSide(column, 'right')"
+                >
+                  固定在右侧
+                </button>
+                <button
+                  type="button"
+                  :disabled="!pinnedSide(column.key)"
+                  @click="setPinnedSide(column, null)"
+                >
+                  取消固定
+                </button>
+              </div>
+            </el-popover>
           </div>
           <el-empty
             v-if="!filteredSelectedColumns.length"
@@ -595,14 +729,39 @@ function save() {
   font-size: 12px;
 }
 
-.online-column-dialog__selected-item.is-pinned {
+.online-column-dialog__selected-item.is-pinned-left {
   background: #f2f7ff;
   color: #1f5da8;
 }
 
-.online-column-dialog__selected-item .el-icon {
+.online-column-dialog__selected-item.is-pinned-right {
+  background: #f4fbf7;
+  color: #1d7a4b;
+}
+
+.online-column-dialog__rank {
   flex: 0 0 auto;
   color: #a0a8b3;
+  cursor: pointer;
+}
+
+.online-column-dialog__order {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #9aa2ad;
+  font-size: 11px;
+  line-height: 22px;
+  cursor: pointer;
+}
+
+.online-column-dialog__order:hover {
+  background: #e7eef9;
+  color: #2563eb;
 }
 
 .online-column-dialog__selected-item > span {
@@ -614,6 +773,7 @@ function save() {
 }
 
 .online-column-dialog__pin {
+  position: relative;
   display: inline-flex;
   flex: 0 0 24px;
   width: 24px;
@@ -643,6 +803,31 @@ function save() {
   cursor: pointer;
 }
 
+.online-column-dialog__move-up {
+  display: inline-flex;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #a0a8b3;
+  cursor: pointer;
+}
+
+.online-column-dialog__move-up:hover:not(:disabled) {
+  background: #e7eef9;
+  color: #2563eb;
+}
+
+.online-column-dialog__move-up:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 .online-column-dialog__remove:hover {
   background: #fef2f2;
   color: #dc2626;
@@ -653,8 +838,53 @@ function save() {
   color: #2563eb;
 }
 
-.online-column-dialog__pin.is-active {
+.online-column-dialog__pin.is-left {
   color: #2563eb;
+}
+
+.online-column-dialog__pin.is-right {
+  color: #1d8a55;
+}
+
+.online-column-dialog__pin em {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  padding: 0 2px;
+  border-radius: 3px;
+  background: currentColor;
+  color: #fff;
+  font-size: 7px;
+  font-style: normal;
+  line-height: 10px;
+}
+
+.online-column-dialog__pin-menu {
+  display: flex;
+  flex-direction: column;
+  padding: 2px;
+}
+
+.online-column-dialog__pin-menu button {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #303844;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.online-column-dialog__pin-menu button:hover:not(:disabled) {
+  background: #f2f6fb;
+  color: #2563eb;
+}
+
+.online-column-dialog__pin-menu button:disabled {
+  color: #b7bdc7;
+  cursor: default;
 }
 
 .online-column-dialog__footer {

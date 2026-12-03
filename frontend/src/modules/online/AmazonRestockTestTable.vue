@@ -20,7 +20,10 @@ import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
-import { useOnlineTableColumns } from "./online-table-columns";
+import {
+  applyTableColumnOrder,
+  useOnlineTableColumns,
+} from "./online-table-columns";
 import {
   buildRestockCondition,
   canRestockRetest,
@@ -303,12 +306,35 @@ const {
   hiddenKeys: restockHiddenColumns,
   exportHiddenKeys: restockExportHiddenColumns,
   pinnedKeys: restockPinnedColumns,
+  rightPinnedKeys: restockRightPinnedColumns,
+  columnOrder: restockColumnOrder,
   defaultPinnedKeys: restockDefaultPinnedColumns,
+  defaultRightPinnedKeys: restockDefaultRightPinnedColumns,
+  defaultColumnOrder: restockDefaultColumnOrder,
   isVisible: isRestockColumnVisible,
-  isPinned: isRestockColumnPinned,
+  fixedPosition: isRestockColumnFixed,
 } = useOnlineTableColumns("restock-test", restockColumnOptions, {
   defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
 });
+
+const tableRef = ref(null);
+watch(
+  [
+    restockColumnOrder,
+    restockHiddenColumns,
+    restockPinnedColumns,
+    restockRightPinnedColumns,
+    () => props.products,
+  ],
+  () => {
+    void applyTableColumnOrder(
+      tableRef,
+      restockColumnOptions,
+      restockColumnOrder.value,
+    );
+  },
+  { deep: true },
+);
 
 function restockExportValue(row, column) {
   return {
@@ -416,7 +442,11 @@ onBeforeUnmount(() => {
           v-model:hidden-keys="restockHiddenColumns"
           v-model:export-hidden-keys="restockExportHiddenColumns"
           v-model:pinned-keys="restockPinnedColumns"
+          v-model:right-pinned-keys="restockRightPinnedColumns"
+          v-model:column-order="restockColumnOrder"
           :default-pinned-keys="restockDefaultPinnedColumns"
+          :default-right-pinned-keys="restockDefaultRightPinnedColumns"
+          :default-column-order="restockDefaultColumnOrder"
           :columns="restockColumnOptions"
           :rows="products"
           :total-rows="totalRows"
@@ -429,6 +459,7 @@ onBeforeUnmount(() => {
     </AmazonListingFilterBar>
 
     <el-table
+      ref="tableRef"
       v-online-row-selection
       v-online-column-resize
       :data="products"
@@ -445,7 +476,7 @@ onBeforeUnmount(() => {
         label="ID"
         width="72"
         align="center"
-        :fixed="isRestockColumnPinned('id') ? 'left' : false"
+        :fixed="isRestockColumnFixed('id')"
       >
         <template #default="{ row }">
           {{ row.id }}
@@ -455,7 +486,7 @@ onBeforeUnmount(() => {
         v-if="isRestockColumnVisible('date_time')"
         label="导入日期"
         width="110"
-        :fixed="isRestockColumnPinned('date_time') ? 'left' : false"
+        :fixed="isRestockColumnFixed('date_time')"
       >
         <template #default="{ row }">
           {{ formatDateOnly(row.date_time) || "-" }}
@@ -465,7 +496,7 @@ onBeforeUnmount(() => {
         v-if="isRestockColumnVisible('msku')"
         label="MSKU"
         width="220"
-        :fixed="isRestockColumnPinned('msku') ? 'left' : false"
+        :fixed="isRestockColumnFixed('msku')"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.msku" :width="360" />
@@ -475,7 +506,7 @@ onBeforeUnmount(() => {
         v-if="isRestockColumnVisible('owner_name')"
         label="归属人"
         width="110"
-        :fixed="isRestockColumnPinned('owner_name') ? 'left' : false"
+        :fixed="isRestockColumnFixed('owner_name')"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.owner_name" :width="220" />
@@ -485,7 +516,7 @@ onBeforeUnmount(() => {
         v-if="isRestockColumnVisible('department')"
         label="部门"
         width="130"
-        :fixed="isRestockColumnPinned('department') ? 'left' : false"
+        :fixed="isRestockColumnFixed('department')"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.department" :width="220" />
@@ -496,7 +527,7 @@ onBeforeUnmount(() => {
         label="组名"
         width="80"
         align="center"
-        :fixed="isRestockColumnPinned('group_name') ? 'left' : false"
+        :fixed="isRestockColumnFixed('group_name')"
       >
         <template #default="{ row }">
           {{ row.group_name || "-" }}
@@ -506,7 +537,7 @@ onBeforeUnmount(() => {
         v-if="isRestockColumnVisible('store')"
         label="店铺"
         width="140"
-        :fixed="isRestockColumnPinned('store') ? 'left' : false"
+        :fixed="isRestockColumnFixed('store')"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.store" :width="300" />
@@ -516,7 +547,7 @@ onBeforeUnmount(() => {
         v-if="isRestockColumnVisible('country')"
         label="国家"
         width="90"
-        :fixed="isRestockColumnPinned('country') ? 'left' : false"
+        :fixed="isRestockColumnFixed('country')"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.country" :width="180" />
@@ -527,7 +558,7 @@ onBeforeUnmount(() => {
         label="站点"
         width="80"
         align="center"
-        :fixed="isRestockColumnPinned('site') ? 'left' : false"
+        :fixed="isRestockColumnFixed('site')"
       >
         <template #default="{ row }">
           {{ row.site || "-" }}
@@ -537,7 +568,7 @@ onBeforeUnmount(() => {
         v-if="isRestockColumnVisible('asin')"
         label="ASIN"
         width="130"
-        :fixed="isRestockColumnPinned('asin') ? 'left' : false"
+        :fixed="isRestockColumnFixed('asin')"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell
@@ -551,7 +582,7 @@ onBeforeUnmount(() => {
         v-if="isRestockColumnVisible('fnsku')"
         label="FNSKU"
         width="150"
-        :fixed="isRestockColumnPinned('fnsku') ? 'left' : false"
+        :fixed="isRestockColumnFixed('fnsku')"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell
@@ -565,7 +596,7 @@ onBeforeUnmount(() => {
         v-if="isRestockColumnVisible('storage_type')"
         label="仓储类型"
         width="130"
-        :fixed="isRestockColumnPinned('storage_type') ? 'left' : false"
+        :fixed="isRestockColumnFixed('storage_type')"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell
@@ -579,7 +610,7 @@ onBeforeUnmount(() => {
         label="发补货开关"
         width="130"
         align="center"
-        :fixed="isRestockColumnPinned('restock_switch') ? 'left' : false"
+        :fixed="isRestockColumnFixed('restock_switch')"
       >
         <template #default="{ row }">
           <el-switch
@@ -597,7 +628,7 @@ onBeforeUnmount(() => {
         label="发补货进度"
         width="180"
         align="center"
-        :fixed="isRestockColumnPinned('restock_progress') ? 'left' : false"
+        :fixed="isRestockColumnFixed('restock_progress')"
       >
         <template #default="{ row }">
           <span class="table-status-cell">
@@ -612,7 +643,7 @@ onBeforeUnmount(() => {
         label="链接状态"
         width="110"
         align="center"
-        :fixed="isRestockColumnPinned('link_status') ? 'left' : false"
+        :fixed="isRestockColumnFixed('link_status')"
       >
         <template #default="{ row }">
           {{ restockLinkStatusText(row.restock_test_link_status) || "-" }}
@@ -622,7 +653,7 @@ onBeforeUnmount(() => {
         v-if="isRestockColumnVisible('restock_result')"
         label="发补货结果"
         width="130"
-        :fixed="isRestockColumnPinned('restock_result') ? 'left' : false"
+        :fixed="isRestockColumnFixed('restock_result')"
       >
         <template #default="{ row }">
           <div class="restock-test-record-cell">
@@ -648,7 +679,7 @@ onBeforeUnmount(() => {
         v-if="isRestockColumnVisible('failure_reason')"
         label="失败原因"
         width="320"
-        :fixed="isRestockColumnPinned('failure_reason') ? 'left' : false"
+        :fixed="isRestockColumnFixed('failure_reason')"
       >
         <template #default="{ row }">
           <span
@@ -665,7 +696,7 @@ onBeforeUnmount(() => {
         label="测试次数"
         width="100"
         align="center"
-        :fixed="isRestockColumnPinned('test_count') ? 'left' : false"
+        :fixed="isRestockColumnFixed('test_count')"
       >
         <template #default="{ row }">
           {{ row.restock_test_count || 0 }}
@@ -676,7 +707,7 @@ onBeforeUnmount(() => {
         label="重新测试"
         width="110"
         align="center"
-        :fixed="isRestockColumnPinned('retest') ? 'left' : false"
+        :fixed="isRestockColumnFixed('retest')"
       >
         <template #default="{ row }">
           <el-tooltip

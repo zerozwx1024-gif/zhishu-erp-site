@@ -22,7 +22,10 @@ import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
 import { onlineStatusMeta } from "./online.status";
-import { useOnlineTableColumns } from "./online-table-columns";
+import {
+  applyTableColumnOrder,
+  useOnlineTableColumns,
+} from "./online-table-columns";
 import {
   fetchAllAmazonProductPages,
   fetchAmazonProductFilterOptions,
@@ -706,6 +709,7 @@ function resetFilters() {
 }
 
 const pagedRows = computed(() => props.products);
+const tableRef = ref(null);
 
 const uploadStoreColumnOptions = [
   { key: "id", label: "ID" },
@@ -751,12 +755,34 @@ const {
   hiddenKeys: uploadStoreHiddenColumns,
   exportHiddenKeys: uploadStoreExportHiddenColumns,
   pinnedKeys: uploadStorePinnedColumns,
+  rightPinnedKeys: uploadStoreRightPinnedColumns,
+  columnOrder: uploadStoreColumnOrder,
   defaultPinnedKeys: uploadStoreDefaultPinnedColumns,
+  defaultRightPinnedKeys: uploadStoreDefaultRightPinnedColumns,
+  defaultColumnOrder: uploadStoreDefaultColumnOrder,
   isVisible: isUploadStoreColumnVisible,
-  isPinned: isUploadStoreColumnPinned,
+  fixedPosition: isUploadStoreColumnFixed,
 } = useOnlineTableColumns("upload-store", uploadStoreColumnOptions, {
   defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
 });
+
+watch(
+  [
+    uploadStoreColumnOrder,
+    uploadStoreHiddenColumns,
+    uploadStorePinnedColumns,
+    uploadStoreRightPinnedColumns,
+    pagedRows,
+  ],
+  () => {
+    void applyTableColumnOrder(
+      tableRef,
+      uploadStoreColumnOptions,
+      uploadStoreColumnOrder.value,
+    );
+  },
+  { deep: true },
+);
 
 const visibleUploadBulletIndexes = computed(() =>
   Array.from({ length: 5 }, (_, index) => index + 1).filter((index) =>
@@ -822,7 +848,13 @@ function loadExportRows(onProgress) {
           v-model:hidden-keys="uploadStoreHiddenColumns"
           v-model:export-hidden-keys="uploadStoreExportHiddenColumns"
           v-model:pinned-keys="uploadStorePinnedColumns"
+          v-model:right-pinned-keys="uploadStoreRightPinnedColumns"
+          v-model:column-order="uploadStoreColumnOrder"
           :default-pinned-keys="uploadStoreDefaultPinnedColumns"
+          :default-right-pinned-keys="
+            uploadStoreDefaultRightPinnedColumns
+          "
+          :default-column-order="uploadStoreDefaultColumnOrder"
           :columns="uploadStoreColumnOptions"
           :rows="pagedRows"
           :total-rows="totalRows"
@@ -834,6 +866,7 @@ function loadExportRows(onProgress) {
       </template>
     </AmazonListingFilterBar>
     <el-table
+      ref="tableRef"
       v-online-row-selection
       v-online-column-resize
       :data="pagedRows"
@@ -850,7 +883,7 @@ function loadExportRows(onProgress) {
         label="ID"
         width="72"
         align="center"
-        :fixed="isUploadStoreColumnPinned('id') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('id')"
       >
         <template #default="{ row }">
           {{ row.id }}
@@ -860,7 +893,7 @@ function loadExportRows(onProgress) {
         v-if="isUploadStoreColumnVisible('date_time')"
         label="导入日期"
         width="110"
-        :fixed="isUploadStoreColumnPinned('date_time') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('date_time')"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell
@@ -873,7 +906,7 @@ function loadExportRows(onProgress) {
         v-if="isUploadStoreColumnVisible('msku')"
         label="MSKU"
         width="220"
-        :fixed="isUploadStoreColumnPinned('msku') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('msku')"
       >
         <template #default="{ row }">
           <div class="import-status-msku-cell">
@@ -898,7 +931,7 @@ function loadExportRows(onProgress) {
         v-if="isUploadStoreColumnVisible('owner_name')"
         label="归属人"
         width="110"
-        :fixed="isUploadStoreColumnPinned('owner_name') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('owner_name')"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.owner_name" :width="220" />
@@ -908,7 +941,7 @@ function loadExportRows(onProgress) {
         v-if="isUploadStoreColumnVisible('department')"
         label="部门"
         width="130"
-        :fixed="isUploadStoreColumnPinned('department') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('department')"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.department" :width="220" />
@@ -919,7 +952,7 @@ function loadExportRows(onProgress) {
         label="组名"
         width="80"
         align="center"
-        :fixed="isUploadStoreColumnPinned('group_name') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('group_name')"
       >
         <template #default="{ row }">
           {{ row.group_name || "-" }}
@@ -929,7 +962,7 @@ function loadExportRows(onProgress) {
         v-if="isUploadStoreColumnVisible('store')"
         label="店铺"
         width="140"
-        :fixed="isUploadStoreColumnPinned('store') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('store')"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.store" :width="300" />
@@ -939,7 +972,7 @@ function loadExportRows(onProgress) {
         v-if="isUploadStoreColumnVisible('country')"
         label="国家"
         width="90"
-        :fixed="isUploadStoreColumnPinned('country') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('country')"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.country" :width="180" />
@@ -950,7 +983,7 @@ function loadExportRows(onProgress) {
         label="站点"
         width="80"
         align="center"
-        :fixed="isUploadStoreColumnPinned('site') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('site')"
       >
         <template #default="{ row }">
           {{ row.site || "-" }}
@@ -961,7 +994,7 @@ function loadExportRows(onProgress) {
         label="货币"
         width="80"
         align="center"
-        :fixed="isUploadStoreColumnPinned('currency') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('currency')"
       >
         <template #default="{ row }">
           {{ currencyOf(row) || "-" }}
@@ -971,7 +1004,7 @@ function loadExportRows(onProgress) {
         v-if="isUploadStoreColumnVisible('brand')"
         label="品牌"
         width="120"
-        :fixed="isUploadStoreColumnPinned('brand') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('brand')"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.brand" :width="260" />
@@ -981,7 +1014,7 @@ function loadExportRows(onProgress) {
         v-if="isUploadStoreColumnVisible('title')"
         label="标题"
         width="360"
-        :fixed="isUploadStoreColumnPinned('title') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('title')"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="titleOf(row)" :width="560" />
@@ -993,9 +1026,7 @@ function loadExportRows(onProgress) {
         :label="`五点${index}`"
         width="320"
         :fixed="
-          isUploadStoreColumnPinned(`bullet:${index}`)
-            ? 'left'
-            : false
+          isUploadStoreColumnFixed(`bullet:${index}`)
         "
       >
         <template #default="{ row }">
@@ -1006,7 +1037,7 @@ function loadExportRows(onProgress) {
         v-if="isUploadStoreColumnVisible('detail')"
         label="详情页"
         width="120"
-        :fixed="isUploadStoreColumnPinned('detail') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('detail')"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="detailHtml(row)" :width="640" mono />
@@ -1016,7 +1047,7 @@ function loadExportRows(onProgress) {
         v-if="isUploadStoreColumnVisible('st_words')"
         label="ST词"
         width="260"
-        :fixed="isUploadStoreColumnPinned('st_words') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('st_words')"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="stWordsOf(row)" :width="560" />
@@ -1026,7 +1057,7 @@ function loadExportRows(onProgress) {
         v-if="isUploadStoreColumnVisible('category_node')"
         label="类目节点"
         width="160"
-        :fixed="isUploadStoreColumnPinned('category_node') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('category_node')"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.category_node" :width="300" />
@@ -1037,7 +1068,7 @@ function loadExportRows(onProgress) {
         label="售价"
         width="100"
         align="right"
-        :fixed="isUploadStoreColumnPinned('price') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('price')"
       >
         <template #default="{ row }">
           {{ priceOf(row) || "-" }}
@@ -1048,7 +1079,7 @@ function loadExportRows(onProgress) {
         label="长(cm)"
         width="100"
         align="right"
-        :fixed="isUploadStoreColumnPinned('length_cm') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('length_cm')"
       >
         <template #default="{ row }">
           {{ row.length_cm ?? "-" }}
@@ -1059,7 +1090,7 @@ function loadExportRows(onProgress) {
         label="宽(cm)"
         width="100"
         align="right"
-        :fixed="isUploadStoreColumnPinned('width_cm') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('width_cm')"
       >
         <template #default="{ row }">
           {{ row.width_cm ?? "-" }}
@@ -1070,7 +1101,7 @@ function loadExportRows(onProgress) {
         label="高(cm)"
         width="100"
         align="right"
-        :fixed="isUploadStoreColumnPinned('height_cm') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('height_cm')"
       >
         <template #default="{ row }">
           {{ row.height_cm ?? "-" }}
@@ -1081,7 +1112,7 @@ function loadExportRows(onProgress) {
         label="重量(g)"
         width="110"
         align="right"
-        :fixed="isUploadStoreColumnPinned('weight_g') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('weight_g')"
       >
         <template #default="{ row }">
           {{ row.weight_g ?? "-" }}
@@ -1093,9 +1124,7 @@ function loadExportRows(onProgress) {
         :label="`图片链接${index}`"
         width="320"
         :fixed="
-          isUploadStoreColumnPinned(`image:${index}`)
-            ? 'left'
-            : false
+          isUploadStoreColumnFixed(`image:${index}`)
         "
       >
         <template #default="{ row }">
@@ -1112,7 +1141,7 @@ function loadExportRows(onProgress) {
         label="新/老品"
         width="90"
         align="center"
-        :fixed="isUploadStoreColumnPinned('product_type') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('product_type')"
       >
         <template #default="{ row }">
           {{ row.product_type || "-" }}
@@ -1123,7 +1152,7 @@ function loadExportRows(onProgress) {
         label="上传开关"
         width="120"
         align="center"
-        :fixed="isUploadStoreColumnPinned('upload_switch') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('upload_switch')"
       >
         <template #default="{ row }">
           <div class="upload-store-switch-cell">
@@ -1150,7 +1179,7 @@ function loadExportRows(onProgress) {
         label="数据调整"
         width="110"
         align="center"
-        :fixed="isUploadStoreColumnPinned('data_adjust') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('data_adjust')"
       >
         <template #default="{ row }">
           <el-button
@@ -1168,7 +1197,7 @@ function loadExportRows(onProgress) {
         label="图片抓取"
         width="120"
         align="center"
-        :fixed="isUploadStoreColumnPinned('image_scrape') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('image_scrape')"
       >
         <template #default="{ row }">
           <span class="table-status-cell">
@@ -1182,7 +1211,7 @@ function loadExportRows(onProgress) {
         v-if="isUploadStoreColumnVisible('image_error')"
         label="图片抓取失败原因"
         width="300"
-        :fixed="isUploadStoreColumnPinned('image_error') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('image_error')"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell
@@ -1195,7 +1224,7 @@ function loadExportRows(onProgress) {
         v-if="isUploadStoreColumnVisible('upload_condition')"
         label="上传条件"
         width="300"
-        :fixed="isUploadStoreColumnPinned('upload_condition') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('upload_condition')"
       >
         <template #default="{ row }">
           <div class="upload-store-eligibility-cell">
@@ -1218,7 +1247,7 @@ function loadExportRows(onProgress) {
         v-if="isUploadStoreColumnVisible('upload_file')"
         label="上传文件"
         width="240"
-        :fixed="isUploadStoreColumnPinned('upload_file') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('upload_file')"
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell
@@ -1232,7 +1261,7 @@ function loadExportRows(onProgress) {
         v-if="isUploadStoreColumnVisible('upload_result')"
         label="上传结果"
         width="140"
-        :fixed="isUploadStoreColumnPinned('upload_result') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('upload_result')"
       >
         <template #default="{ row }">
           <div class="upload-store-record-cell">
@@ -1254,7 +1283,7 @@ function loadExportRows(onProgress) {
         label="重新上传"
         width="110"
         align="center"
-        :fixed="isUploadStoreColumnPinned('reupload') ? 'left' : false"
+        :fixed="isUploadStoreColumnFixed('reupload')"
       >
         <template #default="{ row }">
           <el-tooltip :content="resetUploadBlockedReason(row)" placement="top">

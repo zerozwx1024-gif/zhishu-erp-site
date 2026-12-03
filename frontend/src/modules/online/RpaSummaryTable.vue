@@ -73,7 +73,10 @@ import {
   rpaTaskFeedback,
   rpaTaskSwitch,
 } from "./rpa-summary";
-import { useOnlineTableColumns } from "./online-table-columns";
+import {
+  applyTableColumnOrder,
+  useOnlineTableColumns,
+} from "./online-table-columns";
 
 const props = defineProps({
   products: {
@@ -128,9 +131,13 @@ const {
   hiddenKeys: summaryHiddenColumns,
   exportHiddenKeys: summaryExportHiddenColumns,
   pinnedKeys: summaryPinnedColumns,
+  rightPinnedKeys: summaryRightPinnedColumns,
+  columnOrder: summaryColumnOrder,
   defaultPinnedKeys: summaryDefaultPinnedColumns,
+  defaultRightPinnedKeys: summaryDefaultRightPinnedColumns,
+  defaultColumnOrder: summaryDefaultColumnOrder,
   isVisible: isSummaryColumnVisible,
-  isPinned: isSummaryColumnPinned,
+  fixedPosition: isSummaryColumnFixed,
 } = useOnlineTableColumns("rpa-summary", rpaSummaryColumnOptions, {
   defaultPinnedKeys: ["id", "import_date", "msku", "owner_name"],
 });
@@ -489,6 +496,25 @@ const rows = computed(() =>
   props.products.map((row) => buildSummaryRow(row)),
 );
 
+const tableRef = ref(null);
+watch(
+  [
+    summaryColumnOrder,
+    summaryHiddenColumns,
+    summaryPinnedColumns,
+    summaryRightPinnedColumns,
+    rows,
+  ],
+  () => {
+    void applyTableColumnOrder(
+      tableRef,
+      rpaSummaryColumnOptions,
+      summaryColumnOrder.value,
+    );
+  },
+  { deep: true },
+);
+
 async function loadExportRows(onProgress) {
   const result = await fetchAllAmazonProductPages({
     filters: buildFilterQuery(),
@@ -779,7 +805,11 @@ onBeforeUnmount(() => {
           v-model:hidden-keys="summaryHiddenColumns"
           v-model:export-hidden-keys="summaryExportHiddenColumns"
           v-model:pinned-keys="summaryPinnedColumns"
+          v-model:right-pinned-keys="summaryRightPinnedColumns"
+          v-model:column-order="summaryColumnOrder"
           :default-pinned-keys="summaryDefaultPinnedColumns"
+          :default-right-pinned-keys="summaryDefaultRightPinnedColumns"
+          :default-column-order="summaryDefaultColumnOrder"
           :columns="rpaSummaryColumnOptions"
           :rows="rows"
           :total-rows="totalRows"
@@ -791,6 +821,7 @@ onBeforeUnmount(() => {
       </template>
     </AmazonListingFilterBar>
     <el-table
+      ref="tableRef"
       v-online-row-selection
       v-online-column-resize
       :data="rows"
@@ -807,35 +838,35 @@ onBeforeUnmount(() => {
         label="ID"
         width="72"
         align="center"
-        :fixed="isSummaryColumnPinned('id') ? 'left' : false"
+        :fixed="isSummaryColumnFixed('id')"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('import_date')"
         prop="importDate"
         label="导入日期"
         width="110"
-        :fixed="isSummaryColumnPinned('import_date') ? 'left' : false"
+        :fixed="isSummaryColumnFixed('import_date')"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('msku')"
         prop="msku"
         label="MSKU"
         width="180"
-        :fixed="isSummaryColumnPinned('msku') ? 'left' : false"
+        :fixed="isSummaryColumnFixed('msku')"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('owner_name')"
         prop="owner_name"
         label="归属人"
         width="100"
-        :fixed="isSummaryColumnPinned('owner_name') ? 'left' : false"
+        :fixed="isSummaryColumnFixed('owner_name')"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('department')"
         prop="department"
         label="部门"
         width="130"
-        :fixed="isSummaryColumnPinned('department') ? 'left' : false"
+        :fixed="isSummaryColumnFixed('department')"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('group_name')"
@@ -843,21 +874,21 @@ onBeforeUnmount(() => {
         label="组名"
         width="76"
         align="center"
-        :fixed="isSummaryColumnPinned('group_name') ? 'left' : false"
+        :fixed="isSummaryColumnFixed('group_name')"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('store')"
         prop="store"
         label="店铺"
         width="130"
-        :fixed="isSummaryColumnPinned('store') ? 'left' : false"
+        :fixed="isSummaryColumnFixed('store')"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('country')"
         prop="country"
         label="国家"
         width="84"
-        :fixed="isSummaryColumnPinned('country') ? 'left' : false"
+        :fixed="isSummaryColumnFixed('country')"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('site')"
@@ -865,7 +896,7 @@ onBeforeUnmount(() => {
         label="站点"
         width="80"
         align="center"
-        :fixed="isSummaryColumnPinned('site') ? 'left' : false"
+        :fixed="isSummaryColumnFixed('site')"
       />
       <el-table-column
         v-for="column in visibleSummaryDataColumns"
@@ -875,9 +906,7 @@ onBeforeUnmount(() => {
           ['I', 'J', 'K', 'L'].includes(column.letter) ? 180 : 120
         "
         :fixed="
-          isSummaryColumnPinned(`data:${column.letter}`)
-            ? 'left'
-            : false
+          isSummaryColumnFixed(`data:${column.letter}`)
         "
       >
         <template #default="{ row }">
@@ -890,7 +919,7 @@ onBeforeUnmount(() => {
         prop="listingTitle"
         label="Listing标题"
         width="360"
-        :fixed="isSummaryColumnPinned('listing_title') ? 'left' : false"
+        :fixed="isSummaryColumnFixed('listing_title')"
       />
 
       <el-table-column
@@ -899,9 +928,7 @@ onBeforeUnmount(() => {
         :label="`五点${index}`"
         width="320"
         :fixed="
-          isSummaryColumnPinned(`listing_point:${index}`)
-            ? 'left'
-            : false
+          isSummaryColumnFixed(`listing_point:${index}`)
         "
       >
         <template #default="{ row }">
@@ -914,7 +941,7 @@ onBeforeUnmount(() => {
         prop="listingKeywords"
         label="Listing ST词"
         width="320"
-        :fixed="isSummaryColumnPinned('listing_keywords') ? 'left' : false"
+        :fixed="isSummaryColumnFixed('listing_keywords')"
       />
 
       <el-table-column
@@ -923,7 +950,7 @@ onBeforeUnmount(() => {
         :label="`图片${index}`"
         width="320"
         :fixed="
-          isSummaryColumnPinned(`image:${index}`) ? 'left' : false
+          isSummaryColumnFixed(`image:${index}`)
         "
       >
         <template #default="{ row }">
@@ -936,21 +963,21 @@ onBeforeUnmount(() => {
         prop="restock_test_asin"
         label="ASIN"
         width="130"
-        :fixed="isSummaryColumnPinned('restock_asin') ? 'left' : false"
+        :fixed="isSummaryColumnFixed('restock_asin')"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('restock_fnsku')"
         prop="restock_test_fnsku"
         label="FNSKU"
         width="150"
-        :fixed="isSummaryColumnPinned('restock_fnsku') ? 'left' : false"
+        :fixed="isSummaryColumnFixed('restock_fnsku')"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('restock_storage')"
         prop="restock_test_storage_type"
         label="仓储类型"
         width="130"
-        :fixed="isSummaryColumnPinned('restock_storage') ? 'left' : false"
+        :fixed="isSummaryColumnFixed('restock_storage')"
       />
 
       <el-table-column
@@ -960,9 +987,7 @@ onBeforeUnmount(() => {
         width="180"
         align="center"
         :fixed="
-          isSummaryColumnPinned(`switch:${task.key}`)
-            ? 'left'
-            : false
+          isSummaryColumnFixed(`switch:${task.key}`)
         "
       >
         <template #default="{ row }">
@@ -985,9 +1010,7 @@ onBeforeUnmount(() => {
         width="130"
         align="center"
         :fixed="
-          isSummaryColumnPinned(`feedback:${task.key}`)
-            ? 'left'
-            : false
+          isSummaryColumnFixed(`feedback:${task.key}`)
         "
       >
         <template #default="{ row }">
