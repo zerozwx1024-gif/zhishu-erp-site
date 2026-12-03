@@ -16,11 +16,9 @@ import {
 import { useRouter } from "vue-router";
 
 import AmazonImportBatchDetail from "./AmazonImportBatchDetail.vue";
-import OnlineTableTools from "./OnlineTableTools.vue";
 import { normalizeAmazonImportRecord } from "./import-record";
 import { onlineTables } from "./online.config";
 import {
-  fetchAllAmazonBatches,
   fetchAmazonBatches,
   fetchAmazonImportView,
   fetchLingxingAdConfigs,
@@ -28,10 +26,6 @@ import {
   getCachedAmazonImportView,
   uploadAmazonImportFile,
 } from "./online.api";
-import {
-  applyTableColumnOrder,
-  useOnlineTableColumns,
-} from "./online-table-columns";
 import {
   getTemplateFileHandle,
   writeTemplateFile,
@@ -83,28 +77,6 @@ const SHEET_PAGINATION_STORAGE_KEY =
 const importRecordColumns =
   onlineTables[0]?.sheets.find((sheet) => sheet.key === "product-data")
     ?.columns || [];
-const importRecordColumnOptions = [
-  ...importRecordColumns.map((column) => ({
-    key: column.prop,
-    label: column.label,
-  })),
-  { key: "detail_action", label: "详情" },
-];
-const {
-  hiddenKeys: importRecordHiddenColumns,
-  exportHiddenKeys: importRecordExportHiddenColumns,
-  pinnedKeys: importRecordPinnedColumns,
-  rightPinnedKeys: importRecordRightPinnedColumns,
-  columnOrder: importRecordColumnOrder,
-  defaultPinnedKeys: importRecordDefaultPinnedColumns,
-  defaultRightPinnedKeys: importRecordDefaultRightPinnedColumns,
-  defaultColumnOrder: importRecordDefaultColumnOrder,
-  isVisible: isImportRecordColumnVisible,
-  fixedPosition: isImportRecordColumnFixed,
-} = useOnlineTableColumns(
-  "product-data",
-  importRecordColumnOptions,
-);
 
 function normalizeSheetPagination(value) {
   const currentPage = Math.max(
@@ -143,7 +115,6 @@ const activeSheetKey = ref("");
 const currentPage = ref(1);
 const pageSize = ref(DEFAULT_PAGE_SIZE);
 const fileInput = ref(null);
-const importRecordTableRef = ref(null);
 const rowsBySheet = shallowRef({});
 const loading = ref(false);
 const uploading = ref(false);
@@ -206,14 +177,6 @@ function restoreSheetPagination(sheetKey) {
   });
 }
 
-async function loadImportRecordExportRows(onProgress) {
-  const result = await fetchAllAmazonBatches({ onProgress });
-  return {
-    ...result,
-    rows: result.rows.map(normalizeAmazonImportRecord),
-  };
-}
-
 const table = computed(
   () =>
     onlineTables.find((item) => item.key === props.tableKey) || null,
@@ -231,14 +194,10 @@ const displayColumns = computed(() => {
   if (activeSheet.value.key !== "product-data") {
     return activeSheet.value.columns || [];
   }
-  return importRecordColumns.filter((column) =>
-    isImportRecordColumnVisible(column.prop),
-  );
+  return importRecordColumns;
 });
 const showImportDetailColumn = computed(
-  () =>
-    activeSheet.value?.key === "product-data" &&
-    isImportRecordColumnVisible("detail_action"),
+  () => activeSheet.value?.key === "product-data",
 );
 const tableRows = computed(() => {
   if (!activeSheet.value) return [];
@@ -297,24 +256,6 @@ const pagedRows = computed(() => {
   const start = (currentPage.value - 1) * pageSize.value;
   return tableRows.value.slice(start, start + pageSize.value);
 });
-
-watch(
-  [
-    importRecordColumnOrder,
-    importRecordHiddenColumns,
-    importRecordPinnedColumns,
-    importRecordRightPinnedColumns,
-    tableRows,
-  ],
-  () => {
-    void applyTableColumnOrder(
-      importRecordTableRef,
-      importRecordColumnOptions,
-      importRecordColumnOrder.value,
-    );
-  },
-  { deep: true },
-);
 
 const resultDialogTitle = computed(() =>
   uploadFailureMessage.value ? "上传失败" : "上传结果",
@@ -749,33 +690,6 @@ function handleRpaSummaryFilterChange(filters) {
               <span>{{ uploading ? "正在上传" : "上传文件" }}</span>
             </el-button>
           </div>
-          <div
-            v-if="activeSheet?.key === 'product-data'"
-            class="online-actions"
-          >
-            <OnlineTableTools
-              v-model:hidden-keys="importRecordHiddenColumns"
-              v-model:export-hidden-keys="importRecordExportHiddenColumns"
-              v-model:pinned-keys="importRecordPinnedColumns"
-              v-model:right-pinned-keys="
-                importRecordRightPinnedColumns
-              "
-              v-model:column-order="importRecordColumnOrder"
-              :default-pinned-keys="importRecordDefaultPinnedColumns"
-              :default-right-pinned-keys="
-                importRecordDefaultRightPinnedColumns
-              "
-              :default-column-order="
-                importRecordDefaultColumnOrder
-              "
-              :columns="importRecordColumnOptions"
-              :rows="tableRows"
-              :total-rows="importRecordCount"
-              :load-rows="loadImportRecordExportRows"
-              file-name="亚马逊全自动化导入记录"
-              sheet-name="导入记录"
-            />
-          </div>
           <input
             ref="fileInput"
             class="online-file-input"
@@ -787,7 +701,6 @@ function handleRpaSummaryFilterChange(filters) {
 
         <el-table
           v-if="activeSheet?.columns?.length"
-          ref="importRecordTableRef"
           :key="activeSheet.key"
           v-online-row-selection
           v-online-column-resize
@@ -805,9 +718,6 @@ function handleRpaSummaryFilterChange(filters) {
             :prop="column.prop"
             :label="column.label"
             :align="column.align"
-            :fixed="
-              isImportRecordColumnFixed(column.prop)
-            "
           >
             <template #default="{ row }">
               <span
