@@ -990,6 +990,6 @@ export function productEditRelationWarnings(form, options) {
 export function productEditSectionErrors(section, errors = {}) {
   const fieldNames = new Set(section.fields.map((field) => field.field))
   return Object.entries(errors)
-    .filter(([field]) => !fieldNames.has(field))
+    .filter(([field]) => fieldNames.has(field))
     .map(([, message]) => message)
 }

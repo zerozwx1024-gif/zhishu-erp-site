@@ -10,6 +10,7 @@ import {
   createProductEditForm,
   productEditFieldState,
   productEditRelationWarnings,
+  productEditSectionErrors,
   validateProductEditForm,
 } from "./rpa-product-edit"
 
@@ -344,5 +345,29 @@ describe("rpa product edit form causality", () => {
   it("rejects negative numeric values", () => {
     const form = createProductEditForm({ price: -1 })
     expect(validateProductEditForm(form).price).toContain("大于或等于 0")
+  })
+
+  it("maps validation errors to their owning edit section", () => {
+    const errors = {
+      category_node: "类目节点不能为空",
+      original_country: "原链接国家不能为空",
+    }
+    const basic = RPA_PRODUCT_EDIT_SECTIONS.find(
+      (section) => section.key === "basic",
+    )
+    const images = RPA_PRODUCT_EDIT_SECTIONS.find(
+      (section) => section.key === "images",
+    )
+    const logistics = RPA_PRODUCT_EDIT_SECTIONS.find(
+      (section) => section.key === "logistics",
+    )
+
+    expect(productEditSectionErrors(basic, errors)).toEqual([
+      "类目节点不能为空",
+    ])
+    expect(productEditSectionErrors(images, errors)).toEqual([
+      "原链接国家不能为空",
+    ])
+    expect(productEditSectionErrors(logistics, errors)).toEqual([])
   })
 })

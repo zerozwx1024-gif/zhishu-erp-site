@@ -568,7 +568,6 @@ const editOptions = computed(() =>
 );
 
 const editErrors = computed(() => validateProductEditForm(editForm));
-const editErrorCount = computed(() => Object.keys(editErrors.value).length);
 
 const editWarnings = computed(() =>
   productEditRelationWarnings(editForm, editOptions.value),
@@ -624,6 +623,14 @@ function editFieldHint(field) {
 
 function editSectionErrors(section) {
   return productEditSectionErrors(section, editErrors.value);
+}
+
+function editSectionHasErrors(section) {
+  return editSectionErrors(section).length > 0;
+}
+
+function editSectionWarningText(section) {
+  return `${section.title}还有 ${editSectionErrors(section).length} 个字段需要修正`;
 }
 
 function normalizeEditCausality() {
@@ -1126,7 +1133,6 @@ onBeforeUnmount(() => {
         <el-form
           label-position="top"
           class="rpa-product-edit-form"
-          :class="{ 'has-validation-warning': editErrorCount > 0 }"
           @submit.prevent
         >
           <el-tabs
@@ -1143,6 +1149,20 @@ onBeforeUnmount(() => {
                   {{ section.title }}
                   <small>{{ section.range }}</small>
                 </span>
+                <el-tooltip
+                  v-if="editSectionHasErrors(section)"
+                  :content="editSectionWarningText(section)"
+                  placement="top"
+                >
+                  <span
+                    class="rpa-edit-tab-warning"
+                    role="img"
+                    tabindex="0"
+                    :aria-label="editSectionWarningText(section)"
+                  >
+                    <el-icon><WarningFilled /></el-icon>
+                  </span>
+                </el-tooltip>
               </template>
               <section class="rpa-edit-section">
                 <div class="rpa-edit-section-heading">
@@ -1296,20 +1316,6 @@ onBeforeUnmount(() => {
               </section>
             </el-tab-pane>
           </el-tabs>
-          <el-tooltip
-            v-if="editErrorCount > 0"
-            :content="`还有 ${editErrorCount} 个字段需要修正`"
-            placement="top"
-          >
-            <span
-              class="rpa-edit-tabs-warning"
-              role="img"
-              tabindex="0"
-              :aria-label="`还有 ${editErrorCount} 个字段需要修正`"
-            >
-              <el-icon><WarningFilled /></el-icon>
-            </span>
-          </el-tooltip>
         </el-form>
 
         <aside class="rpa-edit-side">
@@ -1516,7 +1522,6 @@ onBeforeUnmount(() => {
 }
 
 .rpa-product-edit-form {
-  position: relative;
   display: flex;
   min-height: 0;
   min-width: 0;
@@ -1556,35 +1561,26 @@ onBeforeUnmount(() => {
   white-space: normal;
 }
 
-.rpa-product-edit-form.has-validation-warning
-  .rpa-edit-tabs
-  :deep(.el-tabs__nav) {
-  padding-right: 30px;
-}
-
-.rpa-edit-tabs-warning {
-  position: absolute;
-  top: 8px;
-  right: 0;
-  z-index: 2;
+.rpa-edit-tab-warning {
   display: inline-flex;
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: #fffbeb;
+  background: #fef3c7;
   color: #b45309;
   cursor: help;
   outline: none;
 }
 
-.rpa-edit-tabs-warning:focus-visible {
+.rpa-edit-tab-warning:focus-visible {
   box-shadow: 0 0 0 2px rgba(180, 83, 9, 0.24);
 }
 
-.rpa-edit-tabs-warning .el-icon {
-  font-size: 18px;
+.rpa-edit-tab-warning .el-icon {
+  font-size: 14px;
 }
 
 .rpa-edit-tabs :deep(.el-tabs__nav-wrap::after) {
@@ -1594,7 +1590,8 @@ onBeforeUnmount(() => {
 
 .rpa-edit-tabs :deep(.el-tabs__header .el-tabs__nav > .el-tabs__item) {
   display: flex;
-  justify-content: flex-start;
+  justify-content: space-between;
+  gap: 8px;
   height: 38px;
   margin: 0;
   padding: 0 16px;
