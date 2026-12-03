@@ -6,7 +6,9 @@ import {
   computed,
   defineAsyncComponent,
   nextTick,
+  onActivated,
   onBeforeUnmount,
+  onDeactivated,
   onMounted,
   reactive,
   ref,
@@ -17,6 +19,10 @@ import { useRouter } from "vue-router";
 
 import AmazonImportBatchDetail from "./AmazonImportBatchDetail.vue";
 import { normalizeAmazonImportRecord } from "./import-record";
+import {
+  canRunOnlineAutoRefresh,
+  ONLINE_AUTO_REFRESH_INTERVAL_MS,
+} from "./online-auto-refresh";
 import { onlineTables } from "./online.config";
 import {
   fetchAmazonBatches,
@@ -142,6 +148,8 @@ let lastProductResponseSignature = "";
 let adConfigsPromise = null;
 let restoringSheetPagination = false;
 let paginationRestoreVersion = 0;
+let autoRefreshTimer = null;
+const componentActive = ref(true);
 
 function persistSheetPagination() {
   if (typeof window === "undefined") return;
@@ -322,12 +330,32 @@ watch([currentPage, pageSize], () => {
 });
 
 onMounted(() => {
+  document.addEventListener("visibilitychange", handleVisibilityChange);
+  startAutoRefresh();
   if (activeSheet.value?.key !== "rpa-charts") {
     loadImportData({ silent: true, refreshLayout: true });
   }
 });
 
-onBeforeUnmount(cancelScheduledImport);
+onActivated(() => {
+  const wasActive = componentActive.value;
+  componentActive.value = true;
+  startAutoRefresh();
+  if (!wasActive && activeSheet.value?.key !== "rpa-charts") {
+    loadImportData({ silent: true, refreshLayout: false });
+  }
+});
+
+onDeactivated(() => {
+  componentActive.value = false;
+  stopAutoRefresh();
+});
+
+onBeforeUnmount(() => {
+  cancelScheduledImport();
+  stopAutoRefresh();
+  document.removeEventListener("visibilitychange", handleVisibilityChange);
+});
 
 function openImportBatchDetail(batch) {
   activeImportBatch.value = batch;
@@ -604,6 +632,52 @@ function cancelScheduledImport() {
     clearTimeout(filterReloadTimer);
     filterReloadTimer = null;
   }
+}
+
+function stopAutoRefresh() {
+  if (!autoRefreshTimer) return;
+  window.clearInterval(autoRefreshTimer);
+  autoRefreshTimer = null;
+}
+
+function startAutoRefresh() {
+  stopAutoRefresh();
+  if (!componentActive.value) return;
+  autoRefreshTimer = window.setInterval(
+    runAutoRefresh,
+    ONLINE_AUTO_REFRESH_INTERVAL_MS,
+  );
+}
+
+function runAutoRefresh() {
+  if (
+    !canRunOnlineAutoRefresh({
+      componentActive: componentActive.value,
+      visibilityState: document.visibilityState,
+      loading: loading.value,
+      uploading: uploading.value,
+      sheetKey: activeSheet.value?.key,
+    })
+  ) {
+    return;
+  }
+  void loadImportData({ silent: true, refreshLayout: false });
+}
+
+function handleVisibilityChange() {
+  if (
+    document.visibilityState !== "visible" ||
+    !canRunOnlineAutoRefresh({
+      componentActive: componentActive.value,
+      visibilityState: document.visibilityState,
+      loading: loading.value,
+      uploading: uploading.value,
+      sheetKey: activeSheet.value?.key,
+    })
+  ) {
+    return;
+  }
+  void loadImportData({ silent: true, refreshLayout: false });
 }
 
 function scheduleFilteredImport(delay) {
