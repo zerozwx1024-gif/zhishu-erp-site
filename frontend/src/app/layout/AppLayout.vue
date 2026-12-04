@@ -430,7 +430,7 @@ onMounted(() => {
   inset: 0 0 0 var(--erp-sidebar-width);
   padding: 0;
   border: 0;
-  background: rgba(15, 23, 42, 0.12);
+  background: rgba(15, 23, 42, 0.38);
   cursor: default;
 }
 
