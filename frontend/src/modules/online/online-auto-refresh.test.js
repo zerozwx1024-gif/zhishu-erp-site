@@ -47,6 +47,14 @@ describe("online auto refresh", () => {
       canRunOnlineAutoRefresh({
         componentActive: true,
         visibilityState: "visible",
+        refreshing: true,
+        sheetKey: "temp-sheet",
+      }),
+    ).toBe(false)
+    expect(
+      canRunOnlineAutoRefresh({
+        componentActive: true,
+        visibilityState: "visible",
         uploading: true,
         sheetKey: "temp-sheet",
       }),

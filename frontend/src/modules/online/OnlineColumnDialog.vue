@@ -597,6 +597,7 @@ async function save() {
       modal-class="online-column-drawer-modal"
       :append-to-body="false"
       :close-on-click-modal="false"
+      :lock-scroll="false"
     >
       <div class="online-column-dialog__template">
         <el-select
@@ -939,7 +940,7 @@ async function save() {
 
 .online-column-dialog__split {
   display: grid;
-  grid-template-columns: minmax(0, 52fr) minmax(0, 48fr);
+  grid-template-columns: minmax(0, 60fr) minmax(0, 40fr);
   height: auto;
   min-height: 0;
   flex: 1 1 auto;
@@ -995,7 +996,7 @@ async function save() {
 
 .online-column-dialog__checkbox-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 9px 14px;
 }
 

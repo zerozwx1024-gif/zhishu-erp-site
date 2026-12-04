@@ -141,6 +141,7 @@ const pageSize = ref(DEFAULT_PAGE_SIZE);
 const fileInput = ref(null);
 const rowsBySheet = shallowRef({});
 const loading = ref(false);
+const silentRefreshing = ref(false);
 const uploading = ref(false);
 const resultDialogVisible = ref(false);
 const uploadResult = ref(null);
@@ -163,6 +164,7 @@ const FIRST_RENDER_ROWS = 30;
 let filterReloadTimer = null;
 let importRequestSequence = 0;
 let lastProductResponseSignature = "";
+let lastImportResponseSignature = "";
 let adConfigsPromise = null;
 let restoringSheetPagination = false;
 let paginationRestoreVersion = 0;
@@ -494,7 +496,12 @@ async function loadImportData({
   refreshLayout = !silent,
 } = {}) {
   const requestSequence = ++importRequestSequence;
-  loading.value = true;
+  if (silent) {
+    silentRefreshing.value = true;
+  } else {
+    silentRefreshing.value = false;
+    loading.value = true;
+  }
   try {
     if (activeSheet.value?.key === "ad-open") {
       void ensureAdConfigsLoaded();
@@ -505,10 +512,23 @@ async function loadImportData({
         pageSize: pageSize.value,
       });
       if (requestSequence !== importRequestSequence) return;
+      const importRows = page.results.map(normalizeAmazonImportRecord);
+      const importResponseSignature = JSON.stringify({
+        rows: page.results,
+        count: page.count,
+      });
+      if (
+        importResponseSignature === lastImportResponseSignature &&
+        (rowsBySheet.value["import-records"] || []).length ===
+          importRows.length
+      ) {
+        return;
+      }
+      lastImportResponseSignature = importResponseSignature;
       importRecordCount.value = page.count;
       rowsBySheet.value = {
         ...rowsBySheet.value,
-        "import-records": page.results.map(normalizeAmazonImportRecord),
+        "import-records": importRows,
       };
       await nextTick();
       syncTableScrollPositions();
@@ -549,7 +569,10 @@ async function loadImportData({
     if (cached) {
       productCount.value = cached.productCount;
       listingTotal.value = cached.productCount;
-      lastProductResponseSignature = JSON.stringify(cached.products);
+      lastProductResponseSignature = JSON.stringify({
+        products: cached.products,
+        productCount: cached.productCount,
+      });
       rowsBySheet.value = {
         ...rowsBySheet.value,
         "product-data": normalizeProductRows(cached.products),
@@ -564,9 +587,10 @@ async function loadImportData({
     const { products, productCount: totalProducts } =
       await responsePromise;
     if (requestSequence !== importRequestSequence) return;
-    productCount.value = totalProducts;
-    listingTotal.value = totalProducts;
-    const responseSignature = JSON.stringify(products);
+    const responseSignature = JSON.stringify({
+      products,
+      productCount: totalProducts,
+    });
     const latestProductRows = rowsBySheet.value["product-data"] || [];
     if (
       responseSignature === lastProductResponseSignature &&
@@ -575,6 +599,8 @@ async function loadImportData({
       return;
     }
     lastProductResponseSignature = responseSignature;
+    productCount.value = totalProducts;
+    listingTotal.value = totalProducts;
     const previousRows = rowsBySheet.value;
     const productRows = normalizeProductRows(products);
     const firstRenderRows =
@@ -613,7 +639,8 @@ async function loadImportData({
     }
   } finally {
     if (requestSequence === importRequestSequence) {
-      loading.value = false;
+      if (silent) silentRefreshing.value = false;
+      else loading.value = false;
     }
   }
 }
@@ -673,6 +700,7 @@ function runAutoRefresh() {
       componentActive: componentActive.value,
       visibilityState: document.visibilityState,
       loading: loading.value,
+      refreshing: silentRefreshing.value,
       uploading: uploading.value,
       sheetKey: activeSheet.value?.key,
     })
@@ -689,6 +717,7 @@ function handleVisibilityChange() {
       componentActive: componentActive.value,
       visibilityState: document.visibilityState,
       loading: loading.value,
+      refreshing: silentRefreshing.value,
       uploading: uploading.value,
       sheetKey: activeSheet.value?.key,
     })
