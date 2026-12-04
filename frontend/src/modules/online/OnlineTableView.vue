@@ -41,26 +41,36 @@ import {
   refreshTableColumnLayouts,
   syncTableScrollPositions,
 } from "@/shared/ui/tableLayout";
+import OnlineTableAsyncLoading from "./OnlineTableAsyncLoading.vue";
 
-const RpaFeedbackCharts = defineAsyncComponent(
+function asyncOnlineTable(loader) {
+  return defineAsyncComponent({
+    loader,
+    loadingComponent: OnlineTableAsyncLoading,
+    delay: 0,
+    timeout: 30000,
+  });
+}
+
+const RpaFeedbackCharts = asyncOnlineTable(
   () => import("./RpaFeedbackCharts.vue"),
 );
-const AmazonListingTable = defineAsyncComponent(
+const AmazonListingTable = asyncOnlineTable(
   () => import("./AmazonListingTable.vue"),
 );
-const AmazonUploadStoreTable = defineAsyncComponent(
+const AmazonUploadStoreTable = asyncOnlineTable(
   () => import("./AmazonUploadStoreTable.vue"),
 );
-const AmazonRestockTestTable = defineAsyncComponent(
+const AmazonRestockTestTable = asyncOnlineTable(
   () => import("./AmazonRestockTestTable.vue"),
 );
-const AmazonAdOpenTable = defineAsyncComponent(
+const AmazonAdOpenTable = asyncOnlineTable(
   () => import("./AmazonAdOpenTable.vue"),
 );
-const AmazonUploadVideoTable = defineAsyncComponent(
+const AmazonUploadVideoTable = asyncOnlineTable(
   () => import("./AmazonUploadVideoTable.vue"),
 );
-const RpaSummaryTable = defineAsyncComponent(
+const RpaSummaryTable = asyncOnlineTable(
   () => import("./RpaSummaryTable.vue"),
 );
 
