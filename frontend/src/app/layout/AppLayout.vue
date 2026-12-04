@@ -427,7 +427,7 @@ onMounted(() => {
 .nav-drawer-scrim {
   position: fixed;
   z-index: 80;
-  inset: var(--erp-tab-height) 0 0 var(--erp-sidebar-width);
+  inset: 0 0 0 var(--erp-sidebar-width);
   padding: 0;
   border: 0;
   background: rgba(15, 23, 42, 0.12);
