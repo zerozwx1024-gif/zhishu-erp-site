@@ -226,6 +226,7 @@ async function exportExcel(hiddenKeys = props.exportHiddenKeys) {
         circle
         size="small"
         :icon="Operation"
+        class="online-table-tools__button"
         aria-label="列配置"
         @click="columnDialogVisible = true"
       />
@@ -236,6 +237,7 @@ async function exportExcel(hiddenKeys = props.exportHiddenKeys) {
         size="small"
         :icon="Download"
         :loading="exporting"
+        class="online-table-tools__button"
         aria-label="自定义导出"
         @click="exportDialogVisible = true"
       />
@@ -280,7 +282,7 @@ async function exportExcel(hiddenKeys = props.exportHiddenKeys) {
   gap: 6px;
 }
 
-.online-table-tools :deep(.el-button) {
+.online-table-tools__button {
   width: 28px;
   height: 28px;
   padding: 0;

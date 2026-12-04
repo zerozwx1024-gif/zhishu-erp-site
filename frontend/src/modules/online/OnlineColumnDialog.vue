@@ -587,252 +587,254 @@ async function save() {
 </script>
 
 <template>
-  <el-drawer
-    v-model="visible"
-    :title="mode === 'export' ? '导出' : '列配置'"
-    direction="rtl"
-    size="40%"
-    class="online-column-dialog"
-    modal-class="online-column-drawer-modal"
-    :append-to-body="false"
-    :close-on-click-modal="false"
-  >
-    <div class="online-column-dialog__template">
-      <el-select
-        v-model="selectedTemplateId"
-        class="online-column-dialog__template-select"
-        placeholder="选择模板"
-        @change="handleTemplateChange"
-      >
-        <el-option label="默认全选模板" value="default" />
-        <el-option
-          v-for="template in userTemplates"
-          :key="template.id"
-          :label="template.name"
-          :value="template.id"
-          class="online-column-dialog__template-option"
-        >
-          <span class="online-column-dialog__template-option-content">
-            <span class="online-column-dialog__template-option-name">
-              {{ template.name }}
-            </span>
-            <button
-              type="button"
-              class="online-column-dialog__delete-template"
-              :aria-label="`删除模板 ${template.name}`"
-              :title="`删除模板 ${template.name}`"
-              @mousedown.stop.prevent
-              @click.stop.prevent="deleteTemplate(template)"
-            >
-              <el-icon><Delete /></el-icon>
-            </button>
-          </span>
-        </el-option>
-      </el-select>
-      <span class="online-column-dialog__template-note">
-        {{ templateNote }}
-      </span>
-    </div>
-
-    <div
-      v-if="mode === 'export'"
-      class="online-column-dialog__scope"
+  <Teleport to=".app-main">
+    <el-drawer
+      v-model="visible"
+      :title="mode === 'export' ? '导出' : '列配置'"
+      direction="rtl"
+      size="40vw"
+      class="online-column-dialog"
+      modal-class="online-column-drawer-modal"
+      :append-to-body="false"
+      :close-on-click-modal="false"
     >
-      <span class="online-column-dialog__scope-mark"></span>
-      数据筛选
-      <el-checkbox :model-value="true" disabled>
-        按当前筛选导出{{ totalRows ? `（全部 ${totalRows} 条）` : "" }}
-      </el-checkbox>
-    </div>
-
-    <div class="online-column-dialog__section-title">
-      <span></span>
-      {{ mode === "export" ? "导出字段" : "展示字段" }}
-      <el-button link type="primary" @click="selectAll">
-        全选
-      </el-button>
-    </div>
-
-    <div class="online-column-dialog__split">
-      <section class="online-column-dialog__source">
-        <el-input
-          v-model="searchText"
-          :prefix-icon="Search"
-          placeholder="搜索字段"
-          clearable
-          class="online-column-dialog__search"
-        />
-        <div class="online-column-dialog__groups">
-          <section
-            v-for="group in filteredGroups"
-            :key="group.name"
-            class="online-column-dialog__group"
+      <div class="online-column-dialog__template">
+        <el-select
+          v-model="selectedTemplateId"
+          class="online-column-dialog__template-select"
+          placeholder="选择模板"
+          @change="handleTemplateChange"
+        >
+          <el-option label="默认全选模板" value="default" />
+          <el-option
+            v-for="template in userTemplates"
+            :key="template.id"
+            :label="template.name"
+            :value="template.id"
+            class="online-column-dialog__template-option"
           >
-            <h4>
-              <i></i>
-              {{ group.name }}
-            </h4>
-            <div class="online-column-dialog__checkbox-grid">
-              <el-checkbox
-                v-for="column in group.columns"
-                :key="column.key"
-                :model-value="
-                  !draftHiddenKeys.includes(column.key)
-                "
-                @change="toggleColumn(column, $event)"
+            <span class="online-column-dialog__template-option-content">
+              <span class="online-column-dialog__template-option-name">
+                {{ template.name }}
+              </span>
+              <button
+                type="button"
+                class="online-column-dialog__delete-template"
+                :aria-label="`删除模板 ${template.name}`"
+                :title="`删除模板 ${template.name}`"
+                @mousedown.stop.prevent
+                @click.stop.prevent="deleteTemplate(template)"
               >
-                {{ column.label }}
-              </el-checkbox>
-            </div>
-          </section>
-        </div>
-      </section>
-
-      <aside class="online-column-dialog__selected">
-        <div class="online-column-dialog__selected-heading">
-          <strong>已选（{{ selectedColumns.length }}）</strong>
-          <span>
-            {{
-              mode === "columns"
-                ? `已固定 ${pinnedColumnCount} / ${MAX_PINNED_COLUMNS}`
-                : "字段顺序"
-            }}
-          </span>
-        </div>
-        <el-input
-          v-if="mode === 'export'"
-          v-model="selectedSearchText"
-          :prefix-icon="Search"
-          placeholder="搜索已选字段"
-          clearable
-          class="online-column-dialog__selected-search"
-        />
-        <div class="online-column-dialog__selected-list">
-          <div
-            v-for="(column, index) in filteredSelectedColumns"
-            :key="column.key"
-            class="online-column-dialog__selected-item"
-            :class="{
-              'is-pinned-left': pinnedSide(column.key) === 'left',
-              'is-pinned-right': pinnedSide(column.key) === 'right',
-            }"
-          >
-            <el-icon class="online-column-dialog__rank">
-              <Rank />
-            </el-icon>
-            <button
-              type="button"
-              class="online-column-dialog__order"
-              title="点击置顶"
-              :aria-label="`将 ${column.label} 移到最前`"
-              @click="moveToTop(column)"
-            >
-              {{ index + 1 }}
-            </button>
-            <span>{{ column.label }}</span>
-            <button
-              type="button"
-              class="online-column-dialog__remove"
-              :aria-label="`移除 ${column.label}`"
-              title="从已选字段中移除"
-              @click="toggleColumn(column, false)"
-            >
-              <el-icon><CircleClose /></el-icon>
-            </button>
-            <button
-              type="button"
-              class="online-column-dialog__move-up"
-              title="上移一列"
-              :disabled="index === 0"
-              :aria-label="`上移 ${column.label}`"
-              @click="moveColumnUp(column)"
-            >
-              <el-icon><Top /></el-icon>
-            </button>
-            <el-popover
-              v-if="mode === 'columns'"
-              placement="left-end"
-              :width="172"
-              trigger="click"
-            >
-              <template #reference>
-                <button
-                  type="button"
-                  class="online-column-dialog__pin"
-                  :class="{
-                    'is-left': pinnedSide(column.key) === 'left',
-                    'is-right': pinnedSide(column.key) === 'right',
-                  }"
-                  :aria-label="`设置 ${column.label} 固定方式`"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="14"
-                    height="14"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.8"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M9 3h6l-.8 6 3.3 2.4v2.1h-4.2V20L12 21l-1.3-1v-6.5H6.5v-2.1L9.8 9 9 3Z"
-                    />
-                  </svg>
-                  <em v-if="pinnedSide(column.key)">
-                    {{ pinnedSide(column.key) === "left" ? "L" : "R" }}
-                  </em>
-                </button>
-              </template>
-              <div class="online-column-dialog__pin-menu">
-                <button
-                  type="button"
-                  @click="setPinnedSide(column, 'left')"
-                >
-                  固定在左侧
-                </button>
-                <button
-                  type="button"
-                  @click="setPinnedSide(column, 'right')"
-                >
-                  固定在右侧
-                </button>
-                <button
-                  type="button"
-                  :disabled="!pinnedSide(column.key)"
-                  @click="setPinnedSide(column, null)"
-                >
-                  取消固定
-                </button>
-              </div>
-            </el-popover>
-          </div>
-          <el-empty
-            v-if="!filteredSelectedColumns.length"
-            description="暂无已选字段"
-            :image-size="56"
-          />
-        </div>
-      </aside>
-    </div>
-
-    <template #footer>
-      <div class="online-column-dialog__footer">
-        <el-button @click="restoreDefault">
-          恢复默认
-        </el-button>
-        <div>
-          <el-button @click="closeDialog">
-            取消
-          </el-button>
-          <el-button type="primary" @click="save">
-            {{ mode === "export" ? "导出" : "保存并应用" }}
-          </el-button>
-        </div>
+                <el-icon><Delete /></el-icon>
+              </button>
+            </span>
+          </el-option>
+        </el-select>
+        <span class="online-column-dialog__template-note">
+          {{ templateNote }}
+        </span>
       </div>
-    </template>
-  </el-drawer>
+
+      <div
+        v-if="mode === 'export'"
+        class="online-column-dialog__scope"
+      >
+        <span class="online-column-dialog__scope-mark"></span>
+        数据筛选
+        <el-checkbox :model-value="true" disabled>
+          按当前筛选导出{{ totalRows ? `（全部 ${totalRows} 条）` : "" }}
+        </el-checkbox>
+      </div>
+
+      <div class="online-column-dialog__section-title">
+        <span></span>
+        {{ mode === "export" ? "导出字段" : "展示字段" }}
+        <el-button link type="primary" @click="selectAll">
+          全选
+        </el-button>
+      </div>
+
+      <div class="online-column-dialog__split">
+        <section class="online-column-dialog__source">
+          <el-input
+            v-model="searchText"
+            :prefix-icon="Search"
+            placeholder="搜索字段"
+            clearable
+            class="online-column-dialog__search"
+          />
+          <div class="online-column-dialog__groups">
+            <section
+              v-for="group in filteredGroups"
+              :key="group.name"
+              class="online-column-dialog__group"
+            >
+              <h4>
+                <i></i>
+                {{ group.name }}
+              </h4>
+              <div class="online-column-dialog__checkbox-grid">
+                <el-checkbox
+                  v-for="column in group.columns"
+                  :key="column.key"
+                  :model-value="
+                    !draftHiddenKeys.includes(column.key)
+                  "
+                  @change="toggleColumn(column, $event)"
+                >
+                  {{ column.label }}
+                </el-checkbox>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <aside class="online-column-dialog__selected">
+          <div class="online-column-dialog__selected-heading">
+            <strong>已选（{{ selectedColumns.length }}）</strong>
+            <span>
+              {{
+                mode === "columns"
+                  ? `已固定 ${pinnedColumnCount} / ${MAX_PINNED_COLUMNS}`
+                  : "字段顺序"
+              }}
+            </span>
+          </div>
+          <el-input
+            v-if="mode === 'export'"
+            v-model="selectedSearchText"
+            :prefix-icon="Search"
+            placeholder="搜索已选字段"
+            clearable
+            class="online-column-dialog__selected-search"
+          />
+          <div class="online-column-dialog__selected-list">
+            <div
+              v-for="(column, index) in filteredSelectedColumns"
+              :key="column.key"
+              class="online-column-dialog__selected-item"
+              :class="{
+                'is-pinned-left': pinnedSide(column.key) === 'left',
+                'is-pinned-right': pinnedSide(column.key) === 'right',
+              }"
+            >
+              <el-icon class="online-column-dialog__rank">
+                <Rank />
+              </el-icon>
+              <button
+                type="button"
+                class="online-column-dialog__order"
+                title="点击置顶"
+                :aria-label="`将 ${column.label} 移到最前`"
+                @click="moveToTop(column)"
+              >
+                {{ index + 1 }}
+              </button>
+              <span>{{ column.label }}</span>
+              <button
+                type="button"
+                class="online-column-dialog__remove"
+                :aria-label="`移除 ${column.label}`"
+                title="从已选字段中移除"
+                @click="toggleColumn(column, false)"
+              >
+                <el-icon><CircleClose /></el-icon>
+              </button>
+              <button
+                type="button"
+                class="online-column-dialog__move-up"
+                title="上移一列"
+                :disabled="index === 0"
+                :aria-label="`上移 ${column.label}`"
+                @click="moveColumnUp(column)"
+              >
+                <el-icon><Top /></el-icon>
+              </button>
+              <el-popover
+                v-if="mode === 'columns'"
+                placement="left-end"
+                :width="172"
+                trigger="click"
+              >
+                <template #reference>
+                  <button
+                    type="button"
+                    class="online-column-dialog__pin"
+                    :class="{
+                      'is-left': pinnedSide(column.key) === 'left',
+                      'is-right': pinnedSide(column.key) === 'right',
+                    }"
+                    :aria-label="`设置 ${column.label} 固定方式`"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="14"
+                      height="14"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M9 3h6l-.8 6 3.3 2.4v2.1h-4.2V20L12 21l-1.3-1v-6.5H6.5v-2.1L9.8 9 9 3Z"
+                      />
+                    </svg>
+                    <em v-if="pinnedSide(column.key)">
+                      {{ pinnedSide(column.key) === "left" ? "L" : "R" }}
+                    </em>
+                  </button>
+                </template>
+                <div class="online-column-dialog__pin-menu">
+                  <button
+                    type="button"
+                    @click="setPinnedSide(column, 'left')"
+                  >
+                    固定在左侧
+                  </button>
+                  <button
+                    type="button"
+                    @click="setPinnedSide(column, 'right')"
+                  >
+                    固定在右侧
+                  </button>
+                  <button
+                    type="button"
+                    :disabled="!pinnedSide(column.key)"
+                    @click="setPinnedSide(column, null)"
+                  >
+                    取消固定
+                  </button>
+                </div>
+              </el-popover>
+            </div>
+            <el-empty
+              v-if="!filteredSelectedColumns.length"
+              description="暂无已选字段"
+              :image-size="56"
+            />
+          </div>
+        </aside>
+      </div>
+
+      <template #footer>
+        <div class="online-column-dialog__footer">
+          <el-button @click="restoreDefault">
+            恢复默认
+          </el-button>
+          <div>
+            <el-button @click="closeDialog">
+              取消
+            </el-button>
+            <el-button type="primary" @click="save">
+              {{ mode === "export" ? "导出" : "保存并应用" }}
+            </el-button>
+          </div>
+        </div>
+      </template>
+    </el-drawer>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -937,9 +939,7 @@ async function save() {
 
 .online-column-dialog__split {
   display: grid;
-  grid-template-columns:
-    minmax(0, 1fr)
-    clamp(200px, 28%, 250px);
+  grid-template-columns: minmax(0, 52fr) minmax(0, 48fr);
   height: auto;
   min-height: 0;
   flex: 1 1 auto;
@@ -995,7 +995,7 @@ async function save() {
 
 .online-column-dialog__checkbox-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
   gap: 9px 14px;
 }
 
@@ -1261,12 +1261,6 @@ async function save() {
   gap: 8px;
 }
 
-@media (max-width: 900px) {
-  .online-column-dialog {
-    width: min(720px, calc(100vw - 16px)) !important;
-  }
-}
-
 @media (max-width: 820px) {
   .online-column-dialog__split {
     grid-template-columns: 1fr;
@@ -1287,7 +1281,8 @@ async function save() {
 
 <style>
 .online-column-dialog {
-  max-width: 100%;
+  width: 40vw !important;
+  max-width: 40vw;
   height: 100%;
   border-radius: 8px 0 0 8px;
 }
@@ -1326,6 +1321,7 @@ async function save() {
   flex: 0 0 auto;
   min-width: max-content;
   margin-left: 0;
+  padding: 8px 15px;
   white-space: nowrap;
 }
 
