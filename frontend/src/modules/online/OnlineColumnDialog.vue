@@ -15,6 +15,10 @@ import {
   writeOnlineColumnTemplates,
 } from "./online-column-templates"
 import {
+  onlineColumnGroup,
+  onlineColumnGroupRank,
+} from "./online-column-groups"
+import {
   appendOrderKey,
   removeOrderKey,
   toggleAllColumnSelection,
@@ -341,19 +345,23 @@ watch(
     searchText.value = ""
     selectedSearchText.value = ""
     loadUserTemplates()
-    applyColumnConfig({
+    const currentConfig = {
       hiddenKeys: props.hiddenKeys,
       pinnedKeys: props.pinnedKeys,
       rightPinnedKeys: props.rightPinnedKeys,
       columnOrder: props.columnOrder,
-    })
-    selectedTemplateId.value =
-      matchingUserTemplate({
-        hiddenKeys: props.hiddenKeys,
-        pinnedKeys: props.pinnedKeys,
-        rightPinnedKeys: props.rightPinnedKeys,
-        columnOrder: props.columnOrder,
-      })?.id || "default"
+    }
+    const matchedTemplate =
+      props.mode === "columns" && props.templateKey
+        ? matchingUserTemplate(currentConfig)
+        : null
+    if (props.mode === "columns" && props.templateKey && !matchedTemplate) {
+      selectedTemplateId.value = "default"
+      restoreDefault()
+    } else {
+      selectedTemplateId.value = matchedTemplate?.id || "default"
+      applyColumnConfig(currentConfig)
+    }
   },
   { immediate: true },
 )
@@ -382,33 +390,6 @@ const pinnedColumnCount = computed(() => {
   ]).size
 })
 
-function groupOf(column) {
-  const key = String(column.key || "")
-  const label = String(column.label || "")
-  if (
-    /^(id|date_time|import_date|msku|owner_name|department|group_name|store|country|site|product_type|currency)$/.test(
-      key,
-    )
-  ) {
-    return "基础信息"
-  }
-  if (
-    /image|listing|point|attribute|keyword|brand|title|price|category|sample|prompt|图片|关键词|标题|品牌|价格|类目|样本|五点/.test(
-      `${key} ${label}`,
-    )
-  ) {
-    return "商品与内容"
-  }
-  if (
-    /switch|feedback|result|condition|progress|status|confirmed|overall|actions|reset|retest|reupload|upload|开关|反馈|结果|条件|进度|状态|操作/.test(
-      `${key} ${label}`,
-    )
-  ) {
-    return "任务与状态"
-  }
-  return "其他信息"
-}
-
 const filteredGroups = computed(() => {
   const query = searchText.value.trim().toLowerCase()
   const groups = new Map()
@@ -420,14 +401,17 @@ const filteredGroups = computed(() => {
         .includes(query)
     })
     .forEach((column) => {
-      const group = groupOf(column)
+      const group = onlineColumnGroup(column)
       if (!groups.has(group)) groups.set(group, [])
       groups.get(group).push(column)
     })
-  return [...groups.entries()].map(([name, columns]) => ({
-    name,
-    columns,
-  }))
+  return [...groups.entries()]
+    .map(([name, columns]) => ({
+      name,
+      columns,
+      rank: onlineColumnGroupRank(columns[0]),
+    }))
+    .sort((left, right) => left.rank - right.rank)
 })
 
 const filteredSelectedColumns = computed(() => {

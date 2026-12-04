@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest"
+
+import {
+  ONLINE_COLUMN_GROUP_ORDER,
+  onlineColumnGroup,
+  onlineColumnGroupRank,
+} from "./online-column-groups"
+
+describe("online column groups", () => {
+  it("follows the import template merged sections", () => {
+    expect(onlineColumnGroup({ key: "msku", label: "MSKU" })).toBe(
+      "商品基础",
+    )
+    expect(
+      onlineColumnGroup({ key: "data:N", label: "长(cm)" }),
+    ).toBe("物流尺寸")
+    expect(
+      onlineColumnGroup({ key: "data:R", label: "数量" }),
+    ).toBe("产品属性")
+    expect(
+      onlineColumnGroup({
+        key: "listing_point:1",
+        label: "五点1",
+      }),
+    ).toBe("Listing 内容")
+    expect(
+      onlineColumnGroup({ key: "image:1", label: "图片1" }),
+    ).toBe("图片数据")
+    expect(
+      onlineColumnGroup({
+        key: "restock_asin",
+        label: "ASIN",
+      }),
+    ).toBe("发补货测试")
+    expect(
+      onlineColumnGroup({
+        key: "switch:aiListing",
+        label: "AI写Listing-开关",
+      }),
+    ).toBe("流程开关")
+  })
+
+  it("groups fields that cannot match the template by type", () => {
+    expect(
+      onlineColumnGroup({ key: "import_date", label: "导入日期" }),
+    ).toBe("商品基础")
+    expect(
+      onlineColumnGroup({
+        key: "feedback:uploadStore",
+        label: "上传店铺-反馈",
+      }),
+    ).toBe("运行反馈")
+    expect(
+      onlineColumnGroup({ key: "actions", label: "操作" }),
+    ).toBe("操作")
+    expect(
+      onlineColumnGroup({ key: "custom", label: "自定义字段" }),
+    ).toBe("其他信息")
+  })
+
+  it("keeps visible groups in template order", () => {
+    expect(
+      onlineColumnGroupRank({
+        key: "feedback:aiListing",
+        label: "反馈",
+      }),
+    ).toBeLessThan(
+      onlineColumnGroupRank({ key: "actions", label: "操作" }),
+    )
+    expect(ONLINE_COLUMN_GROUP_ORDER[0]).toBe("商品基础")
+    expect(ONLINE_COLUMN_GROUP_ORDER.at(-1)).toBe("其他信息")
+  })
+})

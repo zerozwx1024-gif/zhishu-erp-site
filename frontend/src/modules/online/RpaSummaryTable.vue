@@ -104,6 +104,8 @@ const coreSummaryTasks = RPA_SUMMARY_TASKS.filter(
 );
 
 const rpaSummaryColumnOptions = [
+  { key: "id", label: "ID" },
+  { key: "import_date", label: "导入日期" },
   { key: "msku", label: "MSKU" },
   { key: "owner_name", label: "归属人" },
   { key: "department", label: "部门" },
@@ -111,6 +113,20 @@ const rpaSummaryColumnOptions = [
   { key: "store", label: "店铺" },
   { key: "country", label: "国家" },
   { key: "site", label: "站点" },
+  ...summaryDataColumns.map((column) => ({
+    key: `data:${column.letter}`,
+    label: column.label,
+  })),
+  { key: "listing_title", label: "Listing标题" },
+  ...Array.from({ length: 5 }, (_, index) => ({
+    key: `listing_point:${index + 1}`,
+    label: `五点${index + 1}`,
+  })),
+  { key: "listing_keywords", label: "Listing ST词" },
+  ...Array.from({ length: 9 }, (_, index) => ({
+    key: `image:${index + 1}`,
+    label: `图片${index + 1}`,
+  })),
   ...coreSummaryTasks.map((task) => ({
     key: `switch:${task.key}`,
     label: `${task.label}-开关`,
@@ -130,22 +146,6 @@ const rpaSummaryColumnOptions = [
     key: `feedback:${task.key}`,
     label: `${task.label}-反馈`,
   })),
-  { key: "import_date", label: "导入日期" },
-  { key: "id", label: "ID" },
-  ...summaryDataColumns.map((column) => ({
-    key: `data:${column.letter}`,
-    label: column.label,
-  })),
-  { key: "listing_title", label: "Listing标题" },
-  ...Array.from({ length: 5 }, (_, index) => ({
-    key: `listing_point:${index + 1}`,
-    label: `五点${index + 1}`,
-  })),
-  { key: "listing_keywords", label: "Listing ST词" },
-  ...Array.from({ length: 9 }, (_, index) => ({
-    key: `image:${index + 1}`,
-    label: `图片${index + 1}`,
-  })),
   { key: "restock_asin", label: "ASIN" },
   { key: "restock_fnsku", label: "FNSKU" },
   { key: "restock_storage", label: "仓储类型" },
@@ -153,6 +153,8 @@ const rpaSummaryColumnOptions = [
 ];
 
 const defaultSummaryColumnOrder = [
+  "id",
+  "import_date",
   "msku",
   "owner_name",
   "department",
@@ -160,6 +162,11 @@ const defaultSummaryColumnOrder = [
   "store",
   "country",
   "site",
+  ...summaryDataColumns.map((column) => `data:${column.letter}`),
+  "listing_title",
+  ...Array.from({ length: 5 }, (_, index) => `listing_point:${index + 1}`),
+  "listing_keywords",
+  ...Array.from({ length: 9 }, (_, index) => `image:${index + 1}`),
   ...coreSummaryTasks.map((task) => `switch:${task.key}`),
   "ad_switch",
   ...videoSummaryTasks.map((task) => `switch:${task.key}`),
@@ -167,13 +174,6 @@ const defaultSummaryColumnOrder = [
   ...coreSummaryTasks.map((task) => `feedback:${task.key}`),
   "ad_feedback",
   ...videoSummaryTasks.map((task) => `feedback:${task.key}`),
-  "import_date",
-  "id",
-  ...summaryDataColumns.map((column) => `data:${column.letter}`),
-  "listing_title",
-  ...Array.from({ length: 5 }, (_, index) => `listing_point:${index + 1}`),
-  "listing_keywords",
-  ...Array.from({ length: 9 }, (_, index) => `image:${index + 1}`),
   "restock_asin",
   "restock_fnsku",
   "restock_storage",
@@ -192,7 +192,7 @@ const {
   isVisible: isSummaryColumnVisible,
   fixedPosition: isSummaryColumnFixed,
 } = useOnlineTableColumns("rpa-summary-compact-v2", rpaSummaryColumnOptions, {
-  defaultPinnedKeys: ["msku", "owner_name"],
+  defaultPinnedKeys: ["id", "import_date", "msku", "owner_name"],
   defaultRightPinnedKeys: ["actions"],
   defaultColumnOrder: defaultSummaryColumnOrder,
 });
