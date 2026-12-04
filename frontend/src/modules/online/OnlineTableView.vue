@@ -41,14 +41,22 @@ import {
   refreshTableColumnLayouts,
   syncTableScrollPositions,
 } from "@/shared/ui/tableLayout";
+import OnlineTableAsyncError from "./OnlineTableAsyncError.vue";
 import OnlineTableAsyncLoading from "./OnlineTableAsyncLoading.vue";
 
 function asyncOnlineTable(loader) {
   return defineAsyncComponent({
     loader,
     loadingComponent: OnlineTableAsyncLoading,
+    errorComponent: OnlineTableAsyncError,
     delay: 0,
-    timeout: 30000,
+    onError(error, retry, fail, attempts) {
+      if (attempts <= 2) {
+        window.setTimeout(retry, 600);
+      } else {
+        fail();
+      }
+    },
   });
 }
 
