@@ -44,6 +44,22 @@ function count(value) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+const FEEDBACK_OWNER_METRIC_KEYS = [
+  "aiListingWaiting",
+  "uploadStoreWaiting",
+  "restockTestWaiting",
+  "adWaiting",
+  "uploadVideoWaiting",
+  "productCount",
+  "successCount",
+  "manualCount",
+  "failedCount",
+  "waitingCount",
+  "noFeedbackCount",
+  "waitingOver5dCount",
+  "manualOver3dCount",
+];
+
 export function summarizeFeedbackStatusCounts(counts = {}) {
   return Object.fromEntries(
     RPA_SUMMARY_CHART_STATUSES.map((status) => [
@@ -106,6 +122,46 @@ export function aggregateFeedbackSnapshotRows(rows = []) {
   }
   return Array.from(snapshots.values()).sort((left, right) =>
     left.snapshotHour.localeCompare(right.snapshotHour),
+  );
+}
+
+export function aggregateFeedbackOwnerRows(rows = []) {
+  const owners = new Map();
+  for (const row of rows) {
+    const ownerName = String(row?.ownerName || "").trim() || "未分配";
+    const metrics = Object.fromEntries(
+      FEEDBACK_OWNER_METRIC_KEYS.map((key) => [key, count(row?.[key])]),
+    );
+    const current = owners.get(ownerName);
+    if (!current) {
+      owners.set(ownerName, {
+        id: `owner:${ownerName}`,
+        ownerName,
+        department: row?.department || "",
+        groupName: row?.groupName || "",
+        importDate: row?.importDate || "",
+        capturedAt: row?.capturedAt || "",
+        ...metrics,
+      });
+      continue;
+    }
+
+    for (const key of FEEDBACK_OWNER_METRIC_KEYS) {
+      current[key] += metrics[key];
+    }
+    if (String(row?.importDate || "") >= String(current.importDate || "")) {
+      current.department = row?.department || "";
+      current.groupName = row?.groupName || "";
+      current.importDate = row?.importDate || "";
+    }
+    if (String(row?.capturedAt || "") > current.capturedAt) {
+      current.capturedAt = row.capturedAt;
+    }
+  }
+  return Array.from(owners.values()).sort((left, right) =>
+    left.ownerName.localeCompare(right.ownerName, "zh-CN", {
+      numeric: true,
+    }),
   );
 }
 

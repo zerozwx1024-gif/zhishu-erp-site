@@ -12,6 +12,7 @@ import EChart from "@/shared/components/EChart.vue";
 import { fetchRpaFeedbackHistory } from "./online.api";
 import {
   RPA_SUMMARY_CHART_STATUSES,
+  aggregateFeedbackOwnerRows,
   aggregateFeedbackSnapshotRows,
   formatSnapshotTime,
   percentage,
@@ -157,19 +158,8 @@ const latestScopedRows = computed(() => {
       latest.set(key, row);
     }
   }
-  return Array.from(latest.values())
-    .sort(
-      (left, right) =>
-        String(right.importDate).localeCompare(
-          String(left.importDate),
-        ) ||
-        String(left.ownerName).localeCompare(
-          String(right.ownerName),
-          "zh-CN",
-          { numeric: true },
-        ),
-    )
-    .map((row) => ({
+  return aggregateFeedbackOwnerRows(
+    Array.from(latest.values()).map((row) => ({
       ...row,
       aiListingWaiting: count(
         row.taskWaitingCounts?.aiListing,
@@ -192,7 +182,8 @@ const latestScopedRows = computed(() => {
       noFeedbackCount: count(row.noFeedbackCount),
       waitingOver5dCount: count(row.waitingOver5dCount),
       manualOver3dCount: count(row.manualOver3dCount),
-    }));
+    })),
+  );
 });
 const latestCapturedAt = computed(() => {
   const values = latestScopedRows.value
@@ -298,9 +289,11 @@ function summaryMethod({ columns, data }) {
     (sum, row) => sum + row.productCount,
     0,
   );
-  return columns.map((column, index) => {
-    if (index === 0) return "合计";
-    if (index === 1) return `${data.length} 个范围`;
+  return columns.map((column) => {
+    if (column.property === "ownerName") return "合计";
+    if (column.property === "department") {
+      return `${data.length} 位运营`;
+    }
     const metric = metricColumns.find(
       (item) => item.prop === column.property,
     );
@@ -372,7 +365,7 @@ onMounted(loadHistory);
         <span>RPA FEEDBACK</span>
         <h2>自动化反馈数据</h2>
         <p>
-          每行对应一个“导入日期 + 归属人”
+          每行汇总一个归属人，跨导入日期合并
           <template v-if="latestCapturedAt">
             · 最新快照 {{ latestCapturedAt }}
           </template>
@@ -465,7 +458,7 @@ onMounted(loadHistory);
         <div>
           <h3>筛选结果</h3>
           <p>
-            共 {{ latestScopedRows.length }} 个范围，总数据
+            共 {{ latestScopedRows.length }} 位运营，总数据
             {{ totalProductCount }} 条
           </p>
         </div>
@@ -502,12 +495,6 @@ onMounted(loadHistory);
         scrollbar-always-on
         class="feedback-result-table"
       >
-        <el-table-column
-          prop="importDate"
-          label="导入日期"
-          width="112"
-          fixed="left"
-        />
         <el-table-column
           prop="ownerName"
           label="归属人"

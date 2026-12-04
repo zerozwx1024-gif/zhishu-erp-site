@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  aggregateFeedbackOwnerRows,
   aggregateTaskStatusCounts,
   aggregateFeedbackSnapshotRows,
   buildTaskStatusTotals,
@@ -137,6 +138,60 @@ describe("RPA chart data", () => {
       noFeedbackCount: 3,
       waitingOver5dCount: 3,
       manualOver3dCount: 1,
+    });
+  });
+
+  it("combines the latest date rows for the same owner", () => {
+    const result = aggregateFeedbackOwnerRows([
+      {
+        importDate: "2026-11-15",
+        capturedAt: "2026-11-16 20:01:00",
+        ownerName: "张三",
+        department: "运营一组",
+        groupName: "1.1",
+        aiListingWaiting: 1,
+        productCount: 2,
+        successCount: 1,
+        waitingCount: 1,
+        noFeedbackCount: 1,
+      },
+      {
+        importDate: "2026-11-16",
+        capturedAt: "2026-11-16 20:01:00",
+        ownerName: "张三",
+        department: "运营二组",
+        groupName: "2.1",
+        aiListingWaiting: 2,
+        productCount: 3,
+        successCount: 1,
+        manualCount: 1,
+        failedCount: 1,
+        noFeedbackCount: 1,
+      },
+      {
+        importDate: "2026-11-16",
+        capturedAt: "2026-11-16 20:01:00",
+        ownerName: "李四",
+        department: "运营二组",
+        groupName: "2.1",
+        productCount: 1,
+        successCount: 1,
+      },
+    ]);
+
+    expect(result).toHaveLength(2);
+    expect(result[1]).toMatchObject({
+      id: "owner:张三",
+      ownerName: "张三",
+      department: "运营二组",
+      groupName: "2.1",
+      aiListingWaiting: 3,
+      productCount: 5,
+      successCount: 2,
+      manualCount: 1,
+      failedCount: 1,
+      waitingCount: 1,
+      noFeedbackCount: 2,
     });
   });
 });
