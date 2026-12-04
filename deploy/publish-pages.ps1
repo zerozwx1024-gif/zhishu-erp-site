@@ -21,7 +21,7 @@ Copy-Item -Path (Join-Path $distRoot '*') -Destination $repoRoot -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $distRoot 'index.html') `
   -Destination (Join-Path $repoRoot '404.html') -Force
 
-git -C $repoRoot add -- index.html 404.html assets favicon.svg icons.svg
+git -C $repoRoot add -- index.html 404.html assets favicon.png favicon.svg icons.svg
 $pending = git -C $repoRoot diff --cached --name-only
 if (-not $pending) {
   Write-Host 'No frontend artifact changes to publish.'

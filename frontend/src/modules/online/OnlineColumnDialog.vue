@@ -107,11 +107,12 @@ const selectedUserTemplate = computed(() =>
   ),
 )
 const templateNote = computed(() => {
-  if (props.mode === "export") return "当前导出字段配置"
   if (selectedUserTemplate.value) {
     return `个人模板：${selectedUserTemplate.value.name}`
   }
-  return "系统默认全选模板"
+  return props.mode === "export"
+    ? "系统默认全选导出模板"
+    : "系统默认全选模板"
 })
 
 function allColumnKeys() {
@@ -177,7 +178,7 @@ function defaultTemplateConfig() {
 
 function loadUserTemplates() {
   userTemplates.value =
-    props.mode === "columns" && props.templateKey
+    props.templateKey
       ? readOnlineColumnTemplates(
           templateUserKey.value,
           props.templateKey,
@@ -351,10 +352,9 @@ watch(
       rightPinnedKeys: props.rightPinnedKeys,
       columnOrder: props.columnOrder,
     }
-    const matchedTemplate =
-      props.mode === "columns" && props.templateKey
-        ? matchingUserTemplate(currentConfig)
-        : null
+    const matchedTemplate = props.templateKey
+      ? matchingUserTemplate(currentConfig)
+      : null
     if (props.mode === "columns" && props.templateKey && !matchedTemplate) {
       selectedTemplateId.value = "default"
       restoreDefault()
@@ -586,13 +586,14 @@ async function save() {
 </script>
 
 <template>
-  <el-dialog
+  <el-drawer
     v-model="visible"
     :title="mode === 'export' ? '导出' : '列配置'"
-    width="980px"
+    direction="rtl"
+    size="min(980px, 100%)"
     class="online-column-dialog"
-    align-center
-    append-to-body
+    modal-class="online-column-drawer-modal"
+    :append-to-body="false"
     :close-on-click-modal="false"
   >
     <div class="online-column-dialog__template">
@@ -830,7 +831,7 @@ async function save() {
         </div>
       </div>
     </template>
-  </el-dialog>
+  </el-drawer>
 </template>
 
 <style scoped>
@@ -936,8 +937,9 @@ async function save() {
 .online-column-dialog__split {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 280px;
-  height: min(540px, calc(100vh - 250px));
-  min-height: 360px;
+  height: auto;
+  min-height: 0;
+  flex: 1 1 auto;
   overflow: hidden;
   border: 1px solid #e1e5eb;
   border-radius: 4px;
@@ -1271,26 +1273,41 @@ async function save() {
 
 <style>
 .online-column-dialog {
-  max-width: calc(100vw - 32px);
-  border-radius: 6px;
+  max-width: 100%;
+  height: 100%;
+  border-radius: 8px 0 0 8px;
 }
 
-.online-column-dialog .el-dialog__header {
-  padding: 20px 24px 10px;
+.online-column-dialog .el-drawer__header {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 20px 24px 12px;
+  border-bottom: 1px solid #edf0f3;
 }
 
-.online-column-dialog .el-dialog__title {
+.online-column-dialog .el-drawer__title {
   color: #202936;
   font-size: 19px;
   font-weight: 600;
 }
 
-.online-column-dialog .el-dialog__body {
-  padding: 4px 24px 0;
+.online-column-dialog .el-drawer__body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  padding: 16px 24px 0;
+  overflow: hidden;
 }
 
-.online-column-dialog .el-dialog__footer {
+.online-column-dialog .el-drawer__footer {
+  flex: 0 0 auto;
   padding: 12px 24px 18px;
   border-top: 1px solid #eef1f4;
+}
+
+.online-column-drawer-modal {
+  position: absolute !important;
+  inset: 0;
 }
 </style>

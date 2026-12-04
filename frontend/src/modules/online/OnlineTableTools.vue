@@ -260,6 +260,13 @@ async function exportExcel(hiddenKeys = props.exportHiddenKeys) {
       mode="export"
       :columns="columns"
       :hidden-keys="exportHiddenKeys"
+      :pinned-keys="pinnedKeys"
+      :right-pinned-keys="rightPinnedKeys"
+      :column-order="columnOrder"
+      :default-pinned-keys="defaultPinnedKeys"
+      :default-right-pinned-keys="defaultRightPinnedKeys"
+      :default-column-order="defaultColumnOrder"
+      :template-key="templateKey"
       :total-rows="totalRows"
       @save="saveExportSettings"
     />

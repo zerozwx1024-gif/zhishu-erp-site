@@ -2,13 +2,27 @@ export const ONLINE_COLUMN_GROUP_ORDER = [
   "商品基础",
   "物流尺寸",
   "产品属性",
-  "Listing 内容",
+  "手动 Listing 数据",
+  "样本数据",
+  "手动上传店铺图片",
   "图片数据",
-  "发补货测试",
+  "发补货测试数据",
   "流程开关",
   "运行反馈",
   "操作",
   "其他信息",
+]
+
+const IMPORT_TEMPLATE_DATA_GROUPS = [
+  ["商品基础", "A", "M"],
+  ["物流尺寸", "N", "Q"],
+  ["产品属性", "R", "X"],
+  ["手动 Listing 数据", "Y", "AF"],
+  ["样本数据", "AG", "AU"],
+  ["手动上传店铺图片", "AV", "BE"],
+  ["图片数据", "BF", "BP"],
+  ["发补货测试数据", "BQ", "BT"],
+  ["流程开关", "BU", "CD"],
 ]
 
 const PRODUCT_BASE_KEYS = new Set([
@@ -52,6 +66,10 @@ const RESTOCK_KEYS = new Set([
   "restock_asin",
   "restock_fnsku",
   "restock_storage",
+  "restock_test_asin",
+  "restock_test_fnsku",
+  "restock_test_storage_type",
+  "restock_tested",
 ])
 
 function normalizedKey(column) {
@@ -62,18 +80,63 @@ function normalizedLabel(column) {
   return String(column?.label || "").trim()
 }
 
+function excelColumnIndex(letters) {
+  return String(letters || "")
+    .toUpperCase()
+    .split("")
+    .reduce(
+      (index, letter) =>
+        index * 26 + letter.charCodeAt(0) - "A".charCodeAt(0) + 1,
+      0,
+    )
+}
+
+function importTemplateGroup(dataLetter) {
+  const columnIndex = excelColumnIndex(dataLetter)
+  if (!columnIndex) return ""
+  return (
+    IMPORT_TEMPLATE_DATA_GROUPS.find(
+      ([, start, end]) =>
+        columnIndex >= excelColumnIndex(start) &&
+        columnIndex <= excelColumnIndex(end),
+    )?.[0] || "其他信息"
+  )
+}
+
 export function onlineColumnGroup(column) {
   const key = normalizedKey(column)
   const label = normalizedLabel(column)
   const dataLetter = /^data:([A-Z]+)$/.exec(key)?.[1] || ""
-  if (/^[A-M]+$/.test(dataLetter)) return "商品基础"
-  if (/^[N-Q]+$/.test(dataLetter)) return "物流尺寸"
-  if (/^[R-X]+$/.test(dataLetter)) return "产品属性"
+  if (dataLetter) return importTemplateGroup(dataLetter)
   if (PRODUCT_BASE_KEYS.has(key)) return "商品基础"
   if (LOGISTICS_KEYS.has(key)) return "物流尺寸"
   if (ATTRIBUTE_KEYS.has(key)) return "产品属性"
-  if (RESTOCK_KEYS.has(key)) return "发补货测试"
-  if (key === "ad_switch" || key.startsWith("switch:")) {
+  if (
+    key.startsWith("attribute:") ||
+    /^(quantity|color|capacity|size|product_weight|power|other)$/.test(
+      key,
+    )
+  ) {
+    return "产品属性"
+  }
+  if (
+    key.startsWith("manual_image") ||
+    /手动图片|手动上传店铺/.test(label)
+  ) {
+    return "手动上传店铺图片"
+  }
+  if (
+    key.startsWith("sample_") ||
+    /样本/.test(`${key} ${label}`)
+  ) {
+    return "样本数据"
+  }
+  if (RESTOCK_KEYS.has(key)) return "发补货测试数据"
+  if (
+    key === "ad_switch" ||
+    key.endsWith("_switch") ||
+    key.startsWith("switch:")
+  ) {
     return "流程开关"
   }
   if (
@@ -94,14 +157,20 @@ export function onlineColumnGroup(column) {
   ) {
     return "操作"
   }
-  if (key.startsWith("image:") || /image|图片/.test(`${key} ${label}`)) {
+  if (
+    key.startsWith("image:") ||
+    /image|图片/.test(`${key} ${label}`)
+  ) {
     return "图片数据"
   }
   if (
     key.startsWith("listing_") ||
+    key.startsWith("manual_listing") ||
+    key.startsWith("bullet:") ||
+    key === "ai_listing" ||
     /listing|标题|五点|关键词|卖点|描述/.test(`${key} ${label}`)
   ) {
-    return "Listing 内容"
+    return "手动 Listing 数据"
   }
   return "其他信息"
 }

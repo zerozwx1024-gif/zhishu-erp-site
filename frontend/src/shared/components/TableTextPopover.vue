@@ -21,7 +21,7 @@ let openTimer = null;
 let closeTimer = null;
 let scanFrame = 0;
 let scrollingUntil = 0;
-const tableLayoutSignatures = new WeakMap();
+let tableMutationObserver = null;
 
 function clearOpenTimer() {
   if (!openTimer) return;
@@ -88,7 +88,6 @@ function handleMouseOver(event) {
   if (!cell) return;
   if (cell === activeCell || cell === pendingCell) return;
   if (performance.now() < scrollingUntil) return;
-  applyStructuredCellClass(cell);
   if (cell.querySelector("[data-rich-preview]")) return;
   handleCellEnter(cell);
 }
@@ -138,27 +137,9 @@ function handleTableLayoutRefresh() {
   scheduleStructuredCellScan();
 }
 
-function tableLayoutSignature(table) {
-  const rows = table.querySelectorAll(
-    ".el-table__body-wrapper tr.el-table__row",
-  );
-  if (!rows.length) return "empty";
-  const first = rows[0];
-  const last = rows[rows.length - 1];
-  return [
-    rows.length,
-    first.dataset.rowKey || "",
-    last.dataset.rowKey || "",
-    first.cells.length,
-  ].join(":");
-}
-
 function scanStructuredCells() {
   const tables = document.querySelectorAll(".el-table");
   tables.forEach((table) => {
-    const signature = tableLayoutSignature(table);
-    if (tableLayoutSignatures.get(table) === signature) return;
-    tableLayoutSignatures.set(table, signature);
     table
       .querySelectorAll("td.el-table__cell")
       .forEach((cell) => applyStructuredCellClass(cell));
@@ -187,12 +168,29 @@ onMounted(() => {
     TABLE_LAYOUT_REFRESH_EVENT,
     handleTableLayoutRefresh,
   );
+  tableMutationObserver = new MutationObserver((mutations) => {
+    const hasTableMutation = mutations.some((mutation) =>
+      Array.from(mutation.addedNodes).some(
+        (node) =>
+          node instanceof Element &&
+          (node.matches(".el-table, .el-table *") ||
+            Boolean(node.querySelector(".el-table"))),
+      ),
+    );
+    if (hasTableMutation) scheduleStructuredCellScan();
+  });
+  tableMutationObserver.observe(document.body, {
+    childList: true,
+    subtree: true,
+  });
   scheduleStructuredCellScan();
 });
 
 onBeforeUnmount(() => {
   closePopover();
   if (scanFrame) window.cancelAnimationFrame(scanFrame);
+  tableMutationObserver?.disconnect();
+  tableMutationObserver = null;
   document.removeEventListener("mouseover", handleMouseOver, true);
   document.removeEventListener("mouseout", handleMouseOut, true);
   document.removeEventListener("scroll", handleScroll, true);

@@ -38,6 +38,16 @@ const activeMenuIndex = computed(() => {
   }
   return `/online/${route.meta.onlineTableKey}/${route.meta.onlineSheetKey}`;
 });
+const routeRailKey = computed(() => {
+  if (route.path.startsWith("/organization")) return "organization";
+  if (route.path.startsWith("/online")) return "online";
+  if (route.path.startsWith("/system")) return "system";
+  if (route.path === "/dashboard") return "dashboard";
+  return "";
+});
+const activeRailKey = computed(
+  () => activeDrawer.value || routeRailKey.value,
+);
 const hasOrganizationMenu = computed(() =>
   auth.canAccessOrganizationManagement &&
   [
@@ -155,7 +165,7 @@ onMounted(() => {
 
 <template>
   <el-container class="app-shell">
-    <el-aside class="app-sidebar" width="72px">
+    <el-aside class="app-sidebar" width="32px">
       <div class="brand">
         <img
           class="brand-mark"
@@ -174,9 +184,7 @@ onMounted(() => {
           type="button"
           class="sidebar-rail__button"
           :class="{
-            'is-active':
-              activeDrawer === 'organization' ||
-              route.path.startsWith('/organization'),
+            'is-active': activeRailKey === 'organization',
           }"
           title="组织管理"
           aria-label="组织管理"
@@ -189,9 +197,7 @@ onMounted(() => {
           type="button"
           class="sidebar-rail__button"
           :class="{
-            'is-active':
-              activeDrawer === 'online' ||
-              route.path.startsWith('/online'),
+            'is-active': activeRailKey === 'online',
           }"
           title="在线表"
           aria-label="在线表"
@@ -204,9 +210,7 @@ onMounted(() => {
           type="button"
           class="sidebar-rail__button"
           :class="{
-            'is-active':
-              activeDrawer === 'system' ||
-              route.path.startsWith('/system'),
+            'is-active': activeRailKey === 'system',
           }"
           title="系统配置"
           aria-label="系统配置"
@@ -217,7 +221,7 @@ onMounted(() => {
         <button
           type="button"
           class="sidebar-rail__button"
-          :class="{ 'is-active': route.path === '/dashboard' }"
+          :class="{ 'is-active': activeRailKey === 'dashboard' }"
           title="环境概览"
           aria-label="环境概览"
           @click="toggleRailDrawer('dashboard')"
@@ -384,21 +388,34 @@ onMounted(() => {
   z-index: 110;
 }
 
+.app-sidebar .brand {
+  height: 42px;
+  padding: 4px;
+}
+
+.app-sidebar .brand-mark {
+  width: 100%;
+  max-width: 28px;
+  height: 100%;
+  max-height: 28px;
+  flex: 0 1 28px;
+}
+
 .sidebar-rail {
   display: flex;
   flex: 1;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 8px 0;
+  gap: 4px;
+  padding: 6px 0;
   overflow-y: auto;
 }
 
 .sidebar-rail__button {
   display: inline-flex;
-  width: 46px;
-  height: 42px;
-  flex: 0 0 42px;
+  width: 26px;
+  height: 30px;
+  flex: 0 0 30px;
   align-items: center;
   justify-content: center;
   padding: 0;
@@ -423,7 +440,7 @@ onMounted(() => {
 }
 
 .sidebar-rail__button .el-icon {
-  font-size: 19px;
+  font-size: 15px;
 }
 
 .nav-drawer-scrim {

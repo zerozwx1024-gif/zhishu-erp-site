@@ -44,7 +44,7 @@
   --erp-control-height: 32px;
   --erp-control-height-sm: 28px;
   --erp-control-height-lg: 40px;
-  --erp-sidebar-width: 72px;
+  --erp-sidebar-width: 32px;
   --erp-tab-height: 40px;
   --el-color-primary: var(--erp-color-primary);
   --el-color-success: var(--erp-color-success);
@@ -329,6 +329,7 @@ select {
 }
 
 .app-main {
+  position: relative;
   flex: 1;
   min-height: 0;
   padding: var(--erp-space-3);
@@ -629,7 +630,7 @@ select {
 
 @media (max-width: 760px) {
   .app-sidebar {
-    width: 72px !important;
+    width: 32px !important;
   }
 
   .brand {

@@ -22,7 +22,19 @@ describe("online column groups", () => {
         key: "listing_point:1",
         label: "五点1",
       }),
-    ).toBe("Listing 内容")
+    ).toBe("手动 Listing 数据")
+    expect(
+      onlineColumnGroup({
+        key: "data:AG",
+        label: "样本 ASIN 1",
+      }),
+    ).toBe("样本数据")
+    expect(
+      onlineColumnGroup({
+        key: "data:AV",
+        label: "手动上传图片 1",
+      }),
+    ).toBe("手动上传店铺图片")
     expect(
       onlineColumnGroup({ key: "image:1", label: "图片1" }),
     ).toBe("图片数据")
@@ -31,7 +43,7 @@ describe("online column groups", () => {
         key: "restock_asin",
         label: "ASIN",
       }),
-    ).toBe("发补货测试")
+    ).toBe("发补货测试数据")
     expect(
       onlineColumnGroup({
         key: "switch:aiListing",
