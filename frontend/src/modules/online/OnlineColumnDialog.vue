@@ -1,6 +1,7 @@
 <script setup>
 import {
   CircleClose,
+  Delete,
   Rank,
   Search,
   Top,
@@ -305,6 +306,34 @@ function updateSelectedTemplate() {
   return true
 }
 
+async function deleteTemplate(template) {
+  try {
+    await ElMessageBox.confirm(
+      `确定删除模板“${template.name}”？删除后不可恢复。`,
+      "删除列配置模板",
+      {
+        confirmButtonText: "删除",
+        cancelButtonText: "取消",
+        type: "warning",
+      },
+    )
+  } catch (error) {
+    if (error === "cancel" || error === "close") return
+    ElMessage.error(error?.message || "删除模板失败")
+    return
+  }
+
+  const wasSelected = selectedTemplateId.value === template.id
+  saveUserTemplates(
+    userTemplates.value.filter((item) => item.id !== template.id),
+  )
+  if (wasSelected) {
+    selectedTemplateId.value = "default"
+    restoreDefault()
+  }
+  ElMessage.success(`模板“${template.name}”已删除`)
+}
+
 watch(
   () => props.modelValue,
   (isVisible) => {
@@ -595,7 +624,24 @@ async function save() {
           :key="template.id"
           :label="template.name"
           :value="template.id"
-        />
+          class="online-column-dialog__template-option"
+        >
+          <span class="online-column-dialog__template-option-content">
+            <span class="online-column-dialog__template-option-name">
+              {{ template.name }}
+            </span>
+            <button
+              type="button"
+              class="online-column-dialog__delete-template"
+              :aria-label="`删除模板 ${template.name}`"
+              :title="`删除模板 ${template.name}`"
+              @mousedown.stop.prevent
+              @click.stop.prevent="deleteTemplate(template)"
+            >
+              <el-icon><Delete /></el-icon>
+            </button>
+          </span>
+        </el-option>
       </el-select>
       <span class="online-column-dialog__template-note">
         {{ templateNote }}
@@ -813,6 +859,52 @@ async function save() {
 
 .online-column-dialog__template-select {
   width: 190px;
+}
+
+.online-column-dialog__template-select
+  :deep(.online-column-dialog__template-option) {
+  padding-right: 7px;
+}
+
+.online-column-dialog__template-option-content {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.online-column-dialog__template-option-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.online-column-dialog__delete-template {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #98a2b3;
+  cursor: pointer;
+}
+
+.online-column-dialog__delete-template:hover {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.online-column-dialog__delete-template:focus-visible {
+  outline: 2px solid rgba(220, 38, 38, 0.28);
+  outline-offset: 1px;
 }
 
 .online-column-dialog__template-note {
