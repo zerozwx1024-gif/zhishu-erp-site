@@ -360,7 +360,9 @@ onMounted(() => {
         aria-label="关闭导航抽屉"
         @click="closeDrawer"
       ></button>
-      <AppTabBar />
+      <AppTabBar
+        :class="{ 'is-obscured': Boolean(activeDrawer) }"
+      />
 
       <el-main class="app-main">
         <router-view v-slot="{ Component, route: viewRoute }">
@@ -439,10 +441,15 @@ onMounted(() => {
   position: relative;
 }
 
+.workspace :deep(.tab-bar.is-obscured) {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .nav-drawer {
   position: fixed;
   z-index: 90;
-  top: var(--erp-tab-height);
+  top: 0;
   bottom: 0;
   left: var(--erp-sidebar-width);
   display: flex;
