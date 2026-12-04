@@ -1,6 +1,7 @@
 <script setup>
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
+  ArrowDown,
   CircleCheckFilled,
   CircleCloseFilled,
   Clock,
@@ -91,10 +92,18 @@ const props = defineProps({
 const summaryDataColumns = RPA_IMPORT_DATA_COLUMNS.filter(
   (column) => !["A", "B", "C", "D", "E", "F", "G"].includes(column.letter),
 );
+const adSummaryTasks = RPA_SUMMARY_TASKS.filter(
+  (task) => task.kind === "adOpen",
+);
+const videoSummaryTasks = RPA_SUMMARY_TASKS.filter(
+  (task) => task.kind === "uploadVideo",
+);
+const coreSummaryTasks = RPA_SUMMARY_TASKS.filter(
+  (task) =>
+    task.kind !== "adOpen" && task.kind !== "uploadVideo",
+);
 
 const rpaSummaryColumnOptions = [
-  { key: "id", label: "ID" },
-  { key: "import_date", label: "导入日期" },
   { key: "msku", label: "MSKU" },
   { key: "owner_name", label: "归属人" },
   { key: "department", label: "部门" },
@@ -102,6 +111,27 @@ const rpaSummaryColumnOptions = [
   { key: "store", label: "店铺" },
   { key: "country", label: "国家" },
   { key: "site", label: "站点" },
+  ...coreSummaryTasks.map((task) => ({
+    key: `switch:${task.key}`,
+    label: `${task.label}-开关`,
+  })),
+  { key: "ad_switch", label: "广告总开关" },
+  ...videoSummaryTasks.map((task) => ({
+    key: `switch:${task.key}`,
+    label: `${task.label}-开关`,
+  })),
+  { key: "overall_feedback", label: "综合反馈" },
+  ...coreSummaryTasks.map((task) => ({
+    key: `feedback:${task.key}`,
+    label: `${task.label}-反馈`,
+  })),
+  { key: "ad_feedback", label: "广告反馈" },
+  ...videoSummaryTasks.map((task) => ({
+    key: `feedback:${task.key}`,
+    label: `${task.label}-反馈`,
+  })),
+  { key: "import_date", label: "导入日期" },
+  { key: "id", label: "ID" },
   ...summaryDataColumns.map((column) => ({
     key: `data:${column.letter}`,
     label: column.label,
@@ -119,12 +149,35 @@ const rpaSummaryColumnOptions = [
   { key: "restock_asin", label: "ASIN" },
   { key: "restock_fnsku", label: "FNSKU" },
   { key: "restock_storage", label: "仓储类型" },
-  ...RPA_SUMMARY_TASKS.flatMap((task) => [
-    { key: `switch:${task.key}`, label: `${task.label}-开关` },
-    { key: `feedback:${task.key}`, label: `${task.label}-反馈` },
-  ]),
-  { key: "overall_feedback", label: "综合反馈" },
   { key: "actions", label: "操作" },
+];
+
+const defaultSummaryColumnOrder = [
+  "msku",
+  "owner_name",
+  "department",
+  "group_name",
+  "store",
+  "country",
+  "site",
+  ...coreSummaryTasks.map((task) => `switch:${task.key}`),
+  "ad_switch",
+  ...videoSummaryTasks.map((task) => `switch:${task.key}`),
+  "overall_feedback",
+  ...coreSummaryTasks.map((task) => `feedback:${task.key}`),
+  "ad_feedback",
+  ...videoSummaryTasks.map((task) => `feedback:${task.key}`),
+  "import_date",
+  "id",
+  ...summaryDataColumns.map((column) => `data:${column.letter}`),
+  "listing_title",
+  ...Array.from({ length: 5 }, (_, index) => `listing_point:${index + 1}`),
+  "listing_keywords",
+  ...Array.from({ length: 9 }, (_, index) => `image:${index + 1}`),
+  "restock_asin",
+  "restock_fnsku",
+  "restock_storage",
+  "actions",
 ];
 
 const {
@@ -138,8 +191,10 @@ const {
   defaultColumnOrder: summaryDefaultColumnOrder,
   isVisible: isSummaryColumnVisible,
   fixedPosition: isSummaryColumnFixed,
-} = useOnlineTableColumns("rpa-summary", rpaSummaryColumnOptions, {
-  defaultPinnedKeys: ["id", "import_date", "msku", "owner_name"],
+} = useOnlineTableColumns("rpa-summary-compact-v2", rpaSummaryColumnOptions, {
+  defaultPinnedKeys: ["msku", "owner_name"],
+  defaultRightPinnedKeys: ["actions"],
+  defaultColumnOrder: defaultSummaryColumnOrder,
 });
 
 const visibleSummaryDataColumns = computed(() =>
@@ -161,15 +216,30 @@ const visibleSummaryImageIndexes = computed(() =>
 );
 
 const visibleSummarySwitchTasks = computed(() =>
-  RPA_SUMMARY_TASKS.filter((task) =>
+  coreSummaryTasks.filter((task) =>
     isSummaryColumnVisible(`switch:${task.key}`),
   ),
 );
 
 const visibleSummaryFeedbackTasks = computed(() =>
-  RPA_SUMMARY_TASKS.filter((task) =>
+  coreSummaryTasks.filter((task) =>
     isSummaryColumnVisible(`feedback:${task.key}`),
   ),
+);
+
+const visibleSummaryVideoTasks = computed(() =>
+  videoSummaryTasks.filter(
+    (task) =>
+      isSummaryColumnVisible(`switch:${task.key}`) ||
+      isSummaryColumnVisible(`feedback:${task.key}`),
+  ),
+);
+
+const adSwitchVisible = computed(() =>
+  isSummaryColumnVisible("ad_switch"),
+);
+const adFeedbackVisible = computed(() =>
+  isSummaryColumnVisible("ad_feedback"),
 );
 
 function summaryListingPoints(row) {
@@ -215,6 +285,12 @@ function rpaSummaryExportValue(row, column) {
       (item) => `feedback:${item.key}` === column.key,
     );
     return task ? row.feedbackValues?.[task.key] || "" : "";
+  }
+  if (column.key === "ad_switch") {
+    return adSwitchSummary(row);
+  }
+  if (column.key === "ad_feedback") {
+    return row.adOverallFeedback || "未开启";
   }
   return {
     import_date: formatDateOnly(row.date_time),
@@ -380,6 +456,29 @@ function taskSwitchDisabled(task) {
   return !auth.hasPermission("online.update");
 }
 
+function adEnabledCount(row) {
+  return adSummaryTasks.filter(
+    (task) => taskSwitchValue(row, task) === "开",
+  ).length;
+}
+
+function adMasterOn(row) {
+  return adEnabledCount(row) > 0;
+}
+
+function adSwitchSummary(row) {
+  return adMasterOn(row)
+    ? `开 ${adEnabledCount(row)}/${adSummaryTasks.length}`
+    : "关";
+}
+
+function adFeedbackLabel(row, task) {
+  return (
+    row.feedbackValues?.[task.key] ||
+    (taskSwitchValue(row, task) === "开" ? "等待运行" : "未开启")
+  );
+}
+
 function listingPoints(listing) {
   const points = Array.isArray(listing.bullets)
     ? listing.bullets
@@ -479,6 +578,18 @@ function buildSummaryRow(row, nowValue = now.value) {
   const listing = rpaSummaryListing(row);
   const overallFeedback =
     rpaSummaryOverallFeedback(feedbackValues);
+  const adFeedbackValues = Object.fromEntries(
+    adSummaryTasks.map((task) => [
+      task.key,
+      feedbackValues[task.key],
+    ]),
+  );
+  const enabledAdTasks = adSummaryTasks.filter(
+    (task) => effectiveRow[task.switchField] === "开",
+  );
+  const adOverallFeedback = enabledAdTasks.length
+    ? rpaSummaryOverallFeedback(adFeedbackValues, enabledAdTasks)
+    : "未开启";
   return {
     ...row,
     importDate: formatDateOnly(row.date_time),
@@ -489,6 +600,7 @@ function buildSummaryRow(row, nowValue = now.value) {
     feedbacks,
     feedbackValues,
     overallFeedback,
+    adOverallFeedback,
   };
 }
 
@@ -836,51 +948,37 @@ onBeforeUnmount(() => {
       row-key="id"
       height="100%"
       border
+      size="small"
       scrollbar-always-on
       class="rpa-summary-table"
       empty-text="暂无总表数据"
     >
       <el-table-column
-        v-if="isSummaryColumnVisible('id')"
-        prop="id"
-        label="ID"
-        width="72"
-        align="center"
-        :fixed="isSummaryColumnFixed('id')"
-      />
-      <el-table-column
-        v-if="isSummaryColumnVisible('import_date')"
-        prop="importDate"
-        label="导入日期"
-        width="110"
-        :fixed="isSummaryColumnFixed('import_date')"
-      />
-      <el-table-column
         v-if="isSummaryColumnVisible('msku')"
         prop="msku"
         label="MSKU"
-        width="180"
+        width="148"
         :fixed="isSummaryColumnFixed('msku')"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('owner_name')"
         prop="owner_name"
         label="归属人"
-        width="100"
+        width="84"
         :fixed="isSummaryColumnFixed('owner_name')"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('department')"
         prop="department"
         label="部门"
-        width="130"
+        width="100"
         :fixed="isSummaryColumnFixed('department')"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('group_name')"
         prop="group_name"
         label="组名"
-        width="76"
+        width="62"
         align="center"
         :fixed="isSummaryColumnFixed('group_name')"
       />
@@ -888,115 +986,32 @@ onBeforeUnmount(() => {
         v-if="isSummaryColumnVisible('store')"
         prop="store"
         label="店铺"
-        width="130"
+        width="100"
         :fixed="isSummaryColumnFixed('store')"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('country')"
         prop="country"
         label="国家"
-        width="84"
+        width="64"
+        align="center"
         :fixed="isSummaryColumnFixed('country')"
       />
       <el-table-column
         v-if="isSummaryColumnVisible('site')"
         prop="site"
         label="站点"
-        width="80"
+        width="64"
         align="center"
         :fixed="isSummaryColumnFixed('site')"
       />
       <el-table-column
-        v-for="column in visibleSummaryDataColumns"
-        :key="column.letter"
-        :label="column.label"
-        :width="
-          ['I', 'J', 'K', 'L'].includes(column.letter) ? 180 : 120
-        "
-        :fixed="
-          isSummaryColumnFixed(`data:${column.letter}`)
-        "
-      >
-        <template #default="{ row }">
-          {{ uploadedValue(row, column) }}
-        </template>
-      </el-table-column>
-
-      <el-table-column
-        v-if="isSummaryColumnVisible('listing_title')"
-        prop="listingTitle"
-        label="Listing标题"
-        width="360"
-        :fixed="isSummaryColumnFixed('listing_title')"
-      />
-
-      <el-table-column
-        v-for="index in visibleSummaryListingPointIndexes"
-        :key="`point-${index}`"
-        :label="`五点${index}`"
-        width="320"
-        :fixed="
-          isSummaryColumnFixed(`listing_point:${index}`)
-        "
-      >
-        <template #default="{ row }">
-          {{ listingPoint(row, index - 1) }}
-        </template>
-      </el-table-column>
-
-      <el-table-column
-        v-if="isSummaryColumnVisible('listing_keywords')"
-        prop="listingKeywords"
-        label="Listing ST词"
-        width="320"
-        :fixed="isSummaryColumnFixed('listing_keywords')"
-      />
-
-      <el-table-column
-        v-for="index in visibleSummaryImageIndexes"
-        :key="`image-${index}`"
-        :label="`图片${index}`"
-        width="320"
-        :fixed="
-          isSummaryColumnFixed(`image:${index}`)
-        "
-      >
-        <template #default="{ row }">
-          {{ imageLink(row, index - 1) }}
-        </template>
-      </el-table-column>
-
-      <el-table-column
-        v-if="isSummaryColumnVisible('restock_asin')"
-        prop="restock_test_asin"
-        label="ASIN"
-        width="130"
-        :fixed="isSummaryColumnFixed('restock_asin')"
-      />
-      <el-table-column
-        v-if="isSummaryColumnVisible('restock_fnsku')"
-        prop="restock_test_fnsku"
-        label="FNSKU"
-        width="150"
-        :fixed="isSummaryColumnFixed('restock_fnsku')"
-      />
-      <el-table-column
-        v-if="isSummaryColumnVisible('restock_storage')"
-        prop="restock_test_storage_type"
-        label="仓储类型"
-        width="130"
-        :fixed="isSummaryColumnFixed('restock_storage')"
-      />
-
-      <el-table-column
         v-for="task in visibleSummarySwitchTasks"
         :key="`switch-${task.key}`"
         :label="`${task.label}-开关`"
-        width="180"
+        width="96"
         align="center"
-        :fixed="
-          isSummaryColumnFixed(`switch:${task.key}`)
-        "
+        :fixed="isSummaryColumnFixed(`switch:${task.key}`)"
       >
         <template #default="{ row }">
           <el-switch
@@ -1012,30 +1027,85 @@ onBeforeUnmount(() => {
       </el-table-column>
 
       <el-table-column
-        v-for="task in visibleSummaryFeedbackTasks"
-        :key="`feedback-${task.key}`"
-        :label="`${task.label}-反馈`"
-        width="130"
+        v-if="adSwitchVisible"
+        label="广告总开关"
+        width="108"
         align="center"
-        :fixed="
-          isSummaryColumnFixed(`feedback:${task.key}`)
-        "
+        :fixed="isSummaryColumnFixed('ad_switch')"
       >
         <template #default="{ row }">
-          <span
-            class="rpa-feedback-value"
-            :class="feedbackClass(row.feedbackValues[task.key])"
+          <el-popover
+            placement="bottom"
+            :width="360"
+            trigger="click"
+            popper-class="rpa-ad-popover"
           >
-            <el-icon
-              v-if="feedbackIcon(row.feedbackValues[task.key])"
-              class="rpa-feedback-icon"
-            >
-              <component
-                :is="feedbackIcon(row.feedbackValues[task.key])"
-              />
-            </el-icon>
-            {{ row.feedbackValues[task.key] }}
-          </span>
+            <template #reference>
+              <button
+                type="button"
+                class="rpa-ad-master-trigger"
+                :class="{ 'is-on': adMasterOn(row) }"
+                @click.stop
+              >
+                <span class="rpa-ad-master-track">
+                  <span class="rpa-ad-master-thumb"></span>
+                </span>
+                <span>{{ adSwitchSummary(row) }}</span>
+                <el-icon><ArrowDown /></el-icon>
+              </button>
+            </template>
+            <div class="rpa-ad-popover-panel" @click.stop>
+              <header>
+                <div>
+                  <strong>广告类型开关</strong>
+                  <span>
+                    {{ adEnabledCount(row) }} /
+                    {{ adSummaryTasks.length }} 项已开启
+                  </span>
+                </div>
+                <small>任意一项开启后，总开关显示为开</small>
+              </header>
+              <label
+                v-for="task in adSummaryTasks"
+                :key="`ad-switch-${task.key}`"
+                class="rpa-ad-switch-row"
+              >
+                <span>{{ task.label }}</span>
+                <el-switch
+                  :model-value="taskSwitchValue(row, task) === '开'"
+                  :loading="Boolean(switchLoading[switchKey(row, task)])"
+                  :disabled="taskSwitchDisabled(task)"
+                  size="small"
+                  style="--el-switch-on-color: #3f9c5a"
+                  :before-change="() => beforeTaskSwitchChange(row, task)"
+                  @change="(value) => changeTaskSwitch(row, task, value)"
+                />
+              </label>
+            </div>
+          </el-popover>
+        </template>
+      </el-table-column>
+
+      <el-table-column
+        v-for="task in visibleSummaryVideoTasks.filter(
+          (item) => isSummaryColumnVisible(`switch:${item.key}`),
+        )"
+        :key="`switch-${task.key}`"
+        :label="`${task.label}-开关`"
+        width="96"
+        align="center"
+        :fixed="isSummaryColumnFixed(`switch:${task.key}`)"
+      >
+        <template #default="{ row }">
+          <el-switch
+            :model-value="taskSwitchValue(row, task) === '开'"
+            :loading="Boolean(switchLoading[switchKey(row, task)])"
+            :disabled="taskSwitchDisabled(task)"
+            size="small"
+            style="--el-switch-on-color: #3f9c5a"
+            :before-change="() => beforeTaskSwitchChange(row, task)"
+            @change="(value) => changeTaskSwitch(row, task, value)"
+          />
         </template>
       </el-table-column>
 
@@ -1043,9 +1113,9 @@ onBeforeUnmount(() => {
         v-if="isSummaryColumnVisible('overall_feedback')"
         prop="overallFeedback"
         label="综合反馈"
-        width="150"
+        width="130"
         align="center"
-        fixed="right"
+        :fixed="isSummaryColumnFixed('overall_feedback')"
       >
         <template #default="{ row }">
           <span
@@ -1066,9 +1136,229 @@ onBeforeUnmount(() => {
       </el-table-column>
 
       <el-table-column
+        v-for="task in visibleSummaryFeedbackTasks"
+        :key="`feedback-${task.key}`"
+        :label="`${task.label}-反馈`"
+        width="108"
+        align="center"
+        :fixed="isSummaryColumnFixed(`feedback:${task.key}`)"
+      >
+        <template #default="{ row }">
+          <span
+            class="rpa-feedback-value"
+            :class="feedbackClass(row.feedbackValues[task.key])"
+          >
+            <el-icon
+              v-if="feedbackIcon(row.feedbackValues[task.key])"
+              class="rpa-feedback-icon"
+            >
+              <component
+                :is="feedbackIcon(row.feedbackValues[task.key])"
+              />
+            </el-icon>
+            {{ row.feedbackValues[task.key] }}
+          </span>
+        </template>
+      </el-table-column>
+
+      <el-table-column
+        v-if="adFeedbackVisible"
+        label="广告反馈"
+        width="118"
+        align="center"
+        :fixed="isSummaryColumnFixed('ad_feedback')"
+      >
+        <template #default="{ row }">
+          <el-popover
+            placement="bottom"
+            :width="360"
+            trigger="click"
+            popper-class="rpa-ad-popover"
+          >
+            <template #reference>
+              <button
+                type="button"
+                class="rpa-grouped-feedback-trigger"
+                :class="
+                  row.adOverallFeedback === '未开启'
+                    ? 'is-disabled'
+                    : overallFeedbackClass(row.adOverallFeedback)
+                "
+                @click.stop
+              >
+                <el-icon
+                  v-if="overallFeedbackIcon(row.adOverallFeedback)"
+                  class="rpa-feedback-icon"
+                >
+                  <component
+                    :is="overallFeedbackIcon(row.adOverallFeedback)"
+                  />
+                </el-icon>
+                <span>{{ row.adOverallFeedback }}</span>
+                <el-icon class="rpa-grouped-feedback-arrow">
+                  <ArrowDown />
+                </el-icon>
+              </button>
+            </template>
+            <div class="rpa-ad-popover-panel feedback" @click.stop>
+              <header>
+                <div>
+                  <strong>广告运行结果</strong>
+                  <span>{{ row.adOverallFeedback }}</span>
+                </div>
+                <small>各广告类型的具体反馈</small>
+              </header>
+              <div
+                v-for="task in adSummaryTasks"
+                :key="`ad-feedback-${task.key}`"
+                class="rpa-ad-feedback-row"
+              >
+                <span>{{ task.label }}</span>
+                <span
+                  class="rpa-feedback-value"
+                  :class="
+                    adFeedbackLabel(row, task) === '未开启'
+                      ? 'is-disabled'
+                      : feedbackClass(adFeedbackLabel(row, task))
+                  "
+                >
+                  {{ adFeedbackLabel(row, task) }}
+                </span>
+              </div>
+            </div>
+          </el-popover>
+        </template>
+      </el-table-column>
+
+      <el-table-column
+        v-for="task in visibleSummaryVideoTasks.filter(
+          (item) => isSummaryColumnVisible(`feedback:${item.key}`),
+        )"
+        :key="`feedback-${task.key}`"
+        :label="`${task.label}-反馈`"
+        width="108"
+        align="center"
+        :fixed="isSummaryColumnFixed(`feedback:${task.key}`)"
+      >
+        <template #default="{ row }">
+          <span
+            class="rpa-feedback-value"
+            :class="feedbackClass(row.feedbackValues[task.key])"
+          >
+            <el-icon
+              v-if="feedbackIcon(row.feedbackValues[task.key])"
+              class="rpa-feedback-icon"
+            >
+              <component
+                :is="feedbackIcon(row.feedbackValues[task.key])"
+              />
+            </el-icon>
+            {{ row.feedbackValues[task.key] }}
+          </span>
+        </template>
+      </el-table-column>
+
+      <el-table-column
+        v-if="isSummaryColumnVisible('import_date')"
+        prop="importDate"
+        label="导入日期"
+        width="92"
+        :fixed="isSummaryColumnFixed('import_date')"
+      />
+      <el-table-column
+        v-if="isSummaryColumnVisible('id')"
+        prop="id"
+        label="ID"
+        width="54"
+        align="center"
+        :fixed="isSummaryColumnFixed('id')"
+      />
+      <el-table-column
+        v-for="column in visibleSummaryDataColumns"
+        :key="column.letter"
+        :label="column.label"
+        :width="
+          ['I', 'J', 'K', 'L'].includes(column.letter) ? 128 : 96
+        "
+        :fixed="
+          isSummaryColumnFixed(`data:${column.letter}`)
+        "
+      >
+        <template #default="{ row }">
+          {{ uploadedValue(row, column) }}
+        </template>
+      </el-table-column>
+
+      <el-table-column
+        v-if="isSummaryColumnVisible('listing_title')"
+        prop="listingTitle"
+        label="Listing标题"
+        width="240"
+        :fixed="isSummaryColumnFixed('listing_title')"
+      />
+
+      <el-table-column
+        v-for="index in visibleSummaryListingPointIndexes"
+        :key="`point-${index}`"
+        :label="`五点${index}`"
+        width="240"
+        :fixed="
+          isSummaryColumnFixed(`listing_point:${index}`)
+        "
+      >
+        <template #default="{ row }">
+          {{ listingPoint(row, index - 1) }}
+        </template>
+      </el-table-column>
+
+      <el-table-column
+        v-if="isSummaryColumnVisible('listing_keywords')"
+        prop="listingKeywords"
+        label="Listing ST词"
+        width="200"
+        :fixed="isSummaryColumnFixed('listing_keywords')"
+      />
+
+      <el-table-column
+        v-for="index in visibleSummaryImageIndexes"
+        :key="`image-${index}`"
+        :label="`图片${index}`"
+        width="180"
+        :fixed="
+          isSummaryColumnFixed(`image:${index}`)
+        "
+      >
+        <template #default="{ row }">
+          {{ imageLink(row, index - 1) }}
+        </template>
+      </el-table-column>
+
+      <el-table-column
+        v-if="isSummaryColumnVisible('restock_asin')"
+        prop="restock_test_asin"
+        label="ASIN"
+        width="100"
+        :fixed="isSummaryColumnFixed('restock_asin')"
+      />
+      <el-table-column
+        v-if="isSummaryColumnVisible('restock_fnsku')"
+        prop="restock_test_fnsku"
+        label="FNSKU"
+        width="110"
+        :fixed="isSummaryColumnFixed('restock_fnsku')"
+      />
+      <el-table-column
+        v-if="isSummaryColumnVisible('restock_storage')"
+        prop="restock_test_storage_type"
+        label="仓储类型"
+        width="96"
+        :fixed="isSummaryColumnFixed('restock_storage')"
+      />
+
+      <el-table-column
         v-if="isSummaryColumnVisible('actions')"
         label="操作"
-        width="140"
+        width="86"
         align="center"
         fixed="right"
       >
@@ -1436,6 +1726,19 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
+.rpa-summary-table :deep(.el-table__cell) {
+  padding: 4px 0;
+}
+
+.rpa-summary-table :deep(.el-table__header .el-table__cell) {
+  padding: 5px 0;
+}
+
+.rpa-summary-table :deep(.cell) {
+  padding: 0 6px;
+  line-height: 1.35;
+}
+
 .rpa-feedback-value {
   display: inline-flex;
   align-items: center;
@@ -1464,6 +1767,164 @@ onBeforeUnmount(() => {
 
 .rpa-feedback-value.is-waiting {
   color: #2563eb;
+}
+
+.rpa-feedback-value.is-disabled {
+  color: #98a2b3;
+}
+
+.rpa-ad-master-trigger,
+.rpa-grouped-feedback-trigger {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--erp-color-text-muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rpa-ad-master-trigger:hover,
+.rpa-grouped-feedback-trigger:hover {
+  background: var(--erp-color-primary-soft);
+}
+
+.rpa-ad-master-trigger.is-on {
+  color: #15803d;
+}
+
+.rpa-ad-master-track {
+  position: relative;
+  display: inline-flex;
+  width: 28px;
+  height: 16px;
+  flex: 0 0 28px;
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  transition: background-color 0.16s ease;
+}
+
+.rpa-ad-master-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.22);
+  transition: transform 0.16s ease;
+}
+
+.rpa-ad-master-trigger.is-on .rpa-ad-master-track {
+  background: #3f9c5a;
+}
+
+.rpa-ad-master-trigger.is-on .rpa-ad-master-thumb {
+  transform: translateX(12px);
+}
+
+.rpa-grouped-feedback-trigger.is-success {
+  color: #15803d;
+}
+
+.rpa-grouped-feedback-trigger.is-failed {
+  color: #dc2626;
+}
+
+.rpa-grouped-feedback-trigger.is-manual {
+  color: #b45309;
+}
+
+.rpa-grouped-feedback-trigger.is-waiting {
+  color: #2563eb;
+}
+
+.rpa-grouped-feedback-trigger.is-disabled {
+  color: #98a2b3;
+}
+
+.rpa-grouped-feedback-arrow {
+  color: currentColor;
+  font-size: 11px;
+}
+
+.rpa-ad-popover-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rpa-ad-popover-panel header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--erp-color-border-soft);
+}
+
+.rpa-ad-popover-panel header > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rpa-ad-popover-panel header strong {
+  color: var(--erp-color-text);
+  font-size: 13px;
+}
+
+.rpa-ad-popover-panel header span {
+  color: var(--erp-color-text-secondary);
+  font-size: 11px;
+}
+
+.rpa-ad-popover-panel header small {
+  max-width: 150px;
+  color: var(--erp-color-text-muted);
+  font-size: 10px;
+  line-height: 1.4;
+  text-align: right;
+}
+
+.rpa-ad-switch-row,
+.rpa-ad-feedback-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 30px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  color: var(--erp-color-text-secondary);
+  font-size: 11px;
+}
+
+.rpa-ad-switch-row:hover,
+.rpa-ad-feedback-row:hover {
+  background: var(--erp-color-surface-subtle);
+}
+
+.rpa-ad-switch-row > span,
+.rpa-ad-feedback-row > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rpa-ad-feedback-row .rpa-feedback-value {
+  justify-self: end;
+  white-space: nowrap;
 }
 
 .rpa-row-actions {

@@ -48,17 +48,6 @@ const hasSystemMenu = computed(() =>
     auth.hasPermission(permission),
   ),
 );
-const openedMenuGroups = computed(() => {
-  if (route.path.startsWith("/organization")) return ["organization"];
-  if (route.path.startsWith("/online")) {
-    return [
-      "online",
-      `online-${route.meta.onlineTableKey || ""}`,
-    ];
-  }
-  if (route.path.startsWith("/system")) return ["system"];
-  return [];
-});
 
 onMounted(() => {
   if (auth.isAuthenticated) auth.fetchMe();
@@ -67,7 +56,7 @@ onMounted(() => {
 
 <template>
   <el-container class="app-shell">
-    <el-aside class="app-sidebar" width="160px">
+    <el-aside class="app-sidebar" width="72px">
       <div class="brand">
         <img
           class="brand-mark"
@@ -82,8 +71,9 @@ onMounted(() => {
 
       <el-menu
         :default-active="activeMenuIndex"
-        :default-openeds="openedMenuGroups"
         :unique-opened="true"
+        :collapse="true"
+        :collapse-transition="false"
         class="main-menu"
         router
       >
@@ -92,7 +82,11 @@ onMounted(() => {
           <span>首页</span>
         </el-menu-item> -->
 
-        <el-sub-menu v-if="hasOrganizationMenu" index="organization">
+        <el-sub-menu
+          v-if="hasOrganizationMenu"
+          index="organization"
+          popper-class="sidebar-submenu-popup"
+        >
           <template #title>
             <el-icon><OfficeBuilding /></el-icon>
             <span>组织管理</span>
@@ -119,7 +113,11 @@ onMounted(() => {
           </el-menu-item>
         </el-sub-menu>
 
-        <el-sub-menu v-if="auth.hasPermission('online.view')" index="online">
+        <el-sub-menu
+          v-if="auth.hasPermission('online.view')"
+          index="online"
+          popper-class="sidebar-submenu-popup"
+        >
           <template #title>
             <el-icon><Document /></el-icon>
             <span>在线表</span>
@@ -128,6 +126,7 @@ onMounted(() => {
             v-for="table in onlineTables"
             :key="table.key"
             :index="`online-${table.key}`"
+            popper-class="sidebar-submenu-popup"
           >
             <template #title>
               <el-icon><Tickets /></el-icon>
@@ -145,7 +144,11 @@ onMounted(() => {
           </el-sub-menu>
         </el-sub-menu>
 
-        <el-sub-menu v-if="hasSystemMenu" index="system">
+        <el-sub-menu
+          v-if="hasSystemMenu"
+          index="system"
+          popper-class="sidebar-submenu-popup"
+        >
           <template #title>
             <el-icon><Setting /></el-icon>
             <span>系统配置</span>

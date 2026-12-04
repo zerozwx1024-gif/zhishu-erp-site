@@ -44,7 +44,7 @@
   --erp-control-height: 32px;
   --erp-control-height-sm: 28px;
   --erp-control-height-lg: 40px;
-  --erp-sidebar-width: 160px;
+  --erp-sidebar-width: 72px;
   --erp-tab-height: 40px;
   --el-color-primary: var(--erp-color-primary);
   --el-color-success: var(--erp-color-success);
@@ -231,9 +231,10 @@ select {
 .brand {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: var(--erp-space-3);
   height: 72px;
-  padding: 0 10px;
+  padding: 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
@@ -246,7 +247,7 @@ select {
 }
 
 .brand-copy {
-  display: flex;
+  display: none;
   min-width: 0;
   flex-direction: column;
 }
@@ -266,7 +267,8 @@ select {
 
 .main-menu {
   flex: 1;
-  padding: 0;
+  width: var(--erp-sidebar-width);
+  padding: 6px 0;
   border-right: 0 !important;
   overflow-x: hidden;
   overflow-y: auto;
@@ -295,8 +297,9 @@ select {
 
 .main-menu > .el-menu-item,
 .main-menu > .el-sub-menu > .el-sub-menu__title {
-  padding-left: 10px;
-  padding-right: 10px !important;
+  justify-content: center;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
 }
 
 .main-menu .el-menu-item:hover {
@@ -517,7 +520,7 @@ select {
 }
 
 .password-dialog-overlay .el-overlay-dialog {
-  padding-left: 232px;
+  padding-left: calc(var(--erp-sidebar-width) + 72px);
 }
 
 @media (max-width: 760px) {
@@ -690,7 +693,40 @@ select {
 
 .main-menu .el-menu-item .el-icon,
 .main-menu .el-sub-menu__title .el-icon {
-  margin-right: 8px;
+  margin-right: 0;
+}
+
+.sidebar-submenu-popup {
+  --el-menu-bg-color: #ffffff;
+  --el-menu-text-color: #475569;
+  --el-menu-hover-bg-color: #eff6ff;
+  --el-menu-active-color: #2563eb;
+  border: 1px solid var(--erp-color-border);
+  border-radius: var(--erp-radius-md);
+  box-shadow: var(--erp-shadow-md);
+  overflow: hidden;
+}
+
+.sidebar-submenu-popup .el-menu {
+  width: 188px;
+  padding: 5px;
+  border-right: 0;
+}
+
+.sidebar-submenu-popup .el-menu-item,
+.sidebar-submenu-popup .el-sub-menu__title {
+  height: 34px;
+  margin: 1px 0;
+  border-radius: var(--erp-radius-sm);
+}
+
+.sidebar-submenu-popup .el-menu-item.is-active {
+  background: var(--erp-color-primary-soft);
+}
+
+.sidebar-submenu-popup .el-menu-item .el-icon,
+.sidebar-submenu-popup .el-sub-menu__title .el-icon {
+  margin-right: 6px;
 }
 
 .page {
