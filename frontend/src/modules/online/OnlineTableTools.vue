@@ -47,6 +47,10 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  templateKey: {
+    type: String,
+    default: "",
+  },
   fileName: {
     type: String,
     default: "online-table",
@@ -247,6 +251,7 @@ async function exportExcel(hiddenKeys = props.exportHiddenKeys) {
       :default-pinned-keys="defaultPinnedKeys"
       :default-right-pinned-keys="defaultRightPinnedKeys"
       :default-column-order="defaultColumnOrder"
+      :template-key="templateKey"
       :total-rows="totalRows"
       @save="saveColumnSettings"
     />

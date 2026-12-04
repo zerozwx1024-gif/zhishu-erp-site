@@ -571,6 +571,7 @@ onBeforeUnmount(() => {
           :total-rows="totalRows"
           :get-value="uploadVideoExportValue"
           :load-rows="loadExportRows"
+          template-key="upload-video"
           file-name="上传视频"
           sheet-name="上传视频"
         />

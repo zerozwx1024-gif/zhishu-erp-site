@@ -513,6 +513,7 @@ function loadExportRows(onProgress) {
           :total-rows="totalRows"
           :get-value="adOpenExportValue"
           :load-rows="loadExportRows"
+          template-key="ad-open"
           file-name="开广告"
           sheet-name="开广告"
         />

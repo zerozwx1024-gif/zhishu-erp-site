@@ -1624,6 +1624,7 @@ async function applyListingSelection() {
             :total-rows="totalRows"
             :get-value="listingExportValue"
             :load-rows="loadExportRows"
+            template-key="temp-sheet"
             file-name="AI-Listing生成"
             sheet-name="AI Listing 生成"
           />

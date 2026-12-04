@@ -935,6 +935,7 @@ onBeforeUnmount(() => {
           :total-rows="totalRows"
           :get-value="rpaSummaryExportValue"
           :load-rows="loadExportRows"
+          template-key="rpa-summary-compact-v2"
           file-name="全自动化总表"
           sheet-name="总表"
         />

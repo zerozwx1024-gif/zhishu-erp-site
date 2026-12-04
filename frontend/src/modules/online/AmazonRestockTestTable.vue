@@ -452,6 +452,7 @@ onBeforeUnmount(() => {
           :total-rows="totalRows"
           :get-value="restockExportValue"
           :load-rows="loadExportRows"
+          template-key="restock-test"
           file-name="发补货测试"
           sheet-name="发补货测试"
         />

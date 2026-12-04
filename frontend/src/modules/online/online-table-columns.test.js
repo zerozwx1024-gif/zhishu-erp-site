@@ -7,6 +7,7 @@ import {
   readOnlineTableColumnPreferences,
   removeOrderKey,
   tableExportCellValue,
+  toggleAllColumnSelection,
   useOnlineTableColumns,
   writeOnlineTableColumnPreferences,
 } from "./online-table-columns"
@@ -63,6 +64,14 @@ describe("online table column preferences", () => {
       "status",
       "msku",
     ])
+  })
+
+  it("toggles the select-all action between all and none", () => {
+    const keys = ["id", "msku", "store"]
+
+    expect(toggleAllColumnSelection([], keys)).toEqual(keys)
+    expect(toggleAllColumnSelection(["id"], keys)).toEqual([])
+    expect(toggleAllColumnSelection(keys, keys)).toEqual([])
   })
 
   it("uses default pins and removes hidden pinned columns", () => {

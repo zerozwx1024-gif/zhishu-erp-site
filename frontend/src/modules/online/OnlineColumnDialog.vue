@@ -5,12 +5,18 @@ import {
   Search,
   Top,
 } from "@element-plus/icons-vue"
-import { ElMessage } from "element-plus"
+import { ElMessage, ElMessageBox } from "element-plus"
 import { computed, ref, watch } from "vue"
 
+import { useAuthStore } from "@/modules/auth/auth.store"
+import {
+  readOnlineColumnTemplates,
+  writeOnlineColumnTemplates,
+} from "./online-column-templates"
 import {
   appendOrderKey,
   removeOrderKey,
+  toggleAllColumnSelection,
 } from "./online-table-columns"
 
 const props = defineProps({
@@ -54,6 +60,10 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  templateKey: {
+    type: String,
+    default: "",
+  },
   totalRows: {
     type: Number,
     default: 0,
@@ -62,6 +72,7 @@ const props = defineProps({
 
 const emit = defineEmits(["update:modelValue", "save"])
 const MAX_PINNED_COLUMNS = 7
+const auth = useAuthStore()
 
 const searchText = ref("")
 const selectedSearchText = ref("")
@@ -69,11 +80,195 @@ const draftHiddenKeys = ref([])
 const draftPinnedKeys = ref([])
 const draftRightPinnedKeys = ref([])
 const draftColumnOrder = ref([])
+const selectedTemplateId = ref("current")
+const userTemplates = ref([])
 
 const visible = computed({
   get: () => props.modelValue,
   set: (value) => emit("update:modelValue", value),
 })
+
+const templateUserKey = computed(() =>
+  String(
+    auth.account?.id ||
+      auth.account?.username ||
+      auth.account?.user_name ||
+      "anonymous",
+  ),
+)
+const selectedUserTemplate = computed(() =>
+  userTemplates.value.find(
+    (template) => template.id === selectedTemplateId.value,
+  ),
+)
+const canUpdateSelectedTemplate = computed(
+  () =>
+    props.mode === "columns" &&
+    Boolean(props.templateKey) &&
+    Boolean(selectedUserTemplate.value),
+)
+const templateNote = computed(() => {
+  if (props.mode === "export") return "当前导出字段配置"
+  if (selectedUserTemplate.value) {
+    return `个人模板：${selectedUserTemplate.value.name}`
+  }
+  if (selectedTemplateId.value === "default") {
+    return "系统默认全选模板"
+  }
+  return "当前表格字段配置"
+})
+
+function allColumnKeys() {
+  return props.columns.map((column) => column.key)
+}
+
+function applyDraftConfig(config = {}) {
+  const allKeys = allColumnKeys()
+  const hidden = new Set(config.hiddenKeys || [])
+  const pinned = new Set(config.pinnedKeys || [])
+  const rightPinned = new Set(config.rightPinnedKeys || [])
+  draftHiddenKeys.value = allKeys.filter((key) => hidden.has(key))
+  draftPinnedKeys.value = allKeys.filter(
+    (key) => pinned.has(key) && !hidden.has(key),
+  )
+  draftRightPinnedKeys.value = allKeys.filter(
+    (key) =>
+      rightPinned.has(key) &&
+      !hidden.has(key) &&
+      !draftPinnedKeys.value.includes(key),
+  )
+  const order = Array.isArray(config.columnOrder)
+    ? config.columnOrder
+    : []
+  draftColumnOrder.value = [
+    ...order.filter((key) => allKeys.includes(key)),
+    ...allKeys.filter((key) => !order.includes(key)),
+  ]
+}
+
+function loadUserTemplates() {
+  userTemplates.value =
+    props.mode === "columns" && props.templateKey
+      ? readOnlineColumnTemplates(
+          templateUserKey.value,
+          props.templateKey,
+        )
+      : []
+}
+
+function saveUserTemplates(nextTemplates) {
+  userTemplates.value = nextTemplates
+  writeOnlineColumnTemplates(
+    templateUserKey.value,
+    props.templateKey,
+    nextTemplates,
+  )
+}
+
+function currentTemplateConfig() {
+  return {
+    hiddenKeys: [...draftHiddenKeys.value],
+    pinnedKeys: [...draftPinnedKeys.value],
+    rightPinnedKeys: [...draftRightPinnedKeys.value],
+    columnOrder: [...draftColumnOrder.value],
+  }
+}
+
+function handleTemplateChange(templateId) {
+  if (templateId === "current") {
+    applyDraftConfig({
+      hiddenKeys: props.hiddenKeys,
+      pinnedKeys: props.pinnedKeys,
+      rightPinnedKeys: props.rightPinnedKeys,
+      columnOrder: props.columnOrder,
+    })
+    return
+  }
+  if (templateId === "default") {
+    restoreDefault()
+    return
+  }
+  const template = userTemplates.value.find(
+    (item) => item.id === templateId,
+  )
+  if (template) applyDraftConfig(template)
+}
+
+async function addTemplate() {
+  if (props.mode !== "columns" || !props.templateKey) return
+  if (!selectedColumns.value.length) {
+    ElMessage.warning("至少保留一个字段")
+    return
+  }
+  if (userTemplates.value.length >= 30) {
+    ElMessage.warning("当前表格最多保存 30 个个人模板")
+    return
+  }
+  try {
+    const { value } = await ElMessageBox.prompt(
+      "请输入模板名称，当前字段、顺序和固定方式会一起保存。",
+      "新增列配置模板",
+      {
+        confirmButtonText: "保存模板",
+        cancelButtonText: "取消",
+        inputPlaceholder: "例如：日常运营视图",
+        inputValidator: (name) => {
+          const normalized = String(name || "").trim()
+          if (!normalized) return "模板名称不能为空"
+          if (normalized.length > 40) return "模板名称不能超过 40 个字符"
+          if (
+            userTemplates.value.some(
+              (template) =>
+                template.name.toLowerCase() ===
+                normalized.toLowerCase(),
+            )
+          ) {
+            return "模板名称已存在"
+          }
+          return true
+        },
+      },
+    )
+    const name = String(value || "").trim()
+    const template = {
+      id:
+        globalThis.crypto?.randomUUID?.() ||
+        `template-${Date.now()}-${Math.random()
+          .toString(36)
+          .slice(2, 8)}`,
+      name,
+      ...currentTemplateConfig(),
+      updatedAt: new Date().toISOString(),
+    }
+    saveUserTemplates([...userTemplates.value, template])
+    selectedTemplateId.value = template.id
+    ElMessage.success(`模板“${name}”已保存`)
+  } catch (error) {
+    if (error === "cancel" || error === "close") return
+    ElMessage.error(error?.message || "新增模板失败")
+  }
+}
+
+function updateSelectedTemplate() {
+  const template = selectedUserTemplate.value
+  if (!template) return
+  if (!selectedColumns.value.length) {
+    ElMessage.warning("至少保留一个字段")
+    return
+  }
+  saveUserTemplates(
+    userTemplates.value.map((item) =>
+      item.id === template.id
+        ? {
+            ...item,
+            ...currentTemplateConfig(),
+            updatedAt: new Date().toISOString(),
+          }
+        : item,
+    ),
+  )
+  ElMessage.success(`模板“${template.name}”已更新`)
+}
 
 watch(
   () => props.modelValue,
@@ -81,36 +276,14 @@ watch(
     if (!isVisible) return
     searchText.value = ""
     selectedSearchText.value = ""
-    draftHiddenKeys.value = props.columns
-      .map((column) => column.key)
-      .filter((key) => props.hiddenKeys.includes(key))
-    draftPinnedKeys.value = props.columns
-      .map((column) => column.key)
-      .filter(
-        (key) =>
-          props.pinnedKeys.includes(key) &&
-          !props.hiddenKeys.includes(key),
-      )
-    draftRightPinnedKeys.value = props.columns
-      .map((column) => column.key)
-      .filter(
-        (key) =>
-          props.rightPinnedKeys.includes(key) &&
-          !props.hiddenKeys.includes(key) &&
-          !draftPinnedKeys.value.includes(key),
-      )
-    const order =
-      props.columnOrder.length
-        ? props.columnOrder
-        : props.columns.map((column) => column.key)
-    draftColumnOrder.value = [
-      ...order.filter((key) =>
-        props.columns.some((column) => column.key === key),
-      ),
-      ...props.columns
-        .map((column) => column.key)
-        .filter((key) => !order.includes(key)),
-    ]
+    selectedTemplateId.value = "current"
+    loadUserTemplates()
+    applyDraftConfig({
+      hiddenKeys: props.hiddenKeys,
+      pinnedKeys: props.pinnedKeys,
+      rightPinnedKeys: props.rightPinnedKeys,
+      columnOrder: props.columnOrder,
+    })
   },
   { immediate: true },
 )
@@ -128,6 +301,15 @@ const selectedColumns = computed(() => {
         (rank.get(left.key) ?? Number.MAX_SAFE_INTEGER) -
         (rank.get(right.key) ?? Number.MAX_SAFE_INTEGER),
     )
+})
+const pinnedColumnCount = computed(() => {
+  const selected = new Set(
+    selectedColumns.value.map((column) => column.key),
+  )
+  return new Set([
+    ...draftPinnedKeys.value.filter((key) => selected.has(key)),
+    ...draftRightPinnedKeys.value.filter((key) => selected.has(key)),
+  ]).size
 })
 
 function groupOf(column) {
@@ -269,7 +451,10 @@ function moveColumnUp(column) {
 }
 
 function selectAll() {
-  draftHiddenKeys.value = []
+  draftHiddenKeys.value = toggleAllColumnSelection(
+    draftHiddenKeys.value,
+    allColumnKeys(),
+  )
 }
 
 function restoreDefault() {
@@ -325,15 +510,38 @@ function save() {
   >
     <div class="online-column-dialog__template">
       <el-select
-        model-value="default"
+        v-model="selectedTemplateId"
         class="online-column-dialog__template-select"
         placeholder="选择模板"
+        @change="handleTemplateChange"
       >
-        <el-option label="默认模板" value="default" />
+        <el-option label="当前配置" value="current" />
+        <el-option label="默认全选模板" value="default" />
+        <el-option
+          v-for="template in userTemplates"
+          :key="template.id"
+          :label="template.name"
+          :value="template.id"
+        />
       </el-select>
       <span class="online-column-dialog__template-note">
-        当前表格字段配置
+        {{ templateNote }}
       </span>
+      <div
+        v-if="mode === 'columns' && templateKey"
+        class="online-column-dialog__template-actions"
+      >
+        <el-button size="small" @click="addTemplate">
+          新增模板
+        </el-button>
+        <el-button
+          size="small"
+          :disabled="!canUpdateSelectedTemplate"
+          @click="updateSelectedTemplate"
+        >
+          更新模板
+        </el-button>
+      </div>
     </div>
 
     <div
@@ -396,10 +604,7 @@ function save() {
           <span>
             {{
               mode === "columns"
-                ? `已固定 ${
-                  draftPinnedKeys.length +
-                  draftRightPinnedKeys.length
-                } / ${MAX_PINNED_COLUMNS}`
+                ? `已固定 ${pinnedColumnCount} / ${MAX_PINNED_COLUMNS}`
                 : "字段顺序"
             }}
           </span>
@@ -553,8 +758,21 @@ function save() {
 }
 
 .online-column-dialog__template-note {
+  min-width: 0;
+  flex: 1;
   color: #7b8491;
   font-size: 12px;
+}
+
+.online-column-dialog__template-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.online-column-dialog__template-actions .el-button + .el-button {
+  margin-left: 0;
 }
 
 .online-column-dialog__scope {

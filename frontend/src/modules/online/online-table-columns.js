@@ -311,3 +311,7 @@ export function appendOrderKey(columnOrder, key) {
 export function removeOrderKey(columnOrder, key) {
   return normalizeKeys(columnOrder).filter((item) => item !== key)
 }
+
+export function toggleAllColumnSelection(hiddenKeys, allKeys) {
+  return normalizeKeys(hiddenKeys).length ? [] : normalizeKeys(allKeys)
+}

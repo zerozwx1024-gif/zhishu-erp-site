@@ -860,6 +860,7 @@ function loadExportRows(onProgress) {
           :total-rows="totalRows"
           :get-value="uploadStoreExportValue"
           :load-rows="loadExportRows"
+          template-key="upload-store"
           file-name="上传店铺"
           sheet-name="上传店铺"
         />
