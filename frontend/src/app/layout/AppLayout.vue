@@ -1,6 +1,8 @@
 <script setup>
 import {
   Avatar,
+  ArrowRight,
+  Close,
   DataAnalysis,
   Document,
   Grid,
@@ -11,8 +13,8 @@ import {
   Tickets,
   User,
 } from "@element-plus/icons-vue";
-import { computed, onMounted } from "vue";
-import { useRoute } from "vue-router";
+import { computed, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 
 import companyLogoUrl from "@/assets/company-logo-transparent.png";
 import { useAuthStore } from "@/modules/auth/auth.store";
@@ -21,7 +23,10 @@ import TableTextPopover from "@/shared/components/TableTextPopover.vue";
 import AppTabBar from "./AppTabBar.vue";
 
 const route = useRoute();
+const router = useRouter();
 const auth = useAuthStore();
+const activeDrawer = ref("");
+const expandedOnlineTable = ref("");
 
 const activeMenuIndex = computed(() => {
   if (
@@ -48,6 +53,100 @@ const hasSystemMenu = computed(() =>
     auth.hasPermission(permission),
   ),
 );
+const organizationItems = computed(() =>
+  [
+    {
+      path: "/organization/structure",
+      label: "组织架构",
+      icon: Grid,
+      permission: "organization.view",
+    },
+    {
+      path: "/organization/departments",
+      label: "部门管理",
+      icon: Menu,
+      permission: "department.view",
+    },
+    {
+      path: "/organization/accounts",
+      label: "账号管理",
+      icon: Key,
+      permission: "account.view",
+    },
+    {
+      path: "/organization/users",
+      label: "用户管理",
+      icon: User,
+      permission: "user.view",
+    },
+    {
+      path: "/organization/roles",
+      label: "角色管理",
+      icon: Avatar,
+      permission: "role.view",
+    },
+  ].filter((item) => auth.hasPermission(item.permission)),
+);
+const systemItems = computed(() =>
+  [
+    {
+      path: "/system/ai-prompt",
+      label: "Prompt 配置",
+      permission: "prompt.manage",
+    },
+    {
+      path: "/system/audit",
+      label: "审计日志",
+      permission: "audit.view",
+    },
+  ].filter((item) => auth.hasPermission(item.permission)),
+);
+const drawerTitle = computed(
+  () =>
+    ({
+      organization: "组织管理",
+      online: "在线表",
+      system: "系统配置",
+    })[activeDrawer.value] || "",
+);
+
+function toggleRailDrawer(key) {
+  if (key === "dashboard") {
+    activeDrawer.value = "";
+    router.push("/dashboard");
+    return;
+  }
+  activeDrawer.value = activeDrawer.value === key ? "" : key;
+  if (key === "online") {
+    expandedOnlineTable.value =
+      route.meta.onlineTableKey ||
+      expandedOnlineTable.value ||
+      onlineTables[0]?.key ||
+      "";
+  }
+}
+
+function closeDrawer() {
+  activeDrawer.value = "";
+}
+
+function navigateTo(path) {
+  activeDrawer.value = "";
+  router.push(path);
+}
+
+function toggleOnlineTable(tableKey) {
+  expandedOnlineTable.value =
+    expandedOnlineTable.value === tableKey ? "" : tableKey;
+}
+
+watch(
+  () => route.meta.onlineTableKey,
+  (tableKey) => {
+    if (tableKey) expandedOnlineTable.value = tableKey;
+  },
+  { immediate: true },
+);
 
 onMounted(() => {
   if (auth.isAuthenticated) auth.fetchMe();
@@ -69,111 +168,196 @@ onMounted(() => {
         </div>
       </div>
 
-      <el-menu
-        :default-active="activeMenuIndex"
-        :unique-opened="true"
-        :collapse="true"
-        :collapse-transition="false"
-        class="main-menu"
-        router
-      >
-        <!-- <el-menu-item index="/home">
-          <el-icon><House /></el-icon>
-          <span>首页</span>
-        </el-menu-item> -->
-
-        <el-sub-menu
+      <nav class="sidebar-rail" aria-label="主导航">
+        <button
           v-if="hasOrganizationMenu"
-          index="organization"
-          popper-class="sidebar-submenu-popup"
+          type="button"
+          class="sidebar-rail__button"
+          :class="{
+            'is-active':
+              activeDrawer === 'organization' ||
+              route.path.startsWith('/organization'),
+          }"
+          title="组织管理"
+          aria-label="组织管理"
+          @click="toggleRailDrawer('organization')"
         >
-          <template #title>
-            <el-icon><OfficeBuilding /></el-icon>
-            <span>组织管理</span>
-          </template>
-          <el-menu-item v-if="auth.hasPermission('organization.view')" index="/organization/structure">
-            <el-icon><Grid /></el-icon>
-            <span>组织架构</span>
-          </el-menu-item>
-          <el-menu-item v-if="auth.hasPermission('department.view')" index="/organization/departments">
-            <el-icon><Menu /></el-icon>
-            <span>部门管理</span>
-          </el-menu-item>
-          <el-menu-item v-if="auth.hasPermission('account.view')" index="/organization/accounts">
-            <el-icon><Key /></el-icon>
-            <span>账号管理</span>
-          </el-menu-item>
-          <el-menu-item v-if="auth.hasPermission('user.view')" index="/organization/users">
-            <el-icon><User /></el-icon>
-            <span>用户管理</span>
-          </el-menu-item>
-          <el-menu-item v-if="auth.hasPermission('role.view')" index="/organization/roles">
-            <el-icon><Avatar /></el-icon>
-            <span>角色管理</span>
-          </el-menu-item>
-        </el-sub-menu>
-
-        <el-sub-menu
+          <el-icon><OfficeBuilding /></el-icon>
+        </button>
+        <button
           v-if="auth.hasPermission('online.view')"
-          index="online"
-          popper-class="sidebar-submenu-popup"
+          type="button"
+          class="sidebar-rail__button"
+          :class="{
+            'is-active':
+              activeDrawer === 'online' ||
+              route.path.startsWith('/online'),
+          }"
+          title="在线表"
+          aria-label="在线表"
+          @click="toggleRailDrawer('online')"
         >
-          <template #title>
-            <el-icon><Document /></el-icon>
-            <span>在线表</span>
-          </template>
-          <el-sub-menu
-            v-for="table in onlineTables"
-            :key="table.key"
-            :index="`online-${table.key}`"
-            popper-class="sidebar-submenu-popup"
-          >
-            <template #title>
-              <el-icon><Tickets /></el-icon>
-              <span :title="table.title">{{ table.title }}</span>
-            </template>
-            <el-menu-item
-              v-for="sheet in table.sheets.filter(
-                (item) => item.placement !== 'dialog',
-              )"
-              :key="sheet.key"
-              :index="`/online/${table.key}/${sheet.key}`"
-            >
-              <span :title="sheet.name">{{ sheet.name }}</span>
-            </el-menu-item>
-          </el-sub-menu>
-        </el-sub-menu>
-
-        <el-sub-menu
+          <el-icon><Document /></el-icon>
+        </button>
+        <button
           v-if="hasSystemMenu"
-          index="system"
-          popper-class="sidebar-submenu-popup"
+          type="button"
+          class="sidebar-rail__button"
+          :class="{
+            'is-active':
+              activeDrawer === 'system' ||
+              route.path.startsWith('/system'),
+          }"
+          title="系统配置"
+          aria-label="系统配置"
+          @click="toggleRailDrawer('system')"
         >
-          <template #title>
-            <el-icon><Setting /></el-icon>
-            <span>系统配置</span>
-          </template>
-          <el-menu-item v-if="auth.hasPermission('prompt.manage')" index="/system/ai-prompt">
-            <el-icon><Setting /></el-icon>
-            <span title="Prompt 配置">Prompt 配置</span>
-          </el-menu-item>
-          <el-menu-item v-if="auth.hasPermission('audit.view')" index="/system/audit">
-            <el-icon><Tickets /></el-icon>
-            <span>审计日志</span>
-          </el-menu-item>
-        </el-sub-menu>
-
-        <el-menu-item index="/dashboard">
+          <el-icon><Setting /></el-icon>
+        </button>
+        <button
+          type="button"
+          class="sidebar-rail__button"
+          :class="{ 'is-active': route.path === '/dashboard' }"
+          title="环境概览"
+          aria-label="环境概览"
+          @click="toggleRailDrawer('dashboard')"
+        >
           <el-icon><DataAnalysis /></el-icon>
-          <span>环境概览</span>
-        </el-menu-item>
-      </el-menu>
+        </button>
+      </nav>
 
       <!-- <div class="sidebar-footer">
         <span>指数 ERP</span>
         <span>v0.0.0</span>
       </div> -->
     </el-aside>
+
+    <button
+      v-if="activeDrawer"
+      type="button"
+      class="nav-drawer-scrim"
+      aria-label="关闭导航抽屉"
+      @click="closeDrawer"
+    ></button>
+    <Transition name="nav-drawer">
+      <aside
+        v-if="activeDrawer"
+        class="nav-drawer"
+        aria-label="导航抽屉"
+      >
+        <header class="nav-drawer__header">
+          <div>
+            <span>INDEX ERP</span>
+            <strong>{{ drawerTitle }}</strong>
+          </div>
+          <button
+            type="button"
+            class="nav-drawer__close"
+            title="关闭"
+            aria-label="关闭导航抽屉"
+            @click="closeDrawer"
+          >
+            <el-icon><Close /></el-icon>
+          </button>
+        </header>
+
+        <div class="nav-drawer__content">
+          <div
+            v-if="activeDrawer === 'organization'"
+            class="nav-drawer__list"
+          >
+            <button
+              v-for="item in organizationItems"
+              :key="item.path"
+              type="button"
+              class="nav-drawer__item"
+              :class="{ 'is-active': activeMenuIndex === item.path }"
+              @click="navigateTo(item.path)"
+            >
+              <el-icon><component :is="item.icon" /></el-icon>
+              <span>{{ item.label }}</span>
+            </button>
+          </div>
+
+          <div
+            v-else-if="activeDrawer === 'online'"
+            class="nav-drawer__online"
+          >
+            <section
+              v-for="table in onlineTables"
+              :key="table.key"
+              class="nav-drawer__group"
+            >
+              <button
+                type="button"
+                class="nav-drawer__group-button"
+                :class="{
+                  'is-current':
+                    route.meta.onlineTableKey === table.key,
+                }"
+                @click="toggleOnlineTable(table.key)"
+              >
+                <el-icon><Tickets /></el-icon>
+                <span :title="table.title">{{ table.title }}</span>
+                <el-icon
+                  class="nav-drawer__chevron"
+                  :class="{
+                    'is-open':
+                      expandedOnlineTable === table.key,
+                  }"
+                >
+                  <ArrowRight />
+                </el-icon>
+              </button>
+              <div
+                v-show="expandedOnlineTable === table.key"
+                class="nav-drawer__submenu"
+              >
+                <button
+                  v-for="sheet in table.sheets.filter(
+                    (item) => item.placement !== 'dialog',
+                  )"
+                  :key="sheet.key"
+                  type="button"
+                  class="nav-drawer__sheet"
+                  :class="{
+                    'is-active':
+                      activeMenuIndex ===
+                      `/online/${table.key}/${sheet.key}`,
+                  }"
+                  @click="
+                    navigateTo(`/online/${table.key}/${sheet.key}`)
+                  "
+                >
+                  <span
+                    class="nav-drawer__sheet-dot"
+                    aria-hidden="true"
+                  ></span>
+                  <span :title="sheet.name">{{ sheet.name }}</span>
+                </button>
+              </div>
+            </section>
+          </div>
+
+          <div
+            v-else-if="activeDrawer === 'system'"
+            class="nav-drawer__list"
+          >
+            <button
+              v-for="item in systemItems"
+              :key="item.path"
+              type="button"
+              class="nav-drawer__item"
+              :class="{ 'is-active': activeMenuIndex === item.path }"
+              @click="navigateTo(item.path)"
+            >
+              <el-icon><Setting /></el-icon>
+              <span>{{ item.label }}</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+    </Transition>
 
     <el-container class="workspace">
       <AppTabBar />
@@ -192,3 +376,271 @@ onMounted(() => {
     </el-container>
   </el-container>
 </template>
+
+<style scoped>
+.app-sidebar {
+  z-index: 110;
+}
+
+.sidebar-rail {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+  overflow-y: auto;
+}
+
+.sidebar-rail__button {
+  display: inline-flex;
+  width: 46px;
+  height: 42px;
+  flex: 0 0 42px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #cbd5e1;
+  cursor: pointer;
+  transition:
+    color 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.sidebar-rail__button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.sidebar-rail__button.is-active {
+  background: var(--erp-color-primary);
+  color: #ffffff;
+}
+
+.sidebar-rail__button .el-icon {
+  font-size: 19px;
+}
+
+.nav-drawer-scrim {
+  position: fixed;
+  z-index: 80;
+  inset: var(--erp-tab-height) 0 0 var(--erp-sidebar-width);
+  padding: 0;
+  border: 0;
+  background: rgba(15, 23, 42, 0.12);
+  cursor: default;
+}
+
+.nav-drawer {
+  position: fixed;
+  z-index: 90;
+  top: var(--erp-tab-height);
+  bottom: 0;
+  left: var(--erp-sidebar-width);
+  display: flex;
+  width: 236px;
+  flex-direction: column;
+  overflow: hidden;
+  border-right: 1px solid var(--erp-color-border);
+  background: var(--erp-color-surface);
+  box-shadow: 10px 0 26px rgba(15, 23, 42, 0.14);
+}
+
+.nav-drawer__header {
+  display: flex;
+  height: 64px;
+  flex: 0 0 64px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 14px 0 16px;
+  border-bottom: 1px solid var(--erp-color-border-soft);
+}
+
+.nav-drawer__header > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-drawer__header span {
+  color: var(--erp-color-text-muted);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.nav-drawer__header strong {
+  color: var(--erp-color-text);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.nav-drawer__close {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--erp-color-text-muted);
+  cursor: pointer;
+}
+
+.nav-drawer__close:hover {
+  background: var(--erp-color-surface-subtle);
+  color: var(--erp-color-text);
+}
+
+.nav-drawer__content {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+  scrollbar-gutter: stable;
+}
+
+.nav-drawer__list,
+.nav-drawer__online {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nav-drawer__item,
+.nav-drawer__group-button,
+.nav-drawer__sheet {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--erp-color-text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nav-drawer__item {
+  height: 38px;
+  gap: 9px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.nav-drawer__item:hover,
+.nav-drawer__item.is-active {
+  background: var(--erp-color-primary-soft);
+  color: var(--erp-color-primary);
+}
+
+.nav-drawer__group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-drawer__group + .nav-drawer__group {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid var(--erp-color-border-soft);
+}
+
+.nav-drawer__group-button {
+  height: 38px;
+  gap: 8px;
+  padding: 0 9px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.nav-drawer__group-button:hover,
+.nav-drawer__group-button.is-current {
+  background: var(--erp-color-surface-subtle);
+  color: var(--erp-color-text);
+}
+
+.nav-drawer__group-button > span {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-drawer__chevron {
+  flex: 0 0 auto;
+  color: var(--erp-color-text-muted);
+  font-size: 12px;
+  transition: transform 0.16s ease;
+}
+
+.nav-drawer__chevron.is-open {
+  transform: rotate(90deg);
+}
+
+.nav-drawer__submenu {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 2px 0 5px 18px;
+}
+
+.nav-drawer__sheet {
+  min-height: 34px;
+  gap: 8px;
+  padding: 6px 9px;
+  font-size: 12px;
+}
+
+.nav-drawer__sheet:hover {
+  background: var(--erp-color-surface-subtle);
+  color: var(--erp-color-text);
+}
+
+.nav-drawer__sheet.is-active {
+  background: var(--erp-color-primary-soft);
+  color: var(--erp-color-primary);
+  font-weight: 600;
+}
+
+.nav-drawer__sheet-dot {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 5px;
+  border-radius: 50%;
+  background: #cbd5e1;
+}
+
+.nav-drawer__sheet.is-active .nav-drawer__sheet-dot {
+  background: var(--erp-color-primary);
+}
+
+.nav-drawer__sheet > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-drawer-enter-active,
+.nav-drawer-leave-active {
+  transition:
+    transform 0.18s ease,
+    opacity 0.18s ease;
+}
+
+.nav-drawer-enter-from,
+.nav-drawer-leave-to {
+  opacity: 0;
+  transform: translateX(-12px);
+}
+</style>
