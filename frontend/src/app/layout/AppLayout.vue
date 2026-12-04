@@ -42,7 +42,7 @@ const routeRailKey = computed(() => {
   if (route.path.startsWith("/organization")) return "organization";
   if (route.path.startsWith("/online")) return "online";
   if (route.path.startsWith("/system")) return "system";
-  if (route.path === "/dashboard") return "dashboard";
+  if (route.path === "/dashboard") return "system";
   return "";
 });
 const activeRailKey = computed(
@@ -57,11 +57,6 @@ const hasOrganizationMenu = computed(() =>
     "user.view",
     "role.view",
   ].some((permission) => auth.hasPermission(permission)),
-);
-const hasSystemMenu = computed(() =>
-  ["prompt.manage", "audit.view"].some((permission) =>
-    auth.hasPermission(permission),
-  ),
 );
 const organizationItems = computed(() =>
   [
@@ -100,16 +95,30 @@ const organizationItems = computed(() =>
 const systemItems = computed(() =>
   [
     {
+      path: "/dashboard",
+      label: "环境概览",
+      icon: DataAnalysis,
+      permission: null,
+    },
+    {
       path: "/system/ai-prompt",
       label: "Prompt 配置",
+      icon: Setting,
       permission: "prompt.manage",
     },
     {
       path: "/system/audit",
       label: "审计日志",
+      icon: Setting,
       permission: "audit.view",
     },
-  ].filter((item) => auth.hasPermission(item.permission)),
+  ].filter(
+    (item) =>
+      !item.permission || auth.hasPermission(item.permission),
+  ),
+);
+const hasSystemMenu = computed(
+  () => systemItems.value.length > 0,
 );
 const drawerTitle = computed(
   () =>
@@ -121,11 +130,6 @@ const drawerTitle = computed(
 );
 
 function toggleRailDrawer(key) {
-  if (key === "dashboard") {
-    activeDrawer.value = "";
-    router.push("/dashboard");
-    return;
-  }
   activeDrawer.value = activeDrawer.value === key ? "" : key;
   if (key === "online") {
     expandedOnlineTable.value =
@@ -217,16 +221,6 @@ onMounted(() => {
           @click="toggleRailDrawer('system')"
         >
           <el-icon><Setting /></el-icon>
-        </button>
-        <button
-          type="button"
-          class="sidebar-rail__button"
-          :class="{ 'is-active': activeRailKey === 'dashboard' }"
-          title="环境概览"
-          aria-label="环境概览"
-          @click="toggleRailDrawer('dashboard')"
-        >
-          <el-icon><DataAnalysis /></el-icon>
         </button>
       </nav>
 
@@ -348,7 +342,7 @@ onMounted(() => {
               :class="{ 'is-active': activeMenuIndex === item.path }"
               @click="navigateTo(item.path)"
             >
-              <el-icon><Setting /></el-icon>
+              <el-icon><component :is="item.icon" /></el-icon>
               <span>{{ item.label }}</span>
             </button>
           </div>
