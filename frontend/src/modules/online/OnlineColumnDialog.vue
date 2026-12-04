@@ -178,7 +178,7 @@ function defaultTemplateConfig() {
 
 function loadUserTemplates() {
   userTemplates.value =
-    props.templateKey
+    props.mode === "columns" && props.templateKey
       ? readOnlineColumnTemplates(
           templateUserKey.value,
           props.templateKey,
@@ -352,9 +352,10 @@ watch(
       rightPinnedKeys: props.rightPinnedKeys,
       columnOrder: props.columnOrder,
     }
-    const matchedTemplate = props.templateKey
-      ? matchingUserTemplate(currentConfig)
-      : null
+    const matchedTemplate =
+      props.mode === "columns" && props.templateKey
+        ? matchingUserTemplate(currentConfig)
+        : null
     if (props.mode === "columns" && props.templateKey && !matchedTemplate) {
       selectedTemplateId.value = "default"
       restoreDefault()
@@ -590,7 +591,7 @@ async function save() {
     v-model="visible"
     :title="mode === 'export' ? '导出' : '列配置'"
     direction="rtl"
-    size="min(980px, 100%)"
+    size="40%"
     class="online-column-dialog"
     modal-class="online-column-drawer-modal"
     :append-to-body="false"
@@ -936,7 +937,9 @@ async function save() {
 
 .online-column-dialog__split {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
+  grid-template-columns:
+    minmax(0, 1fr)
+    clamp(200px, 28%, 250px);
   height: auto;
   min-height: 0;
   flex: 1 1 auto;
@@ -949,7 +952,7 @@ async function save() {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  padding: 16px;
+  padding: 14px;
   overflow: hidden;
 }
 
@@ -992,8 +995,8 @@ async function save() {
 
 .online-column-dialog__checkbox-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px 18px;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 9px 14px;
 }
 
 .online-column-dialog__checkbox-grid :deep(.el-checkbox) {
@@ -1025,7 +1028,7 @@ async function save() {
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 16px 10px;
+  padding: 12px 14px 9px;
   border-bottom: 1px solid #edf0f3;
 }
 
@@ -1048,7 +1051,7 @@ async function save() {
   min-height: 0;
   flex: 1;
   overflow: auto;
-  padding: 6px 10px 12px;
+  padding: 5px 8px 10px;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: #b8c0cb #f1f3f5;
@@ -1244,13 +1247,24 @@ async function save() {
 
 .online-column-dialog__footer {
   display: flex;
+  width: 100%;
+  min-width: 0;
   align-items: center;
   justify-content: space-between;
+  gap: 16px;
 }
 
 .online-column-dialog__footer > div {
   display: flex;
+  flex: 0 0 auto;
+  align-items: center;
   gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .online-column-dialog {
+    width: min(720px, calc(100vw - 16px)) !important;
+  }
 }
 
 @media (max-width: 820px) {
@@ -1296,14 +1310,23 @@ async function save() {
   min-height: 0;
   flex: 1 1 auto;
   flex-direction: column;
-  padding: 16px 24px 0;
+  padding: 14px 18px 0;
   overflow: hidden;
 }
 
 .online-column-dialog .el-drawer__footer {
   flex: 0 0 auto;
-  padding: 12px 24px 18px;
+  min-width: 0;
+  padding: 12px 18px 14px;
   border-top: 1px solid #eef1f4;
+  overflow: visible;
+}
+
+.online-column-dialog .el-drawer__footer .el-button {
+  flex: 0 0 auto;
+  min-width: max-content;
+  margin-left: 0;
+  white-space: nowrap;
 }
 
 .online-column-drawer-modal {

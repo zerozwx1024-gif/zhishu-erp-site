@@ -165,7 +165,7 @@ onMounted(() => {
 
 <template>
   <el-container class="app-shell">
-    <el-aside class="app-sidebar" width="32px">
+    <el-aside class="app-sidebar" width="56px">
       <div class="brand">
         <img
           class="brand-mark"
@@ -389,16 +389,16 @@ onMounted(() => {
 }
 
 .app-sidebar .brand {
-  height: 42px;
-  padding: 4px;
+  height: 52px;
+  padding: 8px;
 }
 
 .app-sidebar .brand-mark {
   width: 100%;
-  max-width: 28px;
+  max-width: 40px;
   height: 100%;
-  max-height: 28px;
-  flex: 0 1 28px;
+  max-height: 40px;
+  flex: 0 1 40px;
 }
 
 .sidebar-rail {
@@ -406,16 +406,16 @@ onMounted(() => {
   flex: 1;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 6px 0;
+  gap: 6px;
+  padding: 8px 0;
   overflow-y: auto;
 }
 
 .sidebar-rail__button {
   display: inline-flex;
-  width: 26px;
-  height: 30px;
-  flex: 0 0 30px;
+  width: 40px;
+  height: 34px;
+  flex: 0 0 34px;
   align-items: center;
   justify-content: center;
   padding: 0;
@@ -440,7 +440,7 @@ onMounted(() => {
 }
 
 .sidebar-rail__button .el-icon {
-  font-size: 15px;
+  font-size: 17px;
 }
 
 .nav-drawer-scrim {
