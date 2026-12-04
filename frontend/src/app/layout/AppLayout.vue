@@ -430,7 +430,8 @@ onMounted(() => {
   inset: 0;
   padding: 0;
   border: 0;
-  background: rgba(15, 23, 42, 0.38);
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(1px);
   cursor: default;
 }
 
