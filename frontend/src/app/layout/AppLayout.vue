@@ -232,13 +232,6 @@ onMounted(() => {
       </div> -->
     </el-aside>
 
-    <button
-      v-if="activeDrawer"
-      type="button"
-      class="nav-drawer-scrim"
-      aria-label="关闭导航抽屉"
-      @click="closeDrawer"
-    ></button>
     <Transition name="nav-drawer">
       <aside
         v-if="activeDrawer"
@@ -360,6 +353,13 @@ onMounted(() => {
     </Transition>
 
     <el-container class="workspace">
+      <button
+        v-if="activeDrawer"
+        type="button"
+        class="nav-drawer-scrim"
+        aria-label="关闭导航抽屉"
+        @click="closeDrawer"
+      ></button>
       <AppTabBar />
 
       <el-main class="app-main">
@@ -425,13 +425,17 @@ onMounted(() => {
 }
 
 .nav-drawer-scrim {
-  position: fixed;
+  position: absolute;
   z-index: 80;
-  inset: 0 0 0 var(--erp-sidebar-width);
+  inset: 0;
   padding: 0;
   border: 0;
   background: rgba(15, 23, 42, 0.38);
   cursor: default;
+}
+
+.workspace {
+  position: relative;
 }
 
 .nav-drawer {
