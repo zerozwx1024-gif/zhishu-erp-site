@@ -191,7 +191,7 @@ const {
   defaultColumnOrder: summaryDefaultColumnOrder,
   isVisible: isSummaryColumnVisible,
   fixedPosition: isSummaryColumnFixed,
-} = useOnlineTableColumns("rpa-summary-compact-v2", rpaSummaryColumnOptions, {
+} = useOnlineTableColumns("rpa-summary-compact-v3", rpaSummaryColumnOptions, {
   defaultPinnedKeys: ["id", "import_date", "msku", "owner_name"],
   defaultRightPinnedKeys: ["actions"],
   defaultColumnOrder: defaultSummaryColumnOrder,

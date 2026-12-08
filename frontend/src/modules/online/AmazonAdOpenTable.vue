@@ -490,7 +490,7 @@ const {
   defaultColumnOrder: adOpenDefaultColumnOrder,
   isVisible: isAdOpenColumnVisible,
   fixedPosition: isAdOpenColumnFixed,
-} = useOnlineTableColumns("ad-open", adOpenColumnOptions, {
+} = useOnlineTableColumns("ad-open-compact-v2", adOpenColumnOptions, {
   defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
   defaultColumnOrder: adOpenDefaultColumnOrderSeed,
 });
