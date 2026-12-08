@@ -76,6 +76,53 @@ describe("online switch guards", () => {
     ).toBe(false);
   });
 
+  it("requires a completed restock test and its ASIN before ads can start", () => {
+    const task = RPA_TASKS.find((item) => item.key === "spAutoPick");
+
+    const notTested = validateRpaSwitchChange(
+      {
+        sp_auto_pick: "关",
+        restock_test_result: "idle",
+        restock_test_asin: "",
+      },
+      task,
+    );
+    expect(notTested.allowed).toBe(false);
+    expect(notTested.message).toContain("尚未进行");
+
+    const missingAsin = validateRpaSwitchChange(
+      {
+        sp_auto_pick: "关",
+        restock_test_result: "failed",
+        restock_test_asin: "",
+      },
+      task,
+    );
+    expect(missingAsin.allowed).toBe(false);
+    expect(missingAsin.message).toContain("未抓取到 ASIN");
+
+    expect(
+      validateRpaSwitchChange(
+        {
+          sp_auto_pick: "关",
+          restock_test_result: "failed",
+          restock_test_asin: "B012345678",
+        },
+        task,
+      ).allowed,
+    ).toBe(true);
+    expect(
+      validateRpaSwitchChange(
+        {
+          sp_auto_pick: "关",
+          restock_test_result: "success",
+          restock_test_asin: "B012345678",
+        },
+        task,
+      ).allowed,
+    ).toBe(true);
+  });
+
   it("blocks upload video until old product video data is ready", () => {
     const task = RPA_TASKS.find((item) => item.key === "uploadVideo");
     expect(

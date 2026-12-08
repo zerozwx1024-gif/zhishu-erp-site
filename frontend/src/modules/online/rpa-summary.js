@@ -282,7 +282,7 @@ function aiListingFeedback(row) {
   return result(RPA_FEEDBACK_STATES.WAITING, "等待运行");
 }
 
-function adOpenFeedback(row, campaign, nowValue) {
+function adOpenFeedback(row, campaign) {
   if (campaign.disabled) return disabledResult("已禁用");
   const meta = adOpenFeedbackMeta(row, campaign);
   if (meta.type === "success") {
@@ -313,28 +313,18 @@ function adOpenFeedback(row, campaign, nowValue) {
       `缺少：${missing.join("、")}`,
     );
   }
-  if (!text(row.restock_test_asin)) {
-    const upstream = restockFeedback(row, nowValue);
-    if (
-      upstream.state === RPA_FEEDBACK_STATES.MANUAL ||
-      upstream.state === RPA_FEEDBACK_STATES.FAILED
-    ) {
-      return result(
-        RPA_FEEDBACK_STATES.MANUAL,
-        "人工处理",
-        `发补货测试异常：${upstream.label}${
-          upstream.detail ? `（${upstream.detail}）` : ""
-        }`,
-      );
-    }
-    if (upstream.state === RPA_FEEDBACK_STATES.SUCCESS) {
-      return result(
-        RPA_FEEDBACK_STATES.MANUAL,
-        "人工处理",
-        "发补货测试已完成但 RPA 尚未回传 ASIN",
-      );
-    }
+  const restockResult = restockResultMeta(row.restock_test_result);
+  if (!restockResult.hasValue) {
     return blockedResult("等待发补货测试完成并回传 ASIN");
+  }
+  if (!text(row.restock_test_asin)) {
+    return result(
+      RPA_FEEDBACK_STATES.MANUAL,
+      "人工处理",
+      restockResult.type === "danger"
+        ? "发补货测试失败且未抓取到 ASIN"
+        : "发补货测试已完成但未抓取到 ASIN",
+    );
   }
   return result(RPA_FEEDBACK_STATES.WAITING, "等待运行");
 }
@@ -421,7 +411,7 @@ export function rpaTaskFeedback(row, task, nowValue = Date.now()) {
   if (task.kind === "uploadVideo") {
     return uploadVideoFeedback(row);
   }
-  return adOpenFeedback(row, task.campaign, nowValue);
+  return adOpenFeedback(row, task.campaign);
 }
 
 const SUMMARY_LABELS = {

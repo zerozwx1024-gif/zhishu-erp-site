@@ -163,6 +163,24 @@ export function validateRpaSwitchChange(row, task) {
       message: "已标记进行了发补货测试，发补货测试开关必须保持“关”",
     };
   }
+  if (
+    task?.kind === "adOpen" &&
+    row?.[task.campaign.switchField] !== "开"
+  ) {
+    const restockResult = restockResultMeta(row.restock_test_result);
+    if (!restockResult.hasValue) {
+      return {
+        allowed: false,
+        message: "发补货测试尚未进行，不能开启广告",
+      };
+    }
+    if (!text(row.restock_test_asin)) {
+      return {
+        allowed: false,
+        message: "发补货测试未抓取到 ASIN，不能开启广告",
+      };
+    }
+  }
   if (task?.kind === "uploadVideo" && row?.upload_video !== "开") {
     if (row.product_type !== "老品") {
       return {

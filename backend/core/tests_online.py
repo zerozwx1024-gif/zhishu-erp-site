@@ -44,6 +44,7 @@ from services.amazon.amazon_import_service import (
     save_product_upload_data,
     save_product_summary_data,
     save_product_ad_open_keywords,
+    save_product_ad_open_switch,
     amazon_product_list_columns,
     UPLOAD_ELIGIBLE_SQL,
     serialize_product,
@@ -576,6 +577,46 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
 
 
 class AdOpenRuleTests(SimpleTestCase):
+    @patch("services.amazon.amazon_import_service.connect_db")
+    def test_ad_switch_requires_completed_restock_and_asin(
+        self,
+        connect_db,
+    ):
+        cursor = MagicMock()
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        connect_db.return_value = connection
+
+        cursor.fetchone.return_value = {
+            "id": 45,
+            "restock_test_result": "idle",
+            "restock_test_asin": "B012345678",
+        }
+        with self.assertRaisesRegex(
+            ImportValidationError,
+            "尚未进行",
+        ):
+            save_product_ad_open_switch(45, "SP-自动-捡", "开")
+
+        cursor.fetchone.return_value = {
+            "id": 45,
+            "restock_test_result": "failed",
+            "restock_test_asin": "",
+        }
+        with self.assertRaisesRegex(
+            ImportValidationError,
+            "未抓取到 ASIN",
+        ):
+            save_product_ad_open_switch(45, "SP-自动-捡", "开")
+
+        cursor.fetchone.return_value = {
+            "id": 45,
+            "restock_test_result": "failed",
+            "restock_test_asin": "B012345678",
+        }
+        result = save_product_ad_open_switch(45, "SP-自动-捡", "开")
+        self.assertEqual(result["sp_auto_pick"], "开")
+
     def test_campaign_type_normalization_maps_switches_and_feedback(self):
         campaign_type = normalize_ad_open_campaign_type(
             "SP-自动-捡-广告组"

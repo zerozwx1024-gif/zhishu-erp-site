@@ -7239,11 +7239,31 @@ def save_product_ad_open_switch(
     try:
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT id FROM erp_amazon_product WHERE id=%s FOR UPDATE",
+                """
+                SELECT id, restock_test_result, restock_test_asin
+                FROM erp_amazon_product
+                WHERE id=%s
+                FOR UPDATE
+                """,
                 (product_id,),
             )
-            if not cursor.fetchone():
+            product = cursor.fetchone()
+            if not product:
                 raise ImportValidationError("商品不存在或已被删除", 404)
+            if value == "开":
+                restock_result = str(
+                    product.get("restock_test_result") or ""
+                ).strip()
+                if not restock_result or restock_result.casefold() == "idle":
+                    raise ImportValidationError(
+                        "发补货测试尚未进行，不能开启广告"
+                    )
+                if not str(
+                    product.get("restock_test_asin") or ""
+                ).strip():
+                    raise ImportValidationError(
+                        "发补货测试未抓取到 ASIN，不能开启广告"
+                    )
             cursor.execute(
                 f"""
                 UPDATE erp_amazon_product

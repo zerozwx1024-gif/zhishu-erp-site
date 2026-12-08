@@ -249,6 +249,34 @@ describe("RPA summary", () => {
     expect(feedback.detail).toContain("等待发补货测试完成并回传 ASIN");
   });
 
+  it("requires a completed restock result before ad feedback starts", () => {
+    const task = RPA_TASKS.find((item) => item.key === "spAutoPick");
+    const row = {
+      sp_auto_pick: "开",
+      restock_test_result: "idle",
+      restock_test_asin: "B012345678",
+      date_time: "2026-10-23",
+      owner_name: "王丹",
+      store: "kulsa",
+      country: "沙特",
+      chinese_keyword: "情人节贺卡",
+    };
+    expect(rpaTaskFeedback(row, task).state).toBe(
+      RPA_FEEDBACK_STATES.BLOCKED,
+    );
+
+    row.restock_test_result = "failed";
+    row.restock_test_asin = "";
+    expect(rpaTaskFeedback(row, task).state).toBe(
+      RPA_FEEDBACK_STATES.MANUAL,
+    );
+
+    row.restock_test_asin = "B012345678";
+    expect(rpaTaskFeedback(row, task).state).toBe(
+      RPA_FEEDBACK_STATES.WAITING,
+    );
+  });
+
   it("selects the earliest problem feedback by task order", () => {
     const feedbacks = Object.fromEntries(
       RPA_TASKS.map((task) => [

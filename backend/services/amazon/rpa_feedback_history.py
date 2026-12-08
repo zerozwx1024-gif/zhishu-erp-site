@@ -343,11 +343,13 @@ def _ad_open_feedback(row: dict, task: dict, now: datetime) -> dict:
     )
     if any(missing):
         return _result("manual")
-    if not _text(row.get("restock_test_asin")):
-        upstream = _restock_feedback(row, now)
-        if upstream["state"] in {"manual", "failed", "success"}:
-            return _result("manual")
+    restock_result = _normalize_restock_result(
+        row.get("restock_test_result")
+    )
+    if not restock_result or restock_result.casefold() == "idle":
         return _result("blocked")
+    if not _text(row.get("restock_test_asin")):
+        return _result("manual")
     return _result("waiting")
 
 
