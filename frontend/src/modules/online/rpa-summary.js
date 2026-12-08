@@ -92,6 +92,20 @@ export function rpaSummaryFeedbackLabel(feedback, taskEnabled = true) {
   return "等待运行";
 }
 
+export function rpaSummaryTaskFeedbackLabel(
+  task,
+  feedback,
+  taskEnabled = true,
+) {
+  const showResultForDisabledTask =
+    task?.key === "restockTest" &&
+    feedback?.state !== RPA_FEEDBACK_STATES.DISABLED;
+  return rpaSummaryFeedbackLabel(
+    feedback,
+    taskEnabled || showResultForDisabledTask,
+  );
+}
+
 export function rpaSummaryFeedbackClass(label) {
   if (label === "运行成功") return "is-success";
   if (label === "运行失败") return "is-failed";
