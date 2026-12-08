@@ -449,10 +449,7 @@ function uploadVideoExportValue(row, column) {
 
 function loadExportRows(onProgress) {
   return fetchAllAmazonProductPages({
-    filters: {
-      ...buildFilterQuery(),
-      upload_video: "开",
-    },
+    filters: buildFilterQuery(),
     view: "upload-video",
     onProgress,
   });
