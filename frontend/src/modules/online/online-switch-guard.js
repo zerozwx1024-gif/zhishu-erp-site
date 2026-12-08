@@ -1,4 +1,7 @@
-import { restockResultMeta } from "./restock-test";
+import {
+  hasRestockAsin,
+  restockResultMeta,
+} from "./restock-test";
 
 function text(value) {
   return value === null || value === undefined
@@ -174,7 +177,7 @@ export function validateRpaSwitchChange(row, task) {
         message: "发补货测试尚未进行，不能开启广告",
       };
     }
-    if (!text(row.restock_test_asin)) {
+    if (!hasRestockAsin(row.restock_test_asin)) {
       return {
         allowed: false,
         message: "发补货测试未抓取到 ASIN，不能开启广告",

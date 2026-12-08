@@ -1,5 +1,9 @@
 import { AD_OPEN_CAMPAIGNS, adOpenFeedbackMeta } from "./ad-open";
-import { buildRestockCondition, restockResultMeta } from "./restock-test";
+import {
+  buildRestockCondition,
+  hasRestockAsin,
+  restockResultMeta,
+} from "./restock-test";
 
 const BASE_RPA_TASKS = [
   {
@@ -317,7 +321,7 @@ function adOpenFeedback(row, campaign) {
   if (!restockResult.hasValue) {
     return blockedResult("等待发补货测试完成并回传 ASIN");
   }
-  if (!text(row.restock_test_asin)) {
+  if (!hasRestockAsin(row.restock_test_asin)) {
     return result(
       RPA_FEEDBACK_STATES.MANUAL,
       "人工处理",

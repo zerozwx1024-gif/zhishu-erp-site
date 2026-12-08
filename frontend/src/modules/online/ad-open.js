@@ -1,4 +1,7 @@
-import { restockResultMeta } from "./restock-test";
+import {
+  normalizeRestockAsin,
+  restockResultMeta,
+} from "./restock-test";
 
 export const AD_OPEN_CAMPAIGNS = [
   {
@@ -130,7 +133,7 @@ export function formatAdOpenDate(value) {
 }
 
 export function resolveAdOpenAsin(row) {
-  return String(row?.restock_test_asin || "").trim();
+  return normalizeRestockAsin(row?.restock_test_asin);
 }
 
 function joinAdName(parts) {

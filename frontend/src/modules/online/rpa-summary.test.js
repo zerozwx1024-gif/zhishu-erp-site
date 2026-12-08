@@ -266,7 +266,7 @@ describe("RPA summary", () => {
     );
 
     row.restock_test_result = "failed";
-    row.restock_test_asin = "";
+    row.restock_test_asin = "-";
     expect(rpaTaskFeedback(row, task).state).toBe(
       RPA_FEEDBACK_STATES.MANUAL,
     );

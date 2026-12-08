@@ -24,6 +24,15 @@ export function normalizeRestockResult(value) {
   )
 }
 
+export function normalizeRestockAsin(value) {
+  const asin = text(value).toUpperCase()
+  return /^B[A-Z0-9]{9}$/.test(asin) ? asin : ''
+}
+
+export function hasRestockAsin(value) {
+  return Boolean(normalizeRestockAsin(value))
+}
+
 export function restockResultMeta(value) {
   const result = normalizeRestockResult(value)
   const normalized = result.toLocaleLowerCase()
