@@ -548,10 +548,7 @@ async function loadImportData({
             : activeSheet.value?.key === "ad-open"
               ? adOpenFilterQuery.value
               : activeSheet.value?.key === "upload-video"
-                ? {
-                    ...uploadVideoFilterQuery.value,
-                    upload_video: "开",
-                  }
+                ? uploadVideoFilterQuery.value
                 : activeSheet.value?.key === "rpa-summary"
                   ? rpaSummaryFilterQuery.value
                 : {};

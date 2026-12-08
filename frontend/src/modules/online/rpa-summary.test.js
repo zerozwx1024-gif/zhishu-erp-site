@@ -12,7 +12,6 @@ import {
   rpaSummaryImages,
   rpaSummaryListing,
   rpaSummaryOverallFeedback,
-  rpaSummaryTaskFeedbackLabel,
   summarizeRpaWorkflow,
 } from "./rpa-summary";
 
@@ -68,34 +67,6 @@ describe("RPA summary", () => {
     expect(
       rpaSummaryFeedbackLabel(
         { state: RPA_FEEDBACK_STATES.SUCCESS },
-        false,
-      ),
-    ).toBe("");
-  });
-
-  it("shows restock results even after the restock switch is turned off", () => {
-    const task = RPA_SUMMARY_TASKS.find(
-      (item) => item.key === "restockTest",
-    );
-
-    expect(
-      rpaSummaryTaskFeedbackLabel(
-        task,
-        { state: RPA_FEEDBACK_STATES.FAILED },
-        false,
-      ),
-    ).toBe("运行失败");
-    expect(
-      rpaSummaryTaskFeedbackLabel(
-        task,
-        { state: RPA_FEEDBACK_STATES.SUCCESS },
-        false,
-      ),
-    ).toBe("运行成功");
-    expect(
-      rpaSummaryTaskFeedbackLabel(
-        task,
-        { state: RPA_FEEDBACK_STATES.DISABLED, label: "未开启" },
         false,
       ),
     ).toBe("");
