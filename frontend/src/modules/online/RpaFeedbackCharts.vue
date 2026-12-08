@@ -3,12 +3,19 @@ import { Refresh } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
 import {
   computed,
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
   onMounted,
   ref,
   watch,
 } from "vue";
 
 import EChart from "@/shared/components/EChart.vue";
+import {
+  canRunOnlineAutoRefresh,
+  ONLINE_AUTO_REFRESH_INTERVAL_MS,
+} from "./online-auto-refresh";
 import { fetchRpaFeedbackHistory } from "./online.api";
 import {
   RPA_SUMMARY_CHART_STATUSES,
@@ -35,8 +42,11 @@ const scopeModes = [
 const scopeValue = ref("");
 const importDate = ref("");
 const loading = ref(false);
+const refreshing = ref(false);
 const snapshots = ref([]);
+const componentActive = ref(true);
 let requestSequence = 0;
+let autoRefreshTimer = null;
 
 const metricColumns = [
   { prop: "aiListingWaiting", label: "AI生成Listing", tone: "waiting" },
@@ -312,9 +322,10 @@ function summaryMethod({ columns, data }) {
   });
 }
 
-async function loadHistory() {
+async function loadHistory({ silent = false } = {}) {
   const sequence = ++requestSequence;
-  loading.value = true;
+  if (silent) refreshing.value = true;
+  else loading.value = true;
   try {
     const [start, end] = rangeValues(rangeHours.value);
     const result = await fetchRpaFeedbackHistory({ start, end });
@@ -334,14 +345,56 @@ async function loadHistory() {
     }
   } catch (error) {
     if (sequence !== requestSequence) return;
-    snapshots.value = [];
-    ElMessage.error(
-      error?.response?.data?.detail ||
-        error?.message ||
-        "反馈表格加载失败",
-    );
+    if (!silent) {
+      snapshots.value = [];
+      ElMessage.error(
+        error?.response?.data?.detail ||
+          error?.message ||
+          "反馈表格加载失败",
+      );
+    }
   } finally {
-    if (sequence === requestSequence) loading.value = false;
+    if (sequence === requestSequence) {
+      if (silent) refreshing.value = false;
+      else loading.value = false;
+    }
+  }
+}
+
+function stopAutoRefresh() {
+  if (!autoRefreshTimer) return;
+  window.clearInterval(autoRefreshTimer);
+  autoRefreshTimer = null;
+}
+
+function canAutoRefresh() {
+  return canRunOnlineAutoRefresh({
+    componentActive: componentActive.value,
+    visibilityState: document.visibilityState,
+    loading: loading.value,
+    refreshing: refreshing.value,
+    sheetKey: "rpa-charts",
+  });
+}
+
+function runAutoRefresh() {
+  if (canAutoRefresh()) {
+    void loadHistory({ silent: true });
+  }
+}
+
+function startAutoRefresh() {
+  stopAutoRefresh();
+  if (!componentActive.value) return;
+  autoRefreshTimer = window.setInterval(
+    runAutoRefresh,
+    ONLINE_AUTO_REFRESH_INTERVAL_MS,
+  );
+}
+
+function handleVisibilityChange() {
+  if (document.visibilityState === "visible" && canAutoRefresh()) {
+    void loadHistory({ silent: true });
   }
 }
 
@@ -351,11 +404,31 @@ function resetFilters() {
   importDate.value = "";
 }
 
-watch(rangeHours, loadHistory);
+watch(rangeHours, () => loadHistory());
 watch([scopeMode, importDate], () => {
   scopeValue.value = "";
 });
-onMounted(loadHistory);
+onMounted(() => {
+  document.addEventListener("visibilitychange", handleVisibilityChange);
+  void loadHistory();
+  startAutoRefresh();
+});
+onActivated(() => {
+  const wasActive = componentActive.value;
+  componentActive.value = true;
+  startAutoRefresh();
+  if (!wasActive) {
+    void loadHistory({ silent: true });
+  }
+});
+onDeactivated(() => {
+  componentActive.value = false;
+  stopAutoRefresh();
+});
+onBeforeUnmount(() => {
+  stopAutoRefresh();
+  document.removeEventListener("visibilitychange", handleVisibilityChange);
+});
 </script>
 
 <template>

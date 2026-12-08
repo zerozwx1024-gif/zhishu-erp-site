@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
   canRunOnlineAutoRefresh,
   ONLINE_AUTO_REFRESH_INTERVAL_MS,
+  shouldRefreshParentSheet,
 } from "./online-auto-refresh"
 
 describe("online auto refresh", () => {
@@ -20,7 +21,7 @@ describe("online auto refresh", () => {
     ).toBe(true)
   })
 
-  it("skips hidden, inactive, busy and chart-only pages", () => {
+  it("skips hidden, inactive and busy pages", () => {
     expect(
       canRunOnlineAutoRefresh({
         componentActive: true,
@@ -63,15 +64,21 @@ describe("online auto refresh", () => {
       canRunOnlineAutoRefresh({
         componentActive: true,
         visibilityState: "visible",
-        sheetKey: "rpa-charts",
+        sheetKey: "ad-open",
       }),
-    ).toBe(false)
+    ).toBe(true)
     expect(
       canRunOnlineAutoRefresh({
         componentActive: true,
         visibilityState: "visible",
-        sheetKey: "ad-open",
+        sheetKey: "rpa-charts",
       }),
-    ).toBe(false)
+    ).toBe(true)
+  })
+
+  it("lets charts own their refresh while every data sheet polls", () => {
+    expect(shouldRefreshParentSheet("ad-open")).toBe(true)
+    expect(shouldRefreshParentSheet("restock-test")).toBe(true)
+    expect(shouldRefreshParentSheet("rpa-charts")).toBe(false)
   })
 })

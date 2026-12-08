@@ -163,6 +163,7 @@ describe("ad-open helpers", () => {
       date_time: "2026-10-23",
       original_asin: "B0FFSJ8LRD",
       restock_test_asin: "B0FFSJ8LRD",
+      restock_test_result: "success",
       store: "kulsa",
       country: "沙特",
       sp_auto_pick: "开",
@@ -197,5 +198,34 @@ describe("ad-open helpers", () => {
     expect(adOpenFeedbackMeta(row, autoPick).label).toBe("失败");
     row.sp_auto_pick_feedback = "idle";
     expect(adOpenFeedbackMeta(row, autoPick).label).toBe("未开始");
+  });
+
+  it("never waits for ad creation without a restock test and ASIN", () => {
+    const autoPick = AD_OPEN_CAMPAIGNS.find(
+      (campaign) => campaign.key === "spAutoPick",
+    );
+    const row = {
+      owner_name: "王丹",
+      chinese_keyword: "情人节贺卡",
+      date_time: "2026-10-23",
+      restock_test_asin: "B0TESTASIN",
+      store: "kulsa",
+      country: "沙特",
+      sp_auto_pick: "开",
+    };
+
+    const notTested = buildAdOpenCondition(row, autoPick, "campaign-id");
+    expect(notTested.label).toBe("发补货测试未进行");
+    expect(notTested.detail).toContain("完成发补货测试");
+
+    row.restock_test_result = "failed";
+    row.restock_test_asin = "";
+    const missingAsin = buildAdOpenCondition(row, autoPick, "campaign-id");
+    expect(missingAsin.label).toBe("前置数据缺失");
+    expect(missingAsin.detail).toContain("发补货测试 ASIN");
+
+    row.restock_test_asin = "B0TESTASIN";
+    const waiting = buildAdOpenCondition(row, autoPick, "campaign-id");
+    expect(waiting.label).toBe("等待创建");
   });
 });

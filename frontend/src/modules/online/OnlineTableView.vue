@@ -22,6 +22,7 @@ import { normalizeAmazonImportRecord } from "./import-record";
 import {
   canRunOnlineAutoRefresh,
   ONLINE_AUTO_REFRESH_INTERVAL_MS,
+  shouldRefreshParentSheet,
 } from "./online-auto-refresh";
 import { onlineTables } from "./online.config";
 import {
@@ -695,6 +696,7 @@ function startAutoRefresh() {
 }
 
 function runAutoRefresh() {
+  if (!shouldRefreshParentSheet(activeSheet.value?.key)) return;
   if (
     !canRunOnlineAutoRefresh({
       componentActive: componentActive.value,
@@ -711,6 +713,7 @@ function runAutoRefresh() {
 }
 
 function handleVisibilityChange() {
+  if (!shouldRefreshParentSheet(activeSheet.value?.key)) return;
   if (
     document.visibilityState !== "visible" ||
     !canRunOnlineAutoRefresh({

@@ -1,3 +1,5 @@
+import { restockResultMeta } from "./restock-test";
+
 export const AD_OPEN_CAMPAIGNS = [
   {
     key: "spAutoFixed",
@@ -267,10 +269,24 @@ export function buildAdOpenCondition(
       detail: "开启广告开关后才能创建",
     };
   }
+  const restockResult = restockResultMeta(row?.restock_test_result);
+  if (!restockResult.hasValue) {
+    return {
+      label: "发补货测试未进行",
+      type: "info",
+      detail: "完成发补货测试并抓取 ASIN 后才能创建广告",
+    };
+  }
+  if (!resolveAdOpenAsin(row)) {
+    return {
+      label: "前置数据缺失",
+      type: "danger",
+      detail: "缺少：发补货测试 ASIN",
+    };
+  }
   const missing = [];
   if (!formatAdOpenDate(row?.date_time)) missing.push("导入日期");
   if (!String(row?.owner_name || "").trim()) missing.push("归属人");
-  if (!resolveAdOpenAsin(row)) missing.push("ASIN");
   if (!String(row?.store || "").trim()) missing.push("店铺");
   if (!String(row?.country || "").trim()) missing.push("国家");
   if (!String(row?.chinese_keyword || "").trim()) missing.push("产品中文名");
