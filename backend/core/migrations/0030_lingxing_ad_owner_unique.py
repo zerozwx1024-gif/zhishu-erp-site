@@ -17,7 +17,8 @@ def _index_exists(cursor, index_name):
         """,
         (TABLE, index_name),
     )
-    return int(cursor.fetchone()["count"] or 0) > 0
+    row = cursor.fetchone()
+    return bool(row and int(row[0] or 0))
 
 
 def use_owner_scoped_unique_key(apps, schema_editor):
