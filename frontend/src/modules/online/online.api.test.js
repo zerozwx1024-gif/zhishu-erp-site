@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
+const { get, post } = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+}));
 
 vi.mock("@/shared/api/http", () => ({
-  default: { get },
+  default: { get, post },
 }));
 
 import {
@@ -11,6 +14,7 @@ import {
   fetchAmazonImportView,
   getCachedAmazonImportView,
   invalidateAmazonImportViewCache,
+  resetAmazonProductAdOpenFeedback,
 } from "./online.api";
 
 function productResponse(id = 1) {
@@ -149,5 +153,35 @@ describe("online import view cache", () => {
 
     expect(result.rows).toHaveLength(3);
     expect(result.truncated).toBe(true);
+  });
+});
+
+describe("ad-open feedback reset payload", () => {
+  beforeEach(() => {
+    post.mockReset();
+    post.mockResolvedValue({ data: {} });
+  });
+
+  it("uses the singular field accepted by older backends for one type", async () => {
+    await resetAmazonProductAdOpenFeedback(276, ["SP-自动-捡"]);
+
+    expect(post).toHaveBeenCalledWith(
+      "/online/amazon-products/276/ad-open-reset/",
+      { campaign_type: "SP-自动-捡" },
+      { timeout: 20000 },
+    );
+  });
+
+  it("uses the plural field only when multiple types are requested", async () => {
+    await resetAmazonProductAdOpenFeedback(276, [
+      "SP-自动-捡",
+      "SB-视频",
+    ]);
+
+    expect(post).toHaveBeenCalledWith(
+      "/online/amazon-products/276/ad-open-reset/",
+      { campaign_types: ["SP-自动-捡", "SB-视频"] },
+      { timeout: 20000 },
+    );
   });
 });

@@ -365,11 +365,15 @@ export function resetAmazonProductAdOpenFeedback(
         .map((value) => String(value || "").trim())
         .filter(Boolean)
     : []
+  const payload =
+    campaignTypeList.length === 1
+      ? { campaign_type: campaignTypeList[0] }
+      : campaignTypeList.length > 1
+        ? { campaign_types: campaignTypeList }
+        : {}
   return http.post(
     onlinePath(`/amazon-products/${productId}/ad-open-reset/`),
-    campaignTypeList.length
-      ? { campaign_types: campaignTypeList }
-      : {},
+    payload,
     { timeout: 20000 },
   )
 }

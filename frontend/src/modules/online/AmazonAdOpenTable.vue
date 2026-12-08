@@ -397,7 +397,9 @@ async function submitAdOpenReset() {
   resetSaving.value = true;
   try {
     const selectedTypes = [...resetCampaignTypes.value];
-    await resetAmazonProductAdOpenFeedback(row.id, selectedTypes);
+    for (const campaignType of selectedTypes) {
+      await resetAmazonProductAdOpenFeedback(row.id, [campaignType]);
+    }
     const selected = new Set(selectedTypes);
     adCampaigns.forEach((campaign) => {
       if (!selected.has(campaign.campaignType)) return;
