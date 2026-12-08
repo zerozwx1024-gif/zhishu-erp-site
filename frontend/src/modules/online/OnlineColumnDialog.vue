@@ -672,7 +672,17 @@ async function save() {
             >
               <h4>
                 <i></i>
-                {{ group.name }}
+                <el-tooltip
+                  :content="group.name"
+                  placement="top"
+                  :show-after="300"
+                >
+                  <span
+                    class="online-column-dialog__group-title"
+                  >
+                    {{ group.name }}
+                  </span>
+                </el-tooltip>
               </h4>
               <div class="online-column-dialog__checkbox-grid">
                 <el-checkbox
@@ -683,7 +693,17 @@ async function save() {
                   "
                   @change="toggleColumn(column, $event)"
                 >
-                  {{ column.label }}
+                  <el-tooltip
+                    :content="column.label"
+                    placement="top"
+                    :show-after="300"
+                  >
+                    <span
+                      class="online-column-dialog__checkbox-label"
+                    >
+                      {{ column.label }}
+                    </span>
+                  </el-tooltip>
                 </el-checkbox>
               </div>
             </section>
@@ -731,7 +751,17 @@ async function save() {
               >
                 {{ index + 1 }}
               </button>
-              <span>{{ column.label }}</span>
+              <el-tooltip
+                :content="column.label"
+                placement="left"
+                :show-after="300"
+              >
+                <span
+                  class="online-column-dialog__selected-label"
+                >
+                  {{ column.label }}
+                </span>
+              </el-tooltip>
               <button
                 type="button"
                 class="online-column-dialog__remove"
@@ -986,6 +1016,13 @@ async function save() {
   font-weight: 500;
 }
 
+.online-column-dialog__group-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .online-column-dialog__group h4 i {
   display: inline-block;
   width: 5px;
@@ -1011,6 +1048,13 @@ async function save() {
   padding-left: 8px;
   color: #303844;
   font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.online-column-dialog__checkbox-label {
+  display: block;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1123,7 +1167,8 @@ async function save() {
   color: #2563eb;
 }
 
-.online-column-dialog__selected-item > span {
+.online-column-dialog__selected-label {
+  display: block;
   min-width: 0;
   flex: 1;
   overflow: hidden;

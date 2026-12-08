@@ -8,6 +8,8 @@ export const ONLINE_COLUMN_GROUP_ORDER = [
   "图片数据",
   "发补货测试数据",
   "流程开关",
+  "创建条件",
+  "创建反馈",
   "运行反馈",
   "操作",
   "其他信息",
@@ -139,6 +141,8 @@ export function onlineColumnGroup(column) {
   ) {
     return "流程开关"
   }
+  if (key.startsWith("condition:")) return "创建条件"
+  if (key.startsWith("result:")) return "创建反馈"
   if (
     key === "overall_feedback" ||
     key.startsWith("feedback:") ||

@@ -102,12 +102,16 @@ class RestockTestRuleTests(SimpleTestCase):
 
 class OnlineProductUpdateRuleTests(SimpleTestCase):
     @patch("services.amazon.amazon_import_service.connect_db")
-    def test_reset_ad_open_feedback_clears_every_campaign(self, connect_db):
+    def test_reset_ad_open_feedback_only_clears_error_campaigns(
+        self,
+        connect_db,
+    ):
         cursor = MagicMock()
         cursor.fetchone.return_value = {
             "id": 42,
             "ad_open_feedback": "",
             "sp_auto_pick_feedback": "创建失败",
+            "sb_video_feedback": "创建成功",
         }
         connection = MagicMock()
         connection.cursor.return_value.__enter__.return_value = cursor
@@ -116,11 +120,46 @@ class OnlineProductUpdateRuleTests(SimpleTestCase):
         result = reset_product_ad_open_feedback(42)
 
         self.assertEqual(result["campaign_type"], "全部")
-        self.assertEqual(len(result["cleared_campaign_types"]), 7)
+        self.assertEqual(
+            result["cleared_campaign_types"],
+            ["SP-自动-捡"],
+        )
         update_sql = cursor.execute.call_args_list[1].args[0]
         self.assertIn("sp_auto_pick_feedback=''", update_sql)
-        self.assertIn("sd_audience_feedback=''", update_sql)
-        self.assertIn("ad_open_feedback_time=NULL", update_sql)
+        self.assertNotIn("sb_video_feedback=''", update_sql)
+        self.assertNotIn("sd_audience_feedback=''", update_sql)
+        connection.commit.assert_called_once()
+
+    @patch("services.amazon.amazon_import_service.connect_db")
+    def test_reset_ad_open_feedback_can_clear_selected_campaigns_only(
+        self,
+        connect_db,
+    ):
+        cursor = MagicMock()
+        cursor.fetchone.return_value = {
+            "id": 42,
+            "ad_open_feedback": "整体创建失败",
+            "sp_auto_pick_feedback": "创建失败",
+            "sb_video_feedback": "创建成功",
+        }
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        connect_db.return_value = connection
+
+        result = reset_product_ad_open_feedback(
+            42,
+            ["SP-自动-捡"],
+        )
+
+        self.assertEqual(result["campaign_type"], ["SP-自动-捡"])
+        self.assertEqual(
+            result["cleared_campaign_types"],
+            ["SP-自动-捡"],
+        )
+        update_sql = cursor.execute.call_args_list[1].args[0]
+        self.assertIn("sp_auto_pick_feedback=''", update_sql)
+        self.assertNotIn("sb_video_feedback=''", update_sql)
+        self.assertNotIn("ad_open_feedback=''", update_sql)
         connection.commit.assert_called_once()
 
     @patch("services.amazon.amazon_import_service.connect_db")

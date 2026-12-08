@@ -356,10 +356,20 @@ export function updateAmazonProductAdOpenFeedback(productId, payload) {
   )
 }
 
-export function resetAmazonProductAdOpenFeedback(productId) {
+export function resetAmazonProductAdOpenFeedback(
+  productId,
+  campaignTypes = [],
+) {
+  const campaignTypeList = Array.isArray(campaignTypes)
+    ? campaignTypes
+        .map((value) => String(value || "").trim())
+        .filter(Boolean)
+    : []
   return http.post(
     onlinePath(`/amazon-products/${productId}/ad-open-reset/`),
-    {},
+    campaignTypeList.length
+      ? { campaign_types: campaignTypeList }
+      : {},
     { timeout: 20000 },
   )
 }

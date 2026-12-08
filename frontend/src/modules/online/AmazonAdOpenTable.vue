@@ -1,5 +1,5 @@
 <script setup>
-import { ElMessage, ElMessageBox } from "element-plus";
+import { ElMessage } from "element-plus";
 import {
   computed,
   onMounted,
@@ -16,10 +16,10 @@ import { productFilterConfig } from "./filter-config";
 import {
   AD_OPEN_CAMPAIGNS,
   adCampaignId,
+  adOpenCanReset,
   adOpenFeedbackMeta,
   adOpenFeedbackTime,
   adOpenKeywordsText,
-  adOpenRowHasFeedback,
   buildAdConfigLookup,
   buildAdOpenCondition,
   resolveAdOpenAsin,
@@ -70,6 +70,10 @@ const keywordDialogVisible = ref(false);
 const keywordProduct = ref(null);
 const keywordText = ref("");
 const keywordSaving = ref(false);
+const resetDialogVisible = ref(false);
+const resetProduct = ref(null);
+const resetCampaignTypes = ref([]);
+const resetSaving = ref(false);
 
 const filterConfig = productFilterConfig(
   adCampaigns.map((campaign) => ({
@@ -305,7 +309,7 @@ async function saveListingKeywords() {
 function canResetRow(row) {
   return (
     canManageOnline.value &&
-    adOpenRowHasFeedback(row) &&
+    adCampaigns.some((campaign) => adOpenCanReset(row, campaign)) &&
     !resetLoading[row.id]
   );
 }
@@ -313,8 +317,12 @@ function canResetRow(row) {
 function resetBlockedReason(row) {
   if (!canManageOnline.value) return "当前账号没有修改开广告记录的权限";
   if (resetLoading[row.id]) return "正在清空当前行的创建结果";
-  if (!adOpenRowHasFeedback(row)) return "当前行尚无创建结果";
-  return "清空当前行全部广告创建结果和时间，由 RPA 重新创建";
+  if (
+    !adCampaigns.some((campaign) => adOpenCanReset(row, campaign))
+  ) {
+    return "当前行没有可重新创建的错误记录";
+  }
+  return "选择需要重新创建的失败广告，创建成功的广告会保留";
 }
 
 async function changeAdOpenSwitch(row, campaign, enabled) {
@@ -345,31 +353,65 @@ async function changeAdOpenSwitch(row, campaign, enabled) {
   }
 }
 
-async function resetAdOpen(row) {
+const resetCampaignOptions = computed(() => {
+  const row = resetProduct.value;
+  if (!row) return [];
+  return adCampaigns.map((campaign) => {
+    const meta = adOpenFeedbackMeta(row, campaign);
+    const resettable = adOpenCanReset(row, campaign);
+    let status = "未创建";
+    let type = "info";
+    if (campaign.disabled) {
+      status = "禁用";
+      type = "info";
+    } else if (meta.type === "success") {
+      status = "创建成功，保留";
+      type = "success";
+    } else if (meta.type === "warning") {
+      status = "创建中，不可重置";
+      type = "warning";
+    } else if (meta.hasValue) {
+      status = meta.label || "创建失败";
+      type = meta.type || "danger";
+    }
+    return { campaign, meta, resettable, status, type };
+  });
+});
+
+function toggleResetCampaign(campaignType, checked) {
+  const current = new Set(resetCampaignTypes.value);
+  if (checked) current.add(campaignType);
+  else current.delete(campaignType);
+  resetCampaignTypes.value = Array.from(current);
+}
+
+function openResetDialog(row) {
   if (!canResetRow(row)) return;
-  try {
-    await ElMessageBox.confirm(
-      "将清空当前商品全部广告类型的创建结果和创建时间，由 RPA 重新创建，是否继续？",
-      "重新创建整行广告",
-      {
-        type: "warning",
-        confirmButtonText: "确认重新创建",
-        cancelButtonText: "取消",
-      },
-    );
-  } catch {
-    return;
-  }
+  resetProduct.value = row;
+  resetCampaignTypes.value = adCampaigns
+    .filter((campaign) => adOpenCanReset(row, campaign))
+    .map((campaign) => campaign.campaignType);
+  resetDialogVisible.value = true;
+}
+
+async function submitAdOpenReset() {
+  const row = resetProduct.value;
+  if (!row || !resetCampaignTypes.value.length || resetSaving.value) return;
   resetLoading[row.id] = true;
+  resetSaving.value = true;
   try {
-    await resetAmazonProductAdOpenFeedback(row.id);
-    AD_OPEN_CAMPAIGNS.forEach((campaign) => {
+    const selectedTypes = [...resetCampaignTypes.value];
+    await resetAmazonProductAdOpenFeedback(row.id, selectedTypes);
+    const selected = new Set(selectedTypes);
+    adCampaigns.forEach((campaign) => {
+      if (!selected.has(campaign.campaignType)) return;
       row[campaign.feedbackField] = "";
       row[campaign.feedbackTimeField] = "";
     });
-    row.ad_open_feedback = "";
-    row.ad_open_feedback_time = "";
-    ElMessage.success("已清空当前行全部广告创建结果，等待 RPA 重新创建");
+    resetDialogVisible.value = false;
+    ElMessage.success(
+      `已重新创建 ${selectedTypes.length} 项广告，成功记录保持不变`,
+    );
     emit("refresh");
   } catch (error) {
     ElMessage.error(
@@ -377,6 +419,7 @@ async function resetAdOpen(row) {
     );
   } finally {
     delete resetLoading[row.id];
+    resetSaving.value = false;
   }
 }
 
@@ -416,6 +459,25 @@ const adOpenColumnOptions = [
   ]),
   { key: "reset", label: "重新创建" },
 ];
+const adOpenDefaultColumnOrderSeed = [
+  "id",
+  "date_time",
+  "msku",
+  "owner_name",
+  "department",
+  "group_name",
+  "store",
+  "country",
+  "site",
+  "asin",
+  "chinese_keyword",
+  "brand",
+  "keywords",
+  ...adCampaigns.map((campaign) => `switch:${campaign.key}`),
+  ...adCampaigns.map((campaign) => `condition:${campaign.key}`),
+  ...adCampaigns.map((campaign) => `result:${campaign.key}`),
+  "reset",
+];
 
 const {
   hiddenKeys: adOpenHiddenColumns,
@@ -430,6 +492,7 @@ const {
   fixedPosition: isAdOpenColumnFixed,
 } = useOnlineTableColumns("ad-open", adOpenColumnOptions, {
   defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
+  defaultColumnOrder: adOpenDefaultColumnOrderSeed,
 });
 
 const tableRef = ref(null);
@@ -448,7 +511,7 @@ watch(
       adOpenColumnOrder.value,
     );
   },
-  { deep: true },
+  { deep: true, immediate: true, flush: "post" },
 );
 
 function visibleAdCampaigns(kind) {
@@ -842,7 +905,7 @@ function loadExportRows(onProgress) {
                 :type="canResetRow(row) ? 'warning' : 'info'"
                 :loading="Boolean(resetLoading[row.id])"
                 :disabled="!canResetRow(row)"
-                @click="resetAdOpen(row)"
+                @click="openResetDialog(row)"
               >
                 重新创建
               </el-button>
@@ -856,6 +919,66 @@ function loadExportRows(onProgress) {
         class-name="online-table-flex-spacer"
       />
     </el-table>
+    <el-dialog
+      v-model="resetDialogVisible"
+      title="重新创建广告"
+      width="560px"
+      class="ad-open-reset-dialog"
+      align-center
+      :close-on-click-modal="false"
+    >
+      <el-alert
+        title="只清理选中广告的错误反馈；创建成功的广告不会被清空。"
+        type="warning"
+        :closable="false"
+        show-icon
+        class="ad-open-reset-alert"
+      />
+      <div class="ad-open-reset-list">
+        <div
+          v-for="option in resetCampaignOptions"
+          :key="option.campaign.key"
+          class="ad-open-reset-item"
+        >
+          <el-checkbox
+            :model-value="
+              resetCampaignTypes.includes(
+                option.campaign.campaignType,
+              )
+            "
+            :disabled="!option.resettable"
+            @change="
+              toggleResetCampaign(
+                option.campaign.campaignType,
+                $event,
+              )
+            "
+          >
+            {{ option.campaign.label }}
+          </el-checkbox>
+          <el-tag
+            :type="option.type"
+            effect="plain"
+            size="small"
+          >
+            {{ option.status }}
+          </el-tag>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="resetDialogVisible = false">
+          取消
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="resetSaving"
+          :disabled="!resetCampaignTypes.length"
+          @click="submitAdOpenReset"
+        >
+          确定重新创建
+        </el-button>
+      </template>
+    </el-dialog>
     <el-dialog
       v-model="keywordDialogVisible"
       :title="`广告关键词 · ${keywordProduct?.msku || ''}`"
@@ -956,6 +1079,42 @@ function loadExportRows(onProgress) {
 
 .ad-open-keyword-alert {
   margin-bottom: 12px;
+}
+
+.ad-open-reset-alert {
+  margin-bottom: 14px;
+}
+
+.ad-open-reset-list {
+  display: flex;
+  max-height: 360px;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.ad-open-reset-item {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  border: 1px solid #eaecf0;
+  border-radius: 6px;
+  background: #fafbfc;
+}
+
+.ad-open-reset-item :deep(.el-checkbox) {
+  min-width: 0;
+  flex: 1;
+}
+
+.ad-open-reset-item :deep(.el-checkbox__label) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ad-open-record-cell {

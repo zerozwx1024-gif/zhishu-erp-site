@@ -50,6 +50,18 @@ describe("online column groups", () => {
         label: "AI写Listing-开关",
       }),
     ).toBe("流程开关")
+    expect(
+      onlineColumnGroup({
+        key: "condition:spAutoPick",
+        label: "SP-自动-捡-广告创建条件",
+      }),
+    ).toBe("创建条件")
+    expect(
+      onlineColumnGroup({
+        key: "result:spAutoPick",
+        label: "SP-自动-捡-广告创建结果",
+      }),
+    ).toBe("创建反馈")
   })
 
   it("groups fields that cannot match the template by type", () => {

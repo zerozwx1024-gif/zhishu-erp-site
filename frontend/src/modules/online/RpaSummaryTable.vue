@@ -624,7 +624,7 @@ watch(
       summaryColumnOrder.value,
     );
   },
-  { deep: true },
+  { deep: true, immediate: true, flush: "post" },
 );
 
 async function loadExportRows(onProgress) {

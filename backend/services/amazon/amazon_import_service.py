@@ -7349,12 +7349,38 @@ def save_product_ad_open_feedback(
     }
 
 
+def _is_ad_open_feedback_error(value) -> bool:
+    feedback = str(value or "").strip()
+    if not feedback:
+        return False
+    normalized = feedback.casefold()
+    if normalized in {"success", "successful", "completed"}:
+        return False
+    if any(
+        marker in feedback
+        for marker in ("成功", "完成", "运行中", "处理中", "等待运行")
+    ):
+        return False
+    return True
+
+
 def reset_product_ad_open_feedback(
     product_id: int,
-    campaign_type: str | None = None,
+    campaign_type: str | list[str] | None = None,
     audit_callback=None,
 ) -> dict:
-    normalized_type = normalize_ad_open_campaign_type(campaign_type)
+    normalized_types: set[str] | None
+    if isinstance(campaign_type, (list, tuple, set)):
+        normalized_types = {
+            normalize_ad_open_campaign_type(value)
+            for value in campaign_type
+            if normalize_ad_open_campaign_type(value)
+        }
+        if not normalized_types:
+            raise ImportValidationError("请选择至少一个广告类型")
+    else:
+        normalized_type = normalize_ad_open_campaign_type(campaign_type)
+        normalized_types = {normalized_type} if normalized_type else None
     campaign_fields = [
         (
             key,
@@ -7364,9 +7390,9 @@ def reset_product_ad_open_feedback(
         for key in AD_OPEN_FEEDBACK_FIELDS
         if key != "整体"
     ]
-    if normalized_type:
+    if normalized_types is not None:
         campaign_fields = [
-            item for item in campaign_fields if item[0] == normalized_type
+            item for item in campaign_fields if item[0] in normalized_types
         ]
     if not campaign_fields:
         raise ImportValidationError("广告类型不支持重新创建")
@@ -7391,27 +7417,37 @@ def reset_product_ad_open_feedback(
             product = cursor.fetchone()
             if not product:
                 raise ImportValidationError("商品不存在或已被删除", 404)
-            has_records = any(
-                str(product.get(field) or "").strip()
-                for field in selected_columns
-            ) or bool(str(product.get("ad_open_feedback") or "").strip())
-            if not has_records:
-                raise ImportValidationError("当前商品尚无广告创建记录", 409)
+            clearable_fields = [
+                item
+                for item in campaign_fields
+                if _is_ad_open_feedback_error(product.get(item[1]))
+            ]
+            if not clearable_fields:
+                raise ImportValidationError(
+                    "所选广告没有可重新创建的错误反馈",
+                    409,
+                )
             clear_fields = []
-            for _key, field, time_field in campaign_fields:
+            for _key, field, time_field in clearable_fields:
                 clear_fields.extend(
                     [
                         f"{field}=''",
                         f"{time_field}=NULL",
                     ]
                 )
-            clear_fields.extend(
-                [
-                    "ad_open_feedback=''",
-                    "ad_open_feedback_time=NULL",
-                    "updated_at=%s",
-                ]
-            )
+            if (
+                normalized_types is None
+                and _is_ad_open_feedback_error(
+                    product.get("ad_open_feedback")
+                )
+            ):
+                clear_fields.extend(
+                    [
+                        "ad_open_feedback=''",
+                        "ad_open_feedback_time=NULL",
+                    ]
+                )
+            clear_fields.append("updated_at=%s")
             cursor.execute(
                 f"""
                 UPDATE erp_amazon_product
@@ -7430,9 +7466,13 @@ def reset_product_ad_open_feedback(
         connection.close()
     return {
         "id": product_id,
-        "campaign_type": normalized_type or "全部",
+        "campaign_type": (
+            "全部"
+            if normalized_types is None
+            else sorted(normalized_types)
+        ),
         "cleared_campaign_types": [
-            key for key, _field, _time_field in campaign_fields
+            key for key, _field, _time_field in clearable_fields
         ],
         "feedback": "",
         "feedback_time": None,
@@ -10997,12 +11037,28 @@ class Handler(BaseHTTPRequestHandler):
                 if not raw_product_id.isdigit():
                     raise ImportValidationError("商品 ID 格式错误")
                 payload = read_json_body(self, "未收到重新创建参数")
-                campaign_type = normalize_ad_open_campaign_type(
-                    payload.get("campaign_type")
-                )
+                raw_campaign_types = payload.get("campaign_types")
+                if isinstance(raw_campaign_types, list):
+                    campaign_filter = [
+                        normalize_ad_open_campaign_type(value)
+                        for value in raw_campaign_types
+                    ]
+                    campaign_filter = [
+                        value for value in campaign_filter if value
+                    ]
+                    if not campaign_filter:
+                        raise ImportValidationError(
+                            "请选择至少一个广告类型"
+                        )
+                    audit_campaign_type = "、".join(campaign_filter)
+                else:
+                    campaign_filter = normalize_ad_open_campaign_type(
+                        payload.get("campaign_type")
+                    )
+                    audit_campaign_type = campaign_filter or "全部"
                 result = reset_product_ad_open_feedback(
                     int(raw_product_id),
-                    campaign_type,
+                    campaign_filter,
                     lambda cursor: enqueue_online_audit(
                         cursor,
                         self,
@@ -11010,7 +11066,7 @@ class Handler(BaseHTTPRequestHandler):
                         "online_ad_open_reset",
                         "amazon_product",
                         raw_product_id,
-                        detail=campaign_type or "全部",
+                        detail=audit_campaign_type,
                     ),
                 )
                 self._send_json(200, result)
