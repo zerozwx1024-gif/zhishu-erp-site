@@ -360,7 +360,7 @@ function uploadVideoFeedback(row) {
     return result(
       RPA_FEEDBACK_STATES.DISABLED,
       "原链接无视频",
-      "原链接没有上传视频，开关无法开启",
+      "原链接没有视频，开关无法开启",
     );
   }
   if (!text(row.m3u8_url)) {

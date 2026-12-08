@@ -209,7 +209,7 @@ export function validateRpaSwitchChange(row, task) {
     ) {
       return {
         allowed: false,
-        message: "原链接没有上传视频，开关无法开启",
+        message: "原链接没有视频，开关无法开启",
       };
     }
     if (!text(row.m3u8_url)) {
