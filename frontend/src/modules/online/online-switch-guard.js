@@ -225,13 +225,17 @@ export function validateRpaSwitchChange(row, task) {
       };
     }
     const restockResult = restockResultMeta(row.restock_test_result);
-    if (
-      !restockResult.hasValue ||
-      restockResult.type !== "success"
-    ) {
+    if (!restockResult.hasValue) {
       return {
         allowed: false,
-        message: "发补货测试尚未成功，不能开启上传视频",
+        message: "发补货测试尚未进行，不能开启上传视频",
+      };
+    }
+    if (!hasRestockAsin(row.restock_test_asin)) {
+      return {
+        allowed: false,
+        message:
+          "发补货测试进行之后没有抓取到 ASIN，不能开启上传视频",
       };
     }
   }

@@ -1112,6 +1112,9 @@ RESTOCK_RETEST_SCHEDULE_MINUTE = min(
 RESTOCK_RETEST_POLL_SECONDS = max(
     10, int(os.getenv("RESTOCK_RETEST_POLL_SECONDS", "60"))
 )
+UPLOAD_VIDEO_SYNC_POLL_SECONDS = max(
+    10, int(os.getenv("UPLOAD_VIDEO_SYNC_POLL_SECONDS", "60"))
+)
 LISTING_TITLE_MIN_CHARS = 170
 LISTING_TITLE_MAX_CHARS = 200
 LISTING_TITLE_TARGET_MIN_CHARS = 185
@@ -6960,8 +6963,18 @@ def upload_video_condition(row: dict) -> dict:
         text_value(row.get("restock_test_result")),
     )
     normalized_result = raw_result.casefold()
-    if normalized_result not in RESTOCK_TEST_SUCCESS_RESULTS:
-        reasons.append("发补货测试尚未成功")
+    if not normalized_result or normalized_result in {"idle", "null"}:
+        return {
+            "allowed": False,
+            "permanent": True,
+            "reason": "发补货测试尚未进行",
+        }
+    if not normalize_asin_value(row.get("restock_test_asin")):
+        return {
+            "allowed": False,
+            "permanent": True,
+            "reason": "发补货测试进行之后，没有抓取到 ASIN",
+        }
     return {
         "allowed": not reasons,
         "permanent": False,
@@ -7006,6 +7019,53 @@ def sync_upload_video_switch(
         "permanent": check.get("permanent", False),
         "reason": check["reason"],
     }
+
+
+def sync_auto_upload_video_switches(
+    now: datetime | None = None,
+    limit: int = 500,
+) -> int:
+    current = now or datetime.now()
+    connection = connect_db()
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT id, product_type, m3u8_url,
+                       original_asin, original_country,
+                       image_scrape_status, restock_test_result,
+                       restock_test_asin
+                FROM erp_amazon_product
+                WHERE product_type='老品'
+                  AND COALESCE(upload_video, '') <> '开'
+                  AND TRIM(COALESCE(m3u8_url, '')) <> ''
+                ORDER BY id
+                LIMIT %s
+                """,
+                (max(1, int(limit)),),
+            )
+            products = cursor.fetchall()
+            updated = 0
+            for product in products:
+                check = upload_video_condition(product)
+                if not check["allowed"]:
+                    continue
+                cursor.execute(
+                    """
+                    UPDATE erp_amazon_product
+                    SET upload_video='开', updated_at=%s
+                    WHERE id=%s AND COALESCE(upload_video, '') <> '开'
+                    """,
+                    (current, product["id"]),
+                )
+                updated += cursor.rowcount
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+    return updated
 
 
 def save_product_upload_video_switch(
@@ -10054,6 +10114,28 @@ def start_restock_retest_scheduler() -> None:
     ).start()
 
 
+def upload_video_switch_sync_loop() -> None:
+    while True:
+        try:
+            updated = sync_auto_upload_video_switches()
+            if updated:
+                print(
+                    f"Automatically enabled upload video for {updated} product(s)",
+                    flush=True,
+                )
+        except Exception:
+            traceback.print_exc()
+        time.sleep(UPLOAD_VIDEO_SYNC_POLL_SECONDS)
+
+
+def start_upload_video_switch_sync_scheduler() -> None:
+    Thread(
+        target=upload_video_switch_sync_loop,
+        name="upload-video-switch-sync",
+        daemon=True,
+    ).start()
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "ZhishuAmazonImport/1.0"
 
@@ -11361,6 +11443,7 @@ def main():
         traceback.print_exc()
     start_ai_listing_background_workers()
     start_restock_retest_scheduler()
+    start_upload_video_switch_sync_scheduler()
     start_rpa_feedback_snapshot_scheduler()
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     server.daemon_threads = True

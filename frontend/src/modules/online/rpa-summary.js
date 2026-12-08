@@ -371,11 +371,18 @@ function uploadVideoFeedback(row) {
     );
   }
   const restockResult = restockResultMeta(row.restock_test_result);
-  if (!restockResult.hasValue || restockResult.type !== "success") {
+  if (!restockResult.hasValue) {
     return result(
       RPA_FEEDBACK_STATES.BLOCKED,
       "",
-      "等待发补货测试成功",
+      "等待发补货测试完成",
+    );
+  }
+  if (!hasRestockAsin(row.restock_test_asin)) {
+    return result(
+      RPA_FEEDBACK_STATES.MANUAL,
+      "人工处理",
+      "发补货测试进行之后没有抓取到 ASIN",
     );
   }
   if (row.upload_video !== "开") {

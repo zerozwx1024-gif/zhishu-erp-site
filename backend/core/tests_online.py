@@ -46,6 +46,7 @@ from services.amazon.amazon_import_service import (
     save_product_summary_data,
     save_product_ad_open_keywords,
     save_product_ad_open_switch,
+    sync_auto_upload_video_switches,
     amazon_product_list_columns,
     UPLOAD_ELIGIBLE_SQL,
     serialize_product,
@@ -107,6 +108,50 @@ class RestockTestRuleTests(SimpleTestCase):
 
 
 class OnlineProductUpdateRuleTests(SimpleTestCase):
+    @patch("services.amazon.amazon_import_service.connect_db")
+    def test_auto_enables_upload_video_after_failed_restock_with_asin(
+        self,
+        connect_db,
+    ):
+        cursor = MagicMock()
+        cursor.fetchall.return_value = [
+            {
+                "id": 267,
+                "product_type": "老品",
+                "m3u8_url": "https://video.example.com/ready.m3u8",
+                "original_asin": "B012345678",
+                "original_country": "沙特",
+                "image_scrape_status": "success",
+                "restock_test_result": "failed",
+                "restock_test_asin": "B012345678",
+            },
+            {
+                "id": 272,
+                "product_type": "老品",
+                "m3u8_url": "https://video.example.com/missing.m3u8",
+                "original_asin": "B012345678",
+                "original_country": "沙特",
+                "image_scrape_status": "success",
+                "restock_test_result": "failed",
+                "restock_test_asin": "-",
+            },
+        ]
+        cursor.rowcount = 1
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        connect_db.return_value = connection
+
+        updated = sync_auto_upload_video_switches()
+
+        self.assertEqual(updated, 1)
+        update_calls = [
+            call for call in cursor.execute.call_args_list
+            if "SET upload_video='开'" in call.args[0]
+        ]
+        self.assertEqual(len(update_calls), 1)
+        self.assertEqual(update_calls[0].args[1][1], 267)
+        connection.commit.assert_called_once()
+
     @patch("services.amazon.amazon_import_service.connect_db")
     def test_reset_ad_open_feedback_clears_all_created_campaigns(
         self,
@@ -604,7 +649,24 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
             {
                 "product_type": "老品",
                 "m3u8_url": "https://video.example.com/a.m3u8",
-                "restock_test_result": "success",
+                "restock_test_result": "failed",
+                "restock_test_asin": "B012345678",
+            }
+        )
+        missing_asin = upload_video_condition(
+            {
+                "product_type": "老品",
+                "m3u8_url": "https://video.example.com/a.m3u8",
+                "restock_test_result": "failed",
+                "restock_test_asin": "-",
+            }
+        )
+        not_tested = upload_video_condition(
+            {
+                "product_type": "老品",
+                "m3u8_url": "https://video.example.com/a.m3u8",
+                "restock_test_result": "idle",
+                "restock_test_asin": "B012345678",
             }
         )
         new_product = upload_video_condition(
@@ -615,6 +677,10 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
 
         self.assertFalse(missing["allowed"])
         self.assertTrue(ready["allowed"])
+        self.assertFalse(missing_asin["allowed"])
+        self.assertIn("没有抓取到 ASIN", missing_asin["reason"])
+        self.assertFalse(not_tested["allowed"])
+        self.assertIn("尚未进行", not_tested["reason"])
         self.assertIn("新品没有视频来源", new_product["reason"])
 
     def test_restock_success_keeps_ad_and_video_branches_independent(self):
