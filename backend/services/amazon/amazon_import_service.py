@@ -6943,7 +6943,7 @@ def upload_video_condition(row: dict) -> dict:
         return {
             "allowed": False,
             "permanent": True,
-            "reason": "原链接没有上传视频，开关无法开启",
+            "reason": "原链接没有视频，开关无法开启",
         }
 
     reasons = []
