@@ -277,6 +277,26 @@ describe("RPA summary", () => {
     );
   });
 
+  it("allows upload video after a failed restock when ASIN was captured", () => {
+    const task = RPA_TASKS.find((item) => item.key === "uploadVideo");
+    const row = {
+      product_type: "老品",
+      m3u8_url: "https://video.example.com/a.m3u8",
+      restock_test_result: "failed",
+      restock_test_asin: "B012345678",
+      upload_video: "开",
+      upload_video_result: "",
+    };
+
+    expect(rpaTaskFeedback(row, task).state).toBe(
+      RPA_FEEDBACK_STATES.WAITING,
+    );
+    row.restock_test_asin = "-";
+    expect(rpaTaskFeedback(row, task).state).toBe(
+      RPA_FEEDBACK_STATES.MANUAL,
+    );
+  });
+
   it("selects the earliest problem feedback by task order", () => {
     const feedbacks = Object.fromEntries(
       RPA_TASKS.map((task) => [

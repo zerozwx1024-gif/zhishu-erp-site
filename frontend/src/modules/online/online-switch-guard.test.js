@@ -142,12 +142,25 @@ describe("online switch guards", () => {
         {
           product_type: "老品",
           m3u8_url: "https://video.example.com/a.m3u8",
-          restock_test_result: "success",
+          restock_test_result: "failed",
+          restock_test_asin: "B012345678",
           upload_video: "关",
         },
         task,
       ).allowed,
     ).toBe(true);
+    expect(
+      validateRpaSwitchChange(
+        {
+          product_type: "老品",
+          m3u8_url: "https://video.example.com/a.m3u8",
+          restock_test_result: "failed",
+          restock_test_asin: "-",
+          upload_video: "关",
+        },
+        task,
+      ).allowed,
+    ).toBe(false);
   });
 
   it("explains that new products have no video source", () => {
