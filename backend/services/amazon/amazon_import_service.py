@@ -1415,7 +1415,8 @@ def init_db(database_name: str | None = None) -> None:
             created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
             updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
                 ON UPDATE CURRENT_TIMESTAMP(6),
-            UNIQUE KEY uq_lingxing_ad_store_type (store_id, campaign_type),
+            UNIQUE KEY uq_lingxing_ad_owner_store_type
+                (owner_name, store_id, campaign_type),
             KEY idx_lingxing_ad_store_name (store_name)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         """,
