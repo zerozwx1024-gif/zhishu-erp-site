@@ -83,22 +83,30 @@ export function normalizeAdCampaignType(value) {
 export function buildAdConfigLookup(rows) {
   const lookup = new Map();
   for (const row of rows || []) {
+    const ownerName = String(row?.owner_name || "").trim();
     const store = String(row?.store_name || "").trim();
     const campaignType = normalizeAdCampaignType(row?.campaign_type);
-    if (!store || !campaignType) continue;
+    if (!ownerName || !store || !campaignType) continue;
     lookup.set(
-      `${store}\u0000${campaignType}`,
+      `${store}\u0000${ownerName}\u0000${campaignType}`,
       String(row?.campaign_id || "").trim(),
     );
   }
   return lookup;
 }
 
-export function adCampaignId(lookup, store, campaignType) {
+export function adCampaignId(lookup, store, campaignType, ownerName) {
   const storeName = String(store || "").trim();
+  const normalizedOwner = String(ownerName || "").trim();
   const normalizedType = normalizeAdCampaignType(campaignType);
-  if (!lookup || !storeName || !normalizedType) return "";
-  return lookup.get(`${storeName}\u0000${normalizedType}`) || "";
+  if (!lookup || !storeName || !normalizedOwner || !normalizedType) {
+    return "";
+  }
+  return (
+    lookup.get(
+      `${storeName}\u0000${normalizedOwner}\u0000${normalizedType}`,
+    ) || ""
+  );
 }
 
 export function adStoreId(rows, store) {

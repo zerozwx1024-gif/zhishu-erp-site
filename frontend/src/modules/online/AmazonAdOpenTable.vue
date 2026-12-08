@@ -234,6 +234,7 @@ function campaignIdFor(row, campaign) {
     adConfigLookup.value,
     row.store,
     campaign.campaignType,
+    row.owner_name,
   );
 }
 

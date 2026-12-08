@@ -17,28 +17,40 @@ import {
 } from "./ad-open";
 
 describe("ad-open helpers", () => {
-  it("matches campaign ids by store and normalized campaign type", () => {
+  it("matches campaign ids by store, owner and normalized campaign type", () => {
     const lookup = buildAdConfigLookup([
       {
+        owner_name: "王丹",
         store_name: "lontime",
         campaign_type: "SP-自动-捡-广告组",
-        campaign_id: "old-id",
+        campaign_id: "wang-id",
       },
       {
+        owner_name: "朱燕涛",
         store_name: "lontime",
         campaign_type: "SP-自动-捡",
-        campaign_id: "new-id",
+        campaign_id: "zhu-id",
       },
       {
+        owner_name: "李四",
         store_name: "kulsa",
         campaign_type: "SB-视频\n\n(禁用)",
         campaign_id: "video-id",
       },
     ]);
 
-    expect(adCampaignId(lookup, "lontime", "SP-自动-捡")).toBe("new-id");
-    expect(adCampaignId(lookup, "kulsa", "SB-视频")).toBe("video-id");
-    expect(adCampaignId(lookup, "peakupo", "SP-自动-捡")).toBe("");
+    expect(
+      adCampaignId(lookup, "lontime", "SP-自动-捡", "王丹"),
+    ).toBe("wang-id");
+    expect(
+      adCampaignId(lookup, "lontime", "SP-自动-捡", "朱燕涛"),
+    ).toBe("zhu-id");
+    expect(
+      adCampaignId(lookup, "kulsa", "SB-视频", "李四"),
+    ).toBe("video-id");
+    expect(
+      adCampaignId(lookup, "peakupo", "SP-自动-捡", "王丹"),
+    ).toBe("");
   });
 
   it("formats dates and only uses the restock-test ASIN", () => {
