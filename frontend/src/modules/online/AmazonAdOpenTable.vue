@@ -16,7 +16,6 @@ import { productFilterConfig } from "./filter-config";
 import {
   AD_OPEN_CAMPAIGNS,
   adCampaignId,
-  adOpenCanReset,
   adOpenFeedbackMeta,
   adOpenFeedbackTime,
   adOpenKeywordsText,
@@ -309,7 +308,6 @@ async function saveListingKeywords() {
 function canResetRow(row) {
   return (
     canManageOnline.value &&
-    adCampaigns.some((campaign) => adOpenCanReset(row, campaign)) &&
     !resetLoading[row.id]
   );
 }
@@ -317,12 +315,7 @@ function canResetRow(row) {
 function resetBlockedReason(row) {
   if (!canManageOnline.value) return "当前账号没有修改开广告记录的权限";
   if (resetLoading[row.id]) return "正在清空当前行的创建结果";
-  if (
-    !adCampaigns.some((campaign) => adOpenCanReset(row, campaign))
-  ) {
-    return "当前行没有可重新创建的错误记录";
-  }
-  return "选择需要重新创建的失败广告，创建成功的广告会保留";
+  return "选择需要重新创建的广告，可清空创建成功或失败的反馈";
 }
 
 async function changeAdOpenSwitch(row, campaign, enabled) {
@@ -358,17 +351,17 @@ const resetCampaignOptions = computed(() => {
   if (!row) return [];
   return adCampaigns.map((campaign) => {
     const meta = adOpenFeedbackMeta(row, campaign);
-    const resettable = adOpenCanReset(row, campaign);
+    const resettable = meta.hasValue;
     let status = "未创建";
     let type = "info";
-    if (campaign.disabled) {
+    if (campaign.disabled && !meta.hasValue) {
       status = "禁用";
       type = "info";
     } else if (meta.type === "success") {
-      status = "创建成功，保留";
+      status = "创建成功，可重新创建";
       type = "success";
     } else if (meta.type === "warning") {
-      status = "创建中，不可重置";
+      status = "创建中，可重新创建";
       type = "warning";
     } else if (meta.hasValue) {
       status = meta.label || "创建失败";
@@ -389,7 +382,10 @@ function openResetDialog(row) {
   if (!canResetRow(row)) return;
   resetProduct.value = row;
   resetCampaignTypes.value = adCampaigns
-    .filter((campaign) => adOpenCanReset(row, campaign))
+    .filter((campaign) => {
+      const meta = adOpenFeedbackMeta(row, campaign);
+      return meta.hasValue && meta.type === "danger";
+    })
     .map((campaign) => campaign.campaignType);
   resetDialogVisible.value = true;
 }
@@ -409,9 +405,7 @@ async function submitAdOpenReset() {
       row[campaign.feedbackTimeField] = "";
     });
     resetDialogVisible.value = false;
-    ElMessage.success(
-      `已重新创建 ${selectedTypes.length} 项广告，成功记录保持不变`,
-    );
+    ElMessage.success(`已重新创建 ${selectedTypes.length} 项广告`);
     emit("refresh");
   } catch (error) {
     ElMessage.error(
@@ -928,7 +922,7 @@ function loadExportRows(onProgress) {
       :close-on-click-modal="false"
     >
       <el-alert
-        title="只清理选中广告的错误反馈；创建成功的广告不会被清空。"
+        title="只清理勾选广告的反馈；创建成功的广告也可勾选重新创建，未勾选的广告保持不变。"
         type="warning"
         :closable="false"
         show-icon

@@ -7350,19 +7350,8 @@ def save_product_ad_open_feedback(
     }
 
 
-def _is_ad_open_feedback_error(value) -> bool:
-    feedback = str(value or "").strip()
-    if not feedback:
-        return False
-    normalized = feedback.casefold()
-    if normalized in {"success", "successful", "completed"}:
-        return False
-    if any(
-        marker in feedback
-        for marker in ("成功", "完成", "运行中", "处理中", "等待运行")
-    ):
-        return False
-    return True
+def _has_ad_open_feedback(value) -> bool:
+    return bool(str(value or "").strip())
 
 
 def reset_product_ad_open_feedback(
@@ -7421,11 +7410,11 @@ def reset_product_ad_open_feedback(
             clearable_fields = [
                 item
                 for item in campaign_fields
-                if _is_ad_open_feedback_error(product.get(item[1]))
+                if _has_ad_open_feedback(product.get(item[1]))
             ]
             if not clearable_fields:
                 raise ImportValidationError(
-                    "所选广告没有可重新创建的错误反馈",
+                    "所选广告没有可重新创建的反馈",
                     409,
                 )
             clear_fields = []
@@ -7438,9 +7427,7 @@ def reset_product_ad_open_feedback(
                 )
             if (
                 normalized_types is None
-                and _is_ad_open_feedback_error(
-                    product.get("ad_open_feedback")
-                )
+                and _has_ad_open_feedback(product.get("ad_open_feedback"))
             ):
                 clear_fields.extend(
                     [
