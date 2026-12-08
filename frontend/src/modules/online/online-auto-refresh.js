@@ -10,5 +10,8 @@ export function canRunOnlineAutoRefresh({
 } = {}) {
   if (!componentActive || visibilityState === "hidden") return false
   if (loading || refreshing || uploading) return false
-  return Boolean(sheetKey && sheetKey !== "rpa-charts")
+  return Boolean(
+    sheetKey &&
+      !["rpa-charts", "ad-open"].includes(sheetKey),
+  )
 }

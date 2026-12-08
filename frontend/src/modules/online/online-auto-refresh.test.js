@@ -66,5 +66,12 @@ describe("online auto refresh", () => {
         sheetKey: "rpa-charts",
       }),
     ).toBe(false)
+    expect(
+      canRunOnlineAutoRefresh({
+        componentActive: true,
+        visibilityState: "visible",
+        sheetKey: "ad-open",
+      }),
+    ).toBe(false)
   })
 })
