@@ -67,10 +67,10 @@ import {
   RPA_IMPORT_DATA_COLUMNS,
   RPA_SUMMARY_TASKS,
   rpaSummaryFeedbackClass,
+  rpaSummaryFeedbackLabel,
   rpaSummaryImages,
   rpaSummaryListing,
   rpaSummaryOverallFeedback,
-  rpaSummaryTaskFeedbackLabel,
   rpaTaskFeedback,
   rpaTaskSwitch,
 } from "./rpa-summary";
@@ -569,8 +569,7 @@ function buildSummaryRow(row, nowValue = now.value) {
   const feedbackValues = Object.fromEntries(
     RPA_SUMMARY_TASKS.map((task) => [
       task.key,
-      rpaSummaryTaskFeedbackLabel(
-        task,
+      rpaSummaryFeedbackLabel(
         feedbacks[task.key],
         effectiveRow[task.switchField] === "开",
       ),
