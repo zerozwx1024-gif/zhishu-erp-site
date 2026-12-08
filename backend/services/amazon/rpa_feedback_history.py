@@ -177,6 +177,10 @@ def _text(value) -> str:
     return "" if value is None else str(value).strip()
 
 
+def _has_restock_asin(value) -> bool:
+    return bool(re.fullmatch(r"B[A-Z0-9]{9}", _text(value).upper()))
+
+
 def _result(state: str, label: str = "") -> dict:
     return {"state": state, "label": label}
 
@@ -348,7 +352,7 @@ def _ad_open_feedback(row: dict, task: dict, now: datetime) -> dict:
     )
     if not restock_result or restock_result.casefold() == "idle":
         return _result("blocked")
-    if not _text(row.get("restock_test_asin")):
+    if not _has_restock_asin(row.get("restock_test_asin")):
         return _result("manual")
     return _result("waiting")
 

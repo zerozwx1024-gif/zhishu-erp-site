@@ -2704,6 +2704,11 @@ def is_valid_asin(value: str) -> bool:
     return len(value) == 10 and value.startswith("B")
 
 
+def normalize_asin_value(value) -> str:
+    asin = str(value or "").strip().upper()
+    return asin if is_valid_asin(asin) else ""
+
+
 def query_int(query: dict, key: str, default: int, minimum: int, maximum: int) -> int:
     try:
         value = int(query.get(key, [default])[0])
@@ -7259,9 +7264,9 @@ def save_product_ad_open_switch(
                     raise ImportValidationError(
                         "发补货测试尚未进行，不能开启广告"
                     )
-                if not str(
-                    product.get("restock_test_asin") or ""
-                ).strip():
+                if not normalize_asin_value(
+                    product.get("restock_test_asin")
+                ):
                     raise ImportValidationError(
                         "发补货测试未抓取到 ASIN，不能开启广告"
                     )
@@ -7542,7 +7547,7 @@ def save_product_restock_test_result(
     if not test_result:
         raise ImportValidationError("缺少测试结果")
     fields = {
-        "restock_test_asin": str(payload.get("asin") or "").strip()[:20],
+        "restock_test_asin": normalize_asin_value(payload.get("asin")),
         "restock_test_fnsku": str(payload.get("fnsku") or "").strip()[:20],
         "restock_test_storage_type": str(
             payload.get("storage_type") or ""

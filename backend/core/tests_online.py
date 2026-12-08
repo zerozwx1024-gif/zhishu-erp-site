@@ -30,6 +30,7 @@ from services.amazon.amazon_import_service import (
     inspect_listing_stage_reply,
     normalize_ad_open_campaign_type,
     normalize_ai_balance_payload,
+    normalize_asin_value,
     migrate_prompt_schema,
     parse_original_amazon_link,
     product_insert_values,
@@ -70,6 +71,11 @@ from services.amazon.rpa_feedback_history import (
 
 
 class RestockTestRuleTests(SimpleTestCase):
+    def test_asin_placeholders_are_not_treated_as_restock_asins(self):
+        self.assertEqual(normalize_asin_value("-"), "")
+        self.assertEqual(normalize_asin_value("缺少的信息"), "")
+        self.assertEqual(normalize_asin_value("b012345678"), "B012345678")
+
     def test_only_failed_or_retryable_tests_can_be_reset(self):
         can_reset, reason = restock_test_can_reset(
             {
@@ -544,6 +550,29 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
 
         self.assertEqual(feedback["state"], "blocked")
 
+    def test_placeholder_asin_after_failed_restock_is_manual(self):
+        task = next(
+            item
+            for item in RPA_TASK_DEFINITIONS
+            if item["key"] == "spAutoPick"
+        )
+        feedback = build_rpa_task_feedback(
+            {
+                "sp_auto_pick": "开",
+                "restock_test_result": "failed",
+                "restock_test_asin": "-",
+                "date_time": "2026-11-12",
+                "owner_name": "张三",
+                "store": "kulsa",
+                "country": "沙特",
+                "chinese_keyword": "测试产品",
+            },
+            task,
+            datetime(2026, 11, 12, 10, 0, 0),
+        )
+
+        self.assertEqual(feedback["state"], "manual")
+
     def test_upload_video_requires_old_product_m3u8_and_successful_restock(self):
         task = next(
             item
@@ -665,7 +694,7 @@ class AdOpenRuleTests(SimpleTestCase):
         cursor.fetchone.return_value = {
             "id": 45,
             "restock_test_result": "failed",
-            "restock_test_asin": "",
+            "restock_test_asin": "-",
         }
         with self.assertRaisesRegex(
             ImportValidationError,

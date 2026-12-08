@@ -219,7 +219,7 @@ describe("ad-open helpers", () => {
     expect(notTested.detail).toContain("完成发补货测试");
 
     row.restock_test_result = "failed";
-    row.restock_test_asin = "";
+    row.restock_test_asin = "-";
     const missingAsin = buildAdOpenCondition(row, autoPick, "campaign-id");
     expect(missingAsin.label).toBe("前置数据缺失");
     expect(missingAsin.detail).toContain("发补货测试 ASIN");

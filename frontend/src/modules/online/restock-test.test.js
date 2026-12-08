@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import {
   buildRestockCondition,
   canRestockRetest,
+  hasRestockAsin,
+  normalizeRestockAsin,
   restockLinkStatusText,
   restockResultFilterCode,
   restockResultMeta,
@@ -25,6 +27,13 @@ describe('restock table display values', () => {
       '已禁止显示搜索结果',
     )
     expect(restockLinkStatusText('idle')).toBe('')
+  })
+
+  it('rejects placeholder and malformed ASIN values', () => {
+    expect(hasRestockAsin('-')).toBe(false)
+    expect(hasRestockAsin('缺少的信息')).toBe(false)
+    expect(hasRestockAsin('B012345678')).toBe(true)
+    expect(normalizeRestockAsin('b012345678')).toBe('B012345678')
   })
 })
 

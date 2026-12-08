@@ -94,7 +94,7 @@ describe("online switch guards", () => {
       {
         sp_auto_pick: "关",
         restock_test_result: "failed",
-        restock_test_asin: "",
+        restock_test_asin: "-",
       },
       task,
     );
