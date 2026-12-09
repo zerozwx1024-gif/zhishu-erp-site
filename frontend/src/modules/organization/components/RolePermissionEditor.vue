@@ -228,6 +228,11 @@ watch(
     if (nodes.some((node) => node.key === selectedNodeKey.value)) return
     const firstNode = nodes[0]
     selectedNodeKey.value = firstNode?.key || ''
+    expandedMenuKeys.value = new Set(
+      allMenus.value
+        .filter((menu) => menu.children?.length)
+        .map((menu) => menu.key),
+    )
     if (firstNode) {
       expandGroup(firstNode.groupKey)
       if (firstNode.childKey) expandMenu(firstNode.menuKey)
@@ -368,11 +373,24 @@ function toggleGroup(groupKey) {
   expandedGroupKeys.value = next
 }
 
-function toggleMenuChildren(menuKey) {
+function toggleMenuChildren(menu) {
   const next = new Set(expandedMenuKeys.value)
-  if (next.has(menuKey)) next.delete(menuKey)
-  else next.add(menuKey)
+  const willExpand = !next.has(menu.key)
+  if (willExpand) next.add(menu.key)
+  else next.delete(menu.key)
   expandedMenuKeys.value = next
+
+  if (willExpand && selectedMenuKey.value !== menu.key) {
+    selectChild(menu, menu.children[0])
+  }
+}
+
+function activateMenu(menu) {
+  if (menu.children.length) {
+    toggleMenuChildren(menu)
+    return
+  }
+  selectMenu(menu)
 }
 
 function expandVisibleTree() {
@@ -488,9 +506,14 @@ function selectChild(menu, child) {
         <header class="preview-heading">
           <div class="preview-heading-copy">
             <strong>权限导航</strong>
-            <span>按系统实际菜单结构配置</span>
+            <span>与左侧导航保持相同的三级结构</span>
           </div>
         </header>
+        <div class="level-legend" aria-label="权限导航层级说明">
+          <span><b>1</b> 一级类目</span>
+          <span><b>2</b> 二级页面/分类</span>
+          <span><b>3</b> 三级工作表</span>
+        </div>
 
         <template v-if="!navGroups.length">
           <div class="tree-empty">
@@ -548,16 +571,24 @@ function selectChild(menu, child) {
                   :class="{
                     'is-current': selectedMenuKey === menu.key,
                     'is-selected': selectedNodeKey === menu.nodeKey,
+                    'is-category': menu.children.length,
+                    'is-page': !menu.children.length,
                   }"
                 >
                   <button
                     type="button"
                     class="preview-menu-main"
-                    @click="selectMenu(menu)"
+                    @click="activateMenu(menu)"
                   >
                     <span class="preview-menu-marker"></span>
                     <span class="preview-menu-label">
                       {{ menu.label }}
+                    </span>
+                    <span
+                      v-if="menu.children.length"
+                      class="menu-kind"
+                    >
+                      分类
                     </span>
                     <span
                       v-if="menu.permissionCount"
@@ -581,7 +612,7 @@ function selectChild(menu, child) {
                       'is-expanded': expandedMenuKeys.has(menu.key),
                     }"
                     :aria-label="`展开或收起${menu.label}子类目`"
-                    @click="toggleMenuChildren(menu.key)"
+                    @click="toggleMenuChildren(menu)"
                   >
                     <el-icon><ArrowDown /></el-icon>
                   </button>
@@ -607,7 +638,7 @@ function selectChild(menu, child) {
                     <span class="preview-child-label">
                       {{ child.label }}
                     </span>
-                    <span class="preview-child-state">继承</span>
+                    <span class="preview-child-state">三级页面</span>
                   </button>
                 </div>
               </div>
@@ -636,19 +667,21 @@ function selectChild(menu, child) {
               </template>
             </nav>
             <div class="permission-title-row">
-              <h4>{{ selectedMenu.label }}</h4>
+              <h4>
+                {{ selectedNode?.childLabel || selectedMenu.label }}
+              </h4>
               <span
                 v-if="selectedNode?.childLabel"
                 class="inheritance-badge"
               >
-                子页面 · 继承页面权限
+                三级页面 · 沿用分类权限
               </span>
             </div>
             <p
               v-if="selectedNode?.childLabel"
               class="permission-description"
             >
-              正在查看「{{ selectedNode.childLabel }}」，此页面沿用“{{
+              正在配置「{{ selectedNode.childLabel }}」，该三级页面沿用二级分类“{{
                 selectedMenu.label
               }}”的访问与操作权限。
             </p>
@@ -928,6 +961,29 @@ function selectChild(menu, child) {
   line-height: 1.4;
 }
 
+.level-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 9px;
+  margin: var(--erp-space-2) 0 3px;
+  padding: 7px var(--erp-space-2);
+  color: var(--erp-color-text-muted);
+  font-size: 9px;
+  line-height: 1.35;
+  background: var(--erp-color-surface);
+  border: var(--erp-border-width) solid var(--erp-color-border-soft);
+  border-radius: var(--erp-radius-sm);
+}
+
+.level-legend span {
+  white-space: nowrap;
+}
+
+.level-legend b {
+  color: var(--erp-color-primary);
+  font-weight: var(--erp-font-weight-semibold);
+}
+
 .tree-empty {
   display: flex;
   align-items: center;
@@ -1062,8 +1118,22 @@ function selectChild(menu, child) {
 }
 
 .preview-menu-row.is-current {
+  color: var(--erp-color-text);
+  background: var(--erp-color-surface);
+}
+
+.preview-menu-row.is-page.is-current {
   color: var(--erp-color-primary);
   background: var(--erp-color-primary-soft);
+}
+
+.preview-menu-row.is-category.is-current {
+  box-shadow: inset 0 0 0 1px
+    color-mix(
+      in srgb,
+      var(--erp-color-primary) 14%,
+      transparent
+    );
 }
 
 .preview-menu-row.is-selected {
@@ -1101,6 +1171,18 @@ function selectChild(menu, child) {
   border-radius: 50%;
 }
 
+.preview-menu-row.is-category .preview-menu-marker {
+  width: 7px;
+  height: 7px;
+  flex-basis: 7px;
+  background: var(--erp-color-text-muted);
+  border-radius: 2px;
+}
+
+.preview-menu-row.is-category.is-current .preview-menu-marker {
+  background: var(--erp-color-primary);
+}
+
 .preview-menu-row.is-current .preview-menu-marker {
   background: var(--erp-color-primary);
 }
@@ -1111,6 +1193,19 @@ function selectChild(menu, child) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.menu-kind {
+  display: inline-flex;
+  height: 16px;
+  flex: none;
+  align-items: center;
+  padding: 0 5px;
+  color: var(--erp-color-text-muted);
+  font-size: 9px;
+  line-height: 16px;
+  background: var(--erp-color-surface-subtle);
+  border-radius: 4px;
 }
 
 .preview-menu-toggle {
