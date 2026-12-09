@@ -64,9 +64,9 @@ onMounted(checkBackend)
 </script>
 
 <template>
-  <section class="dashboard">
+  <section class="page dashboard">
     <div class="status-grid">
-      <el-card shadow="never" class="status-card">
+      <el-card shadow="never" class="workspace-card status-card">
         <div class="status-card__header">
           <div class="status-card__icon status-card__icon--blue">
             <el-icon><Monitor /></el-icon>
@@ -83,7 +83,7 @@ onMounted(checkBackend)
         </div>
       </el-card>
 
-      <el-card shadow="never" class="status-card">
+      <el-card shadow="never" class="workspace-card status-card">
         <div class="status-card__header">
           <div class="status-card__icon status-card__icon--green">
             <el-icon><Connection /></el-icon>
@@ -100,7 +100,7 @@ onMounted(checkBackend)
         </div>
       </el-card>
 
-      <el-card shadow="never" class="status-card">
+      <el-card shadow="never" class="workspace-card status-card">
         <div class="status-card__header">
           <div class="status-card__icon status-card__icon--amber">
             <el-icon><Coin /></el-icon>
@@ -118,7 +118,7 @@ onMounted(checkBackend)
       </el-card>
     </div>
 
-    <el-card shadow="never" class="check-panel">
+    <el-card shadow="never" class="workspace-card check-panel">
       <template #header>
         <div class="panel-header">
           <span>接口联通检查</span>
@@ -176,9 +176,8 @@ onMounted(checkBackend)
 
 <style scoped>
 .dashboard {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+  gap: var(--erp-space-4);
+  overflow-y: auto;
 }
 
 .status-grid {
@@ -188,8 +187,7 @@ onMounted(checkBackend)
 }
 
 .status-card {
-  border-color: #e5e7eb;
-  border-radius: 8px;
+  border-color: var(--erp-color-border);
 }
 
 .status-card__header {
@@ -257,8 +255,7 @@ onMounted(checkBackend)
 }
 
 .check-panel {
-  border-color: #e5e7eb;
-  border-radius: 8px;
+  border-color: var(--erp-color-border);
 }
 
 .panel-header {

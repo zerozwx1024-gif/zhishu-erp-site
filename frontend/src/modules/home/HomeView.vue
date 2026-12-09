@@ -26,8 +26,8 @@ const displayRole = computed(() => auth.accountRole || '-')
 </script>
 
 <template>
-  <section class="home">
-    <el-card shadow="never" class="home-hero">
+  <section class="page home">
+    <el-card shadow="never" class="workspace-card home-hero">
       <div class="home-hero__text">
         <p class="home-hero__date">
           {{ today }}
@@ -57,7 +57,7 @@ const displayRole = computed(() => auth.accountRole || '-')
         v-for="item in visibleShortcuts"
         :key="item.path"
         shadow="never"
-        class="shortcut-card"
+        class="workspace-card shortcut-card"
         @click="router.push(item.path)"
       >
         <div class="shortcut-card__icon">
@@ -77,20 +77,24 @@ const displayRole = computed(() => auth.accountRole || '-')
 
 <style scoped>
 .home {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  height: 100%;
-  min-height: 0;
+  gap: var(--erp-space-4);
   overflow: auto;
 }
 
 .home-hero {
-  border-color: #e5e7eb;
-  border-radius: 8px;
+  flex: 0 0 auto;
+  border-color: var(--erp-color-border);
   background:
-    radial-gradient(circle at 88% 18%, rgba(37, 99, 235, 0.12), transparent 42%),
-    #ffffff;
+    radial-gradient(
+      circle at 88% 18%,
+      color-mix(
+        in srgb,
+        var(--erp-color-primary) 12%,
+        transparent
+      ),
+      transparent 42%
+    ),
+    var(--erp-color-surface);
 }
 
 .home-hero :deep(.el-card__body) {
@@ -157,8 +161,7 @@ const displayRole = computed(() => auth.accountRole || '-')
 }
 
 .shortcut-card {
-  border-color: #e5e7eb;
-  border-radius: 8px;
+  border-color: var(--erp-color-border);
   cursor: pointer;
   transition:
     border-color 0.18s ease,

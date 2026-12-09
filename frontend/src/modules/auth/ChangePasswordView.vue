@@ -78,7 +78,7 @@ async function submit() {
 
 <template>
   <section class="page password-page">
-    <el-card shadow="never" class="password-card">
+    <el-card shadow="never" class="workspace-card password-card">
       <template #header>
         <div>
           <h2>修改登录密码</h2>
@@ -143,14 +143,14 @@ async function submit() {
 
 .password-card h2 {
   margin: 0;
-  color: #111827;
-  font-size: 20px;
+  color: var(--erp-color-text);
+  font-size: var(--erp-font-size-lg);
 }
 
 .password-card p {
   margin: 8px 0 0;
-  color: #6b7280;
-  font-size: 13px;
+  color: var(--erp-color-text-secondary);
+  font-size: var(--erp-font-size-sm);
 }
 
 .password-submit {

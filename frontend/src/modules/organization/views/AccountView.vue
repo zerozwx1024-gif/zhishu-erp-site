@@ -1,13 +1,12 @@
 <script setup>
 import { CopyDocument, Plus, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 
 import { accountApi, readPage, roleApi, userApi } from '../organization.api'
 import { formatDateTime, statusTagType } from '../organization.utils'
-import ListPagination from '../components/ListPagination.vue'
 import { useAuthStore } from '@/modules/auth/auth.store'
-import { refreshTableColumnLayouts } from '@/shared/ui/tableLayout'
+import ProTable from '@/shared/components/ProTable.vue'
 
 const auth = useAuthStore()
 
@@ -80,6 +79,34 @@ const availableUsers = computed(() =>
       ) || user.id === form.user,
   ),
 )
+const columns = computed(() => [
+  { field: 'username', title: '登录账号', minWidth: 130 },
+  { field: 'user_employee_no', title: '工号', minWidth: 100 },
+  { field: 'user_name', title: '绑定用户', minWidth: 110 },
+  { field: 'organization_name', title: '组织 / 部门', minWidth: 180 },
+  { field: 'role_names', title: '角色', minWidth: 160 },
+  { field: 'status', title: '状态', width: 96 },
+  {
+    field: 'is_super_admin',
+    title: '超级管理员',
+    width: 104,
+    align: 'center',
+  },
+  { field: 'password_updated_at', title: '密码更新', minWidth: 160 },
+  ...(auth.hasPermission('account.reveal_password')
+    ? [
+        {
+          field: 'current_password',
+          title: '当前密码',
+          minWidth: 190,
+        },
+      ]
+    : []),
+  { field: 'last_login_at', title: '最后登录', minWidth: 160 },
+  ...(auth.hasPermission('account.field.last_login_ip')
+    ? [{ field: 'last_login_ip', title: '最后登录 IP', minWidth: 130 }]
+    : []),
+])
 
 function defaultForm() {
   return {
@@ -114,8 +141,6 @@ async function load() {
     if (!page.results.length && page.count && currentPage.value > 1) {
       currentPage.value -= 1
     }
-    await nextTick()
-    refreshTableColumnLayouts()
   } catch {
     ElMessage.error('加载账号数据失败')
   } finally {
@@ -286,6 +311,15 @@ function search() {
   else load()
 }
 
+function changePage(value) {
+  currentPage.value = Number(value)
+}
+
+function changePageSize(value) {
+  currentPage.value = 1
+  pageSize.value = Number(value)
+}
+
 watch([currentPage, pageSize], load)
 
 onMounted(async () => {
@@ -298,173 +332,168 @@ onBeforeUnmount(hideRevealedPasswords)
 <template>
   <section class="page">
     <el-card shadow="never" class="table-card">
-      <div class="table-toolbar">
-        <el-input
-          v-model="keyword"
-          placeholder="搜索账号、姓名、邮箱或手机"
-          clearable
-          style="width: 260px"
-          @keyup.enter="search"
-        >
-          <template #prefix>
-            <el-icon><Search /></el-icon>
-          </template>
-        </el-input>
-        <el-select v-model="statusFilter" placeholder="全部状态" clearable style="width: 150px" @change="search">
-          <el-option label="启用" value="active" />
-          <el-option label="停用" value="disabled" />
-          <el-option label="锁定" value="locked" />
-        </el-select>
-        <el-button
-          v-if="auth.hasPermission('account.create')"
-          type="primary"
-          @click="openCreate"
-        >
-          <el-icon><Plus /></el-icon>
-          新增账号
-        </el-button>
-      </div>
-
-      <el-table
-        v-loading="loading"
-        :data="accounts"
-        row-key="id"
-        :default-sort="{ prop: 'user_employee_no', order: 'ascending' }"
-        scrollbar-always-on
+      <ProTable
+        :rows="accounts"
+        :columns="columns"
+        :loading="loading"
+        :total="total"
+        :page="currentPage"
+        :page-size="pageSize"
+        :action-width="120"
+        storage-key="organization-accounts"
+        @page-change="changePage"
+        @page-size-change="changePageSize"
       >
-        <el-table-column prop="username" label="登录账号" />
-        <el-table-column
-          prop="user_employee_no"
-          label="工号"
-          sortable
-        >
-          <template #default="{ row }">
-            {{ row.user_employee_no || "-" }}
-          </template>
-        </el-table-column>
-        <el-table-column prop="user_name" label="绑定用户">
-          <template #default="{ row }">
-            {{ row.user_name || '未绑定' }}
-          </template>
-        </el-table-column>
-        <el-table-column
-          prop="organization_name"
-          label="组织 / 部门"
-        >
-          <template #default="{ row }">
-            <span v-if="row.organization_name">{{ row.organization_name }}</span>
-            <span v-if="row.department_name" class="muted"> / {{ row.department_name }}</span>
-            <span v-if="!row.organization_name && !row.department_name" class="muted">-</span>
-          </template>
-        </el-table-column>
-        <el-table-column
-          label="角色"
-        >
-          <template #default="{ row }">
-            <el-tag v-for="name in row.role_names" :key="name" class="role-tag" type="info" effect="plain">
+        <template #toolbar>
+          <el-input
+            v-model="keyword"
+            placeholder="搜索账号、姓名、邮箱或手机"
+            clearable
+            style="width: 260px"
+            @keyup.enter="search"
+          >
+            <template #prefix>
+              <el-icon><Search /></el-icon>
+            </template>
+          </el-input>
+          <el-select
+            v-model="statusFilter"
+            placeholder="全部状态"
+            clearable
+            style="width: 150px"
+            @change="search"
+          >
+            <el-option label="启用" value="active" />
+            <el-option label="停用" value="disabled" />
+            <el-option label="锁定" value="locked" />
+          </el-select>
+          <el-button
+            v-if="auth.hasPermission('account.create')"
+            type="primary"
+            @click="openCreate"
+          >
+            <el-icon><Plus /></el-icon>
+            新增账号
+          </el-button>
+        </template>
+        <template #cell-user_employee_no="{ row }">
+          {{ row.user_employee_no || "-" }}
+        </template>
+        <template #cell-user_name="{ row }">
+          {{ row.user_name || "未绑定" }}
+        </template>
+        <template #cell-organization_name="{ row }">
+          <span v-if="row.organization_name">
+            {{ row.organization_name }}
+          </span>
+          <span v-if="row.department_name" class="muted">
+            / {{ row.department_name }}
+          </span>
+          <span
+            v-if="!row.organization_name && !row.department_name"
+            class="muted"
+          >
+            -
+          </span>
+        </template>
+        <template #cell-role_names="{ row }">
+          <div class="table-role-list">
+            <el-tag
+              v-for="name in row.role_names"
+              :key="name"
+              class="role-tag"
+              type="info"
+              effect="plain"
+            >
               {{ name }}
             </el-tag>
-            <span v-if="!row.role_names?.length" class="muted">未分配</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="status" label="状态">
-          <template #default="{ row }">
-            <el-tag :type="statusTagType(row.status)" effect="plain">
-              {{ row.status_display }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="is_super_admin" label="超级管理员" align="center">
-          <template #default="{ row }">
-            <el-tag v-if="row.is_super_admin" type="danger" effect="plain">
-              是
-            </el-tag>
-            <span v-else class="muted">否</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="password_updated_at" label="密码更新">
-          <template #default="{ row }">
-            {{ formatDateTime(row.password_updated_at) }}
-          </template>
-        </el-table-column>
-        <el-table-column
-          v-if="auth.hasPermission('account.reveal_password')"
-          label="当前密码"
-        >
-          <template #default="{ row }">
-            <div class="account-password-cell">
-              <code v-if="isPasswordRevealed(row)" class="account-password-value">
-                {{ revealedPasswords[row.id] }}
-              </code>
-              <span v-else-if="row.password_revealable" class="password-mask">
-                ••••••••
-              </span>
-              <el-tooltip
-                v-else
-                content="该账号下次登录或重新设置密码后可查看"
-                placement="top"
-              >
-                <span class="password-pending">待登录采集</span>
-              </el-tooltip>
-              <el-button
-                v-if="row.password_revealable"
-                link
-                type="primary"
-                :loading="passwordRevealLoadingId === row.id"
-                @click="togglePassword(row)"
-              >
-                {{ isPasswordRevealed(row) ? "隐藏" : "显示" }}
-              </el-button>
-              <el-button
-                v-if="isPasswordRevealed(row)"
-                link
-                type="primary"
-                :icon="CopyDocument"
-                @click="copyRevealedPassword(row)"
-              />
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column prop="last_login_at" label="最后登录">
-          <template #default="{ row }">
-            {{ formatDateTime(row.last_login_at) }}
-          </template>
-        </el-table-column>
-        <el-table-column
-          v-if="auth.hasPermission('account.field.last_login_ip')"
-          prop="last_login_ip"
-          label="最后登录 IP"
-        >
-          <template #default="{ row }">
-            {{ row.last_login_ip || '-' }}
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" fixed="right">
-          <template #default="{ row }">
+            <span v-if="!row.role_names?.length" class="muted">
+              未分配
+            </span>
+          </div>
+        </template>
+        <template #cell-status="{ row }">
+          <el-tag :type="statusTagType(row.status)" effect="plain">
+            {{ row.status_display }}
+          </el-tag>
+        </template>
+        <template #cell-is_super_admin="{ row }">
+          <el-tag
+            v-if="row.is_super_admin"
+            type="danger"
+            effect="plain"
+          >
+            是
+          </el-tag>
+          <span v-else class="muted">否</span>
+        </template>
+        <template #cell-password_updated_at="{ row }">
+          {{ formatDateTime(row.password_updated_at) }}
+        </template>
+        <template #cell-current_password="{ row }">
+          <div class="account-password-cell">
+            <code
+              v-if="isPasswordRevealed(row)"
+              class="account-password-value"
+            >
+              {{ revealedPasswords[row.id] }}
+            </code>
+            <span
+              v-else-if="row.password_revealable"
+              class="password-mask"
+            >
+              ••••••••
+            </span>
+            <el-tooltip
+              v-else
+              content="该账号下次登录或重新设置密码后可查看"
+              placement="top"
+            >
+              <span class="password-pending">待登录采集</span>
+            </el-tooltip>
             <el-button
-              v-if="auth.hasPermission('account.update')"
+              v-if="row.password_revealable"
               link
               type="primary"
-              @click="openEdit(row)"
+              :loading="passwordRevealLoadingId === row.id"
+              @click="togglePassword(row)"
             >
-              编辑
+              {{ isPasswordRevealed(row) ? "隐藏" : "显示" }}
             </el-button>
             <el-button
-              v-if="auth.hasPermission('account.delete')"
+              v-if="isPasswordRevealed(row)"
               link
-              type="danger"
-              @click="remove(row)"
-            >
-              删除
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-      <ListPagination
-        v-model:page="currentPage"
-        v-model:page-size="pageSize"
-        :total="total"
-      />
+              type="primary"
+              :icon="CopyDocument"
+              @click="copyRevealedPassword(row)"
+            />
+          </div>
+        </template>
+        <template #cell-last_login_at="{ row }">
+          {{ formatDateTime(row.last_login_at) }}
+        </template>
+        <template #cell-last_login_ip="{ row }">
+          {{ row.last_login_ip || "-" }}
+        </template>
+        <template #actions="{ row }">
+          <el-button
+            v-if="auth.hasPermission('account.update')"
+            link
+            type="primary"
+            @click="openEdit(row)"
+          >
+            编辑
+          </el-button>
+          <el-button
+            v-if="auth.hasPermission('account.delete')"
+            link
+            type="danger"
+            @click="remove(row)"
+          >
+            删除
+          </el-button>
+        </template>
+      </ProTable>
     </el-card>
 
     <el-dialog
@@ -570,6 +599,19 @@ onBeforeUnmount(hideRevealedPasswords)
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
+
+.table-role-list {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.table-role-list .role-tag {
+  flex: 0 0 auto;
+  margin: 0;
 }
 
 .account-password-value {

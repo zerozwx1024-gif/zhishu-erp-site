@@ -1020,12 +1020,55 @@ select {
   scroll-behavior: auto !important;
 }
 
-.table-toolbar {
+.table-toolbar,
+.workspace-toolbar {
   display: flex;
+  min-height: 34px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: var(--erp-space-3);
+}
+
+.workspace-toolbar-main,
+.workspace-toolbar-actions {
+  display: flex;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  margin-bottom: 16px;
+}
+
+.workspace-toolbar-main {
+  flex: 1;
+}
+
+.workspace-card {
+  border: var(--erp-border-width) solid var(--erp-color-border);
+  border-radius: var(--erp-radius-md);
+  background: var(--erp-color-surface);
+  box-shadow: var(--erp-shadow-sm);
+}
+
+.workspace-panel {
+  padding: var(--erp-space-4);
+  border: var(--erp-border-width) solid var(--erp-color-border-soft);
+  border-radius: var(--erp-radius-md);
+  background: var(--erp-color-surface-subtle);
+}
+
+.workspace-footer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--erp-space-3);
+  margin-top: var(--erp-space-3);
+  padding-top: var(--erp-space-3);
+  color: var(--erp-color-text-muted);
+  font-size: var(--erp-font-size-xs);
+  border-top: var(--erp-border-width) solid var(--erp-color-border-soft);
 }
 
 .page .el-table th.el-table__cell {
@@ -1064,9 +1107,10 @@ select {
   display: flex;
   flex: 0 0 auto;
   justify-content: flex-end;
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid #eef2f7;
+  min-width: 0;
+  margin-top: var(--erp-space-3);
+  padding-top: var(--erp-space-3);
+  border-top: var(--erp-border-width) solid var(--erp-color-border-soft);
   overflow-x: auto;
 }
 

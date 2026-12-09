@@ -62,6 +62,17 @@ const columnSettingsOpen = ref(false)
 let resizeObserver = null
 let resizeFrame = 0
 
+function normalizeSlotName(value) {
+  return String(value || '').replace(/[-_]/g, '').toLowerCase()
+}
+
+function resolveCellSlotName(field) {
+  const expected = normalizeSlotName(`cell-${field}`)
+  return Object.keys(slots).find(
+    (name) => normalizeSlotName(name) === expected,
+  )
+}
+
 function decorateColumns() {
   const visible = new Set(visibleFields.value)
   const leafColumnsByField = new Map(
@@ -75,10 +86,13 @@ function decorateColumns() {
         return children.length ? [{ ...column, children }] : []
       }
       if (!column.field || !visible.has(column.field)) return []
-      const slotName = `cell-${column.field}`
+      const slotName = resolveCellSlotName(column.field)
       return [{
         ...column,
-        slots: slots[slotName] ? { default: slotName } : column.slots,
+        slots:
+          slotName && slots[slotName]
+            ? { default: slotName }
+            : column.slots,
         resizable: column.resizable !== false,
         showOverflow: column.showOverflow ?? 'tooltip',
         minWidth: column.minWidth || (column.width ? undefined : 100),
@@ -149,9 +163,10 @@ function decorateColumns() {
 const decoratedColumns = computed(() => decorateColumns(props.columns))
 const tableColumns = computed(() => decoratedColumns.value.columns)
 const slotColumns = computed(() =>
-  decoratedColumns.value.leafColumns.filter((column) =>
-    slots[`cell-${column.field}`],
-  ),
+  leafColumns.value.flatMap((column) => {
+    const slotName = resolveCellSlotName(column.field)
+    return slotName ? [{ ...column, slotName }] : []
+  }),
 )
 
 const gridConfig = computed(() => ({
@@ -310,9 +325,13 @@ watch(
         @checkbox-change="emitSelection"
         @checkbox-all="emitSelection"
       >
-        <template v-for="column in slotColumns" :key="column.field" #[`cell-${column.field}`]="params">
+        <template
+          v-for="column in slotColumns"
+          :key="column.field"
+          #[column.slotName]="params"
+        >
           <slot
-            :name="`cell-${column.field}`"
+            :name="column.slotName"
             v-bind="params"
           />
         </template>
@@ -377,7 +396,8 @@ watch(
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: var(--erp-space-3);
+  gap: 10px;
+  min-height: 34px;
   margin-bottom: var(--erp-space-3);
 }
 
@@ -387,7 +407,7 @@ watch(
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--erp-space-2);
+  gap: 10px;
 }
 
 .pro-table__column-settings {
@@ -438,5 +458,26 @@ watch(
 
 .pro-table :deep(.vxe-body--row.row--hover) {
   background: var(--erp-color-primary-soft);
+}
+
+.pro-table :deep(.vxe-body--row),
+.pro-table :deep(.vxe-body--column) {
+  height: 32px;
+}
+
+.pro-table :deep(.vxe-body--column > .vxe-cell) {
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 4px 8px;
+}
+
+.pro-table :deep(.vxe-body--column .vxe-cell--wrapper) {
+  line-height: 24px;
+}
+
+.pro-table :deep(.vxe-header--column > .vxe-cell) {
+  height: 40px !important;
+  min-height: 40px !important;
+  padding: 4px 8px;
 }
 </style>

@@ -691,538 +691,540 @@ onMounted(loadConfig)
 </script>
 
 <template>
-  <section v-loading="loading" class="prompt-config-card">
-    <header class="prompt-config-header">
-      <p>{{ activeTabDescription }}</p>
-      <div class="prompt-config-actions">
-        <el-button :disabled="loading || saving" @click="loadConfig">
-          重新加载
-        </el-button>
-        <el-button :disabled="saving || !canEdit" @click="restoreDefaultSchema">
-          恢复默认编排
-        </el-button>
-        <el-button
-          type="primary"
-          :loading="saving"
-          :disabled="!isDirty || !canEdit"
-          @click="saveConfig"
-        >
-          保存配置
-        </el-button>
-      </div>
-    </header>
-
-    <el-tabs v-model="activeTab" class="prompt-config-tabs">
-      <el-tab-pane label="模型选择" name="model">
-        <div class="model-config-pane">
-          <div class="model-config-intro">
-            <div>
-              <strong>AI Worker 模型配置</strong>
-            </div>
-            <el-tag type="success" effect="plain">
-              {{ apiKeyCount }} /
-              {{ form.ai_model_config.api_keys.length }} 个有效 Key
-            </el-tag>
-          </div>
-
-          <el-form
-            class="model-config-grid"
-            label-position="top"
-            @submit.prevent
-          >
-            <el-form-item label="厂商">
-              <el-select
-                v-model="form.ai_model_config.provider"
-                class="model-full-control"
-                placeholder="请选择厂商"
-                :disabled="!canEdit"
-                @change="onProviderChange"
-              >
-                <el-option
-                  v-for="provider in aiProviderCatalog"
-                  :key="provider.value"
-                  :label="provider.label"
-                  :value="provider.value"
-                />
-              </el-select>
-            </el-form-item>
-
-            <el-form-item label="模型">
-              <el-select
-                v-model="form.ai_model_config.model"
-                class="model-full-control"
-                placeholder="请选择当前厂商支持的模型"
-                :disabled="!canEdit"
-              >
-                <el-option
-                  v-for="model in availableModels"
-                  :key="model.value"
-                  :label="model.label"
-                  :value="model.value"
-                />
-              </el-select>
-            </el-form-item>
-
-            <el-form-item label="思考模式">
-              <el-radio-group
-                v-model="thinkingMode"
-                class="model-full-control thinking-mode-group"
-                :disabled="!canEdit"
-              >
-                <el-radio-button value="enabled">
-                  <span class="thinking-mode-option">
-                    <span>enabled</span>
-                    <small>开</small>
-                  </span>
-                </el-radio-button>
-                <el-radio-button value="disabled">
-                  <span class="thinking-mode-option">
-                    <span>disabled</span>
-                    <small>关</small>
-                  </span>
-                </el-radio-button>
-              </el-radio-group>
-            </el-form-item>
-
-            <el-form-item>
-              <template #label>
-                <span class="model-label-line">
-                  <span>思考强度</span>
-                  <span v-if="!thinkingEnabled" class="model-field-warning">
-                    请先开启思考模式
-                  </span>
-                </span>
-              </template>
-              <el-select
-                v-model="form.ai_model_config.reasoning_effort"
-                class="model-full-control"
-                placeholder="请选择思考强度"
-                :disabled="!canEdit || !thinkingEnabled"
-              >
-                <el-option
-                  v-for="effort in aiReasoningEffortOptions"
-                  :key="effort.value"
-                  :label="effort.label"
-                  :value="effort.value"
-                >
-                  <div class="reasoning-option">
-                    <span>{{ effort.label }}</span>
-                    <small>{{ effort.label_en || effort.value }}</small>
-                  </div>
-                </el-option>
-              </el-select>
-            </el-form-item>
-          </el-form>
-
-          <section class="api-key-panel">
-            <div class="api-key-head">
-              <div>
-                <strong>API Key 并发池</strong>
-                <p>每个 Key 对应一个并发 Worker，同一商品固定使用同一个 Key。</p>
-              </div>
-              <div class="api-key-actions">
-                <el-button :disabled="!canEdit" @click="openApiKeyImport">
-                  批量导入
-                </el-button>
-                <el-button
-                  type="primary"
-                  plain
-                  :disabled="!canEdit"
-                  @click="addApiKey"
-                >
-                  新增 Key
-                </el-button>
-              </div>
-            </div>
-
-            <div
-              v-if="form.ai_model_config.api_keys.length"
-              class="api-key-list"
-            >
-              <div
-                v-for="(_, index) in form.ai_model_config.api_keys"
-                :key="index"
-                class="api-key-row"
-              >
-                <span class="api-key-index">Key #{{ index + 1 }}</span>
-                <el-input
-                  v-model="form.ai_model_config.api_keys[index]"
-                  class="api-key-input"
-                  type="password"
-                  show-password
-                  autocomplete="new-password"
-                  :placeholder="`填写 ${selectedProvider?.label || 'AI'} API Key`"
-                  :disabled="!canEdit"
-                />
-                <el-button
-                  link
-                  type="danger"
-                  :disabled="!canEdit"
-                  @click="removeApiKey(index)"
-                >
-                  删除
-                </el-button>
-              </div>
-            </div>
-            <el-empty v-else :image-size="64" description="还没有 API Key">
-              <el-button type="primary" :disabled="!canEdit" @click="addApiKey">
-                添加第一个 Key
-              </el-button>
-            </el-empty>
-
-            <div class="rotation-rule">
-              <div class="rotation-rule-title">
-                <el-tag type="warning" effect="plain"> 并发规则 </el-tag>
-                <span>Key Worker · 并发度约等于 Key 数量</span>
-              </div>
-              <p>{{ apiKeyRotationRule }}</p>
-              <div v-if="apiKeyCount" class="rotation-sequence">
-                <code
-                  v-for="index in Math.min(apiKeyCount + 1, 8)"
-                  :key="index"
-                >
-                  Key #{{ ((index - 1) % apiKeyCount) + 1 }}
-                </code>
-                <span>…</span>
-              </div>
-            </div>
-
-            <el-alert
-              title="API Key 会以明文保存在服务端配置表中，仅拥有 Prompt 管理权限的账号可读取。建议使用独立、可随时吊销的 Key。"
-              type="info"
-              :closable="false"
-              show-icon
-            />
-          </section>
+  <section v-loading="loading" class="page prompt-config-page">
+    <el-card shadow="never" class="table-card prompt-config-card">
+      <header class="workspace-toolbar prompt-config-header">
+        <div class="workspace-toolbar-main">
+          <p>{{ activeTabDescription }}</p>
         </div>
-      </el-tab-pane>
-
-      <el-tab-pane id="tab-composer" label="Prompt 编排" name="composer">
-        <div class="composer-layout">
-          <section class="composer-main">
-            <div class="stage-flow">
-              <div
-                v-for="(stage, index) in stageMeta"
-                :key="stage.key"
-                class="stage-item"
-              >
-                <button
-                  type="button"
-                  class="stage-pill"
-                  :class="{ active: activeStage === stage.key }"
-                  @click="activeStage = stage.key"
-                >
-                  <span class="stage-index">{{ index + 1 }}</span>
-                  <span class="stage-label">{{ stage.label }}</span>
-                  <span class="stage-role">{{ stage.role }}</span>
-                  <span class="stage-count">{{ stageCount(stage.key) }}</span>
-                </button>
-                <button
-                  v-if="stageHasPreviewData(stage.key)"
-                  type="button"
-                  class="stage-preview-copy"
-                  :disabled="Boolean(previewCopyStage)"
-                  title="复制包含实际注入数据的该阶段完整预览"
-                  @click="copyStagePreview(stage.key)"
-                >
-                  {{ previewCopyStage === stage.key ? '复制中…' : '复制预览' }}
-                </button>
-              </div>
-            </div>
-
-            <div class="composer-toolbar">
-              <div class="composer-heading">
-                <strong>{{ currentStageMeta.label }}</strong>
-                <span
-                  >{{ currentStageMeta.role }} 消息 ·
-                  {{ currentBlocks.length }} 个块 · 相邻规则自动合并</span
-                >
-              </div>
-              <div class="block-legend">
-                <span class="legend-rule">规则块：可编辑</span>
-                <span class="legend-data">数据块：只读可移动</span>
-                <span class="legend-source">违禁数据源：可编辑词表</span>
-              </div>
-            </div>
-
-            <div v-if="!form.listing_prompt_schema" class="empty-state">
-              <el-empty description="Prompt 编排尚未加载" />
-            </div>
-            <div
-              v-else
-              class="block-list"
-              :class="{ 'is-learning-stage': activeStage === 'learning' }"
-            >
-              <article
-                v-for="(block, index) in currentBlocks"
-                :key="block.id"
-                class="prompt-block"
-                :class="[
-                  blockClass(block),
-                  {
-                    'is-dragging': dragIndex === index,
-                    'is-drag-over': dragOverIndex === index,
-                  },
-                ]"
-                :draggable="canEdit"
-                @dragstart="onDragStart(index, $event)"
-                @dragover="onDragOver(index, $event)"
-                @drop="onDrop(index, $event)"
-                @dragend="resetDrag"
-              >
-                <div class="block-handle" title="拖动排序">⋮⋮</div>
-                <div class="block-body">
-                  <div class="block-head">
-                    <el-tag
-                      size="small"
-                      :type="blockTagType(block)"
-                      effect="plain"
-                    >
-                      {{ blockTypeLabel(block) }}
-                    </el-tag>
-                    <span class="block-title">{{ blockTitle(block) }}</span>
-                    <el-tag
-                      v-if="block.when"
-                      size="small"
-                      type="warning"
-                      effect="plain"
-                    >
-                      仅重试时生效
-                    </el-tag>
-                    <code class="block-id">{{ block.id }}</code>
-                    <div class="block-actions">
-                      <el-button
-                        v-if="block.type === 'rule'"
-                        link
-                        size="small"
-                        :disabled="!canEdit"
-                        @click="openRuleEditor(block)"
-                      >
-                        编辑规则
-                      </el-button>
-                      <el-button
-                        v-if="
-                          block.type === 'data' &&
-                          blockMeta(block).editable_source
-                        "
-                        link
-                        size="small"
-                        @click="openBannedTab(block.source)"
-                      >
-                        编辑词表
-                      </el-button>
-                      <el-button
-                        link
-                        size="small"
-                        :disabled="!canEdit || index === 0"
-                        @click="moveBlock(index, -1)"
-                      >
-                        上移
-                      </el-button>
-                      <el-button
-                        link
-                        size="small"
-                        :disabled="
-                          !canEdit || index === currentBlocks.length - 1
-                        "
-                        @click="moveBlock(index, 1)"
-                      >
-                        下移
-                      </el-button>
-                    </div>
-                  </div>
-
-                  <pre v-if="block.type === 'rule'" class="rule-text">{{
-                    block.content
-                  }}</pre>
-                  <div v-else class="data-block">
-                    <div class="data-source">
-                      <code>{{ block.source }}</code>
-                      <span>{{ blockMeta(block).group }}</span>
-                      <span class="lock-label">只读引用</span>
-                    </div>
-                  </div>
-                </div>
-              </article>
-            </div>
-          </section>
-        </div>
-      </el-tab-pane>
-
-      <el-tab-pane label="违禁词" name="banned_words">
-        <div class="banned-pane">
-          <div class="banned-toolbar">
-            <span>每行一个违禁词</span>
-            <span>共 {{ counts.banned_words }} 个</span>
-            <span>最近更新：{{ formatMeta(meta.banned_words) }}</span>
-          </div>
-          <el-input
-            v-model="form.banned_words"
-            type="textarea"
-            class="banned-textarea"
-            placeholder="每行填写一个违禁词"
-          />
-          <p class="banned-hint">
-            该词表在 Prompt
-            中以只读数据块引用；引用位置不可改，只能在此处修改词表内容。
-          </p>
-        </div>
-      </el-tab-pane>
-
-      <el-tab-pane label="违禁品牌" name="banned_brands">
-        <div class="banned-pane">
-          <div class="banned-toolbar">
-            <span>每行一个违禁品牌</span>
-            <span>共 {{ counts.banned_brands }} 个</span>
-            <span>最近更新：{{ formatMeta(meta.banned_brands) }}</span>
-          </div>
-          <el-input
-            v-model="form.banned_brands"
-            type="textarea"
-            class="banned-textarea"
-            placeholder="每行填写一个违禁品牌"
-          />
-          <p class="banned-hint">
-            该词表在 Prompt
-            中以只读数据块引用；引用位置不可改，只能在此处修改词表内容。
-          </p>
-        </div>
-      </el-tab-pane>
-    </el-tabs>
-
-    <footer class="prompt-config-footer">
-      <span
-        >保存后新任务立即使用最新的模型、Key 并发池和 Prompt
-        配置；历史任务不会自动重算。</span
-      >
-      <div class="footer-meta">
-        <span>模型配置：{{ formatMeta(meta.ai_model_config) }}</span>
-        <span>Prompt：{{ formatMeta(meta.listing_prompt_schema) }}</span>
-        <span v-if="isDirty" class="prompt-config-dirty">有未保存的修改</span>
-      </div>
-    </footer>
-
-    <el-dialog
-      v-model="editingVisible"
-      title="编辑生成规则"
-      width="760px"
-      :close-on-click-modal="false"
-    >
-      <div v-if="editingBlock" class="rule-editor-wrap">
-        <div class="rule-editor-meta">
-          <span
-            >块 ID：<code>{{ editingBlock.id }}</code></span
-          >
-          <el-tag
-            v-if="editingBlock.when"
-            size="small"
-            type="warning"
-            effect="plain"
-          >
-            仅重试时生效
-          </el-tag>
-        </div>
-        <el-input
-          v-model="editingContent"
-          type="textarea"
-          :rows="18"
-          class="rule-editor"
-        />
-        <div class="token-tools">
-          <span>插入数据引用：</span>
+        <div class="workspace-toolbar-actions prompt-config-actions">
+          <el-button :disabled="loading || saving" @click="loadConfig">
+            重新加载
+          </el-button>
+          <el-button :disabled="saving || !canEdit" @click="restoreDefaultSchema">
+            恢复默认编排
+          </el-button>
           <el-button
-            v-for="token in tokenCatalog"
-            :key="token.key"
-            size="small"
-            @click="insertToken(token.key)"
+            type="primary"
+            :loading="saving"
+            :disabled="!isDirty || !canEdit"
+            @click="saveConfig"
           >
-            {{ token.label }}
+            保存配置
           </el-button>
         </div>
-        <div v-if="editingTokens.length" class="token-chips">
-          <span>当前规则引用：</span>
-          <code v-for="token in editingTokens" :key="token">{{
-            tokenLabel(token)
-          }}</code>
-        </div>
-      </div>
-      <template #footer>
-        <el-button @click="editingVisible = false"> 取消 </el-button>
-        <el-button @click="resetEditingBlock"> 恢复默认文本 </el-button>
-        <el-button type="primary" @click="saveRuleEdit"> 保存块 </el-button>
-      </template>
-    </el-dialog>
+      </header>
 
-    <el-dialog
-      v-model="apiKeyImportVisible"
-      title="批量导入 API Key"
-      width="560px"
-      :close-on-click-modal="false"
-    >
-      <p class="api-key-import-hint">
-        每行一个 API Key，也支持用英文逗号分隔。重复 Key 会自动跳过。
-      </p>
-      <div class="api-key-file-picker">
-        <el-upload
-          :auto-upload="false"
-          :show-file-list="false"
-          accept=".txt,.csv"
-          :on-change="loadApiKeyFile"
-        >
-          <el-button>从 TXT / CSV 文件读取</el-button>
-        </el-upload>
-        <span>文件内容会先读取到下方文本框，确认后再导入。</span>
-      </div>
-      <el-input
-        v-model="apiKeyImportText"
-        type="textarea"
-        :rows="9"
-        placeholder="sk-key-1&#10;sk-key-2&#10;sk-key-3"
-      />
-      <template #footer>
-        <el-button @click="apiKeyImportVisible = false"> 取消 </el-button>
-        <el-button type="primary" @click="importApiKeys">
-          导入到并发池
-        </el-button>
-      </template>
-    </el-dialog>
+      <el-tabs v-model="activeTab" class="prompt-config-tabs">
+        <el-tab-pane label="模型选择" name="model">
+          <div class="model-config-pane">
+            <div class="model-config-intro">
+              <div>
+                <strong>AI Worker 模型配置</strong>
+              </div>
+              <el-tag type="success" effect="plain">
+                {{ apiKeyCount }} /
+                {{ form.ai_model_config.api_keys.length }} 个有效 Key
+              </el-tag>
+            </div>
+
+            <el-form
+              class="model-config-grid"
+              label-position="top"
+              @submit.prevent
+            >
+              <el-form-item label="厂商">
+                <el-select
+                  v-model="form.ai_model_config.provider"
+                  class="model-full-control"
+                  placeholder="请选择厂商"
+                  :disabled="!canEdit"
+                  @change="onProviderChange"
+                >
+                  <el-option
+                    v-for="provider in aiProviderCatalog"
+                    :key="provider.value"
+                    :label="provider.label"
+                    :value="provider.value"
+                  />
+                </el-select>
+              </el-form-item>
+
+              <el-form-item label="模型">
+                <el-select
+                  v-model="form.ai_model_config.model"
+                  class="model-full-control"
+                  placeholder="请选择当前厂商支持的模型"
+                  :disabled="!canEdit"
+                >
+                  <el-option
+                    v-for="model in availableModels"
+                    :key="model.value"
+                    :label="model.label"
+                    :value="model.value"
+                  />
+                </el-select>
+              </el-form-item>
+
+              <el-form-item label="思考模式">
+                <el-radio-group
+                  v-model="thinkingMode"
+                  class="model-full-control thinking-mode-group"
+                  :disabled="!canEdit"
+                >
+                  <el-radio-button value="enabled">
+                    <span class="thinking-mode-option">
+                      <span>enabled</span>
+                      <small>开</small>
+                    </span>
+                  </el-radio-button>
+                  <el-radio-button value="disabled">
+                    <span class="thinking-mode-option">
+                      <span>disabled</span>
+                      <small>关</small>
+                    </span>
+                  </el-radio-button>
+                </el-radio-group>
+              </el-form-item>
+
+              <el-form-item>
+                <template #label>
+                  <span class="model-label-line">
+                    <span>思考强度</span>
+                    <span v-if="!thinkingEnabled" class="model-field-warning">
+                      请先开启思考模式
+                    </span>
+                  </span>
+                </template>
+                <el-select
+                  v-model="form.ai_model_config.reasoning_effort"
+                  class="model-full-control"
+                  placeholder="请选择思考强度"
+                  :disabled="!canEdit || !thinkingEnabled"
+                >
+                  <el-option
+                    v-for="effort in aiReasoningEffortOptions"
+                    :key="effort.value"
+                    :label="effort.label"
+                    :value="effort.value"
+                  >
+                    <div class="reasoning-option">
+                      <span>{{ effort.label }}</span>
+                      <small>{{ effort.label_en || effort.value }}</small>
+                    </div>
+                  </el-option>
+                </el-select>
+              </el-form-item>
+            </el-form>
+
+            <section class="workspace-panel api-key-panel">
+              <div class="api-key-head">
+                <div>
+                  <strong>API Key 并发池</strong>
+                  <p>每个 Key 对应一个并发 Worker，同一商品固定使用同一个 Key。</p>
+                </div>
+                <div class="api-key-actions">
+                  <el-button :disabled="!canEdit" @click="openApiKeyImport">
+                    批量导入
+                  </el-button>
+                  <el-button
+                    type="primary"
+                    plain
+                    :disabled="!canEdit"
+                    @click="addApiKey"
+                  >
+                    新增 Key
+                  </el-button>
+                </div>
+              </div>
+
+              <div
+                v-if="form.ai_model_config.api_keys.length"
+                class="api-key-list"
+              >
+                <div
+                  v-for="(_, index) in form.ai_model_config.api_keys"
+                  :key="index"
+                  class="api-key-row"
+                >
+                  <span class="api-key-index">Key #{{ index + 1 }}</span>
+                  <el-input
+                    v-model="form.ai_model_config.api_keys[index]"
+                    class="api-key-input"
+                    type="password"
+                    show-password
+                    autocomplete="new-password"
+                    :placeholder="`填写 ${selectedProvider?.label || 'AI'} API Key`"
+                    :disabled="!canEdit"
+                  />
+                  <el-button
+                    link
+                    type="danger"
+                    :disabled="!canEdit"
+                    @click="removeApiKey(index)"
+                  >
+                    删除
+                  </el-button>
+                </div>
+              </div>
+              <el-empty v-else :image-size="64" description="还没有 API Key">
+                <el-button type="primary" :disabled="!canEdit" @click="addApiKey">
+                  添加第一个 Key
+                </el-button>
+              </el-empty>
+
+              <div class="rotation-rule">
+                <div class="rotation-rule-title">
+                  <el-tag type="warning" effect="plain">
+                    并发规则
+                  </el-tag>
+                  <span>Key Worker · 并发度约等于 Key 数量</span>
+                </div>
+                <p>{{ apiKeyRotationRule }}</p>
+                <div v-if="apiKeyCount" class="rotation-sequence">
+                  <code
+                    v-for="index in Math.min(apiKeyCount + 1, 8)"
+                    :key="index"
+                  >
+                    Key #{{ ((index - 1) % apiKeyCount) + 1 }}
+                  </code>
+                  <span>…</span>
+                </div>
+              </div>
+
+              <el-alert
+                title="API Key 会以明文保存在服务端配置表中，仅拥有 Prompt 管理权限的账号可读取。建议使用独立、可随时吊销的 Key。"
+                type="info"
+                :closable="false"
+                show-icon
+              />
+            </section>
+          </div>
+        </el-tab-pane>
+
+        <el-tab-pane id="tab-composer" label="Prompt 编排" name="composer">
+          <div class="composer-layout">
+            <section class="composer-main">
+              <div class="stage-flow">
+                <div
+                  v-for="(stage, index) in stageMeta"
+                  :key="stage.key"
+                  class="stage-item"
+                >
+                  <button
+                    type="button"
+                    class="stage-pill"
+                    :class="{ active: activeStage === stage.key }"
+                    @click="activeStage = stage.key"
+                  >
+                    <span class="stage-index">{{ index + 1 }}</span>
+                    <span class="stage-label">{{ stage.label }}</span>
+                    <span class="stage-role">{{ stage.role }}</span>
+                    <span class="stage-count">{{ stageCount(stage.key) }}</span>
+                  </button>
+                  <button
+                    v-if="stageHasPreviewData(stage.key)"
+                    type="button"
+                    class="stage-preview-copy"
+                    :disabled="Boolean(previewCopyStage)"
+                    title="复制包含实际注入数据的该阶段完整预览"
+                    @click="copyStagePreview(stage.key)"
+                  >
+                    {{ previewCopyStage === stage.key ? '复制中…' : '复制预览' }}
+                  </button>
+                </div>
+              </div>
+
+              <div class="composer-toolbar">
+                <div class="composer-heading">
+                  <strong>{{ currentStageMeta.label }}</strong>
+                  <span>{{ currentStageMeta.role }} 消息 ·
+                    {{ currentBlocks.length }} 个块 · 相邻规则自动合并</span>
+                </div>
+                <div class="block-legend">
+                  <span class="legend-rule">规则块：可编辑</span>
+                  <span class="legend-data">数据块：只读可移动</span>
+                  <span class="legend-source">违禁数据源：可编辑词表</span>
+                </div>
+              </div>
+
+              <div v-if="!form.listing_prompt_schema" class="empty-state">
+                <el-empty description="Prompt 编排尚未加载" />
+              </div>
+              <div
+                v-else
+                class="block-list"
+                :class="{ 'is-learning-stage': activeStage === 'learning' }"
+              >
+                <article
+                  v-for="(block, index) in currentBlocks"
+                  :key="block.id"
+                  class="prompt-block"
+                  :class="[
+                    blockClass(block),
+                    {
+                      'is-dragging': dragIndex === index,
+                      'is-drag-over': dragOverIndex === index,
+                    },
+                  ]"
+                  :draggable="canEdit"
+                  @dragstart="onDragStart(index, $event)"
+                  @dragover="onDragOver(index, $event)"
+                  @drop="onDrop(index, $event)"
+                  @dragend="resetDrag"
+                >
+                  <div class="block-handle" title="拖动排序">
+                    ⋮⋮
+                  </div>
+                  <div class="block-body">
+                    <div class="block-head">
+                      <el-tag
+                        size="small"
+                        :type="blockTagType(block)"
+                        effect="plain"
+                      >
+                        {{ blockTypeLabel(block) }}
+                      </el-tag>
+                      <span class="block-title">{{ blockTitle(block) }}</span>
+                      <el-tag
+                        v-if="block.when"
+                        size="small"
+                        type="warning"
+                        effect="plain"
+                      >
+                        仅重试时生效
+                      </el-tag>
+                      <code class="block-id">{{ block.id }}</code>
+                      <div class="block-actions">
+                        <el-button
+                          v-if="block.type === 'rule'"
+                          link
+                          size="small"
+                          :disabled="!canEdit"
+                          @click="openRuleEditor(block)"
+                        >
+                          编辑规则
+                        </el-button>
+                        <el-button
+                          v-if="
+                            block.type === 'data' &&
+                              blockMeta(block).editable_source
+                          "
+                          link
+                          size="small"
+                          @click="openBannedTab(block.source)"
+                        >
+                          编辑词表
+                        </el-button>
+                        <el-button
+                          link
+                          size="small"
+                          :disabled="!canEdit || index === 0"
+                          @click="moveBlock(index, -1)"
+                        >
+                          上移
+                        </el-button>
+                        <el-button
+                          link
+                          size="small"
+                          :disabled="
+                            !canEdit || index === currentBlocks.length - 1
+                          "
+                          @click="moveBlock(index, 1)"
+                        >
+                          下移
+                        </el-button>
+                      </div>
+                    </div>
+
+                    <pre v-if="block.type === 'rule'" class="rule-text">{{
+                    block.content
+                    }}</pre>
+                    <div v-else class="data-block">
+                      <div class="data-source">
+                        <code>{{ block.source }}</code>
+                        <span>{{ blockMeta(block).group }}</span>
+                        <span class="lock-label">只读引用</span>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              </div>
+            </section>
+          </div>
+        </el-tab-pane>
+
+        <el-tab-pane label="违禁词" name="banned_words">
+          <div class="banned-pane">
+            <div class="banned-toolbar">
+              <span>每行一个违禁词</span>
+              <span>共 {{ counts.banned_words }} 个</span>
+              <span>最近更新：{{ formatMeta(meta.banned_words) }}</span>
+            </div>
+            <el-input
+              v-model="form.banned_words"
+              type="textarea"
+              class="banned-textarea"
+              placeholder="每行填写一个违禁词"
+            />
+            <p class="banned-hint">
+              该词表在 Prompt
+              中以只读数据块引用；引用位置不可改，只能在此处修改词表内容。
+            </p>
+          </div>
+        </el-tab-pane>
+
+        <el-tab-pane label="违禁品牌" name="banned_brands">
+          <div class="banned-pane">
+            <div class="banned-toolbar">
+              <span>每行一个违禁品牌</span>
+              <span>共 {{ counts.banned_brands }} 个</span>
+              <span>最近更新：{{ formatMeta(meta.banned_brands) }}</span>
+            </div>
+            <el-input
+              v-model="form.banned_brands"
+              type="textarea"
+              class="banned-textarea"
+              placeholder="每行填写一个违禁品牌"
+            />
+            <p class="banned-hint">
+              该词表在 Prompt
+              中以只读数据块引用；引用位置不可改，只能在此处修改词表内容。
+            </p>
+          </div>
+        </el-tab-pane>
+      </el-tabs>
+
+      <footer class="workspace-footer prompt-config-footer">
+        <span>保存后新任务立即使用最新的模型、Key 并发池和 Prompt
+          配置；历史任务不会自动重算。</span>
+        <div class="footer-meta">
+          <span>模型配置：{{ formatMeta(meta.ai_model_config) }}</span>
+          <span>Prompt：{{ formatMeta(meta.listing_prompt_schema) }}</span>
+          <span v-if="isDirty" class="prompt-config-dirty">有未保存的修改</span>
+        </div>
+      </footer>
+
+      <el-dialog
+        v-model="editingVisible"
+        title="编辑生成规则"
+        width="760px"
+        :close-on-click-modal="false"
+      >
+        <div v-if="editingBlock" class="rule-editor-wrap">
+          <div class="rule-editor-meta">
+            <span>块 ID：<code>{{ editingBlock.id }}</code></span>
+            <el-tag
+              v-if="editingBlock.when"
+              size="small"
+              type="warning"
+              effect="plain"
+            >
+              仅重试时生效
+            </el-tag>
+          </div>
+          <el-input
+            v-model="editingContent"
+            type="textarea"
+            :rows="18"
+            class="rule-editor"
+          />
+          <div class="token-tools">
+            <span>插入数据引用：</span>
+            <el-button
+              v-for="token in tokenCatalog"
+              :key="token.key"
+              size="small"
+              @click="insertToken(token.key)"
+            >
+              {{ token.label }}
+            </el-button>
+          </div>
+          <div v-if="editingTokens.length" class="token-chips">
+            <span>当前规则引用：</span>
+            <code v-for="token in editingTokens" :key="token">{{
+              tokenLabel(token)
+            }}</code>
+          </div>
+        </div>
+        <template #footer>
+          <el-button @click="editingVisible = false">
+            取消
+          </el-button>
+          <el-button @click="resetEditingBlock">
+            恢复默认文本
+          </el-button>
+          <el-button type="primary" @click="saveRuleEdit">
+            保存块
+          </el-button>
+        </template>
+      </el-dialog>
+
+      <el-dialog
+        v-model="apiKeyImportVisible"
+        title="批量导入 API Key"
+        width="560px"
+        :close-on-click-modal="false"
+      >
+        <p class="api-key-import-hint">
+          每行一个 API Key，也支持用英文逗号分隔。重复 Key 会自动跳过。
+        </p>
+        <div class="api-key-file-picker">
+          <el-upload
+            :auto-upload="false"
+            :show-file-list="false"
+            accept=".txt,.csv"
+            :on-change="loadApiKeyFile"
+          >
+            <el-button>从 TXT / CSV 文件读取</el-button>
+          </el-upload>
+          <span>文件内容会先读取到下方文本框，确认后再导入。</span>
+        </div>
+        <el-input
+          v-model="apiKeyImportText"
+          type="textarea"
+          :rows="9"
+          placeholder="sk-key-1&#10;sk-key-2&#10;sk-key-3"
+        />
+        <template #footer>
+          <el-button @click="apiKeyImportVisible = false">
+            取消
+          </el-button>
+          <el-button type="primary" @click="importApiKeys">
+            导入到并发池
+          </el-button>
+        </template>
+      </el-dialog>
+    </el-card>
   </section>
 </template>
 
 <style scoped>
 .prompt-config-card {
-  display: flex;
+  min-width: 0;
+  color: var(--erp-color-text);
+}
+
+.prompt-config-page {
   width: 100%;
   height: 100%;
-  margin: 0;
   min-height: 0;
-  flex-direction: column;
-  padding: 20px 22px;
-  overflow: hidden;
-  border: 1px solid #e6ebf2;
-  border-radius: 12px;
-  background: #fff;
 }
 
 .prompt-config-header {
-  display: flex;
   flex: 0 0 auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 14px;
+  margin-bottom: var(--erp-space-3);
 }
 
 .prompt-config-header p {
   margin: 0;
-  color: #7a8699;
-  font-size: 13px;
+  color: var(--erp-color-text-secondary);
+  font-size: var(--erp-font-size-sm);
+  line-height: var(--erp-line-height-base);
 }
 
 .prompt-config-actions {
-  display: flex;
   flex: none;
-  gap: 8px;
 }
 
 .prompt-config-tabs {
@@ -1267,7 +1269,7 @@ onMounted(loadConfig)
   min-height: 0;
   flex-direction: column;
   gap: 14px;
-  padding: 2px 4px 4px 0;
+  padding: 2px 0 4px;
   overflow: auto;
 }
 
@@ -1520,16 +1522,7 @@ onMounted(loadConfig)
 }
 
 .prompt-config-footer {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid #eef2f7;
-  color: #9aa5b5;
-  font-size: 12px;
+  margin-top: var(--erp-space-3);
 }
 
 .prompt-config-dirty {

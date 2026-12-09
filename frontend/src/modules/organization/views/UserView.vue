@@ -1,13 +1,12 @@
 <script setup>
 import { Plus, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 
 import { departmentApi, organizationApi, readPage, userApi } from '../organization.api'
 import { statusTagType } from '../organization.utils'
-import ListPagination from '../components/ListPagination.vue'
 import { useAuthStore } from '@/modules/auth/auth.store'
-import { refreshTableColumnLayouts } from '@/shared/ui/tableLayout'
+import ProTable from '@/shared/components/ProTable.vue'
 
 const auth = useAuthStore()
 
@@ -35,6 +34,25 @@ const departmentOptions = computed(() =>
     ? departments.value.filter((item) => item.organization === form.organization)
     : departments.value,
 )
+const columns = computed(() => [
+  { field: 'employee_no', title: '工号', minWidth: 110 },
+  { field: 'name', title: '姓名', minWidth: 110 },
+  { field: 'gender_display', title: '性别', width: 76 },
+  { field: 'organization_name', title: '所属组织', minWidth: 140 },
+  { field: 'department_name', title: '所属部门', minWidth: 140 },
+  { field: 'position', title: '职位', minWidth: 120 },
+  ...(auth.hasPermission('user.field.contact')
+    ? [{ field: 'mobile', title: '手机号', minWidth: 130 }]
+    : []),
+  { field: 'account_username', title: '登录账号', minWidth: 130 },
+  {
+    field: 'account_is_super_admin',
+    title: '超级管理员',
+    width: 104,
+    align: 'center',
+  },
+  { field: 'status', title: '状态', width: 96 },
+])
 
 function defaultForm() {
   return {
@@ -68,8 +86,6 @@ async function load() {
     if (!page.results.length && page.count && currentPage.value > 1) {
       currentPage.value -= 1
     }
-    await nextTick()
-    refreshTableColumnLayouts()
   } catch {
     ElMessage.error('加载用户数据失败')
   } finally {
@@ -169,6 +185,15 @@ function search() {
   else load()
 }
 
+function changePage(value) {
+  currentPage.value = Number(value)
+}
+
+function changePageSize(value) {
+  currentPage.value = 1
+  pageSize.value = Number(value)
+}
+
 watch([currentPage, pageSize], load)
 
 onMounted(async () => {
@@ -179,118 +204,109 @@ onMounted(async () => {
 <template>
   <section class="page">
     <el-card shadow="never" class="table-card">
-      <div class="table-toolbar">
-        <el-input
-          v-model="keyword"
-          placeholder="搜索姓名、工号、手机号"
-          clearable
-          style="width: 260px"
-          @keyup.enter="search"
-        >
-          <template #prefix>
-            <el-icon><Search /></el-icon>
-          </template>
-        </el-input>
-        <el-select v-model="orgFilter" placeholder="全部组织" clearable style="width: 200px" @change="refreshFilter">
-          <el-option v-for="org in organizations" :key="org.id" :label="org.name" :value="org.id" />
-        </el-select>
-        <el-button
-          v-if="auth.hasPermission('user.create')"
-          type="primary"
-          @click="openCreate"
-        >
-          <el-icon><Plus /></el-icon>
-          新增用户
-        </el-button>
-      </div>
-
-      <el-table
-        v-loading="loading"
-        :data="users"
-        row-key="id"
-        :default-sort="{ prop: 'employee_no', order: 'ascending' }"
-        scrollbar-always-on
-      >
-        <el-table-column prop="employee_no" label="工号" sortable />
-        <el-table-column prop="name" label="姓名" />
-        <el-table-column prop="gender_display" label="性别" />
-        <el-table-column prop="organization_name" label="所属组织">
-          <template #default="{ row }">
-            {{ row.organization_name || '-' }}
-          </template>
-        </el-table-column>
-        <el-table-column prop="department_name" label="所属部门">
-          <template #default="{ row }">
-            {{ row.department_name || '-' }}
-          </template>
-        </el-table-column>
-        <el-table-column prop="position" label="职位">
-          <template #default="{ row }">
-            {{ row.position || '-' }}
-          </template>
-        </el-table-column>
-        <el-table-column
-          v-if="auth.hasPermission('user.field.contact')"
-          prop="mobile"
-          label="手机号"
-        >
-          <template #default="{ row }">
-            {{ row.mobile || '-' }}
-          </template>
-        </el-table-column>
-        <el-table-column prop="account_username" label="登录账号">
-          <template #default="{ row }">
-            <el-tag v-if="row.account_username" type="success" effect="plain">
-              {{ row.account_username }}
-            </el-tag>
-            <span v-else class="muted">未绑定</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="超级管理员" align="center">
-          <template #default="{ row }">
-            <el-tag
-              v-if="row.account_is_super_admin"
-              type="danger"
-              effect="plain"
-            >
-              是
-            </el-tag>
-            <span v-else class="muted">否</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="status" label="状态">
-          <template #default="{ row }">
-            <el-tag :type="statusTagType(row.status)" effect="plain">
-              {{ row.status_display }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" fixed="right">
-          <template #default="{ row }">
-            <el-button
-              v-if="auth.hasPermission('user.update')"
-              link
-              type="primary"
-              @click="openEdit(row)"
-            >
-              编辑
-            </el-button>
-            <el-button
-              v-if="auth.hasPermission('user.delete')"
-              link
-              type="danger"
-              @click="remove(row)"
-            >
-              删除
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-      <ListPagination
-        v-model:page="currentPage"
-        v-model:page-size="pageSize"
+      <ProTable
+        :rows="users"
+        :columns="columns"
+        :loading="loading"
         :total="total"
-      />
+        :page="currentPage"
+        :page-size="pageSize"
+        :action-width="120"
+        storage-key="organization-users"
+        @page-change="changePage"
+        @page-size-change="changePageSize"
+      >
+        <template #toolbar>
+          <el-input
+            v-model="keyword"
+            placeholder="搜索姓名、工号、手机号"
+            clearable
+            style="width: 260px"
+            @keyup.enter="search"
+          >
+            <template #prefix>
+              <el-icon><Search /></el-icon>
+            </template>
+          </el-input>
+          <el-select
+            v-model="orgFilter"
+            placeholder="全部组织"
+            clearable
+            style="width: 200px"
+            @change="refreshFilter"
+          >
+            <el-option
+              v-for="org in organizations"
+              :key="org.id"
+              :label="org.name"
+              :value="org.id"
+            />
+          </el-select>
+          <el-button
+            v-if="auth.hasPermission('user.create')"
+            type="primary"
+            @click="openCreate"
+          >
+            <el-icon><Plus /></el-icon>
+            新增用户
+          </el-button>
+        </template>
+        <template #cell-organization_name="{ row }">
+          {{ row.organization_name || '-' }}
+        </template>
+        <template #cell-department_name="{ row }">
+          {{ row.department_name || '-' }}
+        </template>
+        <template #cell-position="{ row }">
+          {{ row.position || '-' }}
+        </template>
+        <template #cell-mobile="{ row }">
+          {{ row.mobile || '-' }}
+        </template>
+        <template #cell-account_username="{ row }">
+          <el-tag
+            v-if="row.account_username"
+            type="success"
+            effect="plain"
+          >
+            {{ row.account_username }}
+          </el-tag>
+          <span v-else class="muted">未绑定</span>
+        </template>
+        <template #cell-account_is_super_admin="{ row }">
+          <el-tag
+            v-if="row.account_is_super_admin"
+            type="danger"
+            effect="plain"
+          >
+            是
+          </el-tag>
+          <span v-else class="muted">否</span>
+        </template>
+        <template #cell-status="{ row }">
+          <el-tag :type="statusTagType(row.status)" effect="plain">
+            {{ row.status_display }}
+          </el-tag>
+        </template>
+        <template #actions="{ row }">
+          <el-button
+            v-if="auth.hasPermission('user.update')"
+            link
+            type="primary"
+            @click="openEdit(row)"
+          >
+            编辑
+          </el-button>
+          <el-button
+            v-if="auth.hasPermission('user.delete')"
+            link
+            type="danger"
+            @click="remove(row)"
+          >
+            删除
+          </el-button>
+        </template>
+      </ProTable>
     </el-card>
 
     <el-dialog
