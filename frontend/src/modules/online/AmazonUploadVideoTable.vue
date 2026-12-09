@@ -401,6 +401,7 @@ const uploadVideoColumnOptions = [
   { key: "country", label: "国家" },
   { key: "site", label: "站点" },
   { key: "english_keyword", label: "英文核心关键词" },
+  { key: "brand", label: "品牌" },
   { key: "product_type", label: "新/老品" },
   { key: "asin", label: "ASIN" },
   { key: "original_link", label: "原链接网址" },
@@ -708,6 +709,16 @@ onBeforeUnmount(() => {
             :text="row.english_keyword"
             :width="420"
           />
+        </template>
+      </el-table-column>
+      <el-table-column
+        v-if="isUploadVideoColumnVisible('brand')"
+        label="品牌"
+        width="130"
+        :fixed="isUploadVideoColumnFixed('brand')"
+      >
+        <template #default="{ row }">
+          <AmazonUploadStoreCell :text="row.brand" :width="260" />
         </template>
       </el-table-column>
       <el-table-column
