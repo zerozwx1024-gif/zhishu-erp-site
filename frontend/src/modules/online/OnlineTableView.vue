@@ -25,6 +25,7 @@ import {
   shouldRefreshParentSheet,
 } from "./online-auto-refresh";
 import { onlineTables } from "./online.config";
+import { ONLINE_PERMISSIONS } from "./online.permissions";
 import {
   fetchAmazonBatches,
   fetchAmazonImportView,
@@ -226,7 +227,9 @@ const displayColumns = computed(() => {
   return importRecordColumns;
 });
 const showImportDetailColumn = computed(
-  () => activeSheet.value?.key === "product-data",
+  () =>
+    activeSheet.value?.key === "product-data" &&
+    auth.hasPermission(ONLINE_PERMISSIONS.importDetail),
 );
 const tableRows = computed(() => {
   if (!activeSheet.value) return [];
@@ -379,6 +382,7 @@ onBeforeUnmount(() => {
 });
 
 function openImportBatchDetail(batch) {
+  if (!auth.hasPermission(ONLINE_PERMISSIONS.importDetail)) return;
   activeImportBatch.value = batch;
   batchDetailVisible.value = true;
 }

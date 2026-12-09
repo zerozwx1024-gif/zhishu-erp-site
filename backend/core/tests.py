@@ -185,6 +185,28 @@ class RBACApiTests(APITestCase):
             ["online.view"],
         )
 
+    def test_component_action_adds_required_page_and_field_permissions(self):
+        self.client.force_authenticate(self.super_account)
+        response = self.client.post(
+            "/api/roles/",
+            {
+                "name": "AI Listing 导出",
+                "code": "AI_LISTING_EXPORTER",
+                "permission_codes": ["online.ai_listing.export"],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            response.data["selected_permission_codes"],
+            [
+                "online.ai_listing.export",
+                "online.ai_listing.view",
+                "online.field.listing",
+                "online.view",
+            ],
+        )
+
     def test_role_name_and_code_are_normalized_on_create(self):
         self.client.force_authenticate(self.super_account)
         response = self.client.post(
@@ -239,6 +261,17 @@ class RBACApiTests(APITestCase):
         self.assertEqual(online_menu["label"], "全自动化")
         self.assertEqual(len(online_menu["children"]), 8)
         self.assertEqual(online_menu["children"][0]["label"], "导入记录")
+        self.assertEqual(
+            online_menu["children"][0]["visibility"],
+            "online.import_records.view",
+        )
+        self.assertIn(
+            "online.import",
+            [
+                action["code"]
+                for action in online_menu["children"][0]["actions"]
+            ],
+        )
         self.assertEqual(online_menu["children"][-1]["label"], "上传视频")
 
     def test_sensitive_account_columns_require_field_permissions(self):

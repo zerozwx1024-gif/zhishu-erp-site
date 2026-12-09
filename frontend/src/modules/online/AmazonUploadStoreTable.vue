@@ -33,6 +33,7 @@ import {
   updateAmazonProductUploadData,
   updateAmazonProductUploadStore,
 } from "./online.api";
+import { ONLINE_ACTIONS } from "./online.permissions";
 
 const props = defineProps({
   products: {
@@ -59,7 +60,12 @@ const emit = defineEmits([
   "filterChange",
 ]);
 const auth = useAuthStore();
-const canManageOnline = computed(() => auth.hasPermission("online.update"));
+const canUpdateUpload = computed(() =>
+  auth.hasPermission(ONLINE_ACTIONS.uploadStoreUpdate),
+);
+const canResetUploadPermission = computed(() =>
+  auth.hasPermission(ONLINE_ACTIONS.uploadStoreReset),
+);
 const uploadFilterConfig = productFilterConfig([
   { key: "uploadStore", label: "上传开关", width: "90px" },
   { key: "imageScrape", label: "图片抓取", width: "90px" },
@@ -258,6 +264,7 @@ function imageScrapeMeta(row) {
 }
 
 function openAdjustDialog(row) {
+  if (!canUpdateUpload.value) return;
   const images = uploadImages(row);
   const listing = uploadListing(row);
   const listingPoints = bulletsOf(listing);
@@ -295,6 +302,7 @@ function normalizeNumber(value, label) {
 }
 
 async function saveAdjustData() {
+  if (!canUpdateUpload.value) return;
   const row = adjustProduct.value;
   if (!row || adjustSaving.value) return;
   const oldProduct = row.product_type === "老品";
@@ -390,6 +398,7 @@ async function beforeUploadStoreChange(row) {
 }
 
 async function changeUploadStore(row, value) {
+  if (!canUpdateUpload.value) return;
   const previous = row.upload_store || "";
   const next = value ? "开" : "关";
   if (previous === next || row._upload_store_saving) return;
@@ -411,14 +420,16 @@ async function changeUploadStore(row, value) {
 
 function canResetUpload(row) {
   return (
-    canManageOnline.value &&
+    canResetUploadPermission.value &&
     uploadRecordMeta(row).label !== "未上传" &&
     uploadCheck(row).allowed
   );
 }
 
 function resetUploadBlockedReason(row) {
-  if (!canManageOnline.value) return "当前账号没有修改上传记录的权限";
+  if (!canResetUploadPermission.value) {
+    return "当前账号没有重置商品上传的权限";
+  }
   if (uploadRecordMeta(row).label === "未上传") {
     return "当前商品尚未上传，无需重新上传";
   }
@@ -1149,7 +1160,7 @@ function loadExportRows(onProgress) {
         </template>
       </el-table-column>
       <el-table-column
-        v-if="canManageOnline && isUploadStoreColumnVisible('upload_switch')"
+        v-if="canUpdateUpload && isUploadStoreColumnVisible('upload_switch')"
         label="上传开关"
         width="120"
         align="center"
@@ -1176,7 +1187,7 @@ function loadExportRows(onProgress) {
         </template>
       </el-table-column>
       <el-table-column
-        v-if="canManageOnline && isUploadStoreColumnVisible('data_adjust')"
+        v-if="canUpdateUpload && isUploadStoreColumnVisible('data_adjust')"
         label="数据调整"
         width="110"
         align="center"

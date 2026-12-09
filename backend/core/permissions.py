@@ -28,6 +28,7 @@ ERP_PERMISSIONS = {
     "account.create": "新建账号",
     "account.update": "修改账号及密码",
     "account.delete": "删除账号",
+    "account.reveal_password": "查看账号明文密码",
     "account.field.contact": "查看账号联系方式",
     "account.field.last_login_ip": "查看最后登录 IP",
     "online.view": "查看在线表",
@@ -38,9 +39,121 @@ ERP_PERMISSIONS = {
     "online.field.sample": "查看竞品样本列",
     "online.field.prompt": "查看 Prompt 数据列",
     "online.field.listing": "查看 Listing 结果列",
+    "online.import_records.view": "查看导入记录",
+    "online.import_records.detail": "查看导入明细",
+    "online.dashboard.view": "查看反馈数据看板",
+    "online.summary.view": "查看总表",
+    "online.summary.update": "编辑商品汇总资料",
+    "online.summary.delete": "删除商品",
+    "online.ai_listing.view": "查看 AI Listing 生成",
+    "online.ai_listing.update": "修改 AI Listing 生成开关",
+    "online.ai_listing.select": "写入 AI Listing 选择结果",
+    "online.ai_listing.sample_source": "调整竞品样本来源",
+    "online.ai_listing.export": "导出 AI Listing 结果",
+    "online.upload_store.view": "查看上传店铺",
+    "online.upload_store.update": "修改上传开关与上传资料",
+    "online.upload_store.reset": "重置商品上传",
+    "online.restock_test.view": "查看发补货测试",
+    "online.restock_test.update": "修改发补货测试",
+    "online.restock_test.reset": "重置发补货测试",
+    "online.ad_open.view": "查看开广告",
+    "online.ad_open.update": "修改广告开关与反馈",
+    "online.ad_open.keywords": "编辑广告关键词",
+    "online.ad_open.reset": "重新创建广告",
+    "online.upload_video.view": "查看上传视频",
+    "online.upload_video.update": "修改上传视频开关",
+    "online.upload_video.reset": "重新上传视频",
     "prompt.manage": "管理 Prompt 配置",
     "audit.view": "查看审计日志",
 }
+
+ONLINE_PERMISSION_CHILDREN = (
+    {
+        "key": "import-records",
+        "label": "导入记录",
+        "visibility": "online.import_records.view",
+        "actions": (
+            "online.import",
+            "online.import_records.detail",
+        ),
+        "fields": (),
+    },
+    {
+        "key": "rpa-dashboard",
+        "label": "反馈数据看板",
+        "visibility": "online.dashboard.view",
+        "actions": (),
+        "fields": (),
+    },
+    {
+        "key": "rpa-summary",
+        "label": "总表",
+        "visibility": "online.summary.view",
+        "actions": (
+            "online.summary.update",
+            "online.summary.delete",
+        ),
+        "fields": (),
+    },
+    {
+        "key": "ai-listing",
+        "label": "AI Listing 生成",
+        "visibility": "online.ai_listing.view",
+        "actions": (
+            "online.ai_listing.update",
+            "online.ai_generate",
+            "online.ai_listing.select",
+            "online.ai_listing.sample_source",
+            "online.ai_listing.export",
+        ),
+        "fields": (
+            "online.field.sample",
+            "online.field.prompt",
+            "online.field.listing",
+        ),
+    },
+    {
+        "key": "upload-store",
+        "label": "上传店铺",
+        "visibility": "online.upload_store.view",
+        "actions": (
+            "online.upload_store.update",
+            "online.upload_store.reset",
+        ),
+        "fields": (),
+    },
+    {
+        "key": "restock-test",
+        "label": "发补货测试",
+        "visibility": "online.restock_test.view",
+        "actions": (
+            "online.restock_test.update",
+            "online.restock_test.reset",
+        ),
+        "fields": (),
+    },
+    {
+        "key": "ad-open",
+        "label": "开广告",
+        "visibility": "online.ad_open.view",
+        "actions": (
+            "online.ad_open.update",
+            "online.ad_open.keywords",
+            "online.ad_open.reset",
+        ),
+        "fields": (),
+    },
+    {
+        "key": "upload-video",
+        "label": "上传视频",
+        "visibility": "online.upload_video.view",
+        "actions": (
+            "online.upload_video.update",
+            "online.upload_video.reset",
+        ),
+        "fields": (),
+    },
+)
 
 ERP_PERMISSION_GROUPS = (
     {
@@ -77,6 +190,7 @@ ERP_PERMISSION_GROUPS = (
                     "account.create",
                     "account.update",
                     "account.delete",
+                    "account.reveal_password",
                 ),
                 "fields": (
                     "account.field.contact",
@@ -114,27 +228,7 @@ ERP_PERMISSION_GROUPS = (
             {
                 "key": "online-amazon-automation",
                 "label": "全自动化",
-                "visibility": "online.view",
-                "children": (
-                    {"key": "import-records", "label": "导入记录"},
-                    {"key": "rpa-dashboard", "label": "反馈数据看板"},
-                    {"key": "rpa-summary", "label": "总表"},
-                    {"key": "ai-listing", "label": "AI Listing 生成"},
-                    {"key": "upload-store", "label": "上传店铺"},
-                    {"key": "restock-test", "label": "发补货测试"},
-                    {"key": "ad-open", "label": "开广告"},
-                    {"key": "upload-video", "label": "上传视频"},
-                ),
-                "actions": (
-                    "online.import",
-                    "online.update",
-                    "online.ai_generate",
-                ),
-                "fields": (
-                    "online.field.sample",
-                    "online.field.prompt",
-                    "online.field.listing",
-                ),
+                "children": ONLINE_PERMISSION_CHILDREN,
             },
         ],
     },
@@ -160,6 +254,32 @@ ERP_PERMISSION_GROUPS = (
     },
 )
 
+ONLINE_COMPONENT_VIEW_CODES = tuple(
+    child["visibility"] for child in ONLINE_PERMISSION_CHILDREN
+)
+ONLINE_COMPONENT_ACTION_CODES = tuple(
+    code
+    for child in ONLINE_PERMISSION_CHILDREN
+    for code in child["actions"]
+)
+ONLINE_UPDATE_COMPATIBILITY_CODES = (
+    "online.import_records.detail",
+    "online.summary.update",
+    "online.summary.delete",
+    "online.ai_listing.update",
+    "online.ai_listing.select",
+    "online.ai_listing.sample_source",
+    "online.upload_store.update",
+    "online.upload_store.reset",
+    "online.restock_test.update",
+    "online.restock_test.reset",
+    "online.ad_open.update",
+    "online.ad_open.keywords",
+    "online.ad_open.reset",
+    "online.upload_video.update",
+    "online.upload_video.reset",
+)
+
 PERMISSION_DEPENDENCIES = {
     "organization.manage": {"organization.view"},
     "department.manage": {"department.view"},
@@ -167,7 +287,6 @@ PERMISSION_DEPENDENCIES = {
     "role.manage": {"role.view"},
     "account.manage": {"account.view"},
     "online.manage": {"online.view"},
-    "online.ai_generate": {"online.view"},
 }
 
 for _resource in ("organization", "department", "user", "role", "account"):
@@ -175,15 +294,31 @@ for _resource in ("organization", "department", "user", "role", "account"):
         PERMISSION_DEPENDENCIES[f"{_resource}.{_action}"] = {
             f"{_resource}.view"
         }
+PERMISSION_DEPENDENCIES["account.reveal_password"] = {
+    "account.view",
+}
+for child in ONLINE_PERMISSION_CHILDREN:
+    PERMISSION_DEPENDENCIES[child["visibility"]] = {"online.view"}
+    for _action in child["actions"]:
+        PERMISSION_DEPENDENCIES[_action] = {child["visibility"]}
+
 PERMISSION_DEPENDENCIES.update({
     "user.field.contact": {"user.view"},
     "account.field.contact": {"account.view"},
     "account.field.last_login_ip": {"account.view"},
-    "online.import": {"online.view"},
-    "online.update": {"online.view"},
     "online.field.sample": {"online.view"},
     "online.field.prompt": {"online.view"},
     "online.field.listing": {"online.view"},
+    "online.ai_listing.export": {
+        "online.ai_listing.view",
+        "online.field.listing",
+    },
+    "online.update": set(ONLINE_UPDATE_COMPATIBILITY_CODES),
+    "online.manage": {
+        "online.view",
+        *ONLINE_COMPONENT_VIEW_CODES,
+        *ONLINE_COMPONENT_ACTION_CODES,
+    },
 })
 
 
@@ -200,6 +335,30 @@ def normalize_permission_codes(codes) -> set[str]:
     return normalized
 
 
+def permission_leaf_payload(node, labels):
+    visibility = node.get("visibility", "")
+    return {
+        "key": node["key"],
+        "label": node["label"],
+        "visibility": visibility,
+        "visibility_label": labels.get(visibility, ""),
+        "actions": [
+            {
+                "code": code,
+                "label": labels[code],
+            }
+            for code in node.get("actions", ())
+        ],
+        "fields": [
+            {
+                "code": code,
+                "label": labels[code],
+            }
+            for code in node.get("fields", ())
+        ],
+    }
+
+
 def permission_groups_payload():
     labels = ERP_PERMISSIONS
     return [
@@ -208,30 +367,10 @@ def permission_groups_payload():
             "label": group["label"],
             "menus": [
                 {
-                    "key": menu["key"],
-                    "label": menu["label"],
-                    "visibility": menu["visibility"],
-                    "visibility_label": labels[menu["visibility"]],
+                    **permission_leaf_payload(menu, labels),
                     "children": [
-                        {
-                            "key": child["key"],
-                            "label": child["label"],
-                        }
+                        permission_leaf_payload(child, labels)
                         for child in menu.get("children", ())
-                    ],
-                    "actions": [
-                        {
-                            "code": code,
-                            "label": labels[code],
-                        }
-                        for code in menu["actions"]
-                    ],
-                    "fields": [
-                        {
-                            "code": code,
-                            "label": labels[code],
-                        }
-                        for code in menu.get("fields", ())
                     ],
                 }
                 for menu in group["menus"]

@@ -92,6 +92,23 @@ const organizationItems = computed(() =>
     },
   ].filter((item) => auth.hasPermission(item.permission)),
 );
+const visibleOnlineTables = computed(() =>
+  onlineTables
+    .map((table) => ({
+      ...table,
+      sheets: table.sheets.filter(
+        (sheet) =>
+          !sheet.permission ||
+          auth.hasPermission(sheet.permission),
+      ),
+    }))
+    .filter((table) =>
+      table.sheets.some((sheet) => sheet.placement !== "dialog"),
+    ),
+);
+const hasOnlineMenu = computed(
+  () => visibleOnlineTables.value.length > 0,
+);
 const systemItems = computed(() =>
   [
     {
@@ -135,7 +152,7 @@ function toggleRailDrawer(key) {
     expandedOnlineTable.value =
       route.meta.onlineTableKey ||
       expandedOnlineTable.value ||
-      onlineTables[0]?.key ||
+      visibleOnlineTables.value[0]?.key ||
       "";
   }
 }
@@ -197,7 +214,7 @@ onMounted(() => {
           <el-icon><OfficeBuilding /></el-icon>
         </button>
         <button
-          v-if="auth.hasPermission('online.view')"
+          v-if="hasOnlineMenu"
           type="button"
           class="sidebar-rail__button"
           :class="{
@@ -275,7 +292,7 @@ onMounted(() => {
             class="nav-drawer__online"
           >
             <section
-              v-for="table in onlineTables"
+              v-for="table in visibleOnlineTables"
               :key="table.key"
               class="nav-drawer__group"
             >

@@ -388,7 +388,7 @@ onBeforeUnmount(hideRevealedPasswords)
           </template>
         </el-table-column>
         <el-table-column
-          v-if="auth.hasPermission('account.update')"
+          v-if="auth.hasPermission('account.reveal_password')"
           label="当前密码"
         >
           <template #default="{ row }">

@@ -20,6 +20,7 @@ import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
+import { ONLINE_ACTIONS } from "./online.permissions";
 import {
   applyTableColumnOrder,
   useOnlineTableColumns,
@@ -65,6 +66,12 @@ const emit = defineEmits([
 ]);
 
 const auth = useAuthStore();
+const canUpdateRestock = computed(() =>
+  auth.hasPermission(ONLINE_ACTIONS.restockTestUpdate),
+);
+const canResetRestock = computed(() =>
+  auth.hasPermission(ONLINE_ACTIONS.restockTestReset),
+);
 const remoteFilterRows = shallowRef(null);
 const loadingFilterRows = ref(false);
 const toggleLoadingIds = reactive({});
@@ -231,6 +238,7 @@ function cellText(value) {
 }
 
 async function changeRestockTest(row, enabled) {
+  if (!canUpdateRestock.value) return;
   const previous = row.restock_test || "关";
   const next = enabled ? "开" : "关";
   row.restock_test = next;
@@ -250,6 +258,7 @@ async function changeRestockTest(row, enabled) {
 }
 
 async function resetRestockTest(row) {
+  if (!canResetRestock.value) return;
   if (resetLoadingIds[row.id]) return;
   resetLoadingIds[row.id] = true;
   try {
@@ -617,7 +626,7 @@ onBeforeUnmount(() => {
           <el-switch
             :model-value="row.restock_test === '开'"
             :loading="Boolean(toggleLoadingIds[row.id])"
-            :disabled="Boolean(toggleLoadingIds[row.id]) || !auth.hasPermission('online.update')"
+            :disabled="Boolean(toggleLoadingIds[row.id]) || !canUpdateRestock"
             size="small"
             style="--el-switch-on-color: #3f9c5a"
             @change="(value) => changeRestockTest(row, value)"
@@ -725,13 +734,13 @@ onBeforeUnmount(() => {
                 :class="{
                   'restock-retest-disabled':
                     !canRestockRetest(row) ||
-                    !auth.hasPermission('online.update'),
+                    !canResetRestock,
                 }"
                 :loading="Boolean(resetLoadingIds[row.id])"
                 :disabled="
                   Boolean(resetLoadingIds[row.id]) ||
                     !canRestockRetest(row) ||
-                    !auth.hasPermission('online.update')
+                    !canResetRestock
                 "
                 @click="resetRestockTest(row)"
               >

@@ -107,6 +107,19 @@ SAMPLE_DETAIL_API_PATHS = {
     "/api/amazon-listing-jobs/",
     "/api/amazon-sample-listings/",
 }
+ONLINE_COMPONENT_VIEW_PERMISSIONS = {
+    "product-data": "online.import_records.view",
+    "rpa-charts": "online.dashboard.view",
+    "rpa-summary": "online.summary.view",
+    "temp-sheet": "online.ai_listing.view",
+    "upload-store": "online.upload_store.view",
+    "restock-test": "online.restock_test.view",
+    "ad-open": "online.ad_open.view",
+    "upload-video": "online.upload_video.view",
+}
+ONLINE_COMPONENT_VIEW_PERMISSION_CODES = tuple(
+    ONLINE_COMPONENT_VIEW_PERMISSIONS.values()
+)
 UPLOAD_ELIGIBLE_SQL = """
     (
         (
@@ -2820,7 +2833,18 @@ def has_permission(account: dict, permission: str) -> bool:
     )
 
 
-def validate_online_view_permissions(path: str, account: dict) -> None:
+def validate_online_view_permissions(
+    path: str,
+    account: dict,
+    component: str = "",
+) -> None:
+    if component:
+        permission = ONLINE_COMPONENT_VIEW_PERMISSIONS.get(component)
+        if permission and not has_permission(account, permission):
+            raise ImportValidationError(
+                "当前账号没有查看该在线表组件的权限",
+                403,
+            )
     if (
         path in SAMPLE_DETAIL_API_PATHS
         and not has_permission(account, "online.field.sample")
@@ -2828,20 +2852,64 @@ def validate_online_view_permissions(path: str, account: dict) -> None:
         raise ImportValidationError("当前账号没有查看竞品样本的权限", 403)
 
 
-def require_permission(handler, permission: str) -> dict:
+def require_permissions(handler, *permissions: str) -> dict:
     account = verify_token(handler)
     if account.get("must_change_password"):
         raise ImportValidationError("请先修改登录密码", 403)
-    if not has_permission(account, permission):
+    missing = [
+        permission
+        for permission in permissions
+        if not has_permission(account, permission)
+    ]
+    if missing:
         record_online_audit(
             handler,
             account,
             "permission_denied",
             "online_api",
-            detail=permission,
+            detail=",".join(missing),
             success=False,
         )
         raise ImportValidationError("当前账号没有执行此操作的权限", 403)
+    return account
+
+
+def require_permission(handler, permission: str) -> dict:
+    return require_permissions(handler, permission)
+
+
+def require_component_permission(
+    handler,
+    component: str,
+    action: str = "",
+) -> dict:
+    view_permission = ONLINE_COMPONENT_VIEW_PERMISSIONS.get(component)
+    if not view_permission:
+        raise ImportValidationError("在线表组件权限配置错误", 500)
+    permissions = ["online.view", view_permission]
+    if action:
+        permissions.append(action)
+    return require_permissions(handler, *permissions)
+
+
+def require_any_component_view(handler) -> dict:
+    account = verify_token(handler)
+    if account.get("must_change_password"):
+        raise ImportValidationError("请先修改登录密码", 403)
+    allowed = has_permission(account, "online.view") and any(
+        has_permission(account, permission)
+        for permission in ONLINE_COMPONENT_VIEW_PERMISSION_CODES
+    )
+    if not allowed:
+        record_online_audit(
+            handler,
+            account,
+            "permission_denied",
+            "online_api",
+            detail="online component view",
+            success=False,
+        )
+        raise ImportValidationError("当前账号没有查看该在线表组件的权限", 403)
     return account
 
 
@@ -10227,16 +10295,29 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             path = self.path.split("?", 1)[0]
+            from urllib.parse import parse_qs, urlparse
+
+            query = parse_qs(urlparse(self.path).query)
+            product_view = query.get("view", [""])[0].strip()
             if path == "/api/ai-prompt-config/":
                 require_prompt_config_manager(self)
                 self._send_json(200, get_prompt_config_payload())
                 return
             if path == "/api/amazon-listing/validation-config/":
-                require_permission(self, "online.field.listing")
+                require_permissions(
+                    self,
+                    "online.view",
+                    "online.ai_listing.view",
+                    "online.field.listing",
+                )
                 self._send_json(200, get_listing_validation_config())
                 return
             if path == "/api/amazon-import/template/":
-                require_permission(self, "online.import")
+                require_component_permission(
+                    self,
+                    "product-data",
+                    "online.import",
+                )
                 if not AMAZON_IMPORT_TEMPLATE_PATH.is_file():
                     raise ImportValidationError("导入模板文件不存在", 404)
                 from urllib.parse import quote
@@ -10254,12 +10335,62 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 return
             if path == "/api/ai-balance/":
-                require_permission(self, "online.ai_generate")
+                require_component_permission(
+                    self,
+                    "temp-sheet",
+                    "online.ai_generate",
+                )
                 self._send_json(200, get_ai_provider_balance())
                 return
 
-            account = require_permission(self, "online.view")
-            validate_online_view_permissions(path, account)
+            component = ""
+            if path == "/api/lingxing-ad-configs/":
+                component = "ad-open"
+            elif path == "/api/rpa-feedback-history/":
+                component = "rpa-charts"
+            elif path in {
+                "/api/amazon-import-batches/",
+                "/api/amazon-import-items/",
+            }:
+                component = "product-data"
+            elif path == "/api/amazon-products/export/":
+                component = "temp-sheet"
+            elif (
+                path.startswith("/api/amazon-products/")
+                and path.endswith("/ai-listing-prompt/")
+            ):
+                component = "temp-sheet"
+            elif path in SAMPLE_DETAIL_API_PATHS:
+                component = "temp-sheet"
+            else:
+                component = (
+                    product_view
+                    if product_view
+                    in ONLINE_COMPONENT_VIEW_PERMISSIONS
+                    else ""
+                )
+
+            account = (
+                require_component_permission(self, component)
+                if component
+                else require_any_component_view(self)
+            )
+            validate_online_view_permissions(
+                path,
+                account,
+                component,
+            )
+            if (
+                path == "/api/amazon-import-items/"
+                and not has_permission(
+                    account,
+                    "online.import_records.detail",
+                )
+            ):
+                raise ImportValidationError(
+                    "当前账号没有查看导入明细的权限",
+                    403,
+                )
             include_ai_listing_prompt = can_view_ai_listing_prompt(account)
             include_sample = has_permission(account, "online.field.sample")
             include_listing = has_permission(account, "online.field.listing")
@@ -10323,10 +10454,6 @@ class Handler(BaseHTTPRequestHandler):
                     ),
                 )
                 return
-            from urllib.parse import parse_qs, urlparse
-
-            query = parse_qs(urlparse(self.path).query)
-            product_view = query.get("view", [""])[0].strip()
             if product_view:
                 include_sample = (
                     include_sample
@@ -10359,7 +10486,13 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 with connection.cursor() as cursor:
                     if path == "/api/amazon-products/export/":
-                        if not include_listing:
+                        if not (
+                            include_listing
+                            and has_permission(
+                                account,
+                                "online.ai_listing.export",
+                            )
+                        ):
                             raise ImportValidationError(
                                 "当前账号没有导出 AI Listing 结果的权限",
                                 403,
@@ -10665,7 +10798,11 @@ class Handler(BaseHTTPRequestHandler):
         try:
             path = self.path.split("?", 1)[0]
             if path == "/api/translate/":
-                operator = require_permission(self, "online.field.sample")
+                operator = require_component_permission(
+                    self,
+                    "temp-sheet",
+                    "online.field.sample",
+                )
                 payload = read_json_body(
                     self,
                     "未收到翻译文本",
@@ -10726,7 +10863,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             if path == "/api/amazon-listing/generate/":
-                operator = require_permission(self, "online.ai_generate")
+                operator = require_component_permission(
+                    self,
+                    "temp-sheet",
+                    "online.ai_generate",
+                )
                 payload = read_json_body(self, "未收到商品 ID")
                 product_id = payload.get("product_id")
                 if product_id in (None, ""):
@@ -10750,7 +10891,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             if path == "/api/amazon-listing/select/":
-                operator = require_permission(self, "online.update")
+                operator = require_component_permission(
+                    self,
+                    "temp-sheet",
+                    "online.ai_listing.select",
+                )
                 payload = read_json_body(self, "未收到选择结果")
                 product_id = int(payload.get("product_id") or 0)
                 variant_index = int(payload.get("variant_index") or 0)
@@ -10778,7 +10923,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             if path == "/api/amazon-listing/retry/":
-                operator = require_permission(self, "online.ai_generate")
+                operator = require_component_permission(
+                    self,
+                    "temp-sheet",
+                    "online.ai_generate",
+                )
                 payload = read_json_body(self, "未收到商品 ID")
                 product_id = int(payload.get("product_id") or 0)
                 if not product_id:
@@ -10801,7 +10950,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             if path.startswith("/api/amazon-products/") and path.endswith("/edit/"):
-                operator = require_permission(self, "online.update")
+                operator = require_component_permission(
+                    self,
+                    "rpa-summary",
+                    "online.summary.update",
+                )
                 raw_product_id = path[
                     len("/api/amazon-products/") : -len("/edit/")
                 ].strip("/")
@@ -10828,7 +10981,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             if path.startswith("/api/amazon-products/") and path.endswith("/delete/"):
-                operator = require_permission(self, "online.update")
+                operator = require_component_permission(
+                    self,
+                    "rpa-summary",
+                    "online.summary.delete",
+                )
                 raw_product_id = path[
                     len("/api/amazon-products/") : -len("/delete/")
                 ].strip("/")
@@ -10851,7 +11008,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             if path.startswith("/api/amazon-products/") and path.endswith("/sample-source/"):
-                operator = require_permission(self, "online.update")
+                operator = require_component_permission(
+                    self,
+                    "temp-sheet",
+                    "online.ai_listing.sample_source",
+                )
                 raw_product_id = path[
                     len("/api/amazon-products/") : -len("/sample-source/")
                 ].strip("/")
@@ -10875,7 +11036,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             if path.startswith("/api/amazon-products/") and path.endswith("/upload-store/"):
-                operator = require_permission(self, "online.update")
+                operator = require_component_permission(
+                    self,
+                    "upload-store",
+                    "online.upload_store.update",
+                )
                 raw_product_id = path[
                     len("/api/amazon-products/") : -len("/upload-store/")
                 ].strip("/")
@@ -10900,7 +11065,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             if path.startswith("/api/amazon-products/") and path.endswith("/upload-video-switch/"):
-                operator = require_permission(self, "online.update")
+                operator = require_component_permission(
+                    self,
+                    "upload-video",
+                    "online.upload_video.update",
+                )
                 raw_product_id = path[
                     len("/api/amazon-products/") : -len("/upload-video-switch/")
                 ].strip("/")
@@ -10929,7 +11098,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             if path.startswith("/api/amazon-products/") and path.endswith("/reset-upload/"):
-                operator = require_permission(self, "online.update")
+                operator = require_component_permission(
+                    self,
+                    "upload-store",
+                    "online.upload_store.reset",
+                )
                 raw_product_id = path[
                     len("/api/amazon-products/") : -len("/reset-upload/")
                 ].strip("/")
@@ -10950,7 +11123,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             if path.startswith("/api/amazon-products/") and path.endswith("/reset-upload-video/"):
-                operator = require_permission(self, "online.update")
+                operator = require_component_permission(
+                    self,
+                    "upload-video",
+                    "online.upload_video.reset",
+                )
                 raw_product_id = path[
                     len("/api/amazon-products/") : -len("/reset-upload-video/")
                 ].strip("/")
@@ -10971,7 +11148,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             if path.startswith("/api/amazon-products/") and path.endswith("/restock-test/"):
-                operator = require_permission(self, "online.update")
+                operator = require_component_permission(
+                    self,
+                    "restock-test",
+                    "online.restock_test.update",
+                )
                 raw_product_id = path[
                     len("/api/amazon-products/") : -len("/restock-test/")
                 ].strip("/")
@@ -11000,7 +11181,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             if path.startswith("/api/amazon-products/") and path.endswith("/reset-restock-test/"):
-                operator = require_permission(self, "online.update")
+                operator = require_component_permission(
+                    self,
+                    "restock-test",
+                    "online.restock_test.reset",
+                )
                 raw_product_id = path[
                     len("/api/amazon-products/") : -len("/reset-restock-test/")
                 ].strip("/")
@@ -11021,7 +11206,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             if path.startswith("/api/amazon-products/") and path.endswith("/restock-test-result/"):
-                operator = require_permission(self, "online.update")
+                operator = require_component_permission(
+                    self,
+                    "restock-test",
+                    "online.restock_test.update",
+                )
                 raw_product_id = path[
                     len("/api/amazon-products/") : -len("/restock-test-result/")
                 ].strip("/")
@@ -11045,7 +11234,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             if path.startswith("/api/amazon-products/") and path.endswith("/ad-open-switch/"):
-                operator = require_permission(self, "online.update")
+                operator = require_component_permission(
+                    self,
+                    "ad-open",
+                    "online.ad_open.update",
+                )
                 raw_product_id = path[
                     len("/api/amazon-products/") : -len("/ad-open-switch/")
                 ].strip("/")
@@ -11076,7 +11269,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             if path.startswith("/api/amazon-products/") and path.endswith("/ad-open-feedback/"):
-                operator = require_permission(self, "online.update")
+                operator = require_component_permission(
+                    self,
+                    "ad-open",
+                    "online.ad_open.update",
+                )
                 raw_product_id = path[
                     len("/api/amazon-products/") : -len("/ad-open-feedback/")
                 ].strip("/")
@@ -11105,7 +11302,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             if path.startswith("/api/amazon-products/") and path.endswith("/ad-open-reset/"):
-                operator = require_permission(self, "online.update")
+                operator = require_component_permission(
+                    self,
+                    "ad-open",
+                    "online.ad_open.reset",
+                )
                 raw_product_id = path[
                     len("/api/amazon-products/") : -len("/ad-open-reset/")
                 ].strip("/")
@@ -11148,7 +11349,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             if path.startswith("/api/amazon-products/") and path.endswith("/ad-open-keywords/"):
-                operator = require_permission(self, "online.update")
+                operator = require_component_permission(
+                    self,
+                    "ad-open",
+                    "online.ad_open.keywords",
+                )
                 raw_product_id = path[
                     len("/api/amazon-products/") : -len("/ad-open-keywords/")
                 ].strip("/")
@@ -11172,7 +11377,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             if path.startswith("/api/amazon-products/") and path.endswith("/upload-data/"):
-                operator = require_permission(self, "online.update")
+                operator = require_component_permission(
+                    self,
+                    "upload-store",
+                    "online.upload_store.update",
+                )
                 raw_product_id = path[
                     len("/api/amazon-products/") : -len("/upload-data/")
                 ].strip("/")
@@ -11195,7 +11404,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             if path.startswith("/api/amazon-products/") and path.endswith("/ai-listing/"):
-                operator = verify_token(self)
+                operator = require_component_permission(
+                    self,
+                    "temp-sheet",
+                    "online.ai_listing.update",
+                )
                 raw_product_id = path[
                     len("/api/amazon-products/") : -len("/ai-listing/")
                 ].strip("/")
@@ -11206,12 +11419,6 @@ class Handler(BaseHTTPRequestHandler):
                 value = str(payload.get("ai_listing") or "").strip()
                 if value not in {"开", "关"}:
                     raise ImportValidationError("生成开关只能是“开”或“关”")
-                if not has_permission(
-                    operator,
-                    "online.ai_generate" if value == "开" else "online.update",
-                ):
-                    raise ImportValidationError("当前账号没有修改生成开关的权限", 403)
-
                 now = datetime.now()
                 changed = False
                 connection = connect_db()
@@ -11360,7 +11567,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(404, {"detail": "接口不存在"})
                 return
 
-            operator = require_permission(self, "online.import")
+            operator = require_component_permission(
+                self,
+                "product-data",
+                "online.import",
+            )
             content_length = int(self.headers.get("Content-Length", "0"))
             if content_length <= 0:
                 raise ImportValidationError("未收到上传文件")

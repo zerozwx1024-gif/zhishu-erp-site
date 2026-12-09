@@ -23,6 +23,7 @@ import { productFilterConfig } from "./filter-config";
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { onlineStatusMeta } from "./online.status";
+import { ONLINE_ACTIONS } from "./online.permissions";
 import {
   downloadAmazonListingExport,
   fetchAiProviderBalance,
@@ -82,7 +83,18 @@ const auth = useAuthStore();
 const canViewPrompt = computed(() => {
   return auth.hasPermission("online.field.prompt");
 });
-const canManageOnline = computed(() => auth.hasPermission("online.update"));
+const canUpdateAiSwitch = computed(() =>
+  auth.hasPermission(ONLINE_ACTIONS.aiListingUpdate),
+);
+const canSelectListing = computed(() =>
+  auth.hasPermission(ONLINE_ACTIONS.aiListingSelect),
+);
+const canEditSampleSource = computed(() =>
+  auth.hasPermission(ONLINE_ACTIONS.aiListingSampleSource),
+);
+const canExportListing = computed(() =>
+  auth.hasPermission(ONLINE_ACTIONS.aiListingExport),
+);
 const canGenerateAi = computed(() => auth.hasPermission("online.ai_generate"));
 const canViewSample = computed(() =>
   auth.hasPermission("online.field.sample"),
@@ -597,6 +609,7 @@ function productSampleSourceLabel(row) {
 }
 
 function openSampleDialog(row) {
+  if (!canEditSampleSource.value) return;
   sampleDialogProduct.value = row;
   sampleForm.source = row.sample_source || "样本ASIN处抓取";
   for (const slot of sampleSlots) {
@@ -1293,6 +1306,7 @@ function downloadFileName(headers) {
 }
 
 async function downloadListingSheet() {
+  if (!canExportListing.value) return;
   if (exportingListing.value) return;
   exportingListing.value = true;
   try {
@@ -1489,6 +1503,7 @@ function toggleCandidateEdit(index) {
 }
 
 async function retryGeneration() {
+  if (!canGenerateAi.value) return;
   const row = dialogProduct.value;
   if (!row || dialogLoading.value) return;
   dialogLoading.value = true;
@@ -1510,6 +1525,7 @@ async function retryGeneration() {
 }
 
 async function applyListingSelection() {
+  if (!canSelectListing.value) return;
   const row = dialogProduct.value;
   if (!row) return;
   dialogCandidates.value.forEach(syncCandidateKeywords);
@@ -1595,7 +1611,7 @@ async function applyListingSelection() {
       <template #actions>
         <div class="listing-toolbar-actions">
           <el-tooltip
-            v-if="canViewListing"
+            v-if="canViewListing && canExportListing"
             content="下载全部 AI 结果"
             placement="top"
           >
@@ -1801,7 +1817,7 @@ async function applyListingSelection() {
               :loading="Boolean(row._ai_listing_saving)"
               :disabled="
                 Boolean(row._ai_listing_saving) ||
-                  !canGenerateAi ||
+                  !canUpdateAiSwitch ||
                   row.manual_listing === '是'
               "
               :before-change="() => beforeAiListingChange(row)"
@@ -1981,7 +1997,7 @@ async function applyListingSelection() {
 
       <el-table-column
         v-if="
-          canManageOnline &&
+          canEditSampleSource &&
             canViewSample &&
             isListingColumnVisible('sample_source')
         "
@@ -1994,7 +2010,7 @@ async function applyListingSelection() {
           <div class="sample-source-actions">
             <span class="sample-source-label">{{ productSampleSourceLabel(row) }}</span>
             <el-button
-              v-if="canManageOnline"
+              v-if="canEditSampleSource"
               link
               type="primary"
               @click="openSampleDialog(row)"
@@ -2101,7 +2117,10 @@ async function applyListingSelection() {
               link
               class="listing-selection-button"
               :type="selectionCellState(row).type"
-              :disabled="selectionCellState(row).disabled"
+              :disabled="
+                selectionCellState(row).disabled ||
+                  !canSelectListing
+              "
               @click="handleSelectionAction(row)"
             >
               {{ selectionCellState(row).label }}
@@ -2615,7 +2634,11 @@ async function applyListingSelection() {
             </el-button>
             <el-button
               type="primary"
-              :disabled="!canManageOnline || !dialogCandidates.length || dialogLoading"
+              :disabled="
+                !canSelectListing ||
+                  !dialogCandidates.length ||
+                  dialogLoading
+              "
               @click="applyListingSelection"
             >
               写入当前商品

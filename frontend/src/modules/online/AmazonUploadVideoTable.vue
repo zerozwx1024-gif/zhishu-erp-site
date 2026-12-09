@@ -20,6 +20,7 @@ import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
 import { onlineStatusMeta } from "./online.status";
+import { ONLINE_ACTIONS } from "./online.permissions";
 import {
   hasRestockAsin,
   restockResultMeta,
@@ -49,7 +50,12 @@ const props = defineProps({
 
 const emit = defineEmits(["filterChange", "refresh"]);
 const auth = useAuthStore();
-const canManageOnline = computed(() => auth.hasPermission("online.update"));
+const canUpdateUploadVideo = computed(() =>
+  auth.hasPermission(ONLINE_ACTIONS.uploadVideoUpdate),
+);
+const canResetUploadVideoPermission = computed(() =>
+  auth.hasPermission(ONLINE_ACTIONS.uploadVideoReset),
+);
 const remoteFilterRows = shallowRef(null);
 const filterState = reactive(emptyFilters());
 const searchType = ref("msku");
@@ -303,6 +309,7 @@ async function beforeUploadVideoChange(row) {
 }
 
 async function changeUploadVideo(row, value) {
+  if (!canUpdateUploadVideo.value) return;
   const previous = row.upload_video || "关";
   const next = value ? "开" : "关";
   if (previous === next || switchLoading[row.id]) return;
@@ -326,15 +333,15 @@ async function changeUploadVideo(row, value) {
 
 function canResetUploadVideo(row) {
   return (
-    canManageOnline.value &&
+    canResetUploadVideoPermission.value &&
     uploadVideoRecordMeta(row).label !== "未上传" &&
     videoCondition(row).allowed
   );
 }
 
 function resetUploadVideoBlockedReason(row) {
-  if (!canManageOnline.value) {
-    return "当前账号没有修改上传视频记录的权限";
+  if (!canResetUploadVideoPermission.value) {
+    return "当前账号没有重新上传视频的权限";
   }
   if (uploadVideoRecordMeta(row).label === "未上传") {
     return "当前商品尚未上传视频，无需重新上传";
@@ -859,7 +866,7 @@ onBeforeUnmount(() => {
             :loading="Boolean(switchLoading[row.id])"
             :disabled="
               Boolean(switchLoading[row.id]) ||
-                !canManageOnline ||
+                !canUpdateUploadVideo ||
                 (row.upload_video !== '开' && !videoCondition(row).allowed)
             "
             :before-change="() => beforeUploadVideoChange(row)"

@@ -27,6 +27,7 @@ import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { useAuthStore } from "@/modules/auth/auth.store";
 import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
+import { ONLINE_ACTIONS } from "./online.permissions";
 import {
   applyTableColumnOrder,
   useOnlineTableColumns,
@@ -56,7 +57,15 @@ const props = defineProps({
 
 const emit = defineEmits(["filterChange", "refresh"]);
 const auth = useAuthStore();
-const canManageOnline = computed(() => auth.hasPermission("online.update"));
+const canUpdateAdOpen = computed(() =>
+  auth.hasPermission(ONLINE_ACTIONS.adOpenUpdate),
+);
+const canEditAdKeywords = computed(() =>
+  auth.hasPermission(ONLINE_ACTIONS.adOpenKeywords),
+);
+const canResetAdOpen = computed(() =>
+  auth.hasPermission(ONLINE_ACTIONS.adOpenReset),
+);
 const adCampaigns = AD_OPEN_CAMPAIGNS;
 const remoteFilterRows = shallowRef(null);
 const filterState = reactive(emptyFilters());
@@ -272,12 +281,14 @@ function adKeywordValues(row) {
 }
 
 function openKeywordDialog(row) {
+  if (!canEditAdKeywords.value) return;
   keywordProduct.value = row;
   keywordText.value = adKeywordValues(row).join("\n");
   keywordDialogVisible.value = true;
 }
 
 async function saveListingKeywords() {
+  if (!canEditAdKeywords.value) return;
   if (!keywordProduct.value || keywordSaving.value) return;
   const keywords = keywordText.value
     .split(/\r?\n|、|，|,/)
@@ -307,18 +318,19 @@ async function saveListingKeywords() {
 
 function canResetRow(row) {
   return (
-    canManageOnline.value &&
+    canResetAdOpen.value &&
     !resetLoading[row.id]
   );
 }
 
 function resetBlockedReason(row) {
-  if (!canManageOnline.value) return "当前账号没有修改开广告记录的权限";
+  if (!canResetAdOpen.value) return "当前账号没有重新创建广告的权限";
   if (resetLoading[row.id]) return "正在清空当前行的创建结果";
   return "选择需要重新创建的广告，可清空创建成功或失败的反馈";
 }
 
 async function changeAdOpenSwitch(row, campaign, enabled) {
+  if (!canUpdateAdOpen.value) return;
   if (campaign.disabled) return;
   const previous = row[campaign.switchField] || "";
   const next = enabled ? "开" : "关";
@@ -391,6 +403,7 @@ function openResetDialog(row) {
 }
 
 async function submitAdOpenReset() {
+  if (!canResetAdOpen.value) return;
   const row = resetProduct.value;
   if (!row || !resetCampaignTypes.value.length || resetSaving.value) return;
   resetLoading[row.id] = true;
@@ -738,7 +751,7 @@ function loadExportRows(onProgress) {
       >
         <template #default="{ row }">
           <button
-            v-if="canManageOnline"
+            v-if="canEditAdKeywords"
             type="button"
             class="ad-open-keyword-trigger"
             :title="adOpenKeywordsText(row) || '填写关键词'"
@@ -785,7 +798,7 @@ function loadExportRows(onProgress) {
             :disabled="
               Boolean(campaign.disabled) ||
                 Boolean(switchLoading[`${row.id}:${campaign.key}`]) ||
-                !canManageOnline
+                !canUpdateAdOpen
             "
             size="small"
             style="--el-switch-on-color: #3f9c5a"
