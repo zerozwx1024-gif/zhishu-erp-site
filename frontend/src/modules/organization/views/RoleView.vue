@@ -1,18 +1,17 @@
 <script setup>
 import { Plus, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
 import { readPage, roleApi } from '../organization.api'
 import { statusTagType } from '../organization.utils'
-import RolePermissionEditor from '../components/RolePermissionEditor.vue'
+import RoleEditorDialog from '../components/RoleEditorDialog.vue'
 import { useAuthStore } from '@/modules/auth/auth.store'
 import ProTable from '@/shared/components/ProTable.vue'
 
 const auth = useAuthStore()
 
 const loading = ref(false)
-const saving = ref(false)
 const keyword = ref('')
 const roles = ref([])
 const total = ref(0)
@@ -20,9 +19,10 @@ const currentPage = ref(1)
 const pageSize = ref(20)
 const loadError = ref('')
 const permissionGroups = ref([])
-const dialogVisible = ref(false)
-const formRef = ref()
-const form = reactive(defaultForm())
+const permissionLoading = ref(false)
+const permissionLoadError = ref('')
+const editorVisible = ref(false)
+const editingRole = ref(null)
 
 const columns = [
   { field: 'name', title: '角色名称', minWidth: 150 },
@@ -34,22 +34,11 @@ const columns = [
   { field: 'sort', title: '排序', width: 80, align: 'center' },
 ]
 
-const rules = {
-  name: [{ required: true, message: '请输入角色名称', trigger: 'blur' }],
-  code: [{ required: true, message: '请输入角色编码', trigger: 'blur' }],
-}
-
-function defaultForm() {
-  return {
-    id: null,
-    name: '',
-    code: '',
-    description: '',
-    status: 'active',
-    sort: 0,
-    permission_codes: [],
-  }
-}
+const grantableCodes = computed(() =>
+  auth.isSuperAdmin
+    ? null
+    : auth.account?.permission_codes || [],
+)
 
 async function load() {
   loading.value = true
@@ -77,48 +66,32 @@ async function load() {
 }
 
 function openCreate() {
-  Object.assign(form, defaultForm())
-  dialogVisible.value = true
-  formRef.value?.clearValidate()
+  editingRole.value = null
+  editorVisible.value = true
 }
 
 function openEdit(row) {
-  Object.assign(form, defaultForm(), {
-    id: row.id,
-    name: row.name,
-    code: row.code,
-    description: row.description,
-    status: row.status,
-    sort: row.sort,
-    permission_codes: row.selected_permission_codes || [],
-  })
-  dialogVisible.value = true
-  formRef.value?.clearValidate()
+  editingRole.value = { ...row }
+  editorVisible.value = true
 }
 
-async function submit() {
-  await formRef.value.validate()
-  saving.value = true
+async function handleRoleSaved() {
+  await load()
+}
+
+async function loadPermissionOptions() {
+  permissionLoading.value = true
+  permissionLoadError.value = ''
   try {
-    const payload = {
-      ...form,
-      permission_codes: form.permission_codes,
-    }
-    delete payload.id
-    if (form.id) {
-      await roleApi.update(form.id, payload)
-      ElMessage.success('角色已更新')
-    } else {
-      await roleApi.create(payload)
-      ElMessage.success('角色已创建')
-    }
-    dialogVisible.value = false
-    await load()
+    const response = await roleApi.permissionOptions()
+    permissionGroups.value = response.data?.groups || []
   } catch (error) {
-    const data = error?.response?.data
-    ElMessage.error(data ? Object.values(data).flat().join('；') : '保存失败')
+    permissionLoadError.value =
+      error?.response?.data?.detail ||
+      error?.message ||
+      '请检查网络或稍后重试'
   } finally {
-    saving.value = false
+    permissionLoading.value = false
   }
 }
 
@@ -158,11 +131,10 @@ function changePageSize(value) {
 }
 
 onMounted(async () => {
-  const [, permissionResponse] = await Promise.all([
+  await Promise.all([
     load(),
-    roleApi.permissionOptions(),
+    loadPermissionOptions(),
   ])
-  permissionGroups.value = permissionResponse.data?.groups || []
 })
 </script>
 
@@ -232,65 +204,15 @@ onMounted(async () => {
       </ProTable>
     </el-card>
 
-    <el-dialog
-      v-model="dialogVisible"
-      :title="form.id ? '编辑角色' : '新增角色'"
-      width="860px"
-      destroy-on-close
-    >
-      <el-form ref="formRef" :model="form" :rules="rules" autocomplete="off" label-width="90px">
-        <el-form-item label="角色名称" prop="name">
-          <el-input v-model="form.name" maxlength="50" placeholder="例如：销售主管" />
-        </el-form-item>
-        <el-form-item label="角色编码" prop="code">
-          <el-input v-model="form.code" maxlength="50" placeholder="例如：SALES_MANAGER" />
-        </el-form-item>
-        <el-form-item label="描述">
-          <el-input v-model="form.description" type="textarea" :rows="3" maxlength="500" show-word-limit />
-        </el-form-item>
-        <el-form-item label="状态">
-          <el-radio-group v-model="form.status">
-            <el-radio value="active">
-              启用
-            </el-radio>
-            <el-radio value="disabled">
-              停用
-            </el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item label="排序">
-          <el-input-number v-model="form.sort" :min="0" :max="9999" />
-        </el-form-item>
-        <el-form-item label="功能权限" class="permission-form-item">
-          <RolePermissionEditor
-            v-model="form.permission_codes"
-            :groups="permissionGroups"
-          />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="dialogVisible = false">
-          取消
-        </el-button>
-        <el-button type="primary" :loading="saving" @click="submit">
-          保存
-        </el-button>
-      </template>
-    </el-dialog>
+    <RoleEditorDialog
+      v-model="editorVisible"
+      :role="editingRole"
+      :groups="permissionGroups"
+      :grantable-codes="grantableCodes"
+      :permission-loading="permissionLoading"
+      :permission-error="permissionLoadError"
+      @saved="handleRoleSaved"
+      @retry-permissions="loadPermissionOptions"
+    />
   </section>
 </template>
-
-<style scoped>
-:deep(.el-form-item__content) {
-  align-items: flex-start;
-}
-
-:deep(.el-form-item__content > .permission-editor) {
-  width: 100%;
-}
-
-:deep(.permission-form-item .el-form-item__label) {
-  font-size: 14px;
-  line-height: 1.3;
-}
-</style>

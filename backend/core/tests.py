@@ -185,6 +185,33 @@ class RBACApiTests(APITestCase):
             ["online.view"],
         )
 
+    def test_role_name_and_code_are_normalized_on_create(self):
+        self.client.force_authenticate(self.super_account)
+        response = self.client.post(
+            "/api/roles/",
+            {
+                "name": "  在线查看  ",
+                "code": "online_view",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["name"], "在线查看")
+        self.assertEqual(response.data["code"], "ONLINE_VIEW")
+
+    def test_role_code_rejects_invalid_characters(self):
+        self.client.force_authenticate(self.super_account)
+        response = self.client.post(
+            "/api/roles/",
+            {
+                "name": "无效编码",
+                "code": "online-view",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("code", response.data)
+
     def test_manage_permission_automatically_adds_view_permission(self):
         self.client.force_authenticate(self.super_account)
         response = self.client.post(
@@ -208,6 +235,11 @@ class RBACApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data["groups"]), 3)
         self.assertEqual(response.data["groups"][0]["label"], "组织管理")
+        online_menu = response.data["groups"][1]["menus"][0]
+        self.assertEqual(online_menu["label"], "全自动化")
+        self.assertEqual(len(online_menu["children"]), 8)
+        self.assertEqual(online_menu["children"][0]["label"], "导入记录")
+        self.assertEqual(online_menu["children"][-1]["label"], "上传视频")
 
     def test_sensitive_account_columns_require_field_permissions(self):
         self.outsider.email = "private@example.com"

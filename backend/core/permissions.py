@@ -115,6 +115,16 @@ ERP_PERMISSION_GROUPS = (
                 "key": "online-amazon-automation",
                 "label": "全自动化",
                 "visibility": "online.view",
+                "children": (
+                    {"key": "import-records", "label": "导入记录"},
+                    {"key": "rpa-dashboard", "label": "反馈数据看板"},
+                    {"key": "rpa-summary", "label": "总表"},
+                    {"key": "ai-listing", "label": "AI Listing 生成"},
+                    {"key": "upload-store", "label": "上传店铺"},
+                    {"key": "restock-test", "label": "发补货测试"},
+                    {"key": "ad-open", "label": "开广告"},
+                    {"key": "upload-video", "label": "上传视频"},
+                ),
                 "actions": (
                     "online.import",
                     "online.update",
@@ -202,6 +212,13 @@ def permission_groups_payload():
                     "label": menu["label"],
                     "visibility": menu["visibility"],
                     "visibility_label": labels[menu["visibility"]],
+                    "children": [
+                        {
+                            "key": child["key"],
+                            "label": child["label"],
+                        }
+                        for child in menu.get("children", ())
+                    ],
                     "actions": [
                         {
                             "code": code,

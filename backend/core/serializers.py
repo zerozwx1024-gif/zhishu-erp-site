@@ -1,3 +1,5 @@
+import re
+
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.models import Permission
 from django.db import transaction
@@ -152,6 +154,23 @@ class RoleSerializer(serializers.ModelSerializer):
         model = Role
         fields = "__all__"
         read_only_fields = ("created_at", "updated_at", "permissions")
+
+    def validate_name(self, value):
+        name = value.strip()
+        if not name:
+            raise serializers.ValidationError("请输入角色名称")
+        return name
+
+    def validate_code(self, value):
+        code = value.strip().upper()
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,49}", code):
+            raise serializers.ValidationError(
+                "编码需以大写字母开头，只能包含大写字母、数字和下划线"
+            )
+        return code
+
+    def validate_description(self, value):
+        return value.strip()
 
     def get_account_count(self, obj):
         return obj.accounts.count()

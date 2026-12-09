@@ -1,11 +1,21 @@
 <script setup>
 import {
   ArrowDown,
+  ArrowRight,
   Document,
   OfficeBuilding,
+  Search,
   Setting,
 } from '@element-plus/icons-vue'
 import { computed, ref, watch } from 'vue'
+
+import {
+  allPermissionCodes,
+  flattenPermissionNodes,
+  permissionCodesForMenu,
+  permissionNodeKey,
+  summarizePermissionSelection,
+} from '../rolePermissionModel'
 
 const props = defineProps({
   groups: {
@@ -16,11 +26,22 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  grantableCodes: {
+    type: Array,
+    default: null,
+  },
+  loading: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 const emit = defineEmits(['update:modelValue'])
-const selectedMenuKey = ref('')
-const expandedGroupKey = ref('')
+const selectedNodeKey = ref('')
+const keyword = ref('')
+const selectedOnly = ref(false)
+const expandedGroupKeys = ref(new Set())
+const expandedMenuKeys = ref(new Set())
 
 const groupIcons = {
   organization: OfficeBuilding,
@@ -31,24 +52,80 @@ const groupIcons = {
 const assignedCodes = computed(() => new Set(props.modelValue))
 const allMenus = computed(() =>
   props.groups.flatMap((group) =>
-    group.menus.map((menu) => ({
+    (group.menus || []).map((menu) => ({
       ...menu,
       groupKey: group.key,
       groupLabel: group.label,
     })),
   ),
 )
-const selectedMenu = computed(
+const allNodes = computed(() => flattenPermissionNodes(props.groups))
+const selectedNode = computed(
   () =>
-    allMenus.value.find((menu) => menu.key === selectedMenuKey.value) ||
-    allMenus.value[0] ||
+    allNodes.value.find((node) => node.key === selectedNodeKey.value) ||
+    allNodes.value[0] ||
     null,
 )
+const selectedMenu = computed(
+  () => selectedNode.value?.menu || allMenus.value[0] || null,
+)
+const selectedMenuKey = computed(() => selectedNode.value?.menuKey || '')
+const normalizedKeyword = computed(() =>
+  keyword.value.trim().toLowerCase(),
+)
+function menuHasSelection(menu) {
+  return permissionCodesForMenu(menu).some((code) =>
+    assignedCodes.value.has(code),
+  )
+}
+
+function menuMatches(menu, group) {
+  if (selectedOnly.value && !menuHasSelection(menu)) return false
+  if (!normalizedKeyword.value) return true
+
+  const searchText = [
+    group.key,
+    group.label,
+    menu.key,
+    menu.label,
+    menu.visibility,
+    menu.visibility_label,
+    ...(menu.children || []).flatMap((child) => [
+      child.key,
+      child.label,
+    ]),
+    ...(menu.actions || []).flatMap((action) => [
+      action.code,
+      action.label,
+    ]),
+    ...(menu.fields || []).flatMap((field) => [
+      field.code,
+      field.label,
+    ]),
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+
+  return searchText.includes(normalizedKeyword.value)
+}
+
+const filteredGroups = computed(() =>
+  props.groups
+    .map((group) => ({
+      ...group,
+      menus: (group.menus || []).filter((menu) =>
+        menuMatches(menu, group),
+      ),
+    }))
+    .filter((group) => group.menus.length),
+)
+
 const navGroups = computed(() =>
-  props.groups.map((group) => {
+  filteredGroups.value.map((group) => {
     const menus = group.menus.map((menu) => {
       const visible = assignedCodes.value.has(menu.visibility)
-      const actionCount = menu.actions.filter((action) =>
+      const actionCount = (menu.actions || []).filter((action) =>
         assignedCodes.value.has(action.code),
       ).length
       const fieldCount = (menu.fields || []).filter((field) =>
@@ -60,16 +137,67 @@ const navGroups = computed(() =>
         actionCount,
         fieldCount,
         permissionCount: actionCount + fieldCount,
+        nodeKey: permissionNodeKey(menu.key),
+        children: (menu.children || []).map((child) => ({
+          ...child,
+          nodeKey: permissionNodeKey(menu.key, child.key),
+        })),
       }
     })
+    const groupSummary = permissionSummary.value.groups.find(
+      (item) => item.key === group.key,
+    )
     return {
       ...group,
       icon: groupIcons[group.key] || Setting,
-      visible: menus.some((menu) => menu.visible),
       menus,
+      selectedCount: groupSummary?.selectedCount || 0,
+      availableCount: groupSummary?.availableCount || 0,
+      visible: menus.some((menu) => menu.visible),
     }
   }),
 )
+
+const permissionSummary = computed(() =>
+  summarizePermissionSelection(props.groups, props.modelValue),
+)
+const allCodes = computed(() => allPermissionCodes(props.groups))
+const grantableSet = computed(
+  () =>
+    props.grantableCodes === null
+      ? null
+      : new Set(props.grantableCodes),
+)
+const grantableAvailableCodes = computed(() =>
+  allCodes.value.filter((code) => isGrantable(code)),
+)
+const currentMenuCodes = computed(() =>
+  selectedMenu.value
+    ? permissionCodesForMenu(selectedMenu.value)
+    : [],
+)
+const currentMenuSelectedCount = computed(
+  () =>
+    currentMenuCodes.value.filter((code) =>
+      assignedCodes.value.has(code),
+    ).length,
+)
+const currentMenuAllSelected = computed(
+  () =>
+    currentMenuCodes.value.length > 0 &&
+    currentMenuCodes.value.every((code) =>
+      assignedCodes.value.has(code),
+    ),
+)
+const currentMenuIndeterminate = computed(
+  () =>
+    currentMenuSelectedCount.value > 0 &&
+    !currentMenuAllSelected.value,
+)
+const hasAnyGrantableCode = computed(
+  () => grantableAvailableCodes.value.length > 0,
+)
+const selectedCount = computed(() => assignedCodes.value.size)
 
 watch(
   [() => props.modelValue, allMenus],
@@ -77,8 +205,12 @@ watch(
     const next = new Set(codes)
     for (const menu of menus) {
       if (next.has(menu.visibility)) continue
-      for (const action of menu.actions) next.delete(action.code)
-      for (const field of menu.fields || []) next.delete(field.code)
+      for (const action of menu.actions || []) {
+        next.delete(action.code)
+      }
+      for (const field of menu.fields || []) {
+        next.delete(field.code)
+      }
     }
     if (
       next.size !== codes.length ||
@@ -91,30 +223,66 @@ watch(
 )
 
 watch(
-  allMenus,
-  (menus) => {
-    if (!menus.some((menu) => menu.key === selectedMenuKey.value)) {
-      selectedMenuKey.value = menus[0]?.key || ''
-      expandedGroupKey.value = menus[0]?.groupKey || ''
+  allNodes,
+  (nodes) => {
+    if (nodes.some((node) => node.key === selectedNodeKey.value)) return
+    const firstNode = nodes[0]
+    selectedNodeKey.value = firstNode?.key || ''
+    if (firstNode) {
+      expandGroup(firstNode.groupKey)
+      if (firstNode.childKey) expandMenu(firstNode.menuKey)
     }
   },
   { immediate: true },
 )
 
 watch(
-  selectedMenu,
-  (menu) => {
-    if (menu) expandedGroupKey.value = menu.groupKey
+  selectedNode,
+  (node) => {
+    if (!node) return
+    expandGroup(node.groupKey)
+    if (node.childKey) expandMenu(node.menuKey)
   },
   { immediate: true },
+)
+
+watch(
+  [normalizedKeyword, selectedOnly, filteredGroups],
+  ([query, onlySelected]) => {
+    if (!query && !onlySelected) return
+    const groupKeys = new Set(
+      navGroups.value.map((group) => group.key),
+    )
+    expandedGroupKeys.value = groupKeys
+    const menuKeys = new Set(
+      navGroups.value.flatMap((group) =>
+        group.menus
+          .filter((menu) => menu.children.length)
+          .map((menu) => menu.key),
+      ),
+    )
+    expandedMenuKeys.value = menuKeys
+  },
 )
 
 function hasCode(code) {
   return assignedCodes.value.has(code)
 }
 
+function isGrantable(code) {
+  if (props.grantableCodes === null) return true
+  return grantableSet.value?.has(code) || false
+}
+
+function isCodeDisabled(code) {
+  return !isGrantable(code) && !hasCode(code)
+}
+
 function updateCodes(nextCodes) {
-  emit('update:modelValue', Array.from(new Set(nextCodes)).sort())
+  emit(
+    'update:modelValue',
+    Array.from(new Set(nextCodes)).sort(),
+  )
 }
 
 function toggleVisibility(menu, visible) {
@@ -122,12 +290,8 @@ function toggleVisibility(menu, visible) {
   if (visible) {
     next.add(menu.visibility)
   } else {
-    next.delete(menu.visibility)
-    for (const action of menu.actions) {
-      next.delete(action.code)
-    }
-    for (const field of menu.fields || []) {
-      next.delete(field.code)
+    for (const code of permissionCodesForMenu(menu)) {
+      next.delete(code)
     }
   }
   updateCodes(next)
@@ -155,272 +319,700 @@ function toggleField(menu, code, checked) {
   updateCodes(next)
 }
 
+function toggleCurrentMenu(checked) {
+  const next = new Set(assignedCodes.value)
+  for (const code of currentMenuCodes.value) {
+    if (checked) {
+      if (isGrantable(code)) next.add(code)
+    } else {
+      next.delete(code)
+    }
+  }
+  updateCodes(next)
+}
+
+function selectAllGrantable() {
+  const next = new Set(assignedCodes.value)
+  for (const code of grantableAvailableCodes.value) next.add(code)
+  updateCodes(next)
+}
+
+function clearAll() {
+  updateCodes([])
+}
+
+function replaceSet(target, nextValues) {
+  target.value = new Set(nextValues)
+}
+
+function expandGroup(groupKey) {
+  if (expandedGroupKeys.value.has(groupKey)) return
+  replaceSet(expandedGroupKeys, [
+    ...expandedGroupKeys.value,
+    groupKey,
+  ])
+}
+
+function expandMenu(menuKey) {
+  if (expandedMenuKeys.value.has(menuKey)) return
+  replaceSet(expandedMenuKeys, [
+    ...expandedMenuKeys.value,
+    menuKey,
+  ])
+}
+
 function toggleGroup(groupKey) {
-  expandedGroupKey.value =
-    expandedGroupKey.value === groupKey ? '' : groupKey
+  const next = new Set(expandedGroupKeys.value)
+  if (next.has(groupKey)) next.delete(groupKey)
+  else next.add(groupKey)
+  expandedGroupKeys.value = next
+}
+
+function toggleMenuChildren(menuKey) {
+  const next = new Set(expandedMenuKeys.value)
+  if (next.has(menuKey)) next.delete(menuKey)
+  else next.add(menuKey)
+  expandedMenuKeys.value = next
+}
+
+function expandVisibleTree() {
+  expandedGroupKeys.value = new Set(
+    navGroups.value.map((group) => group.key),
+  )
+  expandedMenuKeys.value = new Set(
+    navGroups.value.flatMap((group) =>
+      group.menus
+        .filter((menu) => menu.children.length)
+        .map((menu) => menu.key),
+    ),
+  )
+}
+
+function collapseTree() {
+  expandedGroupKeys.value = new Set()
+  expandedMenuKeys.value = new Set()
 }
 
 function selectMenu(menu) {
-  selectedMenuKey.value = menu.key
-  expandedGroupKey.value = menu.groupKey
+  selectedNodeKey.value = permissionNodeKey(menu.key)
+  expandGroup(menu.groupKey)
+}
+
+function selectChild(menu, child) {
+  selectedNodeKey.value = permissionNodeKey(menu.key, child.key)
+  expandGroup(menu.groupKey)
+  expandMenu(menu.key)
 }
 </script>
 
 <template>
-  <div class="permission-editor">
-    <aside class="nav-preview" aria-label="左侧导航权限预览">
-      <div class="preview-heading">
-        <span class="preview-eyebrow">权限导航</span>
-        <strong>左侧导航预览</strong>
-        <span>选择页面后配置访问与操作</span>
-      </div>
-
-      <section
-        v-for="group in navGroups"
-        :key="group.key"
-        class="preview-group"
-        :class="{ 'is-hidden': !group.visible }"
-      >
-        <button
-          type="button"
-          class="preview-group-title"
-          :class="{ 'is-expanded': expandedGroupKey === group.key }"
-          @click="toggleGroup(group.key)"
+  <div
+    v-loading="loading"
+    class="permission-editor"
+    aria-label="角色功能权限配置"
+  >
+    <div class="permission-toolbar">
+      <div class="permission-toolbar-main">
+        <el-input
+          v-model="keyword"
+          class="permission-search"
+          placeholder="搜索页面、操作或权限码"
+          clearable
         >
-          <span class="group-icon">
-            <el-icon><component :is="group.icon" /></el-icon>
-          </span>
-          <span class="group-label">{{ group.label }}</span>
-          <small v-if="!group.visible">未显示</small>
-          <el-icon
-            class="group-arrow"
-            :class="{ 'is-expanded': expandedGroupKey === group.key }"
-          >
-            <ArrowDown />
-          </el-icon>
-        </button>
-        <div v-show="expandedGroupKey === group.key" class="preview-submenu">
-          <button
-            v-for="menu in group.menus"
-            :key="menu.key"
-            type="button"
-            class="preview-menu"
-            :class="{
-              'is-selected': selectedMenu?.key === menu.key,
-              'is-hidden': !menu.visible,
-            }"
-            @click="selectMenu(menu)"
-          >
-            <span>{{ menu.label }}</span>
-            <span
-              v-if="menu.permissionCount"
-              class="permission-count"
-            >
-              {{ menu.permissionCount }}
-            </span>
-            <span v-else-if="!menu.visible" class="muted">隐藏</span>
-            <span v-else class="muted">仅查看</span>
-          </button>
+          <template #prefix>
+            <el-icon><Search /></el-icon>
+          </template>
+        </el-input>
+        <el-checkbox v-model="selectedOnly" class="selected-only">
+          仅看已选
+        </el-checkbox>
+        <div class="tree-actions">
+          <el-button link type="primary" @click="expandVisibleTree">
+            展开全部
+          </el-button>
+          <el-button link @click="collapseTree">
+            收起全部
+          </el-button>
         </div>
-      </section>
-
-      <div class="base-page-note">
-        <span>基础页面</span>
-        <strong>环境概览始终显示</strong>
       </div>
-    </aside>
+      <div class="permission-toolbar-actions">
+        <span
+          v-if="grantableCodes !== null"
+          class="grant-scope-note"
+          title="未授予的权限会显示为不可选"
+        >
+          可授予范围受限
+        </span>
+        <el-button
+          plain
+          :disabled="loading || selectedCount === 0"
+          @click="clearAll"
+        >
+          清空已选
+        </el-button>
+        <el-button
+          type="primary"
+          plain
+          :disabled="loading || !hasAnyGrantableCode"
+          @click="selectAllGrantable"
+        >
+          全选可授予
+        </el-button>
+      </div>
+    </div>
 
-    <section v-if="selectedMenu" class="menu-permissions">
-      <header class="permission-heading">
-        <div class="permission-heading-main">
-          <span class="permission-path">{{ selectedMenu.groupLabel }}</span>
-          <div class="permission-title-row">
-            <h4>{{ selectedMenu.label }}</h4>
+    <div class="permission-overview">
+      <div class="overview-item is-total">
+        <strong>{{ permissionSummary.selectedTotal }}</strong>
+        <span>/ {{ permissionSummary.availableTotal }} 项权限</span>
+      </div>
+      <div class="overview-item">
+        <strong>{{ permissionSummary.selectedPages }}</strong>
+        <span>/ {{ permissionSummary.availablePages }} 个页面</span>
+      </div>
+      <div class="overview-item">
+        <strong>{{ permissionSummary.selectedActions }}</strong>
+        <span>/ {{ permissionSummary.availableActions }} 项操作</span>
+      </div>
+      <div class="overview-item">
+        <strong>{{ permissionSummary.selectedFields }}</strong>
+        <span>/ {{ permissionSummary.availableFields }} 个敏感字段</span>
+      </div>
+    </div>
+
+    <div class="permission-workspace">
+      <aside
+        class="nav-preview"
+        aria-label="角色权限导航结构"
+      >
+        <header class="preview-heading">
+          <div class="preview-heading-copy">
+            <strong>权限导航</strong>
+            <span>按系统实际菜单结构配置</span>
           </div>
+        </header>
+
+        <template v-if="!navGroups.length">
+          <div class="tree-empty">
+            <el-icon><Document /></el-icon>
+            <strong>没有匹配的权限</strong>
+            <span>清除搜索条件或关闭“仅看已选”后再试。</span>
+          </div>
+        </template>
+
+        <template v-else>
+          <section
+            v-for="group in navGroups"
+            :key="group.key"
+            class="preview-group"
+          >
+            <button
+              type="button"
+              class="preview-group-title"
+              :class="{
+                'is-expanded': expandedGroupKeys.has(group.key),
+                'is-hidden': !group.visible,
+              }"
+              :aria-expanded="expandedGroupKeys.has(group.key)"
+              @click="toggleGroup(group.key)"
+            >
+              <span class="group-icon">
+                <el-icon><component :is="group.icon" /></el-icon>
+              </span>
+              <span class="group-label">{{ group.label }}</span>
+              <small>
+                {{ group.selectedCount }}/{{ group.availableCount }}
+              </small>
+              <el-icon
+                class="group-arrow"
+                :class="{
+                  'is-expanded': expandedGroupKeys.has(group.key),
+                }"
+              >
+                <ArrowDown />
+              </el-icon>
+            </button>
+
+            <div
+              v-show="expandedGroupKeys.has(group.key)"
+              class="preview-submenu"
+            >
+              <div
+                v-for="menu in group.menus"
+                :key="menu.key"
+                class="preview-menu-block"
+                :class="{ 'is-hidden': !menu.visible }"
+              >
+                <div
+                  class="preview-menu-row"
+                  :class="{
+                    'is-current': selectedMenuKey === menu.key,
+                    'is-selected': selectedNodeKey === menu.nodeKey,
+                  }"
+                >
+                  <button
+                    type="button"
+                    class="preview-menu-main"
+                    @click="selectMenu(menu)"
+                  >
+                    <span class="preview-menu-marker"></span>
+                    <span class="preview-menu-label">
+                      {{ menu.label }}
+                    </span>
+                    <span
+                      v-if="menu.permissionCount"
+                      class="permission-count"
+                    >
+                      {{ menu.permissionCount }}
+                    </span>
+                    <span
+                      v-else-if="!menu.visible"
+                      class="menu-state"
+                    >
+                      隐藏
+                    </span>
+                    <span v-else class="menu-state">仅查看</span>
+                  </button>
+                  <button
+                    v-if="menu.children.length"
+                    type="button"
+                    class="preview-menu-toggle"
+                    :class="{
+                      'is-expanded': expandedMenuKeys.has(menu.key),
+                    }"
+                    :aria-label="`展开或收起${menu.label}子类目`"
+                    @click="toggleMenuChildren(menu.key)"
+                  >
+                    <el-icon><ArrowDown /></el-icon>
+                  </button>
+                </div>
+
+                <div
+                  v-if="menu.children.length"
+                  v-show="expandedMenuKeys.has(menu.key)"
+                  class="preview-children"
+                >
+                  <button
+                    v-for="child in menu.children"
+                    :key="child.nodeKey"
+                    type="button"
+                    class="preview-child"
+                    :class="{
+                      'is-selected':
+                        selectedNodeKey === child.nodeKey,
+                    }"
+                    @click="selectChild(menu, child)"
+                  >
+                    <span class="preview-child-dot"></span>
+                    <span class="preview-child-label">
+                      {{ child.label }}
+                    </span>
+                    <span class="preview-child-state">继承</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </template>
+
+        <div class="base-page-note">
+          <span>基础页面</span>
+          <strong>环境概览对所有已登录账号显示</strong>
         </div>
-        <div class="visibility-switch">
-          <span>在左侧导航显示</span>
-          <el-switch
+      </aside>
+
+      <section v-if="selectedMenu" class="menu-permissions">
+        <header class="permission-heading">
+          <div class="permission-heading-main">
+            <nav class="permission-path" aria-label="当前权限路径">
+              <span>{{ selectedNode?.groupLabel }}</span>
+              <el-icon><ArrowRight /></el-icon>
+              <span>{{ selectedNode?.menuLabel }}</span>
+              <template v-if="selectedNode?.childLabel">
+                <el-icon><ArrowRight /></el-icon>
+                <span class="is-current">
+                  {{ selectedNode.childLabel }}
+                </span>
+              </template>
+            </nav>
+            <div class="permission-title-row">
+              <h4>{{ selectedMenu.label }}</h4>
+              <span
+                v-if="selectedNode?.childLabel"
+                class="inheritance-badge"
+              >
+                子页面 · 继承页面权限
+              </span>
+            </div>
+            <p
+              v-if="selectedNode?.childLabel"
+              class="permission-description"
+            >
+              正在查看「{{ selectedNode.childLabel }}」，此页面沿用“{{
+                selectedMenu.label
+              }}”的访问与操作权限。
+            </p>
+          </div>
+          <div class="visibility-switch">
+            <span>在左侧导航显示</span>
+            <el-switch
+              :model-value="hasCode(selectedMenu.visibility)"
+              :disabled="
+                loading || isCodeDisabled(selectedMenu.visibility)
+              "
+              @update:model-value="
+                toggleVisibility(selectedMenu, $event)
+              "
+            />
+            <small
+              :class="{
+                'is-visible': hasCode(selectedMenu.visibility),
+              }"
+            >
+              {{
+                hasCode(selectedMenu.visibility)
+                  ? "显示中"
+                  : "已隐藏"
+              }}
+            </small>
+          </div>
+        </header>
+
+        <div class="page-selection-bar">
+          <el-checkbox
+            :model-value="currentMenuAllSelected"
+            :indeterminate="currentMenuIndeterminate"
+            :disabled="loading || !currentMenuCodes.length"
+            @update:model-value="toggleCurrentMenu"
+          >
+            全选当前页面权限
+          </el-checkbox>
+          <span>
+            已选 {{ currentMenuSelectedCount }} /
+            {{ currentMenuCodes.length }}
+          </span>
+        </div>
+
+        <div class="permission-section">
+          <div class="section-title">
+            <span class="section-mark"></span>
+            <strong>页面访问</strong>
+            <span>{{ selectedMenu.visibility_label }}</span>
+          </div>
+          <el-checkbox
             :model-value="hasCode(selectedMenu.visibility)"
+            :disabled="
+              loading || isCodeDisabled(selectedMenu.visibility)
+            "
             @update:model-value="
               toggleVisibility(selectedMenu, $event)
             "
-          />
-          <small :class="{ 'is-visible': hasCode(selectedMenu.visibility) }">
-            {{ hasCode(selectedMenu.visibility) ? "显示中" : "已隐藏" }}
-          </small>
+          >
+            <span class="option-copy">
+              <span>查看并进入该页面</span>
+              <code>{{ selectedMenu.visibility }}</code>
+            </span>
+          </el-checkbox>
         </div>
-      </header>
 
-      <div class="permission-section">
-        <div class="section-title">
-          <span class="section-mark"></span>
-          <strong>页面访问</strong>
-          <span>{{ selectedMenu.visibility_label }}</span>
+        <div class="permission-section">
+          <div class="section-title">
+            <span class="section-mark"></span>
+            <strong>页面操作</strong>
+            <span>选择操作时会自动包含页面访问权限</span>
+          </div>
+          <div
+            v-if="selectedMenu.actions?.length"
+            class="action-grid"
+          >
+            <el-checkbox
+              v-for="action in selectedMenu.actions"
+              :key="action.code"
+              :model-value="hasCode(action.code)"
+              :disabled="loading || isCodeDisabled(action.code)"
+              @update:model-value="
+                toggleAction(selectedMenu, action.code, $event)
+              "
+            >
+              <span class="option-copy">
+                <span>{{ action.label }}</span>
+                <code>{{ action.code }}</code>
+              </span>
+            </el-checkbox>
+          </div>
+          <div v-else class="section-empty">
+            该页面没有独立操作权限，页面访问即为完整权限。
+          </div>
         </div>
-        <el-checkbox
-          :model-value="hasCode(selectedMenu.visibility)"
-          @update:model-value="
-            toggleVisibility(selectedMenu, $event)
-          "
+
+        <div
+          v-if="selectedMenu.fields?.length"
+          class="permission-section"
         >
-          查看并进入该页面
-        </el-checkbox>
-      </div>
+          <div class="section-title">
+            <span class="section-mark"></span>
+            <strong>特殊列与敏感数据</strong>
+            <span>只控制查看，不会自动授予编辑权限</span>
+          </div>
+          <div class="action-grid">
+            <el-checkbox
+              v-for="field in selectedMenu.fields"
+              :key="field.code"
+              :model-value="hasCode(field.code)"
+              :disabled="loading || isCodeDisabled(field.code)"
+              @update:model-value="
+                toggleField(selectedMenu, field.code, $event)
+              "
+            >
+              <span class="option-copy">
+                <span>{{ field.label }}</span>
+                <code>{{ field.code }}</code>
+              </span>
+            </el-checkbox>
+          </div>
+        </div>
+      </section>
 
-      <div class="permission-section">
-        <div class="section-title">
-          <span class="section-mark"></span>
-          <strong>页面操作</strong>
-          <span>管理权限会自动包含页面访问权限</span>
-        </div>
-        <div v-if="selectedMenu.actions.length" class="action-grid">
-          <el-checkbox
-            v-for="action in selectedMenu.actions"
-            :key="action.code"
-            :model-value="hasCode(action.code)"
-            @update:model-value="
-              toggleAction(selectedMenu, action.code, $event)
-            "
-          >
-            {{ action.label }}
-          </el-checkbox>
-        </div>
-        <el-alert
-          v-else
-          type="info"
-          :closable="false"
-          show-icon
-          title="该页面没有独立的管理操作权限，页面访问开关即为完整权限。"
-        />
-      </div>
-
-      <div
-        v-if="selectedMenu.fields?.length"
-        class="permission-section"
-      >
-        <div class="section-title">
-          <span class="section-mark"></span>
-          <strong>特殊列与敏感数据</strong>
-          <span>只控制查看，不会自动授予编辑权限</span>
-        </div>
-        <div class="action-grid">
-          <el-checkbox
-            v-for="field in selectedMenu.fields"
-            :key="field.code"
-            :model-value="hasCode(field.code)"
-            @update:model-value="
-              toggleField(selectedMenu, field.code, $event)
-            "
-          >
-            {{ field.label }}
-          </el-checkbox>
-        </div>
-      </div>
-    </section>
+      <section v-else class="menu-permissions menu-permissions-empty">
+        <el-icon><Document /></el-icon>
+        <strong>暂无可配置权限</strong>
+        <span>权限配置尚未加载或当前筛选没有匹配结果。</span>
+      </section>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .permission-editor {
-  display: grid;
-  grid-template-columns: 25% 75%;
+  display: flex;
   box-sizing: border-box;
   width: 100%;
-  height: 440px;
+  min-height: 560px;
+  flex-direction: column;
   overflow: hidden;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
+  background: var(--erp-color-surface);
+  border: var(--erp-border-width) solid var(--erp-color-border);
+  border-radius: var(--erp-radius-md);
+  box-shadow: var(--erp-shadow-sm);
+}
+
+.permission-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--erp-space-2);
+  padding: var(--erp-space-3);
+  background: var(--erp-color-surface);
+  border-bottom: var(--erp-border-width) solid var(--erp-color-border-soft);
+}
+
+.permission-toolbar-main,
+.permission-toolbar-actions,
+.tree-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--erp-space-2);
+}
+
+.permission-toolbar-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.permission-search {
+  width: min(300px, 100%);
+}
+
+.selected-only {
+  margin-right: 0;
+}
+
+.tree-actions {
+  gap: var(--erp-space-1);
+}
+
+.permission-toolbar-actions {
+  flex: 0 0 auto;
+}
+
+.grant-scope-note {
+  color: var(--erp-color-text-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.permission-overview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  flex: 0 0 auto;
+  gap: 1px;
+  padding: 1px;
+  background: var(--erp-color-border-soft);
+}
+
+.overview-item {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 5px;
+  padding: 9px var(--erp-space-3);
+  background: var(--erp-color-surface-subtle);
+}
+
+.overview-item strong {
+  color: var(--erp-color-text);
+  font-size: var(--erp-font-size-lg);
+  font-weight: var(--erp-font-weight-semibold);
+  line-height: 1;
+}
+
+.overview-item span {
+  overflow: hidden;
+  color: var(--erp-color-text-secondary);
+  font-size: var(--erp-font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overview-item.is-total strong {
+  color: var(--erp-color-primary);
+}
+
+.permission-workspace {
+  display: grid;
+  grid-template-columns: 286px minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
 }
 
 .nav-preview {
-  position: relative;
-  padding: 16px 10px 14px;
+  min-width: 0;
+  padding: var(--erp-space-3);
   overflow-y: auto;
-  background: #182230;
-  color: #e5e7eb;
+  background: var(--erp-color-surface-subtle);
+  color: var(--erp-color-text);
+  border-right: var(--erp-border-width) solid var(--erp-color-border);
   scrollbar-width: thin;
-  scrollbar-color: #3b4f6c transparent;
+  scrollbar-color: var(--erp-color-border) transparent;
 }
 
 .preview-heading {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px var(--erp-space-3);
+  border-bottom: var(--erp-border-width) solid var(--erp-color-border-soft);
+}
+
+.preview-heading-copy {
+  display: flex;
+  min-width: 0;
   flex-direction: column;
-  gap: 4px;
-  margin: 0 3px 12px;
-  padding: 0 3px 12px;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  gap: 2px;
 }
 
-.preview-eyebrow {
-  color: #93a4b8 !important;
-  font-size: 9px !important;
-  font-weight: 500;
-  letter-spacing: 0.08em;
+.preview-heading-copy strong {
+  color: var(--erp-color-text);
+  font-size: var(--erp-font-size-sm);
+  font-weight: var(--erp-font-weight-semibold);
+  line-height: var(--erp-line-height-compact);
 }
 
-.preview-heading strong {
-  color: #ffffff;
-  font-size: 14px;
-  line-height: 1.25;
+.preview-heading-copy span {
+  color: var(--erp-color-text-muted);
+  font-size: 11px;
+  line-height: 1.4;
 }
 
-.preview-heading span,
-.preview-group-title small,
-.preview-menu .muted {
-  color: #8b98aa;
-  font-size: 10px;
-  line-height: 1.3;
+.tree-empty {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: var(--erp-space-2);
+  padding: 54px var(--erp-space-4);
+  color: var(--erp-color-text-muted);
+  text-align: center;
+}
+
+.tree-empty .el-icon {
+  font-size: 26px;
+}
+
+.tree-empty strong {
+  color: var(--erp-color-text-secondary);
+  font-size: var(--erp-font-size-sm);
+}
+
+.tree-empty span {
+  font-size: var(--erp-font-size-xs);
+  line-height: 1.55;
 }
 
 .preview-group {
-  margin-bottom: 4px;
+  margin-top: var(--erp-space-1);
 }
 
 .preview-group-title {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--erp-space-2);
   width: 100%;
-  padding: 5px 5px;
-  color: #c9d2df;
-  font-size: 14px;
-  line-height: 1.25;
+  min-height: 34px;
+  padding: 5px var(--erp-space-2);
+  color: var(--erp-color-text);
+  font: inherit;
+  font-size: var(--erp-font-size-sm);
+  font-weight: var(--erp-font-weight-semibold);
+  line-height: var(--erp-line-height-compact);
   text-align: left;
   background: transparent;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--erp-radius-sm);
   cursor: pointer;
   transition:
     color 0.16s ease,
     background 0.16s ease;
 }
 
+.preview-group-title:hover,
+.preview-group-title.is-expanded {
+  background: var(--erp-color-surface);
+}
+
+.preview-group-title.is-hidden {
+  opacity: 0.62;
+}
+
 .preview-group-title small {
-  margin-left: auto;
-  color: #77859a;
-  font-size: 10px;
+  color: var(--erp-color-text-muted);
+  font-size: 11px;
+  font-weight: var(--erp-font-weight-regular);
 }
 
 .group-icon {
   display: inline-grid;
-  flex: none;
-  width: 18px;
-  height: 18px;
-  color: #95a3b6;
-  background: transparent;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  color: var(--erp-color-text-secondary);
   place-items: center;
 }
 
 .group-label {
-  flex: 1;
   min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .preview-group-title .group-arrow {
-  margin-left: auto;
-  color: #77859a;
+  color: var(--erp-color-text-muted);
+  font-size: 12px;
   transition: transform 0.16s ease;
 }
 
@@ -428,173 +1020,357 @@ function selectMenu(menu) {
   transform: rotate(180deg);
 }
 
-.preview-group-title:hover {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.preview-group-title.is-expanded {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.04);
-}
-
 .preview-submenu {
   position: relative;
-  padding: 2px 0 2px 25px;
+  margin: 1px 0 var(--erp-space-1) 9px;
+  padding: 2px 0 2px var(--erp-space-3);
 }
 
 .preview-submenu::before {
   position: absolute;
-  top: 4px;
-  bottom: 4px;
-  left: 16px;
-  width: 1px;
-  background: rgba(148, 163, 184, 0.14);
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  width: var(--erp-border-width);
+  background: var(--erp-color-border);
   content: "";
 }
 
-.preview-menu {
+.preview-menu-block {
+  margin: 1px 0;
+}
+
+.preview-menu-block.is-hidden {
+  opacity: 0.5;
+}
+
+.preview-menu-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   width: 100%;
-  min-height: 31px;
-  margin: 1px 0;
-  padding: 4px 7px;
-  color: #c7d1df;
-  font: inherit;
-  font-size: 14px;
-  line-height: 1.25;
-  text-align: left;
-  background: transparent;
-  border: 0;
-  border-radius: 5px;
-  cursor: pointer;
+  min-height: 32px;
+  color: var(--erp-color-text-secondary);
+  border-radius: var(--erp-radius-sm);
   transition:
     color 0.16s ease,
     background 0.16s ease;
 }
 
-.preview-menu:hover {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.06);
+.preview-menu-row:hover {
+  color: var(--erp-color-text);
+  background: var(--erp-color-surface);
 }
 
-.preview-menu.is-selected {
-  color: #ffffff;
-  background: #285fbe;
+.preview-menu-row.is-current {
+  color: var(--erp-color-primary);
+  background: var(--erp-color-primary-soft);
 }
 
-.preview-menu.is-hidden {
-  opacity: 0.42;
+.preview-menu-row.is-selected {
+  box-shadow: inset 0 0 0 1px
+    color-mix(
+      in srgb,
+      var(--erp-color-primary) 24%,
+      transparent
+    );
+}
+
+.preview-menu-main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 4px var(--erp-space-2);
+  color: inherit;
+  font: inherit;
+  font-size: var(--erp-font-size-sm);
+  line-height: var(--erp-line-height-compact);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.preview-menu-marker {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 5px;
+  background: var(--erp-color-border);
+  border-radius: 50%;
+}
+
+.preview-menu-row.is-current .preview-menu-marker {
+  background: var(--erp-color-primary);
+}
+
+.preview-menu-label {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-menu-toggle {
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  padding: 0;
+  color: var(--erp-color-text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--erp-radius-sm);
+  cursor: pointer;
+  place-items: center;
+}
+
+.preview-menu-toggle:hover {
+  color: var(--erp-color-text);
+  background: var(--erp-color-surface);
+}
+
+.preview-menu-toggle .el-icon {
+  font-size: 12px;
+  transition: transform 0.16s ease;
+}
+
+.preview-menu-toggle.is-expanded .el-icon {
+  transform: rotate(180deg);
 }
 
 .permission-count {
   display: inline-flex;
+  min-width: 18px;
+  height: 18px;
   flex: none;
-  min-width: 14px;
-  height: 16px;
-  padding: 0 2px;
-  color: #aab8cb;
-  font-size: 10px;
-  line-height: 16px;
-  background: transparent;
-  place-items: center;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  color: var(--erp-color-text-secondary);
+  font-size: 11px;
+  line-height: 18px;
+  background: var(--erp-color-surface);
+  border-radius: 999px;
 }
 
-.preview-menu.is-selected .permission-count {
-  color: #dbeafe;
+.preview-menu-row.is-current .permission-count {
+  color: var(--erp-color-primary);
+}
+
+.menu-state {
+  flex: none;
+  color: var(--erp-color-text-muted);
+  font-size: 11px;
+}
+
+.preview-children {
+  margin: 2px 6px 3px 18px;
+  padding: 2px 0 2px 10px;
+  border-left: var(--erp-border-width) solid var(--erp-color-border);
+}
+
+.preview-child {
+  display: flex;
+  width: 100%;
+  min-height: 29px;
+  align-items: center;
+  gap: 7px;
+  padding: 4px var(--erp-space-2);
+  color: var(--erp-color-text-secondary);
+  font: inherit;
+  font-size: 11px;
+  line-height: var(--erp-line-height-compact);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: var(--erp-radius-sm);
+  cursor: pointer;
+}
+
+.preview-child:hover {
+  color: var(--erp-color-text);
+  background: var(--erp-color-surface);
+}
+
+.preview-child.is-selected {
+  color: var(--erp-color-primary);
+  background: var(--erp-color-primary-soft);
+  font-weight: var(--erp-font-weight-medium);
+}
+
+.preview-child-dot {
+  width: 4px;
+  height: 4px;
+  flex: 0 0 4px;
+  background: var(--erp-color-border);
+  border-radius: 50%;
+}
+
+.preview-child.is-selected .preview-child-dot {
+  background: var(--erp-color-primary);
+}
+
+.preview-child-label {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-child-state {
+  color: var(--erp-color-text-muted);
+  font-size: 10px;
+}
+
+.preview-child.is-selected .preview-child-state {
+  color: var(--erp-color-primary);
 }
 
 .base-page-note {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-top: 16px;
-  padding: 12px 4px 3px;
-  color: #78869a;
-  font-size: 10px;
-  line-height: 1.3;
-  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  margin-top: var(--erp-space-3);
+  padding: var(--erp-space-3) 2px 2px;
+  color: var(--erp-color-text-muted);
+  font-size: 11px;
+  line-height: 1.4;
+  border-top: var(--erp-border-width) solid var(--erp-color-border-soft);
 }
 
 .base-page-note strong {
-  color: #d1d9e5;
+  color: var(--erp-color-text-secondary);
   font-size: 11px;
+  font-weight: var(--erp-font-weight-medium);
 }
 
 .menu-permissions {
+  min-width: 0;
   height: 100%;
-  padding: 0;
   overflow-y: auto;
-  background: #ffffff;
-  font-size: 14px;
-  line-height: 1.35;
+  background: var(--erp-color-surface);
+  font-size: var(--erp-font-size-base);
+  line-height: var(--erp-line-height-base);
   scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 transparent;
+  scrollbar-color: var(--erp-color-border) transparent;
 }
 
 .permission-heading {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px 12px;
-  background: #ffffff;
-  border-bottom: 1px solid #eef1f5;
+  gap: var(--erp-space-4);
+  padding: var(--erp-space-4);
+  background: var(--erp-color-surface);
+  border-bottom: var(--erp-border-width) solid var(--erp-color-border-soft);
 }
 
 .permission-heading-main {
   min-width: 0;
+  flex: 1;
 }
 
 .permission-path {
-  color: #8b96a8;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  color: var(--erp-color-text-muted);
+  font-size: 11px;
+  font-weight: var(--erp-font-weight-medium);
+  line-height: 1.45;
+}
+
+.permission-path .el-icon {
   font-size: 10px;
-  font-weight: 500;
+}
+
+.permission-path .is-current {
+  color: var(--erp-color-primary);
 }
 
 .permission-title-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: var(--erp-space-2);
+  margin-top: 3px;
 }
 
 .permission-heading h4 {
-  margin: 2px 0 0;
-  color: #172033;
-  font-size: 16px;
-  line-height: 1.15;
+  margin: 0;
+  color: var(--erp-color-text);
+  font-size: var(--erp-font-size-lg);
+  font-weight: var(--erp-font-weight-semibold);
+  line-height: var(--erp-line-height-compact);
+}
+
+.inheritance-badge {
+  display: inline-flex;
+  height: 20px;
+  align-items: center;
+  padding: 0 7px;
+  color: var(--erp-color-primary);
+  font-size: 10px;
+  font-weight: var(--erp-font-weight-medium);
+  line-height: 20px;
+  background: var(--erp-color-primary-soft);
+  border-radius: 999px;
+}
+
+.permission-description {
+  margin: var(--erp-space-2) 0 0;
+  color: var(--erp-color-text-secondary);
+  font-size: 11px;
+  line-height: 1.55;
 }
 
 .visibility-switch {
   display: flex;
+  flex: 0 0 auto;
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
-  padding: 2px 0;
-  background: transparent;
-  border: 0;
+  padding-top: 2px;
 }
 
 .visibility-switch span {
-  color: #64748b;
-  font-size: 10px;
+  color: var(--erp-color-text-secondary);
+  font-size: 11px;
 }
 
 .visibility-switch small {
-  color: #94a3b8;
-  font-size: 9px;
+  color: var(--erp-color-text-muted);
+  font-size: 10px;
+  line-height: 1.3;
 }
 
 .visibility-switch small.is-visible {
-  color: #16865a;
+  color: var(--erp-color-success);
+}
+
+.page-selection-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--erp-space-3);
+  padding: 9px var(--erp-space-4);
+  background: var(--erp-color-surface-subtle);
+  border-bottom: var(--erp-border-width) solid var(--erp-color-border-soft);
+}
+
+.page-selection-bar span {
+  color: var(--erp-color-text-muted);
+  font-size: 11px;
 }
 
 .permission-section {
-  margin: 0;
-  padding: 11px 16px 12px;
-  border-bottom: 1px solid #f0f2f5;
+  padding: var(--erp-space-4);
+  border-bottom: var(--erp-border-width) solid var(--erp-color-border-soft);
 }
 
 .permission-section:last-child {
@@ -603,54 +1379,146 @@ function selectMenu(menu) {
 
 .section-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 7px;
-  margin-bottom: 6px;
+  margin-bottom: var(--erp-space-2);
 }
 
 .section-mark {
-  width: 2px;
-  height: 12px;
-  background: #3b82f6;
+  width: 3px;
+  height: 14px;
+  flex: 0 0 3px;
+  background: var(--erp-color-primary);
+  border-radius: 999px;
 }
 
 .section-title strong {
-  color: #243247;
-  font-size: 13px;
+  color: var(--erp-color-text);
+  font-size: var(--erp-font-size-sm);
+  font-weight: var(--erp-font-weight-semibold);
 }
 
 .section-title span {
-  color: #8c99aa;
-  font-size: 10px;
+  color: var(--erp-color-text-muted);
+  font-size: 11px;
 }
 
 .menu-permissions :deep(.el-checkbox__label) {
-  font-size: 14px;
-  line-height: 1.3;
+  line-height: 1.35;
 }
 
 .menu-permissions :deep(.el-checkbox) {
-  min-height: 24px;
+  min-height: 34px;
   margin-right: 0;
 }
 
 .action-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px var(--erp-space-3);
+}
+
+.option-copy {
+  display: inline-flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+  vertical-align: middle;
+}
+
+.option-copy > span {
+  color: var(--erp-color-text);
+  font-size: var(--erp-font-size-sm);
+}
+
+.option-copy code {
+  color: var(--erp-color-text-muted);
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 10px;
+  line-height: 1.3;
+}
+
+.section-empty {
+  padding: 10px var(--erp-space-3);
+  color: var(--erp-color-text-secondary);
+  font-size: var(--erp-font-size-xs);
+  line-height: 1.5;
+  background: var(--erp-color-surface-subtle);
+  border-radius: var(--erp-radius-sm);
+}
+
+.menu-permissions-empty {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 3px 22px;
+  justify-content: center;
+  flex-direction: column;
+  gap: var(--erp-space-2);
+  padding: var(--erp-space-8);
+  color: var(--erp-color-text-muted);
+  text-align: center;
+}
+
+.menu-permissions-empty .el-icon {
+  font-size: 28px;
+}
+
+.menu-permissions-empty strong {
+  color: var(--erp-color-text-secondary);
+}
+
+.menu-permissions-empty span {
+  font-size: var(--erp-font-size-xs);
+}
+
+@media (max-width: 1000px) {
+  .permission-workspace {
+    grid-template-columns: 246px minmax(0, 1fr);
+  }
+
+  .action-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 760px) {
   .permission-editor {
-    grid-template-columns: 1fr;
-    height: 620px;
+    min-height: 760px;
   }
 
-  .nav-preview {
-    max-height: 260px;
+  .permission-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .permission-workspace {
+    grid-template-columns: 1fr;
     overflow-y: auto;
   }
 
+  .nav-preview {
+    max-height: 300px;
+    border-right: 0;
+    border-bottom: var(--erp-border-width) solid var(--erp-color-border);
+  }
+
+  .menu-permissions {
+    overflow: visible;
+  }
+
+  .permission-heading {
+    flex-direction: column;
+  }
+
+  .visibility-switch {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .page-selection-bar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
 }
 </style>
