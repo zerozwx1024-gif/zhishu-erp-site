@@ -163,9 +163,9 @@ class RoleSerializer(serializers.ModelSerializer):
 
     def validate_code(self, value):
         code = value.strip().upper()
-        if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,49}", code):
+        if not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,49}", code):
             raise serializers.ValidationError(
-                "编码需以大写字母开头，只能包含大写字母、数字和下划线"
+                "编码需以大写字母开头，只能包含大写字母、数字、下划线和连字符"
             )
         return code
 

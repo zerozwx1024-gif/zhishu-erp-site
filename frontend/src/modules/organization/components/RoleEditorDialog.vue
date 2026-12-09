@@ -112,8 +112,8 @@ const rules = {
       trigger: 'blur',
     },
     {
-      pattern: /^[A-Z][A-Z0-9_]{0,49}$/,
-      message: '编码需以大写字母开头，只能包含大写字母、数字和下划线',
+      pattern: /^[A-Z][A-Z0-9_-]{0,49}$/,
+      message: '编码需以大写字母开头，只能包含大写字母、数字、下划线和连字符',
       trigger: 'blur',
     },
   ],
@@ -344,7 +344,7 @@ onBeforeUnmount(() =>
                 </template>
               </el-input>
               <p class="field-hint">
-                使用大写字母、数字和下划线；建议保持稳定，避免外部流程依赖失效。
+                使用大写字母、数字、下划线和连字符（-）；建议保持稳定，避免外部流程依赖失效。
               </p>
             </el-form-item>
 

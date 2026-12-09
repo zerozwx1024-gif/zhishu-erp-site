@@ -11,8 +11,9 @@ import {
 
 describe("role editor model", () => {
   it("normalizes role codes to backend-safe uppercase characters", () => {
-    expect(normalizeRoleCode(" sales-manager ")).toBe("SALESMANAGER");
+    expect(normalizeRoleCode(" sales-manager ")).toBe("SALES-MANAGER");
     expect(normalizeRoleCode("ops_manager")).toBe("OPS_MANAGER");
+    expect(normalizeRoleCode("crm-v2")).toBe("CRM-V2");
   });
 
   it("builds a clean payload and unique sorted permissions", () => {
