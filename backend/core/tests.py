@@ -213,13 +213,13 @@ class RBACApiTests(APITestCase):
             "/api/roles/",
             {
                 "name": "  在线查看  ",
-                "code": "online_view",
+                "code": "online-view",
             },
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data["name"], "在线查看")
-        self.assertEqual(response.data["code"], "ONLINE_VIEW")
+        self.assertEqual(response.data["code"], "ONLINE-VIEW")
 
     def test_role_code_rejects_invalid_characters(self):
         self.client.force_authenticate(self.super_account)
@@ -227,7 +227,7 @@ class RBACApiTests(APITestCase):
             "/api/roles/",
             {
                 "name": "无效编码",
-                "code": "online-view",
+                "code": "online@view",
             },
             format="json",
         )

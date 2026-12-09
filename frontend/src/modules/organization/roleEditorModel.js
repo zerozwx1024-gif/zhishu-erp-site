@@ -46,7 +46,7 @@ export function roleFormFromRow(role) {
 export function normalizeRoleCode(value = "") {
   return String(value)
     .toUpperCase()
-    .replace(/[^A-Z0-9_]/g, "");
+    .replace(/[^A-Z0-9_-]/g, "");
 }
 
 export function rolePayload(form) {
