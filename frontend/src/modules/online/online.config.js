@@ -1,3 +1,5 @@
+import { ONLINE_SHEET_PERMISSIONS } from "./online.permissions";
+
 export const onlineTables = [
   {
     key: "amazon-automation",
@@ -11,6 +13,7 @@ export const onlineTables = [
         name: "导入记录",
         description:
           "查看每次亚马逊全自动化商品导入的时间、可导入数量及失败情况。",
+        permission: ONLINE_SHEET_PERMISSIONS["product-data"],
         placement: "footer",
         showImportToolbar: true,
         columns: [
@@ -36,6 +39,7 @@ export const onlineTables = [
         name: "反馈数据看板",
         description:
           "查看每小时反馈快照、状态走势、占比和任务分布。",
+        permission: ONLINE_SHEET_PERMISSIONS["rpa-charts"],
         placement: "footer",
         showImportToolbar: false,
         layout: "custom",
@@ -48,6 +52,7 @@ export const onlineTables = [
         name: "总表",
         description:
           "汇总每个商品的 RPA 开关、任务反馈和整行处理进度。",
+        permission: ONLINE_SHEET_PERMISSIONS["rpa-summary"],
         placement: "footer",
         showImportToolbar: false,
         layout: "custom",
@@ -59,6 +64,7 @@ export const onlineTables = [
         name: "AI Listing 生成",
         description:
           "生成、比较并选择 AI Listing 的标题、五点描述和关键词。",
+        permission: ONLINE_SHEET_PERMISSIONS["temp-sheet"],
         placement: "footer",
         showImportToolbar: false,
         layout: "custom",
@@ -70,6 +76,7 @@ export const onlineTables = [
         name: "上传店铺",
         description:
           "查看商品上传条件、上传结果和店铺处理状态。",
+        permission: ONLINE_SHEET_PERMISSIONS["upload-store"],
         placement: "footer",
         showImportToolbar: false,
         layout: "custom",
@@ -81,6 +88,7 @@ export const onlineTables = [
         name: "发补货测试",
         description:
           "跟踪发补货测试条件、ASIN、FNSKU 和测试结果。",
+        permission: ONLINE_SHEET_PERMISSIONS["restock-test"],
         placement: "footer",
         showImportToolbar: false,
         layout: "custom",
@@ -92,6 +100,7 @@ export const onlineTables = [
         name: "开广告",
         description:
           "管理广告创建开关，并跟踪广告反馈和失败原因。",
+        permission: ONLINE_SHEET_PERMISSIONS["ad-open"],
         placement: "footer",
         showImportToolbar: false,
         layout: "custom",
@@ -103,6 +112,7 @@ export const onlineTables = [
         name: "上传视频",
         description:
           "查看商品视频来源、发补货结果和上传视频自动开启条件。",
+        permission: ONLINE_SHEET_PERMISSIONS["upload-video"],
         placement: "footer",
         showImportToolbar: false,
         layout: "custom",

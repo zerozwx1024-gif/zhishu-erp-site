@@ -13,6 +13,7 @@ import {
   allPermissionCodes,
   flattenPermissionNodes,
   permissionCodesForMenu,
+  permissionNodesForMenu,
   permissionNodeKey,
   summarizePermissionSelection,
 } from '../rolePermissionModel'
@@ -50,13 +51,11 @@ const groupIcons = {
 }
 
 const assignedCodes = computed(() => new Set(props.modelValue))
-const allMenus = computed(() =>
+const permissionTargets = computed(() =>
   props.groups.flatMap((group) =>
-    (group.menus || []).map((menu) => ({
-      ...menu,
-      groupKey: group.key,
-      groupLabel: group.label,
-    })),
+    (group.menus || []).flatMap((menu) =>
+      permissionNodesForMenu(menu),
+    ),
   ),
 )
 const allNodes = computed(() => flattenPermissionNodes(props.groups))
@@ -67,15 +66,26 @@ const selectedNode = computed(
     null,
 )
 const selectedMenu = computed(
-  () => selectedNode.value?.menu || allMenus.value[0] || null,
+  () =>
+    selectedNode.value?.menu ||
+    props.groups[0]?.menus?.[0] ||
+    null,
+)
+const selectedPermission = computed(
+  () =>
+    selectedNode.value?.permission ||
+    selectedMenu.value ||
+    null,
 )
 const selectedMenuKey = computed(() => selectedNode.value?.menuKey || '')
 const normalizedKeyword = computed(() =>
   keyword.value.trim().toLowerCase(),
 )
 function menuHasSelection(menu) {
-  return permissionCodesForMenu(menu).some((code) =>
-    assignedCodes.value.has(code),
+  return permissionNodesForMenu(menu).some((permission) =>
+    permissionCodesForMenu(permission).some((code) =>
+      assignedCodes.value.has(code),
+    ),
   )
 }
 
@@ -93,6 +103,16 @@ function menuMatches(menu, group) {
     ...(menu.children || []).flatMap((child) => [
       child.key,
       child.label,
+      child.visibility,
+      child.visibility_label,
+      ...(child.actions || []).flatMap((action) => [
+        action.code,
+        action.label,
+      ]),
+      ...(child.fields || []).flatMap((field) => [
+        field.code,
+        field.label,
+      ]),
     ]),
     ...(menu.actions || []).flatMap((action) => [
       action.code,
@@ -124,24 +144,39 @@ const filteredGroups = computed(() =>
 const navGroups = computed(() =>
   filteredGroups.value.map((group) => {
     const menus = group.menus.map((menu) => {
-      const visible = assignedCodes.value.has(menu.visibility)
-      const actionCount = (menu.actions || []).filter((action) =>
-        assignedCodes.value.has(action.code),
-      ).length
-      const fieldCount = (menu.fields || []).filter((field) =>
-        assignedCodes.value.has(field.code),
-      ).length
+      const children = (menu.children || []).map((child) => {
+        const selectedCodes = permissionCodesForMenu(
+          child,
+        ).filter((code) => assignedCodes.value.has(code))
+        return {
+          ...child,
+          nodeKey: permissionNodeKey(menu.key, child.key),
+          visible: assignedCodes.value.has(child.visibility),
+          permissionCount: selectedCodes.filter(
+            (code) => code !== child.visibility,
+          ).length,
+        }
+      })
+      const directSelectedCodes = permissionCodesForMenu(
+        menu,
+      ).filter((code) => assignedCodes.value.has(code))
+      const visible = children.length
+        ? children.some((child) => child.visible)
+        : assignedCodes.value.has(menu.visibility)
       return {
         ...menu,
         visible,
-        actionCount,
-        fieldCount,
-        permissionCount: actionCount + fieldCount,
+        permissionCount: children.length
+          ? children.reduce(
+              (sum, child) =>
+                sum + child.permissionCount,
+              0,
+            )
+          : directSelectedCodes.filter(
+              (code) => code !== menu.visibility,
+            ).length,
         nodeKey: permissionNodeKey(menu.key),
-        children: (menu.children || []).map((child) => ({
-          ...child,
-          nodeKey: permissionNodeKey(menu.key, child.key),
-        })),
+        children,
       }
     })
     const groupSummary = permissionSummary.value.groups.find(
@@ -172,8 +207,8 @@ const grantableAvailableCodes = computed(() =>
   allCodes.value.filter((code) => isGrantable(code)),
 )
 const currentMenuCodes = computed(() =>
-  selectedMenu.value
-    ? permissionCodesForMenu(selectedMenu.value)
+  selectedPermission.value
+    ? permissionCodesForMenu(selectedPermission.value)
     : [],
 )
 const currentMenuSelectedCount = computed(
@@ -200,15 +235,15 @@ const hasAnyGrantableCode = computed(
 const selectedCount = computed(() => assignedCodes.value.size)
 
 watch(
-  [() => props.modelValue, allMenus],
-  ([codes, menus]) => {
+  [() => props.modelValue, permissionTargets],
+  ([codes, permissions]) => {
     const next = new Set(codes)
-    for (const menu of menus) {
-      if (next.has(menu.visibility)) continue
-      for (const action of menu.actions || []) {
+    for (const permission of permissions) {
+      if (next.has(permission.visibility)) continue
+      for (const action of permission.actions || []) {
         next.delete(action.code)
       }
-      for (const field of menu.fields || []) {
+      for (const field of permission.fields || []) {
         next.delete(field.code)
       }
     }
@@ -229,9 +264,11 @@ watch(
     const firstNode = nodes[0]
     selectedNodeKey.value = firstNode?.key || ''
     expandedMenuKeys.value = new Set(
-      allMenus.value
-        .filter((menu) => menu.children?.length)
-        .map((menu) => menu.key),
+      props.groups.flatMap((group) =>
+        group.menus
+          .filter((menu) => menu.children?.length)
+          .map((menu) => menu.key),
+      ),
     )
     if (firstNode) {
       expandGroup(firstNode.groupKey)
@@ -638,7 +675,13 @@ function selectChild(menu, child) {
                     <span class="preview-child-label">
                       {{ child.label }}
                     </span>
-                    <span class="preview-child-state">三级页面</span>
+                    <span
+                      v-if="child.permissionCount"
+                      class="permission-count"
+                    >
+                      {{ child.permissionCount }}
+                    </span>
+                    <span class="preview-child-state">三级</span>
                   </button>
                 </div>
               </div>
@@ -689,21 +732,24 @@ function selectChild(menu, child) {
           <div class="visibility-switch">
             <span>在左侧导航显示</span>
             <el-switch
-              :model-value="hasCode(selectedMenu.visibility)"
+              :model-value="hasCode(selectedPermission.visibility)"
               :disabled="
-                loading || isCodeDisabled(selectedMenu.visibility)
+                loading ||
+                  isCodeDisabled(selectedPermission.visibility)
               "
               @update:model-value="
-                toggleVisibility(selectedMenu, $event)
+                toggleVisibility(selectedPermission, $event)
               "
             />
             <small
               :class="{
-                'is-visible': hasCode(selectedMenu.visibility),
+                'is-visible': hasCode(
+                  selectedPermission.visibility,
+                ),
               }"
             >
               {{
-                hasCode(selectedMenu.visibility)
+                hasCode(selectedPermission.visibility)
                   ? "显示中"
                   : "已隐藏"
               }}
@@ -730,20 +776,21 @@ function selectChild(menu, child) {
           <div class="section-title">
             <span class="section-mark"></span>
             <strong>页面访问</strong>
-            <span>{{ selectedMenu.visibility_label }}</span>
+            <span>{{ selectedPermission.visibility_label }}</span>
           </div>
           <el-checkbox
-            :model-value="hasCode(selectedMenu.visibility)"
+            :model-value="hasCode(selectedPermission.visibility)"
             :disabled="
-              loading || isCodeDisabled(selectedMenu.visibility)
+              loading ||
+                isCodeDisabled(selectedPermission.visibility)
             "
             @update:model-value="
-              toggleVisibility(selectedMenu, $event)
+              toggleVisibility(selectedPermission, $event)
             "
           >
             <span class="option-copy">
               <span>查看并进入该页面</span>
-              <code>{{ selectedMenu.visibility }}</code>
+              <code>{{ selectedPermission.visibility }}</code>
             </span>
           </el-checkbox>
         </div>
@@ -755,16 +802,20 @@ function selectChild(menu, child) {
             <span>选择操作时会自动包含页面访问权限</span>
           </div>
           <div
-            v-if="selectedMenu.actions?.length"
+            v-if="selectedPermission.actions?.length"
             class="action-grid"
           >
             <el-checkbox
-              v-for="action in selectedMenu.actions"
+              v-for="action in selectedPermission.actions"
               :key="action.code"
               :model-value="hasCode(action.code)"
               :disabled="loading || isCodeDisabled(action.code)"
               @update:model-value="
-                toggleAction(selectedMenu, action.code, $event)
+                toggleAction(
+                  selectedPermission,
+                  action.code,
+                  $event,
+                )
               "
             >
               <span class="option-copy">
@@ -779,7 +830,7 @@ function selectChild(menu, child) {
         </div>
 
         <div
-          v-if="selectedMenu.fields?.length"
+          v-if="selectedPermission.fields?.length"
           class="permission-section"
         >
           <div class="section-title">
@@ -789,12 +840,16 @@ function selectChild(menu, child) {
           </div>
           <div class="action-grid">
             <el-checkbox
-              v-for="field in selectedMenu.fields"
+              v-for="field in selectedPermission.fields"
               :key="field.code"
               :model-value="hasCode(field.code)"
               :disabled="loading || isCodeDisabled(field.code)"
               @update:model-value="
-                toggleField(selectedMenu, field.code, $event)
+                toggleField(
+                  selectedPermission,
+                  field.code,
+                  $event,
+                )
               "
             >
               <span class="option-copy">

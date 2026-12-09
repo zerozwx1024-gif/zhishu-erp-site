@@ -538,7 +538,7 @@ class AccountViewSet(AuditMixin, viewsets.ModelViewSet):
         "update": "account.update",
         "partial_update": "account.update",
         "destroy": "account.delete",
-        "reveal_password": "account.update",
+        "reveal_password": "account.reveal_password",
         "options": "account.view",
     }
     audit_resource = "account"

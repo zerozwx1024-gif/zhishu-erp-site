@@ -46,6 +46,7 @@ import {
 } from "./online.api";
 import { validateRpaSwitchChange } from "./online-switch-guard";
 import { formatDateOnly } from "./online.date";
+import { ONLINE_ACTIONS } from "./online.permissions";
 import {
   RPA_PRODUCT_EDIT_FIELD_META,
   RPA_PRODUCT_EDIT_SECTIONS,
@@ -451,9 +452,17 @@ function taskSwitchValue(row, task) {
 function taskSwitchDisabled(task) {
   if (task.campaign?.disabled) return true;
   if (task.kind === "aiListing") {
-    return !auth.hasPermission("online.ai_generate");
+    return !auth.hasPermission(ONLINE_ACTIONS.aiListingUpdate);
   }
-  return !auth.hasPermission("online.update");
+  const permission =
+    task.kind === "uploadStore"
+      ? ONLINE_ACTIONS.uploadStoreUpdate
+      : task.kind === "restockTest"
+        ? ONLINE_ACTIONS.restockTestUpdate
+        : task.kind === "uploadVideo"
+          ? ONLINE_ACTIONS.uploadVideoUpdate
+          : ONLINE_ACTIONS.adOpenUpdate;
+  return !auth.hasPermission(permission);
 }
 
 function adEnabledCount(row) {
@@ -648,7 +657,10 @@ const hasRunningTask = computed(() =>
 );
 
 const canManageRows = computed(() =>
-  auth.hasPermission("online.update"),
+  auth.hasPermission(ONLINE_ACTIONS.summaryUpdate),
+);
+const canDeleteRows = computed(() =>
+  auth.hasPermission(ONLINE_ACTIONS.summaryDelete),
 );
 
 function uploadedValue(row, column) {
@@ -794,7 +806,7 @@ async function saveProductEdit() {
 }
 
 async function confirmDeleteProduct(row) {
-  if (!canManageRows.value || deletingId.value) return;
+  if (!canDeleteRows.value || deletingId.value) return;
   try {
     await ElMessageBox.confirm(
       `确定删除商品「${row.msku}」吗？该商品的 Listing、任务、样本和缓存会一并删除，此操作不可恢复。`,
@@ -1377,7 +1389,7 @@ onBeforeUnmount(() => {
               link
               type="danger"
               :loading="deletingId === row.id"
-              :disabled="!canManageRows || Boolean(deletingId)"
+              :disabled="!canDeleteRows || Boolean(deletingId)"
               @click="confirmDeleteProduct(row)"
             >
               {{ deletingId === row.id ? "删除中" : "删除" }}

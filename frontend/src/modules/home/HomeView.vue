@@ -10,12 +10,15 @@ const router = useRouter()
 const auth = useAuthStore()
 
 const shortcuts = [
-  { title: '组织架构', description: '维护集团、公司等组织层级', path: '/organization/structure', icon: Grid },
-  { title: '部门管理', description: '按组织维护部门与负责人', path: '/organization/departments', icon: Menu },
-  { title: '账号管理', description: '登录账号与角色分配', path: '/organization/accounts', icon: Key },
-  { title: '用户管理', description: '员工档案与所属部门', path: '/organization/users', icon: User },
-  { title: '角色管理', description: '角色与权限配置', path: '/organization/roles', icon: Avatar },
+  { title: '组织架构', description: '维护集团、公司等组织层级', path: '/organization/structure', icon: Grid, permission: 'organization.view' },
+  { title: '部门管理', description: '按组织维护部门与负责人', path: '/organization/departments', icon: Menu, permission: 'department.view' },
+  { title: '账号管理', description: '登录账号与角色分配', path: '/organization/accounts', icon: Key, permission: 'account.view' },
+  { title: '用户管理', description: '员工档案与所属部门', path: '/organization/users', icon: User, permission: 'user.view' },
+  { title: '角色管理', description: '角色与权限配置', path: '/organization/roles', icon: Avatar, permission: 'role.view' },
 ]
+const visibleShortcuts = computed(() =>
+  shortcuts.filter((item) => auth.hasPermission(item.permission)),
+)
 
 const today = currentDateTime('YYYY年M月D日')
 
@@ -51,7 +54,7 @@ const displayRole = computed(() => auth.accountRole || '-')
     </div>
     <div class="home-shortcuts">
       <el-card
-        v-for="item in shortcuts"
+        v-for="item in visibleShortcuts"
         :key="item.path"
         shadow="never"
         class="shortcut-card"

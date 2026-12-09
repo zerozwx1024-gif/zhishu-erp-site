@@ -4,6 +4,7 @@ import {
   allPermissionCodes,
   flattenPermissionNodes,
   permissionCodesForMenu,
+  permissionNodesForMenu,
   permissionNodeKey,
   summarizePermissionSelection,
 } from "./rolePermissionModel";
@@ -42,8 +43,16 @@ describe("role permission navigation model", () => {
             key: "automation",
             label: "全自动化",
             children: [
-              { key: "summary", label: "总表" },
-              { key: "ad-open", label: "开广告" },
+              {
+                key: "summary",
+                label: "总表",
+                visibility: "online.summary.view",
+              },
+              {
+                key: "ad-open",
+                label: "开广告",
+                visibility: "online.ad_open.view",
+              },
             ],
           },
         ],
@@ -59,6 +68,9 @@ describe("role permission navigation model", () => {
       menuLabel: "全自动化",
       childLabel: "开广告",
       label: "开广告",
+      permission: {
+        visibility: "online.ad_open.view",
+      },
     });
   });
 
@@ -77,13 +89,23 @@ describe("role permission navigation model", () => {
         menus: [
           {
             key: "automation",
-            visibility: "online.view",
-            actions: [
-              { code: "online.import", label: "导入" },
-              { code: "online.update", label: "修改" },
-            ],
-            fields: [
-              { code: "online.field.sample", label: "样本" },
+            label: "全自动化",
+            children: [
+              {
+                key: "import-records",
+                label: "导入记录",
+                visibility: "online.import_records.view",
+                actions: [
+                  { code: "online.import", label: "导入" },
+                  { code: "online.update", label: "修改" },
+                ],
+                fields: [
+                  {
+                    code: "online.field.sample",
+                    label: "样本",
+                  },
+                ],
+              },
             ],
           },
         ],
@@ -91,9 +113,11 @@ describe("role permission navigation model", () => {
     ];
 
     expect(
-      permissionCodesForMenu(groups[0].menus[0]),
+      permissionNodesForMenu(groups[0].menus[0]).flatMap(
+        permissionCodesForMenu,
+      ),
     ).toEqual([
-      "online.view",
+      "online.import_records.view",
       "online.import",
       "online.update",
       "online.field.sample",
@@ -101,7 +125,7 @@ describe("role permission navigation model", () => {
     expect(allPermissionCodes(groups)).toHaveLength(4);
     expect(
       summarizePermissionSelection(groups, [
-        "online.view",
+        "online.import_records.view",
         "online.update",
       ]),
     ).toMatchObject({

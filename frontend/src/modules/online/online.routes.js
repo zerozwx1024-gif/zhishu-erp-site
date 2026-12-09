@@ -1,19 +1,30 @@
 import { onlineTables } from './online.config'
+import { useAuthStore } from '@/modules/auth/auth.store'
 
 function visibleSheets(table) {
   return table.sheets.filter((sheet) => sheet.placement !== 'dialog')
 }
 
-const firstTable = onlineTables[0]
-const firstSheet = firstTable ? visibleSheets(firstTable)[0] : null
+function accessibleSheets(table) {
+  const auth = useAuthStore()
+  return visibleSheets(table).filter(
+    (sheet) =>
+      !sheet.permission || auth.hasPermission(sheet.permission),
+  )
+}
+
+function firstAccessibleRoute() {
+  for (const table of onlineTables) {
+    const sheet = accessibleSheets(table)[0]
+    if (sheet) return `/online/${table.key}/${sheet.key}`
+  }
+  return '/dashboard'
+}
 
 export default [
   {
     path: '/online',
-    redirect:
-      firstTable && firstSheet
-        ? `/online/${firstTable.key}/${firstSheet.key}`
-        : '/',
+    redirect: () => firstAccessibleRoute(),
   },
   ...onlineTables.flatMap((table) => {
     const sheets = visibleSheets(table)
@@ -23,13 +34,15 @@ export default [
         redirect: (to) => {
           const requestedSheet = String(to.query.sheet || '')
           const sheet =
-            sheets.find((item) => item.key === requestedSheet) || sheets[0]
+            accessibleSheets(table).find(
+              (item) => item.key === requestedSheet,
+            ) || accessibleSheets(table)[0]
           return sheet
             ? {
                 path: `/online/${table.key}/${sheet.key}`,
                 query: {},
               }
-            : '/'
+            : '/dashboard'
         },
       },
       ...sheets.map((sheet) => ({
@@ -45,7 +58,7 @@ export default [
           description: sheet.description || table.description,
           onlineTableKey: table.key,
           onlineSheetKey: sheet.key,
-          permission: 'online.view',
+          permission: sheet.permission,
         },
       })),
     ]

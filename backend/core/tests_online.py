@@ -1634,6 +1634,27 @@ class PromptTemplateTests(SimpleTestCase):
             },
         )
 
+    def test_component_view_permission_is_checked_independently(self):
+        account = {
+            "is_super_admin": False,
+            "permission_codes": [
+                "online.view",
+                "online.ai_listing.view",
+            ],
+        }
+        validate_online_view_permissions(
+            "/api/amazon-products/",
+            account,
+            "temp-sheet",
+        )
+        with self.assertRaises(ImportValidationError) as raised:
+            validate_online_view_permissions(
+                "/api/amazon-products/",
+                account,
+                "rpa-summary",
+            )
+        self.assertEqual(raised.exception.status, 403)
+
     def test_hidden_samples_are_removed_from_raw_product_data(self):
         row = {
             "id": 1,

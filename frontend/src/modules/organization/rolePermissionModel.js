@@ -2,20 +2,28 @@ export function permissionNodeKey(menuKey, childKey = "") {
   return childKey ? `${menuKey}::${childKey}` : menuKey
 }
 
-export function permissionCodesForMenu(menu) {
+export function permissionNodesForMenu(menu) {
+  return menu.children?.length ? menu.children : [menu]
+}
+
+export function permissionCodesForNode(node) {
   return [
-    menu.visibility,
-    ...(menu.actions || []).map((action) => action.code),
-    ...(menu.fields || []).map((field) => field.code),
+    node.visibility,
+    ...(node.actions || []).map((action) => action.code),
+    ...(node.fields || []).map((field) => field.code),
   ].filter(Boolean);
 }
+
+export const permissionCodesForMenu = permissionCodesForNode
 
 export function allPermissionCodes(groups = []) {
   return [
     ...new Set(
       groups.flatMap((group) =>
         (group.menus || []).flatMap((menu) =>
-          permissionCodesForMenu(menu),
+          permissionNodesForMenu(menu).flatMap(
+            permissionCodesForNode,
+          ),
         ),
       ),
     ),
@@ -48,28 +56,33 @@ export function summarizePermissionSelection(
     };
 
     for (const menu of group.menus || []) {
-      summary.availablePages += 1;
-      groupSummary.availableCount += 1;
-      if (selected.has(menu.visibility)) {
-        summary.selectedPages += 1;
-        groupSummary.selectedCount += 1;
-      }
-
-      for (const action of menu.actions || []) {
-        summary.availableActions += 1;
+      for (const permission of permissionNodesForMenu(menu)) {
+        summary.availablePages += 1;
         groupSummary.availableCount += 1;
-        if (selected.has(action.code)) {
-          summary.selectedActions += 1;
+        if (
+          permission.visibility &&
+          selected.has(permission.visibility)
+        ) {
+          summary.selectedPages += 1;
           groupSummary.selectedCount += 1;
         }
-      }
 
-      for (const field of menu.fields || []) {
-        summary.availableFields += 1;
-        groupSummary.availableCount += 1;
-        if (selected.has(field.code)) {
-          summary.selectedFields += 1;
-          groupSummary.selectedCount += 1;
+        for (const action of permission.actions || []) {
+          summary.availableActions += 1;
+          groupSummary.availableCount += 1;
+          if (selected.has(action.code)) {
+            summary.selectedActions += 1;
+            groupSummary.selectedCount += 1;
+          }
+        }
+
+        for (const field of permission.fields || []) {
+          summary.availableFields += 1;
+          groupSummary.availableCount += 1;
+          if (selected.has(field.code)) {
+            summary.selectedFields += 1;
+            groupSummary.selectedCount += 1;
+          }
         }
       }
     }
@@ -84,20 +97,23 @@ export function summarizePermissionSelection(
 export function flattenPermissionNodes(groups = []) {
   return groups.flatMap((group) =>
     (group.menus || []).flatMap((menu) => {
-      const children = menu.children?.length
-        ? menu.children
-        : [{ key: "", label: menu.label }]
+      const permissionNodes = permissionNodesForMenu(menu)
+      const hasChildPermissions = Boolean(menu.children?.length)
 
-      return children.map((child) => ({
-        key: permissionNodeKey(menu.key, child.key),
+      return permissionNodes.map((permission) => ({
+        key: permissionNodeKey(
+          menu.key,
+          hasChildPermissions ? permission.key : "",
+        ),
         groupKey: group.key,
         groupLabel: group.label,
         menuKey: menu.key,
         menuLabel: menu.label,
-        childKey: child.key || "",
-        childLabel: child.key ? child.label : "",
-        label: child.key ? child.label : menu.label,
+        childKey: hasChildPermissions ? permission.key : "",
+        childLabel: hasChildPermissions ? permission.label : "",
+        label: permission.label,
         menu,
+        permission,
       }))
     }),
   )
