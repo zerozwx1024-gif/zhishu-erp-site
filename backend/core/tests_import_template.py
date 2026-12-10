@@ -201,14 +201,13 @@ class ImportTemplateTests(SimpleTestCase):
         }
         self.assertIn("FF008000", status_font_colors)
         self.assertIn("FFFF0000", status_font_colors)
-        self.assertTrue(
-            all(
-                rule.dxf is None
-                or rule.dxf.fill is None
-                or rule.dxf.fill.patternType is None
-                for rule in status_rules
-            )
-        )
+        status_fill_colors = {
+            rule.dxf.fill.bgColor.rgb
+            for rule in status_rules
+            if rule.dxf and rule.dxf.fill and rule.dxf.fill.patternType
+        }
+        self.assertIn("FFE2F0D9", status_fill_colors)
+        self.assertIn("FFFFF2CC", status_fill_colors)
 
     def test_ad_only_flow_requires_asin(self):
         row = self.base_row(

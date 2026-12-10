@@ -179,6 +179,16 @@ WHITE_FONT = Font(name="Arial", color="FFFFFF", bold=True, size=9)
 HEADER_FONT = Font(name="Arial", color="FFFFFF", bold=True, size=9)
 ERROR_FONT = Font(name="Arial", color="FFFF0000", bold=True, size=9)
 SUCCESS_FONT = Font(name="Arial", color="FF008000", bold=True, size=9)
+SUCCESS_FILL = PatternFill(
+    fill_type="solid",
+    fgColor="FFE2F0D9",
+    bgColor="FFE2F0D9",
+)
+WARNING_FILL = PatternFill(
+    fill_type="solid",
+    fgColor="FFFFF2CC",
+    bgColor="FFFFF2CC",
+)
 RED_STAR_FONT = InlineFont(
     rFont="Arial",
     color="FFFF0000",
@@ -891,7 +901,7 @@ def rebuild_data_sheet(workbook):
         sheet,
         f"BY{FIRST_ROW}:BY{MAX_ROW}",
         f'BY{FIRST_ROW}="可导入"',
-        None,
+        SUCCESS_FILL,
         font=SUCCESS_FONT,
         stop_if_true=True,
     )
@@ -899,7 +909,7 @@ def rebuild_data_sheet(workbook):
         sheet,
         f"BY{FIRST_ROW}:BY{MAX_ROW}",
         f'BY{FIRST_ROW}="需修正"',
-        None,
+        WARNING_FILL,
         font=ERROR_FONT,
         stop_if_true=True,
     )
