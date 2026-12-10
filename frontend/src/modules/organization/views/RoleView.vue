@@ -4,6 +4,10 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onMounted, ref } from 'vue'
 
 import { readPage, roleApi } from '../organization.api'
+import {
+  ORGANIZATION_PAGE_SIZE,
+  ORGANIZATION_PAGE_SIZES,
+} from '../organization.pagination'
 import { statusTagType } from '../organization.utils'
 import RoleEditorDialog from '../components/RoleEditorDialog.vue'
 import { useAuthStore } from '@/modules/auth/auth.store'
@@ -16,7 +20,7 @@ const keyword = ref('')
 const roles = ref([])
 const total = ref(0)
 const currentPage = ref(1)
-const pageSize = ref(20)
+const pageSize = ref(ORGANIZATION_PAGE_SIZE)
 const loadError = ref('')
 const permissionGroups = ref([])
 const permissionLoading = ref(false)
@@ -149,6 +153,7 @@ onMounted(async () => {
         :total="total"
         :page="currentPage"
         :page-size="pageSize"
+        :page-sizes="ORGANIZATION_PAGE_SIZES"
         storage-key="organization-roles"
         @page-change="changePage"
         @page-size-change="changePageSize"

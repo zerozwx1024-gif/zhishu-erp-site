@@ -4,6 +4,10 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 
 import { accountApi, readPage, roleApi, userApi } from '../organization.api'
+import {
+  ORGANIZATION_PAGE_SIZE,
+  ORGANIZATION_PAGE_SIZES,
+} from '../organization.pagination'
 import { formatDateTime, statusTagType } from '../organization.utils'
 import { useAuthStore } from '@/modules/auth/auth.store'
 import ProTable from '@/shared/components/ProTable.vue'
@@ -17,7 +21,7 @@ const statusFilter = ref('')
 const accounts = ref([])
 const total = ref(0)
 const currentPage = ref(1)
-const pageSize = ref(20)
+const pageSize = ref(ORGANIZATION_PAGE_SIZE)
 const users = ref([])
 const roles = ref([])
 const accountOptions = ref([])
@@ -344,6 +348,7 @@ onBeforeUnmount(hideRevealedPasswords)
         :total="total"
         :page="currentPage"
         :page-size="pageSize"
+        :page-sizes="ORGANIZATION_PAGE_SIZES"
         :action-width="120"
         storage-key="organization-accounts"
         @page-change="changePage"

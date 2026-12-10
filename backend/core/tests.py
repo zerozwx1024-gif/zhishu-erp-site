@@ -22,6 +22,7 @@ from .models import (
     Role,
     User,
 )
+from .pagination import StandardPagination
 
 
 class HealthApiTests(SimpleTestCase):
@@ -49,6 +50,13 @@ class HealthApiTests(SimpleTestCase):
         )
         self.assertEqual(response.data["status"], "error")
         self.assertEqual(response.data["database"]["status"], "error")
+
+
+class PaginationTests(SimpleTestCase):
+    def test_standard_pagination_supports_online_table_page_sizes(self):
+        paginator = StandardPagination()
+
+        self.assertEqual(paginator.max_page_size, 1000)
 
 
 class RBACApiTests(APITestCase):

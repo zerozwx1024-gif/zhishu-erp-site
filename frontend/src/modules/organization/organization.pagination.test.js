@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { ref } from 'vue'
 
-import { useClientPagination } from './organization.pagination'
+import {
+  ORGANIZATION_PAGE_SIZE,
+  ORGANIZATION_PAGE_SIZES,
+  useClientPagination,
+} from './organization.pagination'
 
 describe('useClientPagination', () => {
+  it('matches the online table pagination options', () => {
+    expect(ORGANIZATION_PAGE_SIZE).toBe(100)
+    expect(ORGANIZATION_PAGE_SIZES).toEqual([100, 200, 500, 1000])
+  })
+
   it('returns the requested slice and total count', () => {
     const source = ref(Array.from({ length: 45 }, (_, index) => index + 1))
     const pagination = useClientPagination(source, 20)

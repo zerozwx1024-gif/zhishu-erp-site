@@ -1,5 +1,8 @@
 import { computed, ref, watch } from 'vue'
 
+export const ORGANIZATION_PAGE_SIZE = 100
+export const ORGANIZATION_PAGE_SIZES = [100, 200, 500, 1000]
+
 export function useClientPagination(source, defaultPageSize = 20) {
   const currentPage = ref(1)
   const pageSize = ref(defaultPageSize)

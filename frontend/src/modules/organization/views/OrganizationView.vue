@@ -4,6 +4,10 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onMounted, reactive, ref } from 'vue'
 
 import { organizationApi, readPage, userApi } from '../organization.api'
+import {
+  ORGANIZATION_PAGE_SIZE,
+  ORGANIZATION_PAGE_SIZES,
+} from '../organization.pagination'
 import { buildTree, statusTagType, withoutSubtree } from '../organization.utils'
 import { useAuthStore } from '@/modules/auth/auth.store'
 import ProTable from '@/shared/components/ProTable.vue'
@@ -18,8 +22,7 @@ const organizationOptions = ref([])
 const users = ref([])
 const total = ref(0)
 const currentPage = ref(1)
-const pageSize = ref(100)
-const pageSizes = [100, 200, 500, 1000]
+const pageSize = ref(ORGANIZATION_PAGE_SIZE)
 const loadError = ref('')
 const dialogVisible = ref(false)
 const formRef = ref()
@@ -191,7 +194,7 @@ onMounted(async () => {
         :total="total"
         :page="currentPage"
         :page-size="pageSize"
-        :page-sizes="pageSizes"
+        :page-sizes="ORGANIZATION_PAGE_SIZES"
         :action-width="190"
         storage-key="organization-structure"
         @page-change="changePage"
