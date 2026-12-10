@@ -557,7 +557,7 @@ class AccountViewSet(AuditMixin, viewsets.ModelViewSet):
         if role:
             queryset = queryset.filter(roles__id=role).distinct()
         return queryset.order_by(
-            F("user__employee_no").asc(nulls_last=True),
+            F("user__name").asc(nulls_last=True),
             "id",
         )
 
@@ -612,7 +612,10 @@ class AccountViewSet(AuditMixin, viewsets.ModelViewSet):
     def options(self, request):
         return Response(
             list(
-                Account.objects.order_by("username").values(
+                Account.objects.order_by(
+                    F("user__name").asc(nulls_last=True),
+                    "username",
+                ).values(
                     "id", "username", "user_id", "status"
                 )
             )

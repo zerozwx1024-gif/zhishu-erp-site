@@ -3,8 +3,10 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import Permission
 from django.core.management import call_command
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
 from django.db.utils import DatabaseError
-from django.test import SimpleTestCase, override_settings
+from django.test import SimpleTestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -18,6 +20,7 @@ from .models import (
     LoginRateLimit,
     Organization,
     Role,
+    User,
 )
 
 
@@ -126,6 +129,57 @@ class RBACApiTests(APITestCase):
         self.assertFalse(self.viewer.check_password("StrongPass123!"))
         self.assertFalse(self.viewer.must_change_password)
         self.assertGreater(self.viewer.token_version, original_token_version)
+
+    def test_bound_account_uses_user_name_as_login_username(self):
+        employee = User.objects.create(
+            employee_no="EMP-9001",
+            name="张三",
+        )
+        self.client.force_authenticate(self.super_account)
+        response = self.client.post(
+            "/api/accounts/",
+            {
+                "username": "EMP-9001",
+                "password": "StrongPass123!",
+                "user": employee.pk,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["username"], "张三")
+
+    def test_bound_account_uses_suffix_for_duplicate_user_name(self):
+        first_user = User.objects.create(
+            employee_no="EMP-9101",
+            name="同名用户",
+        )
+        second_user = User.objects.create(
+            employee_no="EMP-9102",
+            name="同名用户",
+        )
+        self.client.force_authenticate(self.super_account)
+        first = self.client.post(
+            "/api/accounts/",
+            {
+                "password": "StrongPass123!",
+                "user": first_user.pk,
+            },
+            format="json",
+        )
+        second = self.client.post(
+            "/api/accounts/",
+            {
+                "password": "StrongPass123!",
+                "user": second_user.pk,
+            },
+            format="json",
+        )
+
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(second.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(first.data["username"], "同名用户")
+        self.assertEqual(second.data["username"], "同名用户-2")
 
     def test_authorized_admin_can_reveal_current_password(self):
         self.client.force_authenticate(self.super_account)
@@ -438,6 +492,49 @@ class DataIntegrityTests(APITestCase):
         response = self.client.get("/api/audit-logs/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIn("results", response.data)
+
+
+class AccountUsernameMigrationTests(TransactionTestCase):
+    migrate_from = [("core", "0032_account_reveal_password_permission")]
+    migrate_to = [("core", "0034_alter_account_username")]
+
+    def test_bound_accounts_are_migrated_to_unique_user_names(self):
+        executor = MigrationExecutor(connection)
+        executor.migrate(self.migrate_from)
+        old_apps = executor.loader.project_state(self.migrate_from).apps
+        HistoricalUser = old_apps.get_model("core", "User")
+        HistoricalAccount = old_apps.get_model("core", "Account")
+        first_user = HistoricalUser.objects.create(
+            employee_no="EMP-001",
+            name="张三",
+        )
+        second_user = HistoricalUser.objects.create(
+            employee_no="EMP-002",
+            name="张三",
+        )
+        HistoricalAccount.objects.create(
+            username="EMP-001",
+            user=first_user,
+        )
+        HistoricalAccount.objects.create(
+            username="EMP-002",
+            user=second_user,
+        )
+
+        executor = MigrationExecutor(connection)
+        executor.migrate(self.migrate_to)
+        new_apps = executor.loader.project_state(self.migrate_to).apps
+        migrated_accounts = new_apps.get_model("core", "Account").objects
+
+        self.assertEqual(
+            list(
+                migrated_accounts.order_by("id").values_list(
+                    "username",
+                    flat=True,
+                )
+            ),
+            ["张三", "张三-2"],
+        )
 
 
 class AuthenticationTests(APITestCase):

@@ -2,6 +2,7 @@ import re
 
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.models import Permission
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import serializers
 
@@ -25,6 +26,21 @@ def ensure_no_cycle(instance, parent, label):
             raise serializers.ValidationError(f"{label}层级数据存在循环")
         visited.add(current.pk)
         current = current.parent
+
+
+def available_account_username(base, exclude_pk=None):
+    used = Account.objects.all()
+    if exclude_pk:
+        used = used.exclude(pk=exclude_pk)
+    if not used.filter(username=base).exists():
+        return base
+    index = 2
+    while True:
+        suffix = f"-{index}"
+        candidate = f"{base[:64 - len(suffix)]}{suffix}"
+        if not used.filter(username=candidate).exists():
+            return candidate
+        index += 1
 
 
 class OrganizationSerializer(serializers.ModelSerializer):
@@ -229,6 +245,11 @@ class RoleSerializer(serializers.ModelSerializer):
 
 
 class AccountSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(
+        required=False,
+        allow_blank=False,
+        max_length=64,
+    )
     password = serializers.CharField(
         write_only=True, required=False, allow_blank=False, min_length=8, max_length=64,
         style={"input_type": "password"},
@@ -318,6 +339,52 @@ class AccountSerializer(serializers.ModelSerializer):
                 queryset = queryset.exclude(pk=self.instance.pk)
             if queryset.exists():
                 raise serializers.ValidationError({"user": "该用户已绑定其他登录账号"})
+        requested_username = str(
+            attrs.get(
+                "username",
+                getattr(self.instance, "username", ""),
+            )
+            or ""
+        ).strip()
+        username = str(user.name if user else "").strip()
+        if not username:
+            username = requested_username
+        if not username:
+            raise serializers.ValidationError({"username": "请输入登录账号"})
+        try:
+            Account.username_validator(username)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(
+                {"username": exc.messages}
+            ) from exc
+        if user:
+            keep_existing_username = (
+                self.instance
+                and self.instance.user_id == user.pk
+                and (
+                    self.instance.username == username
+                    or self.instance.username.startswith(f"{username}-")
+                )
+            )
+            username = (
+                self.instance.username
+                if keep_existing_username
+                else available_account_username(
+                    username,
+                    getattr(self.instance, "pk", None),
+                )
+            )
+        else:
+            duplicate_username = Account.objects.filter(username=username)
+            if self.instance:
+                duplicate_username = duplicate_username.exclude(
+                    pk=self.instance.pk
+                )
+            if duplicate_username.exists():
+                raise serializers.ValidationError(
+                    {"username": "该登录账号已存在"}
+                )
+        attrs["username"] = username
         if (
             self.instance
             and self.instance.is_super_admin

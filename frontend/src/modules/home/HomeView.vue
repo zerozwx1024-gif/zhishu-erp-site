@@ -1,23 +1,94 @@
 <script setup>
-import { ArrowRight, Avatar, Grid, Key, Menu, User } from '@element-plus/icons-vue'
+import {
+  ArrowRight,
+  Avatar,
+  DataAnalysis,
+  Document,
+  Grid,
+  Key,
+  MagicStick,
+  Menu,
+  Promotion,
+  Refresh,
+  Setting,
+  Tickets,
+  TrendCharts,
+  UploadFilled,
+  User,
+  VideoCamera,
+} from '@element-plus/icons-vue'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { useAuthStore } from '@/modules/auth/auth.store'
+import { onlineTables } from '@/modules/online/online.config'
 import { currentDateTime } from '@/shared/utils/date'
 
 const router = useRouter()
 const auth = useAuthStore()
 
-const shortcuts = [
+const onlineShortcutIcons = {
+  'product-data': UploadFilled,
+  'rpa-charts': TrendCharts,
+  'rpa-summary': Grid,
+  'temp-sheet': MagicStick,
+  'upload-store': UploadFilled,
+  'restock-test': Refresh,
+  'ad-open': Promotion,
+  'upload-video': VideoCamera,
+}
+
+const organizationShortcuts = [
   { title: '组织架构', description: '维护集团、公司等组织层级', path: '/organization/structure', icon: Grid, permission: 'organization.view' },
   { title: '部门管理', description: '按组织维护部门与负责人', path: '/organization/departments', icon: Menu, permission: 'department.view' },
   { title: '账号管理', description: '登录账号与角色分配', path: '/organization/accounts', icon: Key, permission: 'account.view' },
   { title: '用户管理', description: '员工档案与所属部门', path: '/organization/users', icon: User, permission: 'user.view' },
   { title: '角色管理', description: '角色与权限配置', path: '/organization/roles', icon: Avatar, permission: 'role.view' },
 ]
+const onlineShortcuts = onlineTables.flatMap((table) =>
+  table.sheets
+    .filter((sheet) => sheet.placement !== 'dialog')
+    .map((sheet) => ({
+      title: sheet.name,
+      description: `${table.title} · ${sheet.description || table.description}`,
+      path: `/online/${table.key}/${sheet.key}`,
+      icon: onlineShortcutIcons[sheet.key] || Document,
+      permission: sheet.permission,
+    })),
+)
+const systemShortcuts = [
+  {
+    title: '环境概览',
+    description: '查看前后端运行状态和基础配置',
+    path: '/dashboard',
+    icon: DataAnalysis,
+    permission: null,
+  },
+  {
+    title: 'Prompt 配置',
+    description: '维护 AI 模型、Prompt、违禁词与品牌',
+    path: '/system/ai-prompt',
+    icon: Setting,
+    permission: 'prompt.manage',
+  },
+  {
+    title: '审计日志',
+    description: '查看登录、权限与关键业务操作记录',
+    path: '/system/audit',
+    icon: Tickets,
+    permission: 'audit.view',
+  },
+]
+const shortcuts = [
+  ...organizationShortcuts,
+  ...onlineShortcuts,
+  ...systemShortcuts,
+]
 const visibleShortcuts = computed(() =>
-  shortcuts.filter((item) => auth.hasPermission(item.permission)),
+  shortcuts.filter(
+    (item) =>
+      !item.permission || auth.hasPermission(item.permission),
+  ),
 )
 
 const today = currentDateTime('YYYY年M月D日')

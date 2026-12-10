@@ -143,8 +143,8 @@ class Account(models.Model):
         LOCKED = "locked", "锁定"
 
     username_validator = RegexValidator(
-        regex=r"^[A-Za-z0-9_.@-]{3,64}$",
-        message="账号只能包含字母、数字及 _ . @ -，长度为 3-64 位",
+        regex=r"^[\w\u3400-\u4dbf\u4e00-\u9fff·.@ -]{2,64}$",
+        message="账号只能使用姓名中的文字、字母、数字、空格及 _ · . @ -，长度为 2-64 位",
     )
 
     username = models.CharField("登录账号", max_length=64, unique=True, validators=[username_validator])

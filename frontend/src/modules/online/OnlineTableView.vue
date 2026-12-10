@@ -963,7 +963,7 @@ function handleRpaSummaryFilterChange(filters) {
                 :page-sizes="SHEET_PAGE_SIZES"
                 :pager-count="7"
                 :hide-on-single-page="false"
-                layout="total, prev, pager, next, sizes"
+                layout="total, prev, pager, next, sizes, jumper"
                 background
               />
             </el-config-provider>

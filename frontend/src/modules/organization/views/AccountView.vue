@@ -31,7 +31,11 @@ let passwordHideTimer = null
 const rules = {
   username: [
     { required: true, message: '请输入登录账号', trigger: 'blur' },
-    { pattern: /^[A-Za-z0-9_.@-]{3,64}$/, message: '账号只能包含字母、数字及 _ . @ -，长度 3-64 位', trigger: 'blur' },
+    {
+      pattern: /^[\p{L}\p{N}\p{M}_·.@ -]{2,64}$/u,
+      message: '账号只能使用姓名中的文字、字母、数字、空格及 _ · . @ -，长度 2-64 位',
+      trigger: 'blur',
+    },
   ],
   password: [
     {
@@ -247,6 +251,7 @@ async function copyRevealedPassword(row) {
 function onUserChange(userId) {
   const user = users.value.find((item) => item.id === userId)
   if (!user) return
+  form.username = user.name
   if (!form.email) form.email = user.email || ''
   if (!form.mobile) form.mobile = user.mobile || ''
 }
@@ -504,7 +509,19 @@ onBeforeUnmount(hideRevealedPasswords)
     >
       <el-form ref="formRef" :model="form" :rules="rules" autocomplete="off" label-width="100px">
         <el-form-item label="登录账号" prop="username">
-          <el-input v-model="form.username" maxlength="64" placeholder="例如：zhangsan" />
+          <el-input
+            v-model="form.username"
+            maxlength="64"
+            :disabled="Boolean(form.user)"
+            :placeholder="
+              form.user
+                ? '已自动使用绑定用户姓名'
+                : '请选择绑定用户，或为独立账号输入登录名'
+            "
+          />
+          <span v-if="form.user" class="form-hint">
+            登录账号与绑定用户姓名保持一致
+          </span>
         </el-form-item>
         <el-form-item
           :label="form.id ? '修改密码' : '登录密码'"
@@ -534,7 +551,14 @@ onBeforeUnmount(hideRevealedPasswords)
           />
         </el-form-item>
         <el-form-item label="绑定用户">
-          <el-select v-model="form.user" clearable filterable placeholder="请选择用户" style="width: 100%" @change="onUserChange">
+          <el-select
+            v-model="form.user"
+            clearable
+            filterable
+            placeholder="请选择用户"
+            style="width: 100%"
+            @change="onUserChange"
+          >
             <el-option
               v-for="user in availableUsers"
               :key="user.id"
