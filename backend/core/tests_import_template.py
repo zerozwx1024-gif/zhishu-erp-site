@@ -66,6 +66,9 @@ class ImportTemplateTests(SimpleTestCase):
         self.assertEqual(sheet.row_dimensions[2].height, 30)
         self.assertEqual(sheet.row_dimensions[4].height, 54)
         self.assertGreaterEqual(sheet.column_dimensions["L"].width, 20)
+        self.assertGreaterEqual(sheet.column_dimensions["A"].width, 13.6)
+        self.assertGreaterEqual(sheet.column_dimensions["T"].width, 16.6)
+        self.assertGreaterEqual(sheet.column_dimensions["BS"].width, 22.6)
         self.assertTrue(
             all(
                 dimension.width is None or dimension.width <= 30
@@ -99,6 +102,7 @@ class ImportTemplateTests(SimpleTestCase):
             )
         ]
         self.assertGreaterEqual(len(black_rules), 10)
+        self.assertTrue(any(rule.stopIfTrue for rule in black_rules))
         red_font_rules = [
             rule
             for rules in sheet.conditional_formatting._cf_rules.values()
@@ -129,8 +133,14 @@ class ImportTemplateTests(SimpleTestCase):
             and str(block) == " *"
         ]
         self.assertEqual(len(red_stars), 1)
-        self.assertIn("COUNTA($AC5:$AI5)>0", sheet["BY5"].value)
+        self.assertIn("COUNTA($A5:$G5)>0", sheet["BY5"].value)
+        self.assertIn("COUNTA($I5:$J5)>0", sheet["BY5"].value)
+        self.assertNotIn("COUNTA($L5:$S5)", sheet["BY5"].value)
+        self.assertNotIn("COUNTA($AC5:$AI5)", sheet["BY5"].value)
         self.assertNotIn("$K5:$K5", sheet["BY5"].value)
+        self.assertIn("COUNTA($A9:$G9)>0", sheet["BY9"].value)
+        self.assertIn("COUNTA($I9:$J9)>0", sheet["BY9"].value)
+        self.assertNotIn("COUNTA($L9:$S9)", sheet["BY9"].value)
         self.assertIn("T列 中文核心关键词", sheet["BT5"].value)
         self.assertNotIn("第20列", sheet["BT5"].value)
         self.assertNotIn(

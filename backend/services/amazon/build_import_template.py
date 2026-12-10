@@ -137,6 +137,18 @@ GROUP_COLORS = [
     "5B4030",
     "3F3F3F",
 ]
+REFERENCE_WIDTHS = {
+    "A": 13.625,
+    "T": 16.625,
+    "V": 13.625,
+    "AJ": 16.625,
+    "AQ": 13.625,
+    "AY": 16.625,
+    "BE": 13.625,
+    "BG": 16.625,
+    "BP": 13.625,
+    "BS": 22.625,
+}
 HEADER_FILL = PatternFill(
     fill_type="solid",
     fgColor="FF173B57",
@@ -209,14 +221,22 @@ def add_validation(
     validation.add(cell_range)
 
 
-def add_conditional(sheet, cell_range, formula, fill, *, font=None):
+def add_conditional(
+    sheet,
+    cell_range,
+    formula,
+    fill,
+    *,
+    font=None,
+    stop_if_true=False,
+):
     sheet.conditional_formatting.add(
         cell_range,
         FormulaRule(
             formula=[formula],
             fill=fill,
             font=font,
-            stopIfTrue=False,
+            stopIfTrue=stop_if_true,
         ),
     )
 
@@ -249,6 +269,7 @@ def apply_disabled_range(
         f"AND(NOT({enabled_formula}),LEN(TRIM({first_cell}5))=0)",
         DISABLED_FILL,
         font=WHITE_FONT,
+        stop_if_true=True,
     )
     add_conditional(
         sheet,
@@ -286,7 +307,13 @@ def template_column_width(column, field, label):
     candidates = [display_width(label.removesuffix(" *"))]
     if field == "msku":
         candidates.append(display_width("CSCSCSCSCSCSCSCS-1"))
-    return min(30, max(9, max(candidates) + 2))
+    return min(
+        30,
+        max(
+            REFERENCE_WIDTHS.get(column, 9),
+            max(candidates) + 2,
+        ),
+    )
 
 
 def apply_arial_9(workbook):
@@ -355,9 +382,7 @@ def header_value(label):
 def build_formulas(row):
     row_active = (
         f'OR(COUNTA($A{row}:$G{row})>0,'
-        f'COUNTA($I{row}:$J{row})>0,'
-        f'COUNTA($L{row}:$S{row})>0,'
-        f'COUNTA($AC{row}:$AI{row})>0)'
+        f'COUNTA($I{row}:$J{row})>0)'
     )
     switch_required = "&".join(
         f'IF(${column}{row}="","{field_ref(column, label)}不能为空 ","")'
@@ -781,9 +806,7 @@ def rebuild_data_sheet(workbook):
 
     row_started = (
         f"OR(COUNTA($A{FIRST_ROW}:$G{FIRST_ROW})>0,"
-        f"COUNTA($I{FIRST_ROW}:$J{FIRST_ROW})>0,"
-        f"COUNTA($L{FIRST_ROW}:$S{FIRST_ROW})>0,"
-        f"COUNTA($AC{FIRST_ROW}:$AI{FIRST_ROW})>0)"
+        f"COUNTA($I{FIRST_ROW}:$J{FIRST_ROW})>0)"
     )
     for column in ["A", "B", "C", "D", "E", "F", "G", "I", "J", "L", "M", "N", "O", "P", "Q", "R", "S"]:
         add_conditional(
@@ -868,6 +891,7 @@ def rebuild_data_sheet(workbook):
         "TRUE",
         DISABLED_FILL,
         font=WHITE_FONT,
+        stop_if_true=True,
     )
     add_conditional(
         sheet,
