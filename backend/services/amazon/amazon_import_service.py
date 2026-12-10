@@ -283,88 +283,95 @@ def amazon_product_list_columns(view: str = "") -> str:
     return columns
 
 DATA_COLUMNS = [
-    ("A", "msku", "MSKU"),
-    ("B", "owner_name", "归属人"),
-    ("C", "department", "部门"),
-    ("D", "group_name", "组名"),
-    ("E", "store", "店铺"),
-    ("F", "country", "国家"),
-    ("G", "site", "站点"),
-    ("H", "product_type", "新/老品"),
-    ("I", "chinese_keyword", "中文核心关键词"),
-    ("J", "english_keyword", "英文核心关键词"),
-    ("K", "brand", "品牌"),
-    ("L", "category_node", "类目节点"),
-    ("M", "price", "售价"),
-    ("N", "length_cm", "长cm"),
-    ("O", "width_cm", "宽cm"),
-    ("P", "height_cm", "高cm"),
-    ("Q", "weight_g", "重量g"),
-    ("R", "quantity", "数量"),
-    ("S", "color", "颜色"),
-    ("T", "capacity", "容量"),
-    ("U", "size", "尺寸"),
-    ("V", "product_weight", "产品重量"),
-    ("W", "power", "功率"),
-    ("X", "other", "其他"),
-    ("Y", "manual_listing", "是否手动上传listing数据"),
-    ("Z", "manual_listing_title", "手动Listing标题"),
-    ("AA", "manual_listing_point_1", "手动Listing五点1"),
-    ("AB", "manual_listing_point_2", "手动Listing五点2"),
-    ("AC", "manual_listing_point_3", "手动Listing五点3"),
-    ("AD", "manual_listing_point_4", "手动Listing五点4"),
-    ("AE", "manual_listing_point_5", "手动Listing五点5"),
-    ("AF", "manual_listing_keywords", "手动Listing ST词"),
-    ("AG", "sample_source", "样本来源"),
-    ("AO", "sample_brand", "样本品牌"),
-    ("AP", "sample_title", "样本标题"),
-    ("AV", "manual_upload_store", "是否手动上传到店铺"),
-    ("BF", "original_asin", "原链接的ASIN(老品)"),
-    ("BG", "original_country", "原链接ASIN的国家(老品)"),
-    ("BQ", "restock_tested", "是否已进行发补货测试"),
-    ("BR", "restock_test_asin", "ASIN"),
-    ("BS", "restock_test_fnsku", "FNSKU"),
-    ("BT", "restock_test_storage_type", "仓储类型"),
-    ("BU", "ai_listing", "AI写listing"),
-    ("BV", "upload_store", "上传店铺"),
-    ("BW", "restock_test", "发补货测试"),
-    ("BX", "sp_auto_fixed", "SP-自动-激-固定"),
-    ("BY", "sp_auto_pick", "SP-自动-捡"),
-    ("BZ", "sp_manual_asin", "SP-手动-捡-asin品类"),
-    ("CA", "sp_manual_keyword", "SP-手动-捡-词-广泛+词组+精准"),
-    ("CB", "sb_video", "SB-视频"),
-    ("CC", "sd_asin", "SD-转化量-内容-asin品类"),
-    ("CD", "sd_audience", "SD-转化量-受众"),
+    ("A", "ai_listing", "AI写listing"),
+    ("B", "upload_store", "上传店铺"),
+    ("C", "restock_test", "发补货测试"),
+    ("D", "sp_auto_fixed", "SP-自动-激-固定"),
+    ("E", "sp_auto_pick", "SP-自动-捡"),
+    ("F", "sp_manual_asin", "SP-手动-捡-asin品类"),
+    ("G", "sp_manual_keyword", "SP-手动-捡-词-广泛+词组+精准"),
+    ("H", "sb_video", "SB-视频"),
+    ("I", "sd_asin", "SD-转化量-内容-asin品类"),
+    ("J", "sd_audience", "SD-转化量-受众"),
+    ("K", "sample_source", "样本来源"),
+    ("L", "msku", "MSKU"),
+    ("M", "owner_name", "归属人"),
+    ("N", "department", "部门"),
+    ("O", "group_name", "组名"),
+    ("P", "store", "店铺"),
+    ("Q", "country", "国家"),
+    ("R", "site", "站点"),
+    ("S", "product_type", "新/老品"),
+    ("T", "chinese_keyword", "中文核心关键词"),
+    ("U", "english_keyword", "英文核心关键词"),
+    ("V", "brand", "品牌"),
+    ("W", "category_node", "类目节点"),
+    ("X", "price", "售价"),
+    ("Y", "length_cm", "长cm"),
+    ("Z", "width_cm", "宽cm"),
+    ("AA", "height_cm", "高cm"),
+    ("AB", "weight_g", "重量g"),
+    ("AC", "quantity", "数量"),
+    ("AD", "color", "颜色"),
+    ("AE", "capacity", "容量"),
+    ("AF", "size", "尺寸"),
+    ("AG", "product_weight", "产品重量"),
+    ("AH", "power", "功率"),
+    ("AI", "other", "其他"),
+    ("AJ", "manual_listing_title", "手动 Listing 标题"),
+    ("AK", "manual_listing_point_1", "手动 Listing 五点1"),
+    ("AL", "manual_listing_point_2", "手动 Listing 五点2"),
+    ("AM", "manual_listing_point_3", "手动 Listing 五点3"),
+    ("AN", "manual_listing_point_4", "手动 Listing 五点4"),
+    ("AO", "manual_listing_point_5", "手动 Listing 五点5"),
+    ("AP", "manual_listing_keywords", "手动 Listing ST词（换行分隔）"),
+    ("AQ", "sample_asin_1", "美国站第1个样本ASIN"),
+    ("AR", "sample_asin_2", "美国站第2个样本ASIN"),
+    ("AS", "sample_asin_3", "美国站第3个样本ASIN"),
+    ("AT", "sample_asin_4", "沙特第1个竞品ASIN"),
+    ("AU", "sample_asin_5", "沙特第2个竞品ASIN"),
+    ("AV", "sample_asin_6", "阿联酋第1个竞品ASIN"),
+    ("AW", "sample_asin_7", "阿联酋第2个竞品ASIN"),
+    ("AX", "sample_brand", "样本品牌"),
+    ("AY", "sample_title", "样本标题"),
+    ("AZ", "sample_point_1", "样本五点1"),
+    ("BA", "sample_point_2", "样本五点2"),
+    ("BB", "sample_point_3", "样本五点3"),
+    ("BC", "sample_point_4", "样本五点4"),
+    ("BD", "sample_point_5", "样本五点5"),
+    ("BE", "original_asin", "原链接的ASIN(老品)"),
+    ("BF", "original_country", "原链接ASIN的国家(老品)"),
+    ("BG", "image_1", "图片链接1(新品)"),
+    ("BH", "image_2", "图片链接2(新品)"),
+    ("BI", "image_3", "图片链接3(新品)"),
+    ("BJ", "image_4", "图片链接4(新品)"),
+    ("BK", "image_5", "图片链接5(新品)"),
+    ("BL", "image_6", "图片链接6(新品)"),
+    ("BM", "image_7", "图片链接7(新品)"),
+    ("BN", "image_8", "图片链接8(新品)"),
+    ("BO", "image_9", "图片链接9(新品)"),
+    ("BP", "restock_test_asin", "ASIN"),
+    ("BQ", "restock_test_fnsku", "FNSKU"),
+    ("BR", "restock_test_storage_type", "仓储类型"),
 ]
 
-IMAGE_COLUMNS = ["BH", "BI", "BJ", "BK", "BL", "BM", "BN", "BO", "BP"]
-MANUAL_IMAGE_COLUMNS = ["AW", "AX", "AY", "AZ", "BA", "BB", "BC", "BD", "BE"]
-SAMPLE_ASIN_COLUMNS = ["AH", "AI", "AJ", "AK", "AL", "AM", "AN"]
+IMAGE_COLUMNS = ["BG", "BH", "BI", "BJ", "BK", "BL", "BM", "BN", "BO"]
+MANUAL_IMAGE_COLUMNS = []
+SAMPLE_ASIN_COLUMNS = ["AQ", "AR", "AS", "AT", "AU", "AV", "AW"]
 SAMPLE_ASIN_SLOTS = [
-    (1, "AH", "com"),
-    (2, "AI", "com"),
-    (3, "AJ", "com"),
-    (4, "AK", "sa"),
-    (5, "AL", "sa"),
-    (6, "AM", "ae"),
-    (7, "AN", "ae"),
+    (1, "AQ", "com"),
+    (2, "AR", "com"),
+    (3, "AS", "com"),
+    (4, "AT", "sa"),
+    (5, "AU", "sa"),
+    (6, "AV", "ae"),
+    (7, "AW", "ae"),
 ]
-SAMPLE_DATA_COLUMNS = ["AO", "AP", "AQ", "AR", "AS", "AT", "AU"]
-SAMPLE_DATA_POINT_COLUMNS = ["AQ", "AR", "AS", "AT", "AU"]
+SAMPLE_DATA_COLUMNS = ["AX", "AY", "AZ", "BA", "BB", "BC", "BD"]
+SAMPLE_DATA_POINT_COLUMNS = ["AZ", "BA", "BB", "BC", "BD"]
 REQUIRED_FIELDS = [
-    ("owner_name", "归属人"),
-    ("department", "部门"),
-    ("group_name", "组名"),
-    ("country", "国家"),
-    ("site", "站点"),
-    ("chinese_keyword", "中文核心关键词"),
-    ("english_keyword", "英文核心关键词"),
-    ("brand", "品牌"),
-    ("manual_listing", "是否手动上传listing数据"),
     ("ai_listing", "AI写listing"),
     ("upload_store", "上传店铺"),
-    ("manual_upload_store", "是否手动上传到店铺"),
-    ("restock_tested", "是否已进行发补货测试"),
     ("restock_test", "发补货测试"),
     ("sp_auto_fixed", "SP-自动-激-固定"),
     ("sp_auto_pick", "SP-自动-捡"),
@@ -372,6 +379,14 @@ REQUIRED_FIELDS = [
     ("sp_manual_keyword", "SP-手动-捡-词-广泛+词组+精准"),
     ("sd_asin", "SD-转化量-内容-asin品类"),
     ("sd_audience", "SD-转化量-受众"),
+    ("msku", "MSKU"),
+    ("owner_name", "归属人"),
+    ("department", "部门"),
+    ("group_name", "组名"),
+    ("store", "店铺"),
+    ("country", "国家"),
+    ("site", "站点"),
+    ("product_type", "新/老品"),
 ]
 
 UPLOAD_STORE_REQUIRED_FIELDS = [
@@ -383,16 +398,54 @@ UPLOAD_STORE_REQUIRED_FIELDS = [
     ("weight_g", "重量(g)"),
 ]
 
+LISTING_REQUIRED_FIELDS = [
+    ("chinese_keyword", "中文核心关键词"),
+    ("english_keyword", "英文核心关键词"),
+    ("brand", "品牌"),
+]
+MANUAL_LISTING_REQUIRED_FIELDS = [
+    ("manual_listing_title", "手动 Listing 标题"),
+    ("manual_listing_point_1", "手动 Listing 五点1"),
+    ("manual_listing_point_2", "手动 Listing 五点2"),
+    ("manual_listing_point_3", "手动 Listing 五点3"),
+    ("manual_listing_point_4", "手动 Listing 五点4"),
+    ("manual_listing_point_5", "手动 Listing 五点5"),
+    ("manual_listing_keywords", "手动 Listing ST词"),
+]
+SAMPLE_CONTENT_REQUIRED_FIELDS = [
+    ("sample_brand", "样本品牌"),
+    ("sample_title", "样本标题"),
+    ("sample_point_1", "样本五点1"),
+    ("sample_point_2", "样本五点2"),
+    ("sample_point_3", "样本五点3"),
+    ("sample_point_4", "样本五点4"),
+    ("sample_point_5", "样本五点5"),
+]
+AD_SWITCH_FIELDS = [
+    "sp_auto_fixed",
+    "sp_auto_pick",
+    "sp_manual_asin",
+    "sp_manual_keyword",
+    "sd_asin",
+    "sd_audience",
+]
+DERIVED_DATABASE_FIELDS = [
+    "manual_listing",
+    "manual_upload_store",
+    "restock_tested",
+]
+
 SWITCH_COLUMNS = [
-    ("BU", "ai_listing", "AI写listing"),
-    ("BV", "upload_store", "上传店铺"),
-    ("BW", "restock_test", "发补货测试"),
-    ("BX", "sp_auto_fixed", "SP-自动-激-固定"),
-    ("BY", "sp_auto_pick", "SP-自动-捡"),
-    ("BZ", "sp_manual_asin", "SP-手动-捡-asin品类"),
-    ("CA", "sp_manual_keyword", "SP-手动-捡-词-广泛+词组+精准"),
-    ("CC", "sd_asin", "SD-转化量-内容-asin品类"),
-    ("CD", "sd_audience", "SD-转化量-受众"),
+    ("A", "ai_listing", "AI写listing"),
+    ("B", "upload_store", "上传店铺"),
+    ("C", "restock_test", "发补货测试"),
+    ("D", "sp_auto_fixed", "SP-自动-激-固定"),
+    ("E", "sp_auto_pick", "SP-自动-捡"),
+    ("F", "sp_manual_asin", "SP-手动-捡-asin品类"),
+    ("G", "sp_manual_keyword", "SP-手动-捡-词-广泛+词组+精准"),
+    ("H", "sb_video", "SB-视频"),
+    ("I", "sd_asin", "SD-转化量-内容-asin品类"),
+    ("J", "sd_audience", "SD-转化量-受众"),
 ]
 
 SWITCH_VALUES = {"开", "关"}
@@ -440,6 +493,27 @@ COUNTRY_MARKETPLACE = {"沙特": "sa", "阿联酋": "ae", "美国": "com"}
 VIRTUAL_DATA_FIELDS = {
     "sample_brand",
     "sample_title",
+    "sample_asin_1",
+    "sample_asin_2",
+    "sample_asin_3",
+    "sample_asin_4",
+    "sample_asin_5",
+    "sample_asin_6",
+    "sample_asin_7",
+    "sample_point_1",
+    "sample_point_2",
+    "sample_point_3",
+    "sample_point_4",
+    "sample_point_5",
+    "image_1",
+    "image_2",
+    "image_3",
+    "image_4",
+    "image_5",
+    "image_6",
+    "image_7",
+    "image_8",
+    "image_9",
     "manual_listing_title",
     "manual_listing_point_1",
     "manual_listing_point_2",
@@ -452,7 +526,7 @@ VIRTUAL_DATA_FIELDS = {
 PRODUCT_FIELDS = ["date_time"] + [
     item[1] for item in DATA_COLUMNS
     if item[1] not in VIRTUAL_DATA_FIELDS
-] + [
+] + DERIVED_DATABASE_FIELDS + [
     "image_links_json", "manual_image_links_json",
     "sample_asins_json", "manual_listing_json", "sample_data_json",
     "batch_id", "excel_row", "import_status", "raw_data_json",
@@ -482,7 +556,10 @@ TEXT_LIMITS = {
     "restock_test_asin": 20, "restock_test_fnsku": 20,
     "restock_test_storage_type": 100,
     "sample_source": 50, "sample_brand": 100,
-    "sample_title": 500, "ai_listing": 20, "upload_store": 100,
+    "sample_title": 500, "sample_point_1": 1000,
+    "sample_point_2": 1000, "sample_point_3": 1000,
+    "sample_point_4": 1000, "sample_point_5": 1000,
+    "ai_listing": 20, "upload_store": 100,
     "restock_test": 20,
 }
 
@@ -3488,7 +3565,7 @@ def read_workbook_rows(file_bytes: bytes):
         for row_number, cells in enumerate(
             sheet.iter_rows(
                 min_row=DATA_START_ROW,
-                max_col=column_index_from_string("CD"),
+                max_col=column_index_from_string("BR"),
                 values_only=True,
             ),
             start=DATA_START_ROW,
@@ -3556,9 +3633,8 @@ def build_row(row_number: int, values: list, config: dict | None = None):
         sample_asin_slots.append(slot)
 
     sample_points = [
-        normalize_cell(values[column_index_from_string(letter) - 1])
-        for letter in SAMPLE_DATA_POINT_COLUMNS
-        if column_index_from_string(letter) - 1 < len(values)
+        mapped.get(f"sample_point_{index}", "")
+        for index in range(1, 6)
     ]
     sample_points = [item for item in sample_points if item]
 
@@ -3576,7 +3652,10 @@ def build_row(row_number: int, values: list, config: dict | None = None):
         if item.strip()
     ]
     manual_listing_data = None
-    if mapped.get("manual_listing") == "是":
+    if (
+        mapped.get("ai_listing") == "关"
+        and mapped.get("upload_store") == "开"
+    ):
         manual_listing_data = {
             "index": 1,
             "source_type": "manual",
@@ -3594,15 +3673,15 @@ def build_row(row_number: int, values: list, config: dict | None = None):
             values[column_index_from_string(letter) - 1]
             if column_index_from_string(letter) - 1 < len(values) else ""
         )
-    for index, letter in enumerate(SAMPLE_ASIN_COLUMNS, start=1):
-        raw_data[f"样本ASIN{index}"] = normalize_cell(
-            values[column_index_from_string(letter) - 1]
-            if column_index_from_string(letter) - 1 < len(values) else ""
+    for sample_index, _letter, _marketplace in SAMPLE_ASIN_SLOTS:
+        raw_data[f"样本ASIN{sample_index}"] = mapped.get(
+            f"sample_asin_{sample_index}",
+            "",
         )
-    for index, letter in enumerate(SAMPLE_DATA_POINT_COLUMNS, start=1):
-        raw_data[f"样本五点{index}"] = normalize_cell(
-            values[column_index_from_string(letter) - 1]
-            if column_index_from_string(letter) - 1 < len(values) else ""
+    for index in range(1, 6):
+        raw_data[f"样本五点{index}"] = mapped.get(
+            f"sample_point_{index}",
+            "",
         )
     for index, letter in enumerate(MANUAL_IMAGE_COLUMNS, start=1):
         raw_data[f"手动上传图片链接{index}"] = normalize_cell(
@@ -3632,14 +3711,13 @@ def excel_column_for_field(field: str) -> str:
         return exact_columns[label]
 
     fixed_ranges = {
-        "图片链接": "BH-BP",
-        "手动上传图片链接": "AW-BE",
-        "样本ASIN": "AH-AN",
-        "样本数据": "AO-AU",
-        "唯一键": "A/E",
-        "原链接的ASIN": "BF",
-        "原链接ASIN的国家": "BG",
-        "发补货测试ASIN": "BR",
+        "图片链接": "BG-BO",
+        "样本ASIN": "AQ-AW",
+        "样本数据": "AX-BD",
+        "唯一键": "L/P",
+        "原链接的ASIN": "BE",
+        "原链接ASIN的国家": "BF",
+        "发补货测试ASIN": "BP",
     }
     if label in fixed_ranges:
         return fixed_ranges[label]
@@ -3659,112 +3737,156 @@ def excel_column_for_field(field: str) -> str:
 
 
 def apply_field_exclusions(row: dict, raw_data: dict) -> None:
-    product_type = row.get("product_type")
-    manual_upload_store = row.get("manual_upload_store")
-    if row.get("manual_listing") != "是":
-        manual_upload_store = "否"
-        row["manual_upload_store"] = "否"
-    if product_type == "新品":
-        row["original_asin"] = ""
-        row["original_country"] = ""
-        raw_data["原链接的ASIN"] = ""
-        raw_data["原链接ASIN的国家"] = ""
-    elif product_type == "老品":
-        row["image_links"] = []
-        for index in range(1, 10):
-            raw_data[f"图片链接{index}"] = ""
+    field_labels = {
+        field: label
+        for _letter, field, label in DATA_COLUMNS
+    }
 
-    if manual_upload_store == "是":
-        row["upload_store"] = "关"
-        row["original_asin"] = ""
-        row["original_country"] = ""
-        row["image_links"] = []
-        raw_data["原链接的ASIN"] = ""
-        raw_data["原链接ASIN的国家"] = ""
-        for index in range(1, 10):
-            raw_data[f"图片链接{index}"] = ""
-    else:
-        row["manual_image_links"] = []
-        for index in range(1, 10):
-            raw_data[f"手动上传图片链接{index}"] = ""
-
-    if row.get("manual_listing") != "是":
-        for field in [
-            "manual_listing_title",
-            "manual_listing_point_1",
-            "manual_listing_point_2",
-            "manual_listing_point_3",
-            "manual_listing_point_4",
-            "manual_listing_point_5",
-            "manual_listing_keywords",
-        ]:
+    def clear_fields(fields):
+        for field in fields:
             row[field] = ""
-        row["manual_listing_data"] = None
-    else:
-        row["ai_listing"] = "关"
-        row["sample_source"] = ""
-        row["sample_asins"] = []
-        row["sample_asin_slots"] = []
-        row["sample_brand"] = ""
-        row["sample_title"] = ""
-        row["sample_points"] = []
-        raw_data["样本来源"] = ""
-        raw_data["样本品牌"] = ""
-        raw_data["样本标题"] = ""
-        for index in range(1, 8):
-            raw_data[f"样本ASIN{index}"] = ""
-        for index in range(1, 6):
-            raw_data[f"样本五点{index}"] = ""
+            label = field_labels.get(field)
+            if label:
+                raw_data[label] = ""
+            if field == "original_asin":
+                raw_data["原链接的ASIN"] = ""
+            elif field == "original_country":
+                raw_data["原链接ASIN的国家"] = ""
+            elif field.startswith("image_"):
+                index = field.removeprefix("image_")
+                raw_data[f"图片链接{index}"] = ""
+            elif field.startswith("sample_asin_"):
+                index = field.removeprefix("sample_asin_")
+                raw_data[f"样本ASIN{index}"] = ""
 
-    sample_source = row.get("sample_source")
-    if sample_source == "直接提供样本数据":
-        row["sample_asins"] = []
-        row["sample_asin_slots"] = []
-        for index in range(1, 8):
-            raw_data[f"样本ASIN{index}"] = ""
-    elif sample_source == "样本ASIN处抓取":
-        row["sample_brand"] = ""
-        row["sample_title"] = ""
-        row["sample_points"] = []
-        raw_data["样本品牌"] = ""
-        raw_data["样本标题"] = ""
-        for index in range(1, 6):
-            raw_data[f"样本五点{index}"] = ""
+    ai_listing = row.get("ai_listing")
+    upload_store = row.get("upload_store")
+    restock_test = row.get("restock_test")
+    product_type = row.get("product_type")
+    source = row.get("sample_source")
+    manual_listing_active = (
+        ai_listing == "关" and upload_store == "开"
+    )
+    ad_data_active = (
+        ai_listing == "关"
+        and upload_store == "关"
+        and restock_test == "关"
+        and any(
+            row.get(field) == "开"
+            for field in AD_SWITCH_FIELDS
+        )
+    )
 
-    if row.get("manual_listing") != "是" or manual_upload_store != "是":
-        row["restock_tested"] = "否"
-    if row.get("restock_tested") != "是":
-        row["restock_test_asin"] = ""
-        row["restock_test_fnsku"] = ""
-        row["restock_test_storage_type"] = ""
-        raw_data["发补货测试ASIN"] = ""
-        raw_data["发补货测试FNSKU"] = ""
-        raw_data["仓储类型"] = ""
-    else:
-        row["restock_test"] = "关"
+    row["manual_listing"] = "是" if manual_listing_active else "否"
+    row["manual_upload_store"] = "否"
+    row["manual_image_links"] = []
     row["sb_video"] = ""
+
+    if not manual_listing_active:
+        clear_fields(
+            [field for field, _label in MANUAL_LISTING_REQUIRED_FIELDS]
+        )
+    manual_listing_points = [
+        row.get(f"manual_listing_point_{index}", "")
+        for index in range(1, 6)
+    ]
+    manual_listing_points = [
+        item for item in manual_listing_points if item
+    ]
+    row["manual_listing_data"] = (
+        {
+            "index": 1,
+            "source_type": "manual",
+            "title": row.get("manual_listing_title", ""),
+            "bullets": manual_listing_points,
+            "keywords": [
+                item.strip()
+                for item in str(
+                    row.get("manual_listing_keywords", "")
+                ).replace("\r", "\n").splitlines()
+                if item.strip()
+            ],
+        }
+        if manual_listing_active
+        else None
+    )
+
+    if ai_listing != "开":
+        row["sample_source"] = ""
+        raw_data["样本来源"] = ""
+        row["sample_asins"] = []
+        row["sample_asin_slots"] = []
+        row["sample_points"] = []
+        clear_fields(
+            [
+                *(f"sample_asin_{index}" for index in range(1, 8)),
+                *(f"sample_point_{index}" for index in range(1, 6)),
+                "sample_brand",
+                "sample_title",
+            ]
+        )
+    elif source == "样本ASIN处抓取":
+        row["sample_brand"] = ""
+        row["sample_title"] = ""
+        row["sample_points"] = []
+        clear_fields(
+            [
+                *(f"sample_point_{index}" for index in range(1, 6)),
+                "sample_brand",
+                "sample_title",
+            ]
+        )
+    elif source == "直接提供样本数据":
+        row["sample_asins"] = []
+        row["sample_asin_slots"] = []
+        clear_fields(
+            [f"sample_asin_{index}" for index in range(1, 8)]
+        )
+
+    if ai_listing != "开" and upload_store != "开":
+        clear_fields(
+            [field for field, _label in LISTING_REQUIRED_FIELDS]
+        )
+
+    if upload_store != "开":
+        clear_fields(
+            [
+                *(
+                    field
+                    for field, _label in UPLOAD_STORE_REQUIRED_FIELDS
+                ),
+                "original_asin",
+                "original_country",
+                *(f"image_{index}" for index in range(1, 10)),
+            ]
+        )
+        row["image_links"] = []
+
+    if product_type == "新品":
+        clear_fields(["original_asin", "original_country"])
+    elif product_type == "老品":
+        clear_fields([f"image_{index}" for index in range(1, 10)])
+        row["image_links"] = []
+
+    if not ad_data_active:
+        clear_fields(
+            [
+                "restock_test_asin",
+                "restock_test_fnsku",
+                "restock_test_storage_type",
+            ]
+        )
+    row["restock_tested"] = (
+        "是" if row.get("restock_test_asin") else "否"
+    )
 
 
 def validate_row(row: dict) -> list[tuple[str, str]]:
-    for field in [
-        "department",
-        "site",
-        "manual_listing",
-        "manual_listing_title",
-        "manual_listing_point_1",
-        "manual_listing_point_2",
-        "manual_listing_point_3",
-        "manual_listing_point_4",
-        "manual_listing_point_5",
-        "manual_listing_keywords",
-        "manual_upload_store",
-        "restock_tested",
-        "restock_test_asin",
-        "restock_test_fnsku",
-        "restock_test_storage_type",
-        "sample_source",
-    ]:
+    for _letter, field, _label in DATA_COLUMNS:
         row.setdefault(field, "")
+    for field in DERIVED_DATABASE_FIELDS:
+        row.setdefault(field, "")
+    row.setdefault("image_links", [])
     row.setdefault("manual_image_links", [])
     row.setdefault("sample_asins", [])
     row.setdefault("sample_asin_slots", [])
@@ -3777,204 +3899,177 @@ def validate_row(row: dict) -> list[tuple[str, str]]:
     def add(field: str, message: str):
         errors.append((field, message))
 
-    if not row["msku"]:
-        add("MSKU", "MSKU不能为空")
-    if not row["store"]:
-        add("店铺", "店铺不能为空")
-    elif not row["store_config_found"]:
-        add("店铺", "店铺未在“配置表”中配置")
-    if row["owner_name"] and not row["owner_config_found"]:
-        add("归属人", "归属人未在“配置表”中配置")
-    if not row["product_type"]:
-        add("新/老品", "请选择新/老品")
-    elif row["product_type"] not in {"新品", "老品"}:
-        add("新/老品", "新/老品只能填写“新品”或“老品”")
-
-    manual_listing = row["manual_listing"]
-    manual_upload_store = row["manual_upload_store"]
-    restock_tested = row["restock_tested"]
-    has_listing_selector_dependents = any(
-        row.get(field)
-        for field in [
-            "manual_listing_title",
-            "manual_listing_point_1",
-            "manual_listing_point_2",
-            "manual_listing_point_3",
-            "manual_listing_point_4",
-            "manual_listing_point_5",
-            "manual_listing_keywords",
-            "sample_source",
-            "sample_brand",
-            "sample_title",
-        ]
-    ) or bool(row["sample_asin_slots"] or row["sample_points"])
-    for field, label in [
-        ("manual_listing", "是否手动上传listing数据"),
-        ("manual_upload_store", "是否手动上传到店铺"),
-        ("restock_tested", "是否已进行发补货测试"),
-    ]:
-        value = row[field]
-        if value and value not in YES_NO_VALUES:
-            add(label, f"{label}必须选择“是”或“否”")
-    if manual_listing not in YES_NO_VALUES and has_listing_selector_dependents:
-        add(
-            "是否手动上传listing数据",
-            "请先选择“是”或“否”，再填写手动Listing或样本数据",
-        )
-
-    if manual_listing == "是":
-        required_manual = [
-            ("manual_listing_title", "手动Listing标题"),
-            ("manual_listing_point_1", "手动Listing五点1"),
-            ("manual_listing_point_2", "手动Listing五点2"),
-            ("manual_listing_point_3", "手动Listing五点3"),
-            ("manual_listing_point_4", "手动Listing五点4"),
-            ("manual_listing_point_5", "手动Listing五点5"),
-            ("manual_listing_keywords", "手动Listing ST词"),
-        ]
-        for field, label in required_manual:
-            if not row.get(field):
-                add(label, f"{label}不能为空")
-        if row["ai_listing"] == "开":
-            add("AI写listing", "手动上传Listing数据时，AI写listing开关必须为“关”")
-
-    if manual_upload_store == "是":
-        if manual_listing != "是":
-            add(
-                "是否手动上传到店铺",
-                "仅当是否手动上传listing数据选择“是”时，才可手动上传到店铺",
-            )
-        missing_manual_images = [
-            index
-            for index in range(1, 10)
-            if len(row["manual_image_links"]) < index
-            or not row["manual_image_links"][index - 1]
-        ]
-        if missing_manual_images:
-            add(
-                "手动上传图片链接",
-                f"手动上传到店铺时需填写完整9张图片，缺少第{','.join(map(str, missing_manual_images))}张",
-            )
-        if row["upload_store"] == "开":
-            add("上传店铺", "手动上传到店铺时，上传店铺开关必须为“关”")
-
-    if restock_tested == "是":
-        if manual_listing != "是" or manual_upload_store != "是":
-            add(
-                "是否已进行发补货测试",
-                "仅当已手动上传Listing且已手动上传到店铺时，才可标记已进行发补货测试",
-            )
-        for field, label in [
-            ("restock_test_asin", "发补货测试ASIN"),
-            ("restock_test_fnsku", "发补货测试FNSKU"),
-            ("restock_test_storage_type", "仓储类型"),
-        ]:
-            if not row.get(field):
-                add(label, f"已进行发补货测试时，{label}不能为空")
-        if row["restock_test"] == "开":
-            add("发补货测试", "已进行发补货测试时，发补货测试开关必须为“关”")
-
-    if manual_upload_store == "否" and row["manual_image_links"]:
-        add(
-            "手动上传图片链接",
-            "未选择手动上传到店铺时，手动上传图片链接必须留空",
-        )
-
-    if manual_listing == "否":
-        if any(
-            row.get(field)
-            for field in [
-                "manual_listing_title",
-                "manual_listing_point_1",
-                "manual_listing_point_2",
-                "manual_listing_point_3",
-                "manual_listing_point_4",
-                "manual_listing_point_5",
-                "manual_listing_keywords",
-            ]
-        ):
-            add(
-                "手动Listing数据",
-                "未选择手动上传Listing数据时，相关7列必须留空",
-            )
-
-    if manual_upload_store != "是":
-        if row["product_type"] == "新品":
-            if not row["image_links"]:
-                add("图片链接", "未手动上传到店铺时，新品至少填写 1 个图片链接")
-            if row["original_asin"]:
-                add("原链接的ASIN", "新品不能填写原链接ASIN")
-            if row["original_country"]:
-                add("原链接ASIN的国家", "新品不能填写原链接ASIN的国家")
-        elif row["product_type"] == "老品":
-            if not row["original_asin"]:
-                add("原链接的ASIN", "未手动上传到店铺时，老品需填写原链接ASIN")
-            if not row["original_country"]:
-                add(
-                    "原链接ASIN的国家",
-                    "未手动上传到店铺时，老品需填写原链接ASIN国家",
-                )
-            if row["image_links"]:
-                add("图片链接", "老品不能填写图片链接")
-
-    if row["original_asin"] and not is_valid_asin(row["original_asin"]):
-        add("原链接的ASIN", "原链接ASIN应为10位且以B开头")
-    if row["restock_test_asin"] and not is_valid_asin(row["restock_test_asin"]):
-        add("发补货测试ASIN", "ASIN应为10位且以B开头")
-
-    for slot in row["sample_asin_slots"]:
-        if not is_valid_asin(slot["asin"]):
-            add(f"样本/竞品ASIN{slot['sample_index']}", "ASIN应为10位且以B开头")
-
+    ai_listing = row["ai_listing"]
+    upload_store = row["upload_store"]
+    restock_test = row["restock_test"]
+    product_type = row["product_type"]
     source = row["sample_source"]
-    has_sample_data = bool(
-        row["sample_brand"] or row["sample_title"] or row["sample_points"]
+    manual_listing_active = (
+        ai_listing == "关" and upload_store == "开"
     )
-    if manual_listing == "否":
-        if not source:
-            add("样本来源", "样本来源不能为空")
-        elif source not in ALLOWED_SAMPLE_SOURCES:
-            add("样本来源", "样本来源只能选择“样本ASIN处抓取”或“直接提供样本数据”")
-        if row["sample_asin_slots"] and has_sample_data:
-            add("样本数据", "样本ASIN与样本数据只能填写一种")
-        if source == "样本ASIN处抓取" and not row["sample_asin_slots"]:
-            add("样本ASIN", "样本来源为ASIN抓取时，请填写至少 1 个样本ASIN")
-        elif source == "直接提供样本数据" and not has_sample_data:
-            add(
-                "样本数据",
-                "样本来源为直接提供时，请填写样本数据（品牌/标题/五点）",
-            )
+    ad_data_active = (
+        ai_listing == "关"
+        and upload_store == "关"
+        and restock_test == "关"
+        and any(
+            row.get(field) == "开"
+            for field in AD_SWITCH_FIELDS
+        )
+    )
 
     for field, label in REQUIRED_FIELDS:
-        if field == "manual_listing" and has_listing_selector_dependents:
-            continue
         if not row[field]:
             add(label, f"{label}不能为空")
 
-    if row["upload_store"] == "开":
+    if row["store"] and not row["store_config_found"]:
+        add("店铺", "店铺未在「配置表」中配置")
+    if row["owner_name"] and not row["owner_config_found"]:
+        add("归属人", "归属人未在「配置表」中配置")
+    if product_type and product_type not in {"新品", "老品"}:
+        add("新/老品", "新/老品只能填写“新品”或“老品”")
+
+    if ai_listing == "开" or upload_store == "开":
+        for field, label in LISTING_REQUIRED_FIELDS:
+            if not row[field]:
+                add(label, f"{label}不能为空")
+
+    if upload_store == "开":
         for field, label in UPLOAD_STORE_REQUIRED_FIELDS:
             if not row[field]:
                 add(label, f"上传店铺开启时，{label}不能为空")
 
     for _letter, field, label in SWITCH_COLUMNS:
+        if field == "sb_video":
+            continue
         value = row[field]
         if value and value not in SWITCH_VALUES:
-            add(label, "流程开关必须选择“开”或“关”")
+            add(label, "流程开关只能选择“开”或“关”")
     if row["sb_video"]:
-        add("SB-视频", "SB-视频开关暂不允许填写")
+        add("SB-视频", "SB-视频暂不允许填写")
+
+    if ai_listing == "开":
+        if not source:
+            add("样本来源", "AI写listing开启时，样本来源不能为空")
+        elif source not in ALLOWED_SAMPLE_SOURCES:
+            add(
+                "样本来源",
+                "样本来源只能选择“样本ASIN处抓取”或“直接提供样本数据”",
+            )
+        if source == "样本ASIN处抓取":
+            if not row["sample_asin_slots"]:
+                add(
+                    "样本ASIN",
+                    "样本来源为ASIN抓取时，至少填写1个样本ASIN",
+                )
+            if any(
+                row.get(field)
+                for field in [
+                    "sample_brand",
+                    "sample_title",
+                    *(
+                        f"sample_point_{index}"
+                        for index in range(1, 6)
+                    ),
+                ]
+            ):
+                add(
+                    "样本数据",
+                    "样本来源为ASIN抓取时，样本品牌、标题和五点必须留空",
+                )
+        elif source == "直接提供样本数据":
+            if row["sample_asin_slots"]:
+                add("样本ASIN", "直接提供样本数据时，样本ASIN必须留空")
+            for field, label in SAMPLE_CONTENT_REQUIRED_FIELDS:
+                if not row.get(field):
+                    add(label, f"{label}不能为空")
+    elif source:
+        add("样本来源", "AI写listing关闭时，样本来源必须留空")
+
+    if manual_listing_active:
+        for field, label in MANUAL_LISTING_REQUIRED_FIELDS:
+            if not row.get(field):
+                add(label, f"{label}不能为空")
+    elif any(
+        row.get(field)
+        for field, _label in MANUAL_LISTING_REQUIRED_FIELDS
+    ):
+        add(
+            "手动Listing数据",
+            "只有AI写listing关闭且上传店铺开启时，才可填写手动Listing数据",
+        )
+
+    if upload_store == "开":
+        if product_type == "老品":
+            if not row["original_asin"]:
+                add("原链接的ASIN", "老品必须填写原链接ASIN")
+            if not row["original_country"]:
+                add(
+                    "原链接ASIN的国家",
+                    "老品必须填写原链接ASIN国家",
+                )
+            if row["image_links"]:
+                add("图片链接", "老品不能填写新品图片链接")
+        elif product_type == "新品":
+            if not row["image_links"] or not row["image_links"][0]:
+                add("图片链接1", "新品第1个图片链接为主图，不能为空")
+            if row["original_asin"] or row["original_country"]:
+                add("原链接", "新品不能填写原链接ASIN或国家")
+    else:
+        if row["original_asin"] or row["original_country"]:
+            add(
+                "原链接",
+                "上传店铺关闭时，原链接ASIN和国家必须留空",
+            )
+        if row["image_links"]:
+            add("图片链接", "上传店铺关闭时，新品图片链接必须留空")
+
+    if ad_data_active:
+        if not row["restock_test_asin"]:
+            add(
+                "ASIN",
+                "广告流程开启且AI、上传、发补货均关闭时，ASIN不能为空",
+            )
+    elif any(
+        row.get(field)
+        for field in [
+            "restock_test_asin",
+            "restock_test_fnsku",
+            "restock_test_storage_type",
+        ]
+    ):
+        add(
+            "ASIN",
+            "ASIN、FNSKU、仓储类型只允许在广告流程单独开启时填写",
+        )
+
+    if row["original_asin"] and not is_valid_asin(row["original_asin"]):
+        add("原链接的ASIN", "原链接ASIN应为10位且以B开头")
+    if row["restock_test_asin"] and not is_valid_asin(row["restock_test_asin"]):
+        add("ASIN", "ASIN应为10位且以B开头")
+    seen_sample_asins = set()
+    for slot in row["sample_asin_slots"]:
+        asin = slot["asin"]
+        if not is_valid_asin(asin):
+            add(
+                f"样本ASIN{slot['sample_index']}",
+                "ASIN应为10位且以B开头",
+            )
+        if asin in seen_sample_asins:
+            add("样本ASIN", "样本ASIN不能重复")
+        seen_sample_asins.add(asin)
 
     if row["group_name"] and row["group_name"] not in ALLOWED_GROUPS:
-        add("组名", "组名不在允许的选项中")
+        add("组名", "组名必须从下拉选项中选择")
     if (
         row["store"]
         and row["store_config_found"]
         and row["store"] not in ALLOWED_STORES
     ):
-        add("店铺", "店铺不在允许的选项中")
+        add("店铺", "店铺必须从下拉选项中选择")
     if row["country"] and row["country"] not in ALLOWED_COUNTRIES:
         add("国家", "国家只能填写沙特、阿联酋或土耳其")
     if row["brand"] and row["brand"] not in ALLOWED_BRANDS:
-        add("品牌", "品牌不在允许的选项中")
+        add("品牌", "品牌必须从下拉选项中选择")
 
     for field, label in NUMERIC_FIELDS.items():
         if row[field] and to_decimal(row[field]) is None:
@@ -3994,7 +4089,7 @@ def product_insert_values(row: dict, batch_id: int, now: datetime):
     database_fields = ["date_time"] + [
         item[1] for item in DATA_COLUMNS
         if item[1] not in VIRTUAL_DATA_FIELDS
-    ]
+    ] + DERIVED_DATABASE_FIELDS
     values = []
     for field in database_fields:
         if field == "date_time":
@@ -8154,7 +8249,12 @@ def build_product_edit_row(product: dict, payload: dict) -> dict:
             if field in VIRTUAL_DATA_FIELDS
             else normalize_cell(product.get(field))
         )
+    for field in DERIVED_DATABASE_FIELDS:
+        row[field] = normalize_cell(product.get(field))
     for _letter, field, _label in DATA_COLUMNS:
+        if field in payload:
+            row[field] = normalize_cell(payload.get(field))
+    for field in DERIVED_DATABASE_FIELDS:
         if field in payload:
             row[field] = normalize_cell(payload.get(field))
 
@@ -8307,7 +8407,10 @@ def build_product_edit_row(product: dict, payload: dict) -> dict:
     row["sample_asins"] = slots
     row["sample_asin_slots"] = slots
     row["manual_listing_data"] = None
-    if row.get("manual_listing") == "是":
+    if (
+        row.get("ai_listing") == "关"
+        and row.get("upload_store") == "开"
+    ):
         row["manual_listing_data"] = {
             "index": 1,
             "source_type": "manual",
@@ -8457,7 +8560,7 @@ def save_product_summary_data(
                 field
                 for _letter, field, _label in DATA_COLUMNS
                 if field not in VIRTUAL_DATA_FIELDS
-            ]
+            ] + DERIVED_DATABASE_FIELDS
             values: dict[str, object] = {}
             for field in database_fields:
                 value = row.get(field, "")

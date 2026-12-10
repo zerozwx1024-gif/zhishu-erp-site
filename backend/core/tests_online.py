@@ -1697,7 +1697,7 @@ class PromptTemplateTests(SimpleTestCase):
         with self.assertRaisesMessage(Exception, "仅支持"):
             parse_original_amazon_link("https://example.com/dp/B012345678")
 
-    def test_new_product_reports_asin_and_country_conflicts_separately(self):
+    def test_upload_disabled_clears_original_link_and_image_links(self):
         row = {
             "date_time": "2026-10-31",
             "msku": "TEST-SKU",
@@ -1742,17 +1742,19 @@ class PromptTemplateTests(SimpleTestCase):
             "sd_asin": "关",
             "sd_audience": "关",
         }
-        errors = validate_row(row)
-        messages = dict(errors)
+        raw_data = {
+            "原链接的ASIN": "B012345678",
+            "原链接ASIN的国家": "沙特",
+            "图片链接1": "https://example.com/1.jpg",
+        }
 
-        self.assertEqual(
-            messages["原链接的ASIN"],
-            "新品不能填写原链接ASIN",
-        )
-        self.assertEqual(
-            messages["原链接ASIN的国家"],
-            "新品不能填写原链接ASIN的国家",
-        )
+        apply_field_exclusions(row, raw_data)
+
+        self.assertEqual(row["original_asin"], "")
+        self.assertEqual(row["original_country"], "")
+        self.assertEqual(row["image_links"], [])
+        self.assertEqual(raw_data["原链接的ASIN"], "")
+        self.assertEqual(raw_data["图片链接1"], "")
 
     def test_exclusive_fields_are_ignored_after_selector_changes(self):
         raw_data = {
@@ -1765,6 +1767,8 @@ class PromptTemplateTests(SimpleTestCase):
             "样本五点1": "Bullet",
         }
         new_product = {
+            "ai_listing": "开",
+            "upload_store": "开",
             "product_type": "新品",
             "original_asin": "B012345678",
             "original_country": "沙特",
@@ -1787,6 +1791,8 @@ class PromptTemplateTests(SimpleTestCase):
         self.assertEqual(raw_data["样本ASIN1"], "")
 
         old_product = {
+            "ai_listing": "开",
+            "upload_store": "开",
             "product_type": "老品",
             "original_asin": "B012345678",
             "image_links": ["https://example.com/1.jpg"],
@@ -1812,10 +1818,10 @@ class PromptTemplateTests(SimpleTestCase):
 
 
 class AmazonImportManualWorkflowTests(SimpleTestCase):
-    def build_manual_row(self, **overrides):
+    def build_row(self, **overrides):
         row = {
             "date_time": "2026-11-14",
-            "msku": "MANUAL-001",
+            "msku": "FLOW-001",
             "owner_name": "刘琛",
             "department": "运营一部",
             "group_name": "1.1",
@@ -1823,15 +1829,15 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
             "country": "沙特",
             "site": "sa",
             "product_type": "新品",
-            "chinese_keyword": "风扇",
-            "english_keyword": "fan",
-            "brand": "Aputue",
-            "category_node": "1:2",
-            "price": "99",
-            "length_cm": "10",
-            "width_cm": "10",
-            "height_cm": "10",
-            "weight_g": "100",
+            "chinese_keyword": "",
+            "english_keyword": "",
+            "brand": "",
+            "category_node": "",
+            "price": "",
+            "length_cm": "",
+            "width_cm": "",
+            "height_cm": "",
+            "weight_g": "",
             "quantity": "",
             "color": "",
             "capacity": "",
@@ -1839,29 +1845,6 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
             "product_weight": "",
             "power": "",
             "other": "",
-            "manual_listing": "是",
-            "manual_listing_title": "Manual listing",
-            "manual_listing_point_1": "Point 1",
-            "manual_listing_point_2": "Point 2",
-            "manual_listing_point_3": "Point 3",
-            "manual_listing_point_4": "Point 4",
-            "manual_listing_point_5": "Point 5",
-            "manual_listing_keywords": "fan\ncooling",
-            "sample_source": "",
-            "sample_brand": "",
-            "sample_title": "",
-            "sample_points": [],
-            "sample_asins": [],
-            "sample_asin_slots": [],
-            "manual_upload_store": "是",
-            "manual_image_links": [f"https://example.com/{i}.jpg" for i in range(1, 10)],
-            "original_asin": "",
-            "original_country": "",
-            "image_links": [],
-            "restock_tested": "是",
-            "restock_test_asin": "B012345678",
-            "restock_test_fnsku": "X001234567",
-            "restock_test_storage_type": "标准仓储",
             "ai_listing": "关",
             "upload_store": "关",
             "restock_test": "关",
@@ -1872,35 +1855,167 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
             "sb_video": "",
             "sd_asin": "关",
             "sd_audience": "关",
+            "sample_source": "",
+            "sample_brand": "",
+            "sample_title": "",
+            "sample_points": [],
+            "sample_asins": [],
+            "sample_asin_slots": [],
+            "manual_listing_title": "",
+            "manual_listing_point_1": "",
+            "manual_listing_point_2": "",
+            "manual_listing_point_3": "",
+            "manual_listing_point_4": "",
+            "manual_listing_point_5": "",
+            "manual_listing_keywords": "",
+            "original_asin": "",
+            "original_country": "",
+            "image_links": [],
+            "restock_test_asin": "",
+            "restock_test_fnsku": "",
+            "restock_test_storage_type": "",
             "owner_config_found": True,
             "store_config_found": True,
         }
         row.update(overrides)
         return row
 
-    def test_manual_workflow_accepts_complete_causal_chain(self):
-        self.assertEqual(validate_row(self.build_manual_row()), [])
+    def test_ad_only_flow_accepts_asin_and_optional_restock_fields(self):
+        row = self.build_row(sp_auto_fixed="开")
+        row["restock_test_asin"] = "B012345678"
 
-    def test_edit_row_keeps_sample_and_image_groups_separate(self):
+        self.assertEqual(validate_row(row), [])
+
+        row["restock_test_fnsku"] = "X001234567"
+        row["restock_test_storage_type"] = "标准仓储"
+        self.assertEqual(validate_row(row), [])
+
+    def test_ai_asin_source_requires_at_least_one_sample_asin(self):
+        row = self.build_row(
+            ai_listing="开",
+            sample_source="样本ASIN处抓取",
+            chinese_keyword="风扇",
+            english_keyword="fan",
+            brand="Aputue",
+        )
+        messages = dict(validate_row(row))
+        self.assertIn("样本ASIN", messages)
+
+        row["sample_asin_slots"] = [
+            {
+                "sample_index": 1,
+                "asin": "B012345678",
+                "marketplace": "com",
+            }
+        ]
+        self.assertEqual(validate_row(row), [])
+
+    def test_ai_direct_sample_requires_all_manual_sample_fields(self):
+        row = self.build_row(
+            ai_listing="开",
+            sample_source="直接提供样本数据",
+            chinese_keyword="风扇",
+            english_keyword="fan",
+            brand="Aputue",
+        )
+        messages = dict(validate_row(row))
+        self.assertIn("样本品牌", messages)
+        self.assertIn("样本五点5", messages)
+
+    def test_upload_store_new_and_old_product_rules(self):
+        row = self.build_row(
+            upload_store="开",
+            chinese_keyword="风扇",
+            english_keyword="fan",
+            brand="Aputue",
+            category_node="1:2",
+            price="99",
+            length_cm="10",
+            width_cm="10",
+            height_cm="10",
+            weight_g="100",
+            manual_listing_title="Manual listing",
+            manual_listing_point_1="Point 1",
+            manual_listing_point_2="Point 2",
+            manual_listing_point_3="Point 3",
+            manual_listing_point_4="Point 4",
+            manual_listing_point_5="Point 5",
+            manual_listing_keywords="fan\ncooling",
+        )
+        messages = dict(validate_row(row))
+        self.assertIn("图片链接1", messages)
+
+        row["image_links"] = ["https://example.com/main.jpg"]
+        self.assertEqual(validate_row(row), [])
+
+        row["product_type"] = "老品"
+        row["image_links"] = []
+        row["original_asin"] = "B012345678"
+        row["original_country"] = "沙特"
+        self.assertEqual(validate_row(row), [])
+
+    def test_manual_listing_is_required_when_ai_off_and_upload_on(self):
+        row = self.build_row(
+            upload_store="开",
+            chinese_keyword="风扇",
+            english_keyword="fan",
+            brand="Aputue",
+            category_node="1:2",
+            price="99",
+            length_cm="10",
+            width_cm="10",
+            height_cm="10",
+            weight_g="100",
+        )
+        row["image_links"] = ["https://example.com/main.jpg"]
+        messages = dict(validate_row(row))
+        self.assertIn("手动 Listing 标题", messages)
+
+        row.update(
+            {
+                "manual_listing_title": "Manual listing",
+                "manual_listing_point_1": "Point 1",
+                "manual_listing_point_2": "Point 2",
+                "manual_listing_point_3": "Point 3",
+                "manual_listing_point_4": "Point 4",
+                "manual_listing_point_5": "Point 5",
+                "manual_listing_keywords": "fan\ncooling",
+            }
+        )
+        self.assertEqual(validate_row(row), [])
+
+    def test_field_exclusions_clear_disabled_source_branch_and_derive_flags(self):
+        raw_data = {
+            "样本来源": "样本ASIN处抓取",
+            "样本品牌": "Brand",
+            "样本标题": "Title",
+            "样本五点1": "Bullet",
+        }
+        row = self.build_row(
+            ai_listing="开",
+            sample_source="样本ASIN处抓取",
+            sample_brand="Brand",
+            sample_title="Title",
+            sample_points=["Bullet"],
+        )
+
+        apply_field_exclusions(row, raw_data)
+
+        self.assertEqual(row["sample_brand"], "")
+        self.assertEqual(row["sample_title"], "")
+        self.assertEqual(row["sample_points"], [])
+        self.assertEqual(row["manual_listing"], "否")
+        self.assertEqual(row["manual_upload_store"], "否")
+        self.assertEqual(row["sb_video"], "")
+
+    def test_edit_row_keeps_upload_images_for_enabled_branch(self):
         product = {
-            **self.build_manual_row(
-                manual_listing="否",
-                manual_listing_title="",
-                manual_listing_point_1="",
-                manual_listing_point_2="",
-                manual_listing_point_3="",
-                manual_listing_point_4="",
-                manual_listing_point_5="",
-                manual_listing_keywords="",
-                sample_source="样本ASIN处抓取",
-                manual_upload_store="否",
-                manual_image_links=[],
-                image_links=["https://example.com/new.jpg"],
-                restock_tested="否",
-                restock_test_asin="",
-                restock_test_fnsku="",
-                restock_test_storage_type="",
+            **self.build_row(
                 ai_listing="开",
+                sample_source="直接提供样本数据",
+                chinese_keyword="风扇",
+                english_keyword="fan",
+                brand="Aputue",
             ),
             "id": 88,
             "excel_row": 5,
@@ -1916,201 +2031,15 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
             "sample_asins": [],
             "sample_brand": "Sample Brand",
             "sample_title": "Sample Title",
-            "sample_points": ["样本五点一"],
-            "image_links": ["https://example.com/new.jpg"],
-            "manual_image_links": [],
+            "sample_points": ["1", "2", "3", "4", "5"],
         }
 
         row = build_product_edit_row(product, payload)
 
         self.assertEqual(row["sample_asins"], [])
         self.assertEqual(row["sample_brand"], "Sample Brand")
-        self.assertEqual(row["sample_points"], ["样本五点一"])
-        self.assertEqual(row["image_links"][0], "https://example.com/new.jpg")
-        self.assertEqual(row["manual_image_links"], [])
-        self.assertEqual(validate_row(row), [])
-
-    def test_field_exclusions_force_template_locked_switches(self):
-        row = self.build_manual_row(
-            ai_listing="开",
-            upload_store="开",
-            restock_test="开",
-        )
-
-        apply_field_exclusions(row, {})
-
-        self.assertEqual(row["ai_listing"], "关")
-        self.assertEqual(row["upload_store"], "关")
-        self.assertEqual(row["restock_test"], "关")
-        self.assertEqual(row["sample_source"], "")
-
-    @patch(
-        "services.amazon.amazon_import_service.sync_upload_video_switch"
-    )
-    @patch(
-        "services.amazon.amazon_import_service.sync_product_scrape_jobs",
-        return_value={"jobs_created": 2},
-    )
-    @patch("services.amazon.amazon_import_service.connect_db")
-    def test_edit_save_rebuilds_sample_and_image_jobs(
-        self,
-        connect_db,
-        sync_product_scrape_jobs,
-        sync_upload_video_switch,
-    ):
-        product = {
-            **self.build_manual_row(
-                manual_listing="否",
-                manual_listing_title="",
-                manual_listing_point_1="",
-                manual_listing_point_2="",
-                manual_listing_point_3="",
-                manual_listing_point_4="",
-                manual_listing_point_5="",
-                manual_listing_keywords="",
-                sample_source="",
-                sample_asins=[],
-                sample_asin_slots=[],
-                manual_upload_store="否",
-                manual_image_links=[],
-                image_links=[],
-                restock_tested="否",
-                restock_test_asin="",
-                restock_test_fnsku="",
-                restock_test_storage_type="",
-                ai_listing="开",
-            ),
-            "id": 89,
-            "excel_row": 5,
-            "sample_asins_json": "[]",
-            "sample_data_json": "[]",
-            "manual_listing_json": None,
-            "image_links_json": "[]",
-            "manual_image_links_json": "[]",
-            "raw_data_json": "{}",
-        }
-        cursor = MagicMock()
-        cursor.fetchone.return_value = product
-        connection = MagicMock()
-        connection.cursor.return_value.__enter__.return_value = cursor
-        connect_db.return_value = connection
-
-        result = save_product_summary_data(
-            89,
-            {
-                "sample_source": "样本ASIN处抓取",
-                "sample_asins": [
-                    {
-                        "sample_index": 1,
-                        "asin": "B012345678",
-                        "marketplace": "com",
-                    }
-                ],
-                "image_links": ["https://example.com/new.jpg"],
-                "manual_image_links": [],
-            },
-        )
-
-        update_call = next(
-            call
-            for call in cursor.execute.call_args_list
-            if "UPDATE erp_amazon_product" in call.args[0]
-            and "sample_asins_json=%s" in call.args[0]
-        )
-        self.assertIn("import_status=%s", update_call.args[0])
-        self.assertIn("raw_data_json=%s", update_call.args[0])
-        sync_product_scrape_jobs.assert_called_once()
-        sync_upload_video_switch.assert_called_once()
-        self.assertEqual(result["import_status"], "可导入")
-        self.assertEqual(result["scrape_jobs_created"], 2)
-        connection.commit.assert_called_once()
-
-    def test_manual_workflow_blocks_switch_conflicts(self):
-        messages = {
-            field: message
-            for field, message in validate_row(
-                self.build_manual_row(
-                    ai_listing="开",
-                    upload_store="开",
-                    restock_test="开",
-                )
-            )
-        }
-        self.assertIn("AI写listing", messages)
-        self.assertIn("上传店铺", messages)
-        self.assertIn("发补货测试", messages)
-
-    def test_restock_requires_manual_listing_and_store_chain(self):
-        messages = {
-            field: message
-            for field, message in validate_row(
-                self.build_manual_row(
-                    manual_listing="否",
-                    manual_upload_store="是",
-                    restock_tested="是",
-                )
-            )
-        }
-        self.assertIn("是否手动上传到店铺", messages)
-        self.assertIn("是否已进行发补货测试", messages)
-
-    def test_manual_selectors_enable_only_the_matching_sample_branch(self):
-        messages = dict(
-            validate_row(
-                self.build_manual_row(
-                    manual_listing="否",
-                    manual_upload_store="否",
-                    restock_tested="否",
-                    sample_source="直接提供样本数据",
-                    ai_listing="关",
-                    image_links=["https://example.com/1.jpg"],
-                    manual_image_links=[],
-                )
-            )
-        )
-        self.assertIn("样本数据", messages)
-
-    def test_new_product_requires_ordinary_images_without_manual_store(self):
-        messages = dict(
-            validate_row(
-                self.build_manual_row(
-                    product_type="新品",
-                    manual_upload_store="否",
-                    manual_image_links=[],
-                    image_links=[],
-                    original_asin="",
-                    original_country="",
-                )
-            )
-        )
-        self.assertIn("图片链接", messages)
-        self.assertIn("至少填写 1 个图片链接", messages["图片链接"])
-
-    def test_old_product_requires_original_link_without_manual_store(self):
-        messages = dict(
-            validate_row(
-                self.build_manual_row(
-                    product_type="老品",
-                    manual_upload_store="否",
-                    manual_image_links=[],
-                    image_links=[],
-                    original_asin="",
-                    original_country="",
-                )
-            )
-        )
-        self.assertIn("老品需填写原链接ASIN", messages["原链接的ASIN"])
-
-    def test_sample_fields_require_explicit_no_selector(self):
-        messages = dict(
-            validate_row(
-                self.build_manual_row(
-                    manual_listing="",
-                    sample_source="样本ASIN处抓取",
-                )
-            )
-        )
-        self.assertIn("请先选择“是”或“否”", messages["是否手动上传listing数据"])
+        self.assertEqual(row["sample_points"], ["1", "2", "3", "4", "5"])
+        self.assertEqual(row["image_links"], [])
 
     def test_config_mapping_fills_department_group_country_and_site(self):
         workbook = Workbook()
@@ -2119,9 +2048,9 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
         sheet.append(["姓名", "部门", "小组名", "店铺", "国家", "站点"])
         sheet.append(["刘琛", "运营一部", "1.1组", "lumix", "沙特", "sa"])
         config = read_workbook_config(workbook)
-        values = [""] * 93
-        values[1] = "刘琛"
-        values[4] = "lumix"
+        values = [""] * 70
+        values[column_index_from_string("M") - 1] = "刘琛"
+        values[column_index_from_string("P") - 1] = "lumix"
 
         row = build_row(5, values, config)
 
@@ -2130,41 +2059,28 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
         self.assertEqual(row["country"], "沙特")
         self.assertEqual(row["site"], "sa")
 
-    def test_manual_images_precede_original_and_regular_images(self):
-        values = [""] * 93
-        values[column_index_from_string("Y") - 1] = "是"
-        values[column_index_from_string("AV") - 1] = "是"
-        for index, letter in enumerate(
-            ["AW", "AX", "AY", "AZ", "BA", "BB", "BC", "BD", "BE"],
-            start=1,
-        ):
-            values[column_index_from_string(letter) - 1] = (
-                f"https://manual.example.com/{index}.jpg"
-            )
-        values[column_index_from_string("BF") - 1] = "B012345678"
-        values[column_index_from_string("BG") - 1] = "美国"
-        for index, letter in enumerate(
-            ["BH", "BI", "BJ", "BK", "BL", "BM", "BN", "BO", "BP"],
-            start=1,
-        ):
-            values[column_index_from_string(letter) - 1] = (
-                f"https://regular.example.com/{index}.jpg"
-            )
-
-        manual_row = build_row(5, values, {"owners": {}, "stores": {}})
-        self.assertEqual(len(manual_row["manual_image_links"]), 9)
-        self.assertEqual(manual_row["image_links"], [])
-        self.assertEqual(manual_row["original_asin"], "")
-
-        values[column_index_from_string("AV") - 1] = "否"
-        regular_row = build_row(5, values, {"owners": {}, "stores": {}})
-        self.assertEqual(regular_row["manual_image_links"], [])
-        self.assertEqual(len(regular_row["image_links"]), 9)
-        self.assertTrue(regular_row["image_links"][0].startswith("https://regular."))
-        self.assertEqual(regular_row["original_asin"], "B012345678")
-
-    def test_manual_listing_is_serialized_into_the_insert_payload(self):
-        row = self.build_manual_row()
+    def test_manual_listing_is_serialized_without_manual_image_columns(self):
+        row = self.build_row(
+            upload_store="开",
+            chinese_keyword="风扇",
+            english_keyword="fan",
+            brand="Aputue",
+            category_node="1:2",
+            price="99",
+            length_cm="10",
+            width_cm="10",
+            height_cm="10",
+            weight_g="100",
+            manual_listing_title="Manual listing",
+            manual_listing_point_1="Point 1",
+            manual_listing_point_2="Point 2",
+            manual_listing_point_3="Point 3",
+            manual_listing_point_4="Point 4",
+            manual_listing_point_5="Point 5",
+            manual_listing_keywords="fan\ncooling",
+        )
+        row["image_links"] = ["https://example.com/main.jpg"]
+        apply_field_exclusions(row, {})
         row["row_number"] = 5
         row["raw_data"] = {}
         fields, values = product_insert_values(
@@ -2176,36 +2092,10 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
 
         manual_listing = json.loads(payload["manual_listing_json"])
         manual_images = json.loads(payload["manual_image_links_json"])
-        self.assertEqual(payload["date_time"], "2026-11-14")
         self.assertEqual(payload["manual_listing"], "是")
         self.assertEqual(manual_listing["title"], "Manual listing")
         self.assertEqual(manual_listing["keywords"], ["fan", "cooling"])
-        self.assertEqual(len(manual_images), 9)
-
-    def test_serialized_manual_listing_keeps_selector_and_payload_separate(self):
-        serialized = serialize_product(
-            {
-                "manual_listing": "是",
-                "manual_listing_json": json.dumps(
-                    {
-                        "title": "Manual listing",
-                        "bullets": ["1", "2", "3", "4", "5"],
-                        "keywords": ["fan"],
-                    },
-                    ensure_ascii=False,
-                ),
-                "manual_image_links_json": "[]",
-                "sample_data_json": "[]",
-                "raw_data_json": "{}",
-            }
-        )
-
-        self.assertEqual(serialized["manual_listing"], "是")
-        self.assertEqual(
-            serialized["manual_listing_data"]["title"],
-            "Manual listing",
-        )
-        self.assertTrue(serialized["has_manual_listing"])
+        self.assertEqual(manual_images, [])
 
 
 class AmazonScraperParserTests(SimpleTestCase):

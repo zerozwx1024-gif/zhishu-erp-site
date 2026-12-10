@@ -1,0 +1,284 @@
+from io import BytesIO
+from pathlib import Path
+
+from django.test import SimpleTestCase
+from openpyxl import load_workbook
+
+from services.amazon import amazon_import_service as import_service
+
+
+class ImportTemplateTests(SimpleTestCase):
+    template_path = (
+        Path(__file__).resolve().parents[1]
+        / "services"
+        / "amazon"
+        / "private"
+        / "zhishu_erp_amazon_full_automation_import_template.xlsm"
+    )
+
+    def test_template_columns_match_parser_and_deleted_fields_are_absent(self):
+        workbook = load_workbook(self.template_path, keep_vba=True)
+        sheet = workbook["填写数据"]
+        headers = [
+            sheet.cell(row=4, column=index).value
+            for index in range(1, 71)
+        ]
+        parser_headers = [
+            label
+            for _letter, _field, label in import_service.DATA_COLUMNS
+        ]
+
+        for header, parser_header in zip(headers, parser_headers):
+            self.assertTrue(header.startswith(parser_header))
+        self.assertEqual(headers[0], "AI写listing *")
+        self.assertEqual(headers[10], "样本来源")
+        for deleted_header in [
+            "是否手动上传listing数据 *",
+            "是否手动上传到店铺 *",
+            "是否已进行发补货测试 *",
+            "图片链接1(手动上传)",
+            "图片链接9(手动上传)",
+        ]:
+            self.assertNotIn(deleted_header, headers)
+        self.assertEqual(
+            len(import_service.PRODUCT_FIELDS),
+            len(set(import_service.PRODUCT_FIELDS)),
+        )
+
+    def test_template_contains_dynamic_disabled_validations(self):
+        workbook = load_workbook(self.template_path, keep_vba=True)
+        sheet = workbook["填写数据"]
+        validation_formulas = {
+            validation.formula1
+            for validation in sheet.data_validations.dataValidation
+        }
+
+        self.assertIn('H5=""', validation_formulas)
+        self.assertTrue(
+            any(
+                'INDIRECT(IF($A5="开"' in formula
+                for formula in validation_formulas
+            )
+        )
+        black_rules = [
+            rule
+            for rules in sheet.conditional_formatting._cf_rules.values()
+            for rule in rules
+            if (
+                rule.dxf
+                and rule.dxf.fill
+                and rule.dxf.fill.fgColor.rgb == "00202124"
+            )
+        ]
+        self.assertGreaterEqual(len(black_rules), 10)
+
+    def test_ad_only_flow_requires_asin(self):
+        row = self.base_row(
+            sp_auto_fixed="开",
+        )
+
+        errors = import_service.validate_row(row)
+        self.assertIn(
+            "ASIN",
+            [field for field, _message in errors],
+        )
+
+        row["restock_test_asin"] = "B012345678"
+        errors = import_service.validate_row(row)
+        self.assertNotIn("ASIN", [field for field, _message in errors])
+
+    def test_ai_listing_asin_source_and_direct_source_rules(self):
+        row = self.base_row(
+            ai_listing="开",
+            sample_source="样本ASIN处抓取",
+            chinese_keyword="中文",
+            english_keyword="keyword",
+            brand="X spring",
+        )
+        row["sample_asin_slots"] = [
+            {"sample_index": 1, "asin": "B012345678", "marketplace": "com"}
+        ]
+        self.assertEqual(import_service.validate_row(row), [])
+
+        row["sample_source"] = "直接提供样本数据"
+        row["sample_asin_slots"] = []
+        errors = import_service.validate_row(row)
+        self.assertIn("样本品牌", [field for field, _message in errors])
+
+        for field in [
+            "sample_brand",
+            "sample_title",
+            "sample_point_1",
+            "sample_point_2",
+            "sample_point_3",
+            "sample_point_4",
+            "sample_point_5",
+        ]:
+            row[field] = "填写内容"
+        self.assertEqual(import_service.validate_row(row), [])
+
+    def test_manual_listing_requires_ai_off_and_upload_on(self):
+        row = self.base_row(
+            ai_listing="关",
+            upload_store="开",
+            product_type="新品",
+            chinese_keyword="中文",
+            english_keyword="keyword",
+            brand="X spring",
+            category_node="Category",
+            price="10",
+            length_cm="1",
+            width_cm="1",
+            height_cm="1",
+            weight_g="1",
+        )
+        row["image_links"] = ["https://example.com/main.jpg"]
+
+        errors = import_service.validate_row(row)
+        self.assertIn("手动 Listing 标题", [field for field, _message in errors])
+
+        for field, value in {
+            "manual_listing_title": "Title",
+            "manual_listing_point_1": "1",
+            "manual_listing_point_2": "2",
+            "manual_listing_point_3": "3",
+            "manual_listing_point_4": "4",
+            "manual_listing_point_5": "5",
+            "manual_listing_keywords": "keyword",
+        }.items():
+            row[field] = value
+        self.assertEqual(import_service.validate_row(row), [])
+
+    def test_upload_store_old_and_new_product_rules(self):
+        row = self.base_row(
+            upload_store="开",
+            product_type="老品",
+            chinese_keyword="中文",
+            english_keyword="keyword",
+            brand="X spring",
+            category_node="Category",
+            price="10",
+            length_cm="1",
+            width_cm="1",
+            height_cm="1",
+            weight_g="1",
+            manual_listing_title="Title",
+            manual_listing_point_1="1",
+            manual_listing_point_2="2",
+            manual_listing_point_3="3",
+            manual_listing_point_4="4",
+            manual_listing_point_5="5",
+            manual_listing_keywords="keyword",
+        )
+        errors = import_service.validate_row(row)
+        self.assertIn("原链接的ASIN", [field for field, _message in errors])
+
+        row["original_asin"] = "B012345678"
+        row["original_country"] = "沙特"
+        self.assertEqual(import_service.validate_row(row), [])
+
+        row["product_type"] = "新品"
+        row["original_asin"] = ""
+        row["original_country"] = ""
+        errors = import_service.validate_row(row)
+        self.assertIn("图片链接1", [field for field, _message in errors])
+
+    def test_disabled_source_fields_are_cleared(self):
+        row = self.base_row(
+            ai_listing="开",
+            sample_source="样本ASIN处抓取",
+            sample_brand="应被清除",
+            sample_title="应被清除",
+        )
+        row["sample_points"] = ["应被清除"]
+        raw_data = {}
+
+        import_service.apply_field_exclusions(row, raw_data)
+
+        self.assertEqual(row["sample_brand"], "")
+        self.assertEqual(row["sample_title"], "")
+        self.assertEqual(row["sample_points"], [])
+
+    def test_rebuilt_template_row_can_be_parsed_by_import_service(self):
+        workbook = load_workbook(self.template_path, keep_vba=True)
+        sheet = workbook["填写数据"]
+        values = {
+            "A": "关",
+            "B": "开",
+            "C": "关",
+            "D": "关",
+            "E": "关",
+            "F": "关",
+            "G": "关",
+            "I": "关",
+            "J": "关",
+            "L": "MSKU-INTEGRATION",
+            "M": "刘琛",
+            "P": "lumix",
+            "S": "新品",
+            "T": "中文",
+            "U": "keyword",
+            "V": "X spring",
+            "W": "Category",
+            "X": 10,
+            "Y": 1,
+            "Z": 1,
+            "AA": 1,
+            "AB": 100,
+            "AJ": "Title",
+            "AK": "1",
+            "AL": "2",
+            "AM": "3",
+            "AN": "4",
+            "AO": "5",
+            "AP": "keyword",
+            "BG": "https://example.com/main.jpg",
+        }
+        for column, value in values.items():
+            sheet[f"{column}5"] = value
+        buffer = BytesIO()
+        workbook.save(buffer)
+
+        rows, config = import_service.read_workbook_rows(buffer.getvalue())
+        row = import_service.build_row(rows[0][0], rows[0][1], config)
+
+        self.assertEqual(row["msku"], "MSKU-INTEGRATION")
+        self.assertEqual(row["manual_listing"], "是")
+        self.assertEqual(import_service.validate_row(row), [])
+        fields, values = import_service.product_insert_values(
+            row,
+            batch_id=1,
+            now=import_service.datetime.now(),
+        )
+        self.assertEqual(len(fields), len(values))
+
+    @staticmethod
+    def base_row(**overrides):
+        row = {
+            "msku": "MSKU-001",
+            "owner_name": "刘琛",
+            "department": "运营一部",
+            "group_name": "1.1",
+            "store": "lumix",
+            "country": "沙特",
+            "site": "sa",
+            "product_type": "新品",
+            "ai_listing": "关",
+            "upload_store": "关",
+            "restock_test": "关",
+            "sp_auto_fixed": "关",
+            "sp_auto_pick": "关",
+            "sp_manual_asin": "关",
+            "sp_manual_keyword": "关",
+            "sb_video": "",
+            "sd_asin": "关",
+            "sd_audience": "关",
+            "sample_source": "",
+            "image_links": [],
+            "sample_asin_slots": [],
+            "sample_points": [],
+            "owner_config_found": True,
+            "store_config_found": True,
+        }
+        row.update(overrides)
+        return row
