@@ -65,10 +65,22 @@ class ImportTemplateTests(SimpleTestCase):
         self.assertEqual(sheet.row_dimensions[1].height, 44)
         self.assertEqual(sheet.row_dimensions[2].height, 30)
         self.assertEqual(sheet.row_dimensions[4].height, 54)
-        self.assertGreaterEqual(sheet.column_dimensions["L"].width, 20)
-        self.assertGreaterEqual(sheet.column_dimensions["A"].width, 13.6)
-        self.assertGreaterEqual(sheet.column_dimensions["T"].width, 16.6)
-        self.assertGreaterEqual(sheet.column_dimensions["BS"].width, 22.6)
+        expected_widths = {
+            "A": 13.625,
+            "L": 9,
+            "T": 16.625,
+            "V": 13.625,
+            "AJ": 16.625,
+            "AQ": 13.625,
+            "AY": 16.625,
+            "BE": 13.625,
+            "BG": 16.625,
+            "BP": 13.625,
+            "BS": 22.625,
+            "BZ": 9,
+        }
+        for column, width in expected_widths.items():
+            self.assertEqual(sheet.column_dimensions[column].width, width)
         self.assertTrue(
             all(
                 dimension.width is None or dimension.width <= 30
@@ -103,6 +115,12 @@ class ImportTemplateTests(SimpleTestCase):
         ]
         self.assertGreaterEqual(len(black_rules), 10)
         self.assertTrue(any(rule.stopIfTrue for rule in black_rules))
+        self.assertTrue(
+            all(
+                isinstance(rule.priority, int) and rule.priority >= 1
+                for rule in black_rules
+            )
+        )
         red_font_rules = [
             rule
             for rules in sheet.conditional_formatting._cf_rules.values()
@@ -164,6 +182,33 @@ class ImportTemplateTests(SimpleTestCase):
         self.assertEqual(workbook["配置表"]["A4"].font.sz, 9)
         self.assertEqual(workbook["说明"]["B2"].font.name, "Arial")
         self.assertEqual(workbook["说明"]["B2"].font.sz, 9)
+
+        status_rules = [
+            rule
+            for rules in sheet.conditional_formatting._cf_rules.values()
+            for rule in rules
+            if rule.formula
+            and any(
+                'BY5="可导入"' in str(formula)
+                or 'BY5="需修正"' in str(formula)
+                for formula in rule.formula
+            )
+        ]
+        status_font_colors = {
+            rule.dxf.font.color.rgb
+            for rule in status_rules
+            if rule.dxf and rule.dxf.font and rule.dxf.font.color
+        }
+        self.assertIn("FF008000", status_font_colors)
+        self.assertIn("FFFF0000", status_font_colors)
+        self.assertTrue(
+            all(
+                rule.dxf is None
+                or rule.dxf.fill is None
+                or rule.dxf.fill.patternType is None
+                for rule in status_rules
+            )
+        )
 
     def test_ad_only_flow_requires_asin(self):
         row = self.base_row(

@@ -175,11 +175,10 @@ DISABLED_FILL = PatternFill(
     fgColor="FF202124",
     bgColor="FF202124",
 )
-SUCCESS_FILL = PatternFill("solid", fgColor="E2F0D9")
-WARNING_FILL = PatternFill("solid", fgColor="FFF2CC")
 WHITE_FONT = Font(name="Arial", color="FFFFFF", bold=True, size=9)
 HEADER_FONT = Font(name="Arial", color="FFFFFF", bold=True, size=9)
 ERROR_FONT = Font(name="Arial", color="FFFF0000", bold=True, size=9)
+SUCCESS_FONT = Font(name="Arial", color="FF008000", bold=True, size=9)
 RED_STAR_FONT = InlineFont(
     rFont="Arial",
     color="FFFF0000",
@@ -230,14 +229,18 @@ def add_conditional(
     font=None,
     stop_if_true=False,
 ):
+    priority = getattr(sheet, "_next_cf_priority", 1)
+    sheet._next_cf_priority = priority + 1
+    rule = FormulaRule(
+        formula=[formula],
+        fill=fill,
+        font=font,
+        stopIfTrue=stop_if_true,
+    )
+    rule.priority = priority
     sheet.conditional_formatting.add(
         cell_range,
-        FormulaRule(
-            formula=[formula],
-            fill=fill,
-            font=font,
-            stopIfTrue=stop_if_true,
-        ),
+        rule,
     )
 
 
@@ -296,24 +299,8 @@ def range_ref(start, end, label):
     return f"{start}:{end}列 {label}"
 
 
-def display_width(value):
-    return sum(
-        2 if ord(character) > 127 else 1
-        for character in str(value or "")
-    )
-
-
-def template_column_width(column, field, label):
-    candidates = [display_width(label.removesuffix(" *"))]
-    if field == "msku":
-        candidates.append(display_width("CSCSCSCSCSCSCSCS-1"))
-    return min(
-        30,
-        max(
-            REFERENCE_WIDTHS.get(column, 9),
-            max(candidates) + 2,
-        ),
-    )
+def template_column_width(column):
+    return REFERENCE_WIDTHS.get(column, 9)
 
 
 def apply_arial_9(workbook):
@@ -567,7 +554,7 @@ def rebuild_data_sheet(workbook):
         sheet[start].border = BORDER
     sheet.row_dimensions[3].height = 25
 
-    for column, field, label, _width in COLUMNS:
+    for column, _field, label, _width in COLUMNS:
         cell = sheet[f"{column}4"]
         cell.value = header_value(label)
         cell.fill = HEADER_FILL
@@ -575,7 +562,7 @@ def rebuild_data_sheet(workbook):
         cell.alignment = CENTER
         cell.border = BORDER
         sheet.column_dimensions[column].width = (
-            template_column_width(column, field, label)
+            template_column_width(column)
         )
     sheet.row_dimensions[4].height = 54
 
@@ -904,13 +891,17 @@ def rebuild_data_sheet(workbook):
         sheet,
         f"BY{FIRST_ROW}:BY{MAX_ROW}",
         f'BY{FIRST_ROW}="可导入"',
-        SUCCESS_FILL,
+        None,
+        font=SUCCESS_FONT,
+        stop_if_true=True,
     )
     add_conditional(
         sheet,
         f"BY{FIRST_ROW}:BY{MAX_ROW}",
         f'BY{FIRST_ROW}="需修正"',
-        WARNING_FILL,
+        None,
+        font=ERROR_FONT,
+        stop_if_true=True,
     )
     for column in ["BT", "BU", "BV", "BW", "BX"]:
         add_conditional(
