@@ -118,8 +118,16 @@ GROUP_FILL = PatternFill("solid", fgColor="D9EAF7")
 NOTE_FILL = PatternFill("solid", fgColor="EAF2F8")
 AUTO_FILL = PatternFill("solid", fgColor="E7E6E6")
 HELPER_FILL = PatternFill("solid", fgColor="F2F2F2")
-DISABLED_FILL = PatternFill("solid", fgColor="202124")
-ERROR_FILL = PatternFill("solid", fgColor="FDE2E2")
+DISABLED_FILL = PatternFill(
+    fill_type="solid",
+    fgColor="FF202124",
+    bgColor="FF202124",
+)
+ERROR_FILL = PatternFill(
+    fill_type="solid",
+    fgColor="FFFDE2E2",
+    bgColor="FFFDE2E2",
+)
 SUCCESS_FILL = PatternFill("solid", fgColor="E2F0D9")
 WARNING_FILL = PatternFill("solid", fgColor="FFF2CC")
 WHITE_FONT = Font(color="FFFFFF", bold=True)
@@ -365,7 +373,6 @@ def build_formulas(row):
 def rebuild_data_sheet(workbook):
     sheet = workbook.create_sheet("填写数据", 0)
     sheet.sheet_view.showGridLines = False
-    sheet.freeze_panes = "L5"
     sheet.auto_filter.ref = f"A4:{LAST_COL}{MAX_ROW}"
     sheet.merge_cells(f"A1:{LAST_COL}1")
     sheet.merge_cells(f"A2:{LAST_COL}2")

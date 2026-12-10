@@ -53,6 +53,7 @@ class ImportTemplateTests(SimpleTestCase):
             for validation in sheet.data_validations.dataValidation
         }
 
+        self.assertIsNone(sheet.freeze_panes)
         self.assertIn('H5=""', validation_formulas)
         self.assertTrue(
             any(
@@ -67,7 +68,8 @@ class ImportTemplateTests(SimpleTestCase):
             if (
                 rule.dxf
                 and rule.dxf.fill
-                and rule.dxf.fill.fgColor.rgb == "00202124"
+                and rule.dxf.fill.fgColor.rgb == "FF202124"
+                and rule.dxf.fill.bgColor.rgb == "FF202124"
             )
         ]
         self.assertGreaterEqual(len(black_rules), 10)
