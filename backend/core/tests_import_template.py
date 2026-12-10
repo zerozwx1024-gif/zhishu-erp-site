@@ -65,14 +65,21 @@ class ImportTemplateTests(SimpleTestCase):
         self.assertEqual(sheet.row_dimensions[1].height, 44)
         self.assertEqual(sheet.row_dimensions[2].height, 30)
         self.assertEqual(sheet.row_dimensions[4].height, 54)
-        self.assertEqual(sheet.column_dimensions["L"].width, 26)
-        self.assertEqual(sheet.column_dimensions["T"].width, 24)
-        self.assertEqual(sheet.column_dimensions["BZ"].width, 64)
+        self.assertGreaterEqual(sheet.column_dimensions["L"].width, 20)
+        self.assertTrue(
+            all(
+                dimension.width is None or dimension.width <= 30
+                for dimension in sheet.column_dimensions.values()
+            )
+        )
         group_fills = {
             sheet[cell].fill.fgColor.rgb
             for cell in ["A3", "K3", "L3", "W3", "AC3", "AJ3", "AQ3"]
         }
         self.assertGreaterEqual(len(group_fills), 7)
+        for color in group_fills:
+            components = [int(color[index : index + 2], 16) for index in (2, 4, 6)]
+            self.assertLessEqual(max(components), 110)
         self.assertIn('H5=""', validation_formulas)
         self.assertTrue(
             any(
@@ -124,7 +131,29 @@ class ImportTemplateTests(SimpleTestCase):
         self.assertEqual(len(red_stars), 1)
         self.assertIn("COUNTA($AC5:$AI5)>0", sheet["BY5"].value)
         self.assertNotIn("$K5:$K5", sheet["BY5"].value)
-        self.assertIn("T列(第20列)", sheet["BT5"].value)
+        self.assertIn("T列 中文核心关键词", sheet["BT5"].value)
+        self.assertNotIn("第20列", sheet["BT5"].value)
+        self.assertNotIn(
+            "(第",
+            "".join(str(sheet[f"{column}5"].value) for column in [
+                "BT", "BU", "BV", "BW", "BX", "BZ"
+            ]),
+        )
+        for column in ["BT", "BU", "BV", "BW", "BX", "BZ"]:
+            self.assertEqual(sheet[f"{column}5"].font.name, "Arial")
+            self.assertEqual(sheet[f"{column}5"].font.sz, 9)
+            self.assertEqual(sheet[f"{column}5"].font.color.rgb, "FFFF0000")
+        for column in ["N", "O", "Q", "R", "BS", "BT", "BU", "BV", "BW", "BX", "BY", "BZ"]:
+            self.assertEqual(
+                sheet[f"{column}5"].fill.fgColor.rgb,
+                "FFF3F4F6",
+            )
+            self.assertTrue(sheet[f"{column}5"].protection.locked)
+        self.assertTrue(sheet.protection.sheet)
+        self.assertEqual(workbook["配置表"]["A4"].font.name, "Arial")
+        self.assertEqual(workbook["配置表"]["A4"].font.sz, 9)
+        self.assertEqual(workbook["说明"]["B2"].font.name, "Arial")
+        self.assertEqual(workbook["说明"]["B2"].font.sz, 9)
 
     def test_ad_only_flow_requires_asin(self):
         row = self.base_row(

@@ -1,10 +1,19 @@
+from copy import copy
 from pathlib import Path
 
 from openpyxl import load_workbook
 from openpyxl.cell.rich_text import CellRichText, TextBlock
 from openpyxl.cell.text import InlineFont
 from openpyxl.formatting.rule import FormulaRule
-from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.styles import (
+    Alignment,
+    Border,
+    Font,
+    NamedStyle,
+    PatternFill,
+    Protection,
+    Side,
+)
 from openpyxl.utils import column_index_from_string
 from openpyxl.worksheet.datavalidation import DataValidation
 
@@ -115,66 +124,19 @@ GROUPS = [
     ("BS3:BZ3", "自动校验（请勿修改）"),
 ]
 GROUP_COLORS = [
-    "1F5F8B",
-    "C55A11",
-    "2F75B5",
-    "548235",
-    "7F7F7F",
-    "7030A0",
-    "BF8F00",
-    "2F5597",
-    "C00000",
-    "0088A8",
-    "833C0C",
-    "404040",
+    "1F4E5F",
+    "5B4B3A",
+    "344E67",
+    "3F5F4A",
+    "4B4F54",
+    "4E3F64",
+    "6B5A2E",
+    "334A70",
+    "663B3B",
+    "2E5660",
+    "5B4030",
+    "3F3F3F",
 ]
-LEGACY_COLUMN_WIDTHS = {
-    "A": 13,
-    "D": 18,
-    "G": 32,
-    "H": 13,
-    "I": 18,
-    "K": 22,
-    "L": 26,
-    "M": 13,
-    "N": 15,
-    "O": 9,
-    "P": 17,
-    "Q": 12,
-    "R": 10,
-    "S": 11,
-    "T": 24,
-    "U": 26,
-    "V": 15,
-    "W": 30,
-    "X": 11,
-    "Y": 10,
-    "AB": 11,
-    "AC": 12,
-    "AD": 11,
-    "AF": 12,
-    "AG": 13,
-    "AH": 11,
-    "AI": 17,
-    "AJ": 28,
-    "AK": 32,
-    "AQ": 18,
-    "AY": 28,
-    "AZ": 31,
-    "BE": 18,
-    "BF": 20,
-    "BG": 29,
-    "BP": 18,
-    "BS": 31,
-    "BT": 24,
-    "BU": 19,
-    "BV": 40,
-    "BW": 36,
-    "BX": 52,
-    "BY": 13,
-    "BZ": 64,
-}
-
 HEADER_FILL = PatternFill(
     fill_type="solid",
     fgColor="FF173B57",
@@ -190,8 +152,12 @@ NOTE_FILL = PatternFill(
     fgColor="FFDDEBF7",
     bgColor="FFDDEBF7",
 )
-AUTO_FILL = PatternFill("solid", fgColor="E7E6E6")
-HELPER_FILL = PatternFill("solid", fgColor="F2F2F2")
+AUTO_FILL = PatternFill(
+    fill_type="solid",
+    fgColor="FFF3F4F6",
+    bgColor="FFF3F4F6",
+)
+HELPER_FILL = copy(AUTO_FILL)
 DISABLED_FILL = PatternFill(
     fill_type="solid",
     fgColor="FF202124",
@@ -199,14 +165,14 @@ DISABLED_FILL = PatternFill(
 )
 SUCCESS_FILL = PatternFill("solid", fgColor="E2F0D9")
 WARNING_FILL = PatternFill("solid", fgColor="FFF2CC")
-WHITE_FONT = Font(color="FFFFFF", bold=True)
-HEADER_FONT = Font(color="FFFFFF", bold=True, size=10)
-ERROR_FONT = Font(color="FFFF0000", bold=True)
+WHITE_FONT = Font(name="Arial", color="FFFFFF", bold=True, size=9)
+HEADER_FONT = Font(name="Arial", color="FFFFFF", bold=True, size=9)
+ERROR_FONT = Font(name="Arial", color="FFFF0000", bold=True, size=9)
 RED_STAR_FONT = InlineFont(
     rFont="Arial",
     color="FFFF0000",
     b=True,
-    sz=10,
+    sz=9,
 )
 THIN_SIDE = Side(style="thin", color="D0D7E2")
 BORDER = Border(
@@ -302,18 +268,69 @@ def apply_disabled_range(
 
 
 def field_ref(column, label):
-    return (
-        f"{column}列(第{column_index_from_string(column)}列) "
-        f"{label}"
-    )
+    return f"{column}列 {label}"
 
 
 def range_ref(start, end, label):
-    return (
-        f"{start}:{end}列"
-        f"(第{column_index_from_string(start)}-"
-        f"{column_index_from_string(end)}列) {label}"
+    return f"{start}:{end}列 {label}"
+
+
+def display_width(value):
+    return sum(
+        2 if ord(character) > 127 else 1
+        for character in str(value or "")
     )
+
+
+def template_column_width(column, field, label):
+    candidates = [display_width(label.removesuffix(" *"))]
+    if field == "msku":
+        candidates.append(display_width("CSCSCSCSCSCSCSCS-1"))
+    return min(30, max(9, max(candidates) + 2))
+
+
+def apply_arial_9(workbook):
+    if "Normal" in workbook._named_styles.names:
+        normal_style = workbook._named_styles["Normal"]
+        normal_font = copy(normal_style.font)
+        normal_font.name = "Arial"
+        normal_font.sz = 9
+        normal_style.font = normal_font
+    else:
+        workbook.add_named_style(
+            NamedStyle(
+                name="Normal",
+                font=Font(name="Arial", size=9),
+            )
+        )
+
+    for sheet in workbook.worksheets:
+        for cell in sheet._cells.values():
+            if isinstance(cell.value, CellRichText):
+                for block in cell.value:
+                    if isinstance(block, TextBlock):
+                        font = block.font
+                        block.font = InlineFont(
+                            rFont="Arial",
+                            charset=font.charset,
+                            family=font.family,
+                            b=font.b,
+                            i=font.i,
+                            strike=font.strike,
+                            outline=font.outline,
+                            shadow=font.shadow,
+                            condense=font.condense,
+                            extend=font.extend,
+                            color=font.color,
+                            sz=9,
+                            u=font.u,
+                            vertAlign=font.vertAlign,
+                            scheme=font.scheme,
+                        )
+            font = copy(cell.font)
+            font.name = "Arial"
+            font.sz = 9
+            cell.font = font
 
 
 def header_value(label):
@@ -525,7 +542,7 @@ def rebuild_data_sheet(workbook):
         sheet[start].border = BORDER
     sheet.row_dimensions[3].height = 25
 
-    for column, _field, label, width in COLUMNS:
+    for column, field, label, _width in COLUMNS:
         cell = sheet[f"{column}4"]
         cell.value = header_value(label)
         cell.fill = HEADER_FILL
@@ -533,7 +550,7 @@ def rebuild_data_sheet(workbook):
         cell.alignment = CENTER
         cell.border = BORDER
         sheet.column_dimensions[column].width = (
-            LEGACY_COLUMN_WIDTHS.get(column, 8.43)
+            template_column_width(column, field, label)
         )
     sheet.row_dimensions[4].height = 54
 
@@ -566,14 +583,22 @@ def rebuild_data_sheet(workbook):
         for cell in row:
             cell.border = BORDER
             cell.alignment = LEFT
+            cell.protection = Protection(locked=False)
         sheet.row_dimensions[row[0].row].height = 24
 
     for column in ["N", "O", "Q", "R"]:
         for cell in sheet[column][FIRST_ROW - 1 : MAX_ROW]:
             cell.fill = AUTO_FILL
+            cell.protection = Protection(locked=True)
     for column in ["BS", "BT", "BU", "BV", "BW", "BX", "BY", "BZ"]:
         for cell in sheet[column][FIRST_ROW - 1 : MAX_ROW]:
             cell.fill = HELPER_FILL
+            cell.protection = Protection(locked=True)
+    for column in ["BT", "BU", "BV", "BW", "BX", "BZ"]:
+        for cell in sheet[column][FIRST_ROW - 1 : MAX_ROW]:
+            cell.font = copy(ERROR_FONT)
+
+    sheet.protection.sheet = True
 
     for column in ["A", "B", "C", "D", "E", "F", "G", "I", "J"]:
         add_validation(
@@ -982,6 +1007,7 @@ def main():
     check_sheet.sheet_properties.pageSetUpPr.fitToPage = True
     guide_sheet.sheet_properties.pageSetUpPr.fitToPage = True
 
+    apply_arial_9(workbook)
     workbook.save(TEMPLATE_PATH)
     print(f"Template rebuilt: {TEMPLATE_PATH}")
 
