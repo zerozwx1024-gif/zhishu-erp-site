@@ -1,10 +1,12 @@
 from pathlib import Path
 
 from openpyxl import load_workbook
+from openpyxl.cell.rich_text import CellRichText, TextBlock
+from openpyxl.cell.text import InlineFont
 from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import column_index_from_string
 from openpyxl.worksheet.datavalidation import DataValidation
-from openpyxl.worksheet.dimensions import ColumnDimension
 
 
 TEMPLATE_PATH = (
@@ -112,10 +114,82 @@ GROUPS = [
     ("BP3:BR3", "广告/发补货资料"),
     ("BS3:BZ3", "自动校验（请勿修改）"),
 ]
+GROUP_COLORS = [
+    "1F5F8B",
+    "C55A11",
+    "2F75B5",
+    "548235",
+    "7F7F7F",
+    "7030A0",
+    "BF8F00",
+    "2F5597",
+    "C00000",
+    "0088A8",
+    "833C0C",
+    "404040",
+]
+LEGACY_COLUMN_WIDTHS = {
+    "A": 13,
+    "D": 18,
+    "G": 32,
+    "H": 13,
+    "I": 18,
+    "K": 22,
+    "L": 26,
+    "M": 13,
+    "N": 15,
+    "O": 9,
+    "P": 17,
+    "Q": 12,
+    "R": 10,
+    "S": 11,
+    "T": 24,
+    "U": 26,
+    "V": 15,
+    "W": 30,
+    "X": 11,
+    "Y": 10,
+    "AB": 11,
+    "AC": 12,
+    "AD": 11,
+    "AF": 12,
+    "AG": 13,
+    "AH": 11,
+    "AI": 17,
+    "AJ": 28,
+    "AK": 32,
+    "AQ": 18,
+    "AY": 28,
+    "AZ": 31,
+    "BE": 18,
+    "BF": 20,
+    "BG": 29,
+    "BP": 18,
+    "BS": 31,
+    "BT": 24,
+    "BU": 19,
+    "BV": 40,
+    "BW": 36,
+    "BX": 52,
+    "BY": 13,
+    "BZ": 64,
+}
 
-HEADER_FILL = PatternFill("solid", fgColor="1F4E78")
-GROUP_FILL = PatternFill("solid", fgColor="D9EAF7")
-NOTE_FILL = PatternFill("solid", fgColor="EAF2F8")
+HEADER_FILL = PatternFill(
+    fill_type="solid",
+    fgColor="FF173B57",
+    bgColor="FF173B57",
+)
+GROUP_FILL = PatternFill(
+    fill_type="solid",
+    fgColor="FF1F5F8B",
+    bgColor="FF1F5F8B",
+)
+NOTE_FILL = PatternFill(
+    fill_type="solid",
+    fgColor="FFDDEBF7",
+    bgColor="FFDDEBF7",
+)
 AUTO_FILL = PatternFill("solid", fgColor="E7E6E6")
 HELPER_FILL = PatternFill("solid", fgColor="F2F2F2")
 DISABLED_FILL = PatternFill(
@@ -123,15 +197,17 @@ DISABLED_FILL = PatternFill(
     fgColor="FF202124",
     bgColor="FF202124",
 )
-ERROR_FILL = PatternFill(
-    fill_type="solid",
-    fgColor="FFFDE2E2",
-    bgColor="FFFDE2E2",
-)
 SUCCESS_FILL = PatternFill("solid", fgColor="E2F0D9")
 WARNING_FILL = PatternFill("solid", fgColor="FFF2CC")
 WHITE_FONT = Font(color="FFFFFF", bold=True)
 HEADER_FONT = Font(color="FFFFFF", bold=True, size=10)
+ERROR_FONT = Font(color="FFFF0000", bold=True)
+RED_STAR_FONT = InlineFont(
+    rFont="Arial",
+    color="FFFF0000",
+    b=True,
+    sz=10,
+)
 THIN_SIDE = Side(style="thin", color="D0D7E2")
 BORDER = Border(
     left=THIN_SIDE,
@@ -212,20 +288,62 @@ def apply_disabled_range(
         sheet,
         cell_range,
         f"AND(NOT({enabled_formula}),LEN(TRIM({first_cell}5))>0)",
-        ERROR_FILL,
+        None,
+        font=ERROR_FONT,
     )
     if required:
         add_conditional(
             sheet,
             cell_range,
             f"AND({enabled_formula},LEN(TRIM({first_cell}5))=0)",
-            ERROR_FILL,
+            None,
+            font=ERROR_FONT,
         )
 
 
+def field_ref(column, label):
+    return (
+        f"{column}列(第{column_index_from_string(column)}列) "
+        f"{label}"
+    )
+
+
+def range_ref(start, end, label):
+    return (
+        f"{start}:{end}列"
+        f"(第{column_index_from_string(start)}-"
+        f"{column_index_from_string(end)}列) {label}"
+    )
+
+
+def header_value(label):
+    if not label.endswith(" *"):
+        return label
+    return CellRichText(
+        [
+            TextBlock(
+                InlineFont(
+                    rFont="Arial",
+                    color="FFFFFFFF",
+                    b=True,
+                    sz=10,
+                ),
+                label[:-2],
+            ),
+            TextBlock(RED_STAR_FONT, " *"),
+        ]
+    )
+
+
 def build_formulas(row):
+    row_active = (
+        f'OR(COUNTA($A{row}:$G{row})>0,'
+        f'COUNTA($I{row}:$J{row})>0,'
+        f'COUNTA($L{row}:$S{row})>0,'
+        f'COUNTA($AC{row}:$AI{row})>0)'
+    )
     switch_required = "&".join(
-        f'IF(${column}{row}="","{label}不能为空 ","")'
+        f'IF(${column}{row}="","{field_ref(column, label)}不能为空 ","")'
         for column, label in [
             ("A", "AI写listing"),
             ("B", "上传店铺"),
@@ -239,7 +357,7 @@ def build_formulas(row):
         ]
     )
     fixed_required = "&".join(
-        f'IF(${column}{row}="","{label}不能为空 ","")'
+        f'IF(${column}{row}="","{field_ref(column, label)}不能为空 ","")'
         for column, label in [
             ("L", "MSKU"),
             ("M", "归属人"),
@@ -252,7 +370,7 @@ def build_formulas(row):
         ]
     )
     listing_required = "&".join(
-        f'IF(${column}{row}="","{label}不能为空 ","")'
+        f'IF(${column}{row}="","{field_ref(column, label)}不能为空 ","")'
         for column, label in [
             ("T", "中文核心关键词"),
             ("U", "英文核心关键词"),
@@ -260,7 +378,7 @@ def build_formulas(row):
         ]
     )
     upload_required = "&".join(
-        f'IF(${column}{row}="","{label}不能为空 ","")'
+        f'IF(${column}{row}="","{field_ref(column, label)}不能为空 ","")'
         for column, label in [
             ("W", "类目节点"),
             ("X", "售价"),
@@ -271,7 +389,7 @@ def build_formulas(row):
         ]
     )
     manual_required = "&".join(
-        f'IF(${column}{row}="","{label}不能为空 ","")'
+        f'IF(${column}{row}="","{field_ref(column, label)}不能为空 ","")'
         for column, label in [
             ("AJ", "手动Listing标题"),
             ("AK", "手动Listing五点1"),
@@ -283,7 +401,7 @@ def build_formulas(row):
         ]
     )
     sample_content_required = "&".join(
-        f'IF(${column}{row}="","{label}不能为空 ","")'
+        f'IF(${column}{row}="","{field_ref(column, label)}不能为空 ","")'
         for column, label in [
             ("AX", "样本品牌"),
             ("AY", "样本标题"),
@@ -303,69 +421,69 @@ def build_formulas(row):
     return {
         "BS": f'=IF(OR($L{row}="",$P{row}=""),"",$L{row}&"|"&$P{row})',
         "BT": (
-            f'=IF(COUNTA($A{row}:$BR{row})=0,"",TRIM('
+            f'=IF({row_active},TRIM('
             f'{switch_required}&{fixed_required}&'
             f'IF(OR($A{row}="开",$B{row}="开"),{listing_required},"")'
-            f"))"
+            f'),"")'
         ),
         "BU": (
             f'=IF($BS{row}="","",'
             f'IF(COUNTIF($BS$5:$BS${MAX_ROW},$BS{row})>1,'
-            f'"MSKU+店铺重复",""))'
+            f'"{field_ref("L", "MSKU")} + {field_ref("P", "店铺")}重复",""))'
         ),
         "BV": (
-            f'=IF($L{row}="","",TRIM('
+            f'=IF({row_active},TRIM('
             f'IF($A{row}="开",TRIM('
-            f'IF($K{row}="","样本来源不能为空 ","")&'
+            f'IF($K{row}="","{field_ref("K", "样本来源")}不能为空 ","")&'
             f'IF(AND($K{row}="样本ASIN处抓取",COUNTA($AQ{row}:$AW{row})=0),'
-            f'"样本来源为ASIN抓取时至少填写1个样本ASIN ","")&'
+            f'"{range_ref("AQ", "AW", "样本ASIN")}至少填写1个 ","")&'
             f'IF(AND($K{row}="直接提供样本数据",COUNTA($AX{row}:$BD{row})<>7),'
             f'{sample_content_required},"")'
             f'),"")&'
             f'IF(AND($A{row}="关",$B{row}="开"),{manual_required},"")&'
             f'IF($B{row}="开",TRIM({upload_required}&'
-            f'IF(AND($S{row}="老品",$BE{row}=""),"原链接ASIN不能为空 ","")&'
-            f'IF(AND($S{row}="老品",$BF{row}=""),"原链接国家不能为空 ","")&'
-            f'IF(AND($S{row}="新品",$BG{row}=""),"新品第1个图片链接不能为空 ","")'
+            f'IF(AND($S{row}="老品",$BE{row}=""),"{field_ref("BE", "原链接ASIN")}不能为空 ","")&'
+            f'IF(AND($S{row}="老品",$BF{row}=""),"{field_ref("BF", "原链接国家")}不能为空 ","")&'
+            f'IF(AND($S{row}="新品",$BG{row}=""),"{field_ref("BG", "新品第1个图片链接")}不能为空 ","")'
             f'),"")&'
-            f'IF({ad_active},IF($BP{row}="","ASIN不能为空 ",""),"")'
-            f"))"
+            f'IF({ad_active},IF($BP{row}="","{field_ref("BP", "ASIN")}不能为空 ",""),"")'
+            f'),"")'
         ),
         "BW": (
-            f'=IF($L{row}="","",TRIM('
+            f'=IF({row_active},TRIM('
             f'IF(AND($BE{row}<>"",NOT(AND(LEN($BE{row})=10,LEFT($BE{row},1)="B"))),'
-            f'"原链接ASIN应为10位且以B开头 ","")&'
+            f'"{field_ref("BE", "原链接ASIN")}应为10位且以B开头 ","")&'
             f'IF(AND($BP{row}<>"",NOT(AND(LEN($BP{row})=10,LEFT($BP{row},1)="B"))),'
-            f'"ASIN应为10位且以B开头 ","")&'
+            f'"{field_ref("BP", "ASIN")}应为10位且以B开头 ","")&'
             f'IF(OR('
             + ",".join(
                 f'AND(${column}{row}<>"",NOT(AND(LEN(${column}{row})=10,LEFT(${column}{row},1)="B")))'
                 for column in ["AQ", "AR", "AS", "AT", "AU", "AV", "AW"]
             )
-            + f'),"样本ASIN格式不正确","")'
-            f"))"
+            + f'),"{range_ref("AQ", "AW", "样本ASIN")}格式不正确","")'
+            f'),"")'
         ),
         "BX": (
-            f'=IF($L{row}="","",TRIM('
-            f'IF($H{row}<>"","SB-视频必须留空 ","")&'
+            f'=IF({row_active},TRIM('
+            f'IF($H{row}<>"","{field_ref("H", "SB-视频")}必须留空 ","")&'
             f'IF(AND($A{row}="开",$K{row}="样本ASIN处抓取",COUNTA($AX{row}:$BD{row})>0),'
-            f'"样本ASIN抓取模式下样本内容必须留空 ","")&'
+            f'"{range_ref("AX", "BD", "样本内容")}必须留空 ","")&'
             f'IF(AND($A{row}="开",$K{row}="直接提供样本数据",COUNTA($AQ{row}:$AW{row})>0),'
-            f'"直接提供模式下样本ASIN必须留空 ","")&'
+            f'"{range_ref("AQ", "AW", "样本ASIN")}必须留空 ","")&'
             f'IF(AND($B{row}="开",$S{row}="老品",COUNTA($BG{row}:$BO{row})>0),'
-            f'"老品不能填写新品图片 ","")&'
+            f'"{range_ref("BG", "BO", "新品图片")}必须留空 ","")&'
             f'IF(AND($B{row}="开",$S{row}="新品",COUNTA($BE{row}:$BF{row})>0),'
-            f'"新品不能填写原链接 ","")'
-            f"))"
+            f'"{range_ref("BE", "BF", "原链接")}必须留空 ","")'
+            f'),"")'
         ),
         "BY": (
-            f'=IF($BS{row}="","",IF(AND($BT{row}="",$BU{row}="",'
+            f'=IF({row_active},IF(AND($BT{row}="",$BU{row}="",'
             f'$BV{row}="",$BW{row}="",$BX{row}=""),"可导入","需修正"))'
         ),
         "BZ": (
-            f'=IF($BY{row}="","",IF($BY{row}="可导入","",'
+            f'=IF({row_active},IF($BY{row}="可导入","",'
             f'TRIM($BT{row}&" "&$BU{row}&" "&$BV{row}&" "&'
-            f'$BW{row}&" "&$BX{row})))'
+            f'$BW{row}&" "&$BX{row})),"")'
         ),
     }
 
@@ -378,44 +496,46 @@ def rebuild_data_sheet(workbook):
     sheet.merge_cells(f"A2:{LAST_COL}2")
     sheet["A1"] = "指数 ERP｜亚马逊全自动化商品批量导入模板"
     sheet["A1"].fill = HEADER_FILL
-    sheet["A1"].font = Font(color="FFFFFF", bold=True, size=16)
+    sheet["A1"].font = Font(color="FFFFFF", bold=True, size=22)
     sheet["A1"].alignment = LEFT
-    sheet.row_dimensions[1].height = 32
+    sheet.row_dimensions[1].height = 44
 
     sheet["A2"] = (
         "先填写A-J流程开关；黑色单元格表示当前禁用；"
-        "SB-视频暂不允许填写；红色单元格表示缺少必填项或填写了禁用字段。"
+        "SB-视频暂不允许填写；红色字体表示校验未通过。"
     )
     sheet["A2"].fill = NOTE_FILL
-    sheet["A2"].font = Font(color="334155", size=10)
+    sheet["A2"].font = Font(color="1F2937", size=10)
     sheet["A2"].alignment = LEFT
     sheet.row_dimensions[2].height = 30
 
-    for cell_range, title in GROUPS:
+    for index, (cell_range, title) in enumerate(GROUPS):
         if ":" in cell_range:
             sheet.merge_cells(cell_range)
         start = cell_range.split(":", 1)[0]
         sheet[start] = title
-        sheet[start].fill = GROUP_FILL
-        sheet[start].font = Font(color="1F4E78", bold=True, size=10)
+        color = GROUP_COLORS[index % len(GROUP_COLORS)]
+        sheet[start].fill = PatternFill(
+            fill_type="solid",
+            fgColor=f"FF{color}",
+            bgColor=f"FF{color}",
+        )
+        sheet[start].font = Font(color="FFFFFF", bold=True, size=10)
         sheet[start].alignment = CENTER
         sheet[start].border = BORDER
-    sheet.row_dimensions[3].height = 26
+    sheet.row_dimensions[3].height = 25
 
     for column, _field, label, width in COLUMNS:
         cell = sheet[f"{column}4"]
-        cell.value = label
+        cell.value = header_value(label)
         cell.fill = HEADER_FILL
         cell.font = HEADER_FONT
         cell.alignment = CENTER
         cell.border = BORDER
-        sheet.column_dimensions[column] = ColumnDimension(
-            sheet,
-            min=sheet.column_dimensions[column].min,
-            max=sheet.column_dimensions[column].max,
-            width=width,
+        sheet.column_dimensions[column].width = (
+            LEGACY_COLUMN_WIDTHS.get(column, 8.43)
         )
-    sheet.row_dimensions[4].height = 46
+    sheet.row_dimensions[4].height = 54
 
     for row in range(FIRST_ROW, MAX_ROW + 1):
         sheet[f"N{row}"] = (
@@ -634,13 +754,19 @@ def rebuild_data_sheet(workbook):
             "只有广告流程单独开启时才能填写",
         )
 
-    row_started = f"COUNTA($L{FIRST_ROW}:$BR{FIRST_ROW})>0"
+    row_started = (
+        f"OR(COUNTA($A{FIRST_ROW}:$G{FIRST_ROW})>0,"
+        f"COUNTA($I{FIRST_ROW}:$J{FIRST_ROW})>0,"
+        f"COUNTA($L{FIRST_ROW}:$S{FIRST_ROW})>0,"
+        f"COUNTA($AC{FIRST_ROW}:$AI{FIRST_ROW})>0)"
+    )
     for column in ["A", "B", "C", "D", "E", "F", "G", "I", "J", "L", "M", "N", "O", "P", "Q", "R", "S"]:
         add_conditional(
             sheet,
             f"{column}{FIRST_ROW}:{column}{MAX_ROW}",
             f"AND({row_started},LEN(TRIM({column}{FIRST_ROW}))=0)",
-            ERROR_FILL,
+            None,
+            font=ERROR_FONT,
         )
 
     apply_disabled_range(sheet, f"K{FIRST_ROW}:K{MAX_ROW}", f'$A{FIRST_ROW}="开"', "K", required=True)
@@ -695,7 +821,8 @@ def rebuild_data_sheet(workbook):
         sheet,
         f"BG{FIRST_ROW}:BG{MAX_ROW}",
         f"AND({images_enabled},LEN(TRIM(BG{FIRST_ROW}))=0)",
-        ERROR_FILL,
+        None,
+        font=ERROR_FONT,
     )
     apply_disabled_range(
         sheet,
@@ -707,7 +834,8 @@ def rebuild_data_sheet(workbook):
         sheet,
         f"BP{FIRST_ROW}:BP{MAX_ROW}",
         f"AND({ad_data_enabled},LEN(TRIM(BP{FIRST_ROW}))=0)",
-        ERROR_FILL,
+        None,
+        font=ERROR_FONT,
     )
     add_conditional(
         sheet,
@@ -720,7 +848,8 @@ def rebuild_data_sheet(workbook):
         sheet,
         f"H{FIRST_ROW}:H{MAX_ROW}",
         f"LEN(TRIM(H{FIRST_ROW}))>0",
-        ERROR_FILL,
+        None,
+        font=ERROR_FONT,
     )
     add_conditional(
         sheet,
@@ -739,7 +868,8 @@ def rebuild_data_sheet(workbook):
             sheet,
             f"{column}{FIRST_ROW}:{column}{MAX_ROW}",
             f"LEN({column}{FIRST_ROW})>0",
-            ERROR_FILL,
+            None,
+            font=ERROR_FONT,
         )
 
     return sheet
@@ -802,7 +932,7 @@ def rebuild_guide_sheet(workbook):
     sheet["B2"].alignment = CENTER
 
     notes = [
-        ("填写方式", "只填写白色单元格；黑色单元格表示当前禁用；红色单元格表示填写了禁用内容或缺少必填项。"),
+        ("填写方式", "只填写默认白色单元格；黑色单元格表示当前禁用；红色字体表示填写了禁用内容或缺少必填项。"),
         ("固定必填", "MSKU、归属人、部门、组名、店铺、国家、站点、新/老品必须填写。部门和组名按归属人自动带出，国家和站点按店铺自动带出。"),
         ("流程开关", "AI写listing、上传店铺、发补货测试以及6个广告开关必须选择“开”或“关”；SB-视频暂不允许填写。"),
         ("AI写listing=开", "样本来源必填。选择“样本ASIN处抓取”时，至少填写1个样本ASIN；选择“直接提供样本数据”时，样本品牌、标题和5条五点必填。"),

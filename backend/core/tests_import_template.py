@@ -3,6 +3,7 @@ from pathlib import Path
 
 from django.test import SimpleTestCase
 from openpyxl import load_workbook
+from openpyxl.cell.rich_text import CellRichText
 
 from services.amazon import amazon_import_service as import_service
 
@@ -46,7 +47,11 @@ class ImportTemplateTests(SimpleTestCase):
         )
 
     def test_template_contains_dynamic_disabled_validations(self):
-        workbook = load_workbook(self.template_path, keep_vba=True)
+        workbook = load_workbook(
+            self.template_path,
+            keep_vba=True,
+            rich_text=True,
+        )
         sheet = workbook["填写数据"]
         validation_formulas = {
             validation.formula1
@@ -54,6 +59,20 @@ class ImportTemplateTests(SimpleTestCase):
         }
 
         self.assertIsNone(sheet.freeze_panes)
+        self.assertEqual(sheet["A1"].fill.fgColor.rgb, "FF173B57")
+        self.assertEqual(sheet["A2"].fill.fgColor.rgb, "FFDDEBF7")
+        self.assertEqual(sheet["A4"].fill.fgColor.rgb, "FF173B57")
+        self.assertEqual(sheet.row_dimensions[1].height, 44)
+        self.assertEqual(sheet.row_dimensions[2].height, 30)
+        self.assertEqual(sheet.row_dimensions[4].height, 54)
+        self.assertEqual(sheet.column_dimensions["L"].width, 26)
+        self.assertEqual(sheet.column_dimensions["T"].width, 24)
+        self.assertEqual(sheet.column_dimensions["BZ"].width, 64)
+        group_fills = {
+            sheet[cell].fill.fgColor.rgb
+            for cell in ["A3", "K3", "L3", "W3", "AC3", "AJ3", "AQ3"]
+        }
+        self.assertGreaterEqual(len(group_fills), 7)
         self.assertIn('H5=""', validation_formulas)
         self.assertTrue(
             any(
@@ -73,6 +92,39 @@ class ImportTemplateTests(SimpleTestCase):
             )
         ]
         self.assertGreaterEqual(len(black_rules), 10)
+        red_font_rules = [
+            rule
+            for rules in sheet.conditional_formatting._cf_rules.values()
+            for rule in rules
+            if (
+                rule.dxf
+                and rule.dxf.font
+                and rule.dxf.font.color
+                and rule.dxf.font.color.rgb == "FFFF0000"
+            )
+        ]
+        self.assertGreater(len(red_font_rules), 0)
+        pink_rules = [
+            rule
+            for rules in sheet.conditional_formatting._cf_rules.values()
+            for rule in rules
+            if rule.dxf and rule.dxf.fill and rule.dxf.fill.fgColor.rgb == "FFFDE2E2"
+        ]
+        self.assertEqual(pink_rules, [])
+
+        self.assertIsInstance(sheet["A4"].value, CellRichText)
+        red_stars = [
+            block
+            for block in sheet["A4"].value
+            if hasattr(block, "font")
+            and block.font.color
+            and block.font.color.rgb == "FFFF0000"
+            and str(block) == " *"
+        ]
+        self.assertEqual(len(red_stars), 1)
+        self.assertIn("COUNTA($AC5:$AI5)>0", sheet["BY5"].value)
+        self.assertNotIn("$K5:$K5", sheet["BY5"].value)
+        self.assertIn("T列(第20列)", sheet["BT5"].value)
 
     def test_ad_only_flow_requires_asin(self):
         row = self.base_row(
