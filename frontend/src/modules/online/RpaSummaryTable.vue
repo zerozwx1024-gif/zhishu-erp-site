@@ -90,7 +90,10 @@ const props = defineProps({
   },
 });
 const summaryDataColumns = RPA_IMPORT_DATA_COLUMNS.filter(
-  (column) => !["A", "B", "C", "D", "E", "F", "G"].includes(column.letter),
+  (column) =>
+    !["A", "B", "C", "D", "E", "F", "G", "I", "J", "K"].includes(
+      column.letter,
+    ),
 );
 const adSummaryTasks = RPA_SUMMARY_TASKS.filter(
   (task) => task.kind === "adOpen",
@@ -112,7 +115,6 @@ const rpaSummaryColumnOptions = [
   { key: "group_name", label: "组名" },
   { key: "store", label: "店铺" },
   { key: "country", label: "国家" },
-  { key: "site", label: "站点" },
   ...summaryDataColumns.map((column) => ({
     key: `data:${column.letter}`,
     label: column.label,
@@ -161,7 +163,6 @@ const defaultSummaryColumnOrder = [
   "group_name",
   "store",
   "country",
-  "site",
   ...summaryDataColumns.map((column) => `data:${column.letter}`),
   "listing_title",
   ...Array.from({ length: 5 }, (_, index) => `listing_point:${index + 1}`),
@@ -1098,14 +1099,6 @@ onBeforeUnmount(() => {
         :fixed="isSummaryColumnFixed('country')"
       />
       <el-table-column
-        v-if="isSummaryColumnVisible('site')"
-        prop="site"
-        label="站点"
-        width="64"
-        align="center"
-        :fixed="isSummaryColumnFixed('site')"
-      />
-      <el-table-column
         v-for="task in visibleSummarySwitchTasks"
         :key="`switch-${task.key}`"
         :label="`${task.label}-开关`"
@@ -1753,7 +1746,7 @@ onBeforeUnmount(() => {
               <span>店铺</span>
               <strong>{{ editForm.store || "未设置" }}</strong>
               <el-icon><Connection /></el-icon>
-              <span>{{ editForm.country || "国家缺失" }} · {{ editForm.site || "站点缺失" }}</span>
+              <span>{{ editForm.country || "国家缺失" }}</span>
             </div>
             <div v-if="editWarnings.length" class="rpa-edit-warning-list">
               <p v-for="warning in editWarnings" :key="warning">

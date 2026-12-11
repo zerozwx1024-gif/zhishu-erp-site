@@ -164,7 +164,6 @@ UPLOAD_ELIGIBLE_SQL = """
         )
         AND TRIM(COALESCE(p.category_node, '')) <> ''
         AND TRIM(COALESCE(p.country, '')) <> ''
-        AND TRIM(COALESCE(p.site, '')) <> ''
         AND TRIM(COALESCE(p.chinese_keyword, '')) <> ''
         AND TRIM(COALESCE(p.english_keyword, '')) <> ''
         AND TRIM(COALESCE(p.brand, '')) <> ''
@@ -178,7 +177,7 @@ UPLOAD_ELIGIBLE_SQL = """
 
 AMAZON_PRODUCT_LIST_COLUMNS = """
     p.id, p.batch_id, p.excel_row, p.date_time, p.msku, p.owner_name,
-    p.department, p.group_name, p.store, p.country, p.site,
+    p.department, p.group_name, p.store, p.country,
     p.product_type, p.chinese_keyword,
     p.english_keyword, p.brand, p.category_node, p.price, p.length_cm,
     p.width_cm, p.height_cm, p.weight_g, p.quantity, p.color,
@@ -239,25 +238,24 @@ def amazon_product_list_columns(view: str = "") -> str:
     return columns
 
 DATA_COLUMNS = [
-    ("A", "ai_listing", "AI写listing"),
-    ("B", "upload_store", "上传店铺"),
-    ("C", "restock_test", "发补货测试"),
-    ("D", "sp_auto_fixed", "SP-自动-激-固定"),
-    ("E", "sp_auto_pick", "SP-自动-捡"),
-    ("F", "sp_manual_asin", "SP-手动-捡-asin品类"),
-    ("G", "sp_manual_keyword", "SP-手动-捡-词-广泛+词组+精准"),
-    ("H", "sb_video", "SB-视频"),
-    ("I", "sd_asin", "SD-转化量-内容-asin品类"),
-    ("J", "sd_audience", "SD-转化量-受众"),
-    ("K", "sample_source", "样本来源"),
-    ("L", "msku", "MSKU"),
-    ("M", "owner_name", "归属人"),
-    ("N", "department", "部门"),
-    ("O", "group_name", "组名"),
-    ("P", "store", "店铺"),
-    ("Q", "country", "国家"),
-    ("R", "site", "站点"),
-    ("S", "product_type", "新/老品"),
+    ("A", "msku", "MSKU"),
+    ("B", "owner_name", "归属人"),
+    ("C", "department", "部门"),
+    ("D", "group_name", "组名"),
+    ("E", "store", "店铺"),
+    ("F", "country", "国家"),
+    ("G", "product_type", "新/老品"),
+    ("I", "ai_listing", "AI写listing"),
+    ("J", "upload_store", "上传店铺"),
+    ("K", "restock_test", "发补货测试"),
+    ("L", "sp_auto_fixed", "SP-自动-激-固定"),
+    ("M", "sp_auto_pick", "SP-自动-捡"),
+    ("N", "sp_manual_asin", "SP-手动-捡-asin品类"),
+    ("O", "sp_manual_keyword", "SP-手动-捡-词-广泛+词组+精准"),
+    ("P", "sb_video", "SB-视频"),
+    ("Q", "sd_asin", "SD-转化量-内容-asin品类"),
+    ("R", "sd_audience", "SD-转化量-受众"),
+    ("S", "sample_source", "样本来源"),
     ("T", "chinese_keyword", "中文核心关键词"),
     ("U", "english_keyword", "英文核心关键词"),
     ("V", "brand", "品牌"),
@@ -274,13 +272,13 @@ DATA_COLUMNS = [
     ("AG", "product_weight", "产品重量"),
     ("AH", "power", "功率"),
     ("AI", "other", "其他"),
-    ("AJ", "manual_listing_title", "手动 Listing 标题"),
-    ("AK", "manual_listing_point_1", "手动 Listing 五点1"),
-    ("AL", "manual_listing_point_2", "手动 Listing 五点2"),
-    ("AM", "manual_listing_point_3", "手动 Listing 五点3"),
-    ("AN", "manual_listing_point_4", "手动 Listing 五点4"),
-    ("AO", "manual_listing_point_5", "手动 Listing 五点5"),
-    ("AP", "manual_listing_keywords", "手动 Listing ST词（换行分隔）"),
+    ("AJ", "manual_listing_title", "Listing数据标题"),
+    ("AK", "manual_listing_point_1", "Listing数据五点1"),
+    ("AL", "manual_listing_point_2", "Listing数据五点2"),
+    ("AM", "manual_listing_point_3", "Listing数据五点3"),
+    ("AN", "manual_listing_point_4", "Listing数据五点4"),
+    ("AO", "manual_listing_point_5", "Listing数据五点5"),
+    ("AP", "manual_listing_keywords", "Listing数据ST词（换行分隔）"),
     ("AQ", "sample_asin_1", "美国站第1个样本ASIN"),
     ("AR", "sample_asin_2", "美国站第2个样本ASIN"),
     ("AS", "sample_asin_3", "美国站第3个样本ASIN"),
@@ -307,8 +305,6 @@ DATA_COLUMNS = [
     ("BN", "image_8", "图片链接8(新品)"),
     ("BO", "image_9", "图片链接9(新品)"),
     ("BP", "restock_test_asin", "ASIN"),
-    ("BQ", "restock_test_fnsku", "FNSKU"),
-    ("BR", "restock_test_storage_type", "仓储类型"),
 ]
 
 IMAGE_COLUMNS = ["BG", "BH", "BI", "BJ", "BK", "BL", "BM", "BN", "BO"]
@@ -341,7 +337,6 @@ REQUIRED_FIELDS = [
     ("group_name", "组名"),
     ("store", "店铺"),
     ("country", "国家"),
-    ("site", "站点"),
     ("product_type", "新/老品"),
 ]
 
@@ -360,13 +355,13 @@ LISTING_REQUIRED_FIELDS = [
     ("brand", "品牌"),
 ]
 MANUAL_LISTING_REQUIRED_FIELDS = [
-    ("manual_listing_title", "手动 Listing 标题"),
-    ("manual_listing_point_1", "手动 Listing 五点1"),
-    ("manual_listing_point_2", "手动 Listing 五点2"),
-    ("manual_listing_point_3", "手动 Listing 五点3"),
-    ("manual_listing_point_4", "手动 Listing 五点4"),
-    ("manual_listing_point_5", "手动 Listing 五点5"),
-    ("manual_listing_keywords", "手动 Listing ST词"),
+    ("manual_listing_title", "Listing数据标题"),
+    ("manual_listing_point_1", "Listing数据五点1"),
+    ("manual_listing_point_2", "Listing数据五点2"),
+    ("manual_listing_point_3", "Listing数据五点3"),
+    ("manual_listing_point_4", "Listing数据五点4"),
+    ("manual_listing_point_5", "Listing数据五点5"),
+    ("manual_listing_keywords", "Listing数据ST词"),
 ]
 SAMPLE_CONTENT_REQUIRED_FIELDS = [
     ("sample_brand", "样本品牌"),
@@ -388,16 +383,16 @@ AD_SWITCH_FIELDS = [
 DERIVED_DATABASE_FIELDS = []
 
 SWITCH_COLUMNS = [
-    ("A", "ai_listing", "AI写listing"),
-    ("B", "upload_store", "上传店铺"),
-    ("C", "restock_test", "发补货测试"),
-    ("D", "sp_auto_fixed", "SP-自动-激-固定"),
-    ("E", "sp_auto_pick", "SP-自动-捡"),
-    ("F", "sp_manual_asin", "SP-手动-捡-asin品类"),
-    ("G", "sp_manual_keyword", "SP-手动-捡-词-广泛+词组+精准"),
-    ("H", "sb_video", "SB-视频"),
-    ("I", "sd_asin", "SD-转化量-内容-asin品类"),
-    ("J", "sd_audience", "SD-转化量-受众"),
+    ("I", "ai_listing", "AI写listing"),
+    ("J", "upload_store", "上传店铺"),
+    ("K", "restock_test", "发补货测试"),
+    ("L", "sp_auto_fixed", "SP-自动-激-固定"),
+    ("M", "sp_auto_pick", "SP-自动-捡"),
+    ("N", "sp_manual_asin", "SP-手动-捡-asin品类"),
+    ("O", "sp_manual_keyword", "SP-手动-捡-词-广泛+词组+精准"),
+    ("P", "sb_video", "SB-视频"),
+    ("Q", "sd_asin", "SD-转化量-内容-asin品类"),
+    ("R", "sd_audience", "SD-转化量-受众"),
 ]
 
 SWITCH_VALUES = {"开", "关"}
@@ -495,7 +490,7 @@ NUMERIC_FIELDS = {
 INTEGER_FIELDS = {"quantity": "数量"}
 TEXT_LIMITS = {
     "msku": 200, "owner_name": 100, "department": 100,
-    "group_name": 20, "store": 100, "country": 50, "site": 20,
+    "group_name": 20, "store": 100, "country": 50,
     "product_type": 20, "chinese_keyword": 500,
     "english_keyword": 500, "brand": 100, "category_node": 500,
     "color": 100, "capacity": 100, "size": 100, "product_weight": 100,
@@ -1362,7 +1357,6 @@ def init_db(database_name: str | None = None) -> None:
             group_name VARCHAR(20) NOT NULL DEFAULT '',
             store VARCHAR(100) NOT NULL,
             country VARCHAR(50) NOT NULL DEFAULT '',
-            site VARCHAR(20) NOT NULL DEFAULT '',
             product_type VARCHAR(20) NOT NULL DEFAULT '',
             chinese_keyword VARCHAR(500) NOT NULL DEFAULT '',
             english_keyword VARCHAR(500) NOT NULL DEFAULT '',
@@ -1595,7 +1589,6 @@ def init_db(database_name: str | None = None) -> None:
             )
             for column_name, definition in [
                 ("department", "VARCHAR(100) NOT NULL DEFAULT ''"),
-                ("site", "VARCHAR(20) NOT NULL DEFAULT ''"),
                 ("manual_listing_json", "LONGTEXT NULL"),
                 ("manual_image_links_json", "LONGTEXT NULL"),
                 ("image_scrape_status", "VARCHAR(20) NOT NULL DEFAULT 'idle'"),
@@ -1672,6 +1665,10 @@ def init_db(database_name: str | None = None) -> None:
                 str(row.get("Field") or "")
                 for row in cursor.fetchall()
             }
+            if "site" in legacy_columns:
+                cursor.execute(
+                    "ALTER TABLE erp_amazon_product DROP COLUMN `site`"
+                )
             for column_name in (
                 "manual_listing",
                 "manual_upload_store",
@@ -1728,7 +1725,6 @@ def verify_online_schema() -> None:
         )
     required_product_columns = {
         "department",
-        "site",
         "manual_listing_json",
         "manual_image_links_json",
         "ai_listing_candidates_json",
@@ -3488,11 +3484,11 @@ def read_workbook_config(workbook) -> dict:
     if CONFIG_SHEET_NAME not in workbook.sheetnames:
         return config
     sheet = workbook[CONFIG_SHEET_NAME]
-    for owner, department, group_name, store, country, site in sheet.iter_rows(
+    for owner, department, group_name, store, country in sheet.iter_rows(
         min_row=2,
         max_row=1000,
         min_col=1,
-        max_col=6,
+        max_col=5,
         values_only=True,
     ):
         owner = normalize_cell(owner)
@@ -3508,11 +3504,9 @@ def read_workbook_config(workbook) -> dict:
 
         store = normalize_cell(store)
         country = normalize_cell(country)
-        site = normalize_cell(site).lower()
-        if store and country and site:
+        if store and country:
             config["stores"][store] = {
                 "country": country,
-                "site": site,
             }
     return config
 
@@ -3538,7 +3532,7 @@ def read_workbook_rows(file_bytes: bytes):
         for row_number, cells in enumerate(
             sheet.iter_rows(
                 min_row=DATA_START_ROW,
-                max_col=column_index_from_string("BR"),
+                max_col=column_index_from_string("BP"),
                 values_only=True,
             ),
             start=DATA_START_ROW,
@@ -3575,7 +3569,6 @@ def build_row(row_number: int, values: list, config: dict | None = None):
     mapped["store_config_found"] = bool(store_config) if config.get("stores") else True
     if store_config:
         mapped["country"] = store_config["country"]
-        mapped["site"] = store_config["site"]
 
     image_links = [
         normalize_cell(values[column_index_from_string(letter) - 1])
@@ -3687,7 +3680,7 @@ def excel_column_for_field(field: str) -> str:
         "图片链接": "BG-BO",
         "样本ASIN": "AQ-AW",
         "样本数据": "AX-BD",
-        "唯一键": "L/P",
+        "唯一键": "A/E",
         "原链接的ASIN": "BE",
         "原链接ASIN的国家": "BF",
         "发补货测试ASIN": "BP",
@@ -3748,6 +3741,10 @@ def apply_field_exclusions(row: dict, raw_data: dict) -> None:
             row.get(field) == "开"
             for field in AD_SWITCH_FIELDS
         )
+    )
+    any_ad_open = any(
+        row.get(field) == "开"
+        for field in AD_SWITCH_FIELDS
     )
 
     row["manual_image_links"] = []
@@ -3814,14 +3811,17 @@ def apply_field_exclusions(row: dict, raw_data: dict) -> None:
             [f"sample_asin_{index}" for index in range(1, 8)]
         )
 
-    if (
-        ai_listing != "开"
-        and upload_store != "开"
-        and not ad_data_active
-    ):
+    if ai_listing != "开":
         clear_fields(
-            [field for field, _label in LISTING_REQUIRED_FIELDS]
+            [
+                "chinese_keyword",
+                *PRODUCT_ATTRIBUTE_FIELDS,
+            ]
         )
+    if upload_store == "开":
+        clear_fields(["chinese_keyword", "english_keyword"])
+    if any_ad_open:
+        clear_fields(["english_keyword", "brand"])
 
     if upload_store != "开":
         clear_fields(
@@ -3843,14 +3843,6 @@ def apply_field_exclusions(row: dict, raw_data: dict) -> None:
         clear_fields([f"image_{index}" for index in range(1, 10)])
         row["image_links"] = []
 
-    if not ad_data_active:
-        clear_fields(
-            [
-                "restock_test_asin",
-                "restock_test_fnsku",
-                "restock_test_storage_type",
-            ]
-        )
 def validate_row(
     row: dict,
     allow_external_restock_data: bool = False,
@@ -3889,6 +3881,10 @@ def validate_row(
             for field in AD_SWITCH_FIELDS
         )
     )
+    any_ad_open = any(
+        row.get(field) == "开"
+        for field in AD_SWITCH_FIELDS
+    )
 
     for field, label in REQUIRED_FIELDS:
         if not row[field]:
@@ -3901,10 +3897,23 @@ def validate_row(
     if product_type and product_type not in {"新品", "老品"}:
         add("新/老品", "新/老品只能填写“新品”或“老品”")
 
-    if ai_listing == "开" or upload_store == "开" or ad_data_active:
-        for field, label in LISTING_REQUIRED_FIELDS:
-            if not row[field]:
-                add(label, f"{label}不能为空")
+    listing_requirements = {
+        "chinese_keyword": (
+            ai_listing == "开" and upload_store != "开"
+        ),
+        "english_keyword": (
+            ai_listing == "开"
+            and upload_store != "开"
+            and not any_ad_open
+        ),
+        "brand": (
+            (ai_listing == "开" or upload_store == "开")
+            and not any_ad_open
+        ),
+    }
+    for field, label in LISTING_REQUIRED_FIELDS:
+        if listing_requirements[field] and not row[field]:
+            add(label, f"{label}不能为空")
 
     if upload_store == "开":
         for field, label in UPLOAD_STORE_REQUIRED_FIELDS:
@@ -3968,7 +3977,7 @@ def validate_row(
     ):
         add(
             "手动Listing数据",
-            "只有AI写listing关闭且上传店铺开启时，才可填写手动Listing数据",
+            "只有AI写listing关闭且上传店铺开启时，才可填写Listing数据",
         )
 
     if upload_store == "开":
@@ -5221,7 +5230,6 @@ def build_amazon_product_query(query: dict) -> dict:
         "group_name": "p.group_name",
         "store": "p.store",
         "country": "p.country",
-        "site": "p.site",
         "product_name": "p.chinese_keyword",
         "product_type": "p.product_type",
         "brand": "p.brand",
@@ -5493,7 +5501,7 @@ def _load_amazon_product_filter_facets() -> list[dict]:
                 f"""
                 SELECT p.msku, p.chinese_keyword, p.english_keyword,
                        p.category_node, p.date_time, p.owner_name,
-                       p.department, p.group_name, p.store, p.country, p.site,
+                       p.department, p.group_name, p.store, p.country,
                        p.restock_test_asin AS display_asin,
                        p.product_type, p.brand, p.import_status,
                        p.ai_listing, p.sample_scrape_status, p.upload_store,
@@ -5581,7 +5589,6 @@ def _load_amazon_product_filter_facets() -> list[dict]:
                 "department": str(row.get("department") or "").strip(),
                 "groupName": str(row.get("group_name") or "").strip(),
                 "store": str(row.get("store") or "").strip(),
-                "site": str(row.get("site") or "").strip(),
                 "storeId": store_ids.get(
                     str(row.get("store") or "").strip(),
                     "",
@@ -8208,6 +8215,13 @@ def build_product_edit_row(product: dict, payload: dict) -> dict:
     for field in DERIVED_DATABASE_FIELDS:
         if field in payload:
             row[field] = normalize_cell(payload.get(field))
+    for field in (
+        "restock_test_fnsku",
+        "restock_test_storage_type",
+    ):
+        row[field] = normalize_cell(
+            payload[field] if field in payload else product.get(field)
+        )
 
     existing_listing = decode_edit_json(
         product.get("manual_listing_json"),
@@ -8426,15 +8440,11 @@ def build_product_edit_row(product: dict, payload: dict) -> dict:
         )
     )
     if not ad_data_active:
-        for field in (
-            "restock_test_asin",
-            "restock_test_fnsku",
-            "restock_test_storage_type",
-        ):
-            row[field] = normalize_cell(product.get(field))
-            label = field_labels.get(field)
-            if label:
-                raw_data[label] = row[field]
+        field = "restock_test_asin"
+        row[field] = normalize_cell(product.get(field))
+        label = field_labels.get(field)
+        if label:
+            raw_data[label] = row[field]
     return row
 
 
@@ -8446,7 +8456,6 @@ def upload_inputs_changed(product: dict, row: dict) -> bool:
         "group_name",
         "store",
         "country",
-        "site",
         "brand",
         "category_node",
         "price",
@@ -9125,7 +9134,7 @@ def render_data_block(source: str, context: dict) -> str:
     if source == "product.store":
         return f"- 店铺：{context['store']}"
     if source == "product.country":
-        return f"- 站点/国家：{context['country']}"
+        return f"- 国家：{context['country']}"
     if source == "product.product_type":
         return f"- 产品类型：{context['product_type']}"
     if source == "product.sample_source":
@@ -9875,7 +9884,6 @@ def capture_rpa_feedback_snapshot(
                     p.group_name,
                     p.store,
                     p.country,
-                    p.site,
                     p.chinese_keyword,
                     p.english_keyword,
                     p.manual_listing_json,

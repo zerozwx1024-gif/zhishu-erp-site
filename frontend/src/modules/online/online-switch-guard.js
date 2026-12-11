@@ -68,7 +68,6 @@ function uploadValidation(row) {
     [row.store, "店铺"],
     [row.category_node, "类目节点"],
     [row.country, "国家"],
-    [row.site, "站点"],
     [row.product_type, "新/老品"],
     [row.chinese_keyword, "中文核心关键词"],
     [row.english_keyword, "英文核心关键词"],

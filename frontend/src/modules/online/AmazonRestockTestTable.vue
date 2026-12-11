@@ -298,7 +298,6 @@ const restockColumnOptions = [
   { key: "group_name", label: "组名" },
   { key: "store", label: "店铺" },
   { key: "country", label: "国家" },
-  { key: "site", label: "站点" },
   { key: "asin", label: "ASIN" },
   { key: "fnsku", label: "FNSKU" },
   { key: "storage_type", label: "仓储类型" },
@@ -561,17 +560,6 @@ onBeforeUnmount(() => {
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.country" :width="180" />
-        </template>
-      </el-table-column>
-      <el-table-column
-        v-if="isRestockColumnVisible('site')"
-        label="站点"
-        width="80"
-        align="center"
-        :fixed="isRestockColumnFixed('site')"
-      >
-        <template #default="{ row }">
-          {{ row.site || "-" }}
         </template>
       </el-table-column>
       <el-table-column

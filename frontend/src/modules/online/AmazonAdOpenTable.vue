@@ -456,7 +456,6 @@ const adOpenColumnOptions = [
   { key: "group_name", label: "组名" },
   { key: "store", label: "店铺" },
   { key: "country", label: "国家" },
-  { key: "site", label: "站点" },
   { key: "asin", label: "ASIN" },
   { key: "chinese_keyword", label: "产品中文名" },
   { key: "brand", label: "品牌" },
@@ -477,7 +476,6 @@ const adOpenDefaultColumnOrderSeed = [
   "group_name",
   "store",
   "country",
-  "site",
   "asin",
   "chinese_keyword",
   "brand",
@@ -690,17 +688,6 @@ function loadExportRows(onProgress) {
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.country" :width="180" />
-        </template>
-      </el-table-column>
-      <el-table-column
-        v-if="isAdOpenColumnVisible('site')"
-        label="站点"
-        width="80"
-        align="center"
-        :fixed="isAdOpenColumnFixed('site')"
-      >
-        <template #default="{ row }">
-          {{ row.site || "-" }}
         </template>
       </el-table-column>
       <el-table-column

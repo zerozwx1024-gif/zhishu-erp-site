@@ -245,7 +245,6 @@ const listingColumnOptions = [
   { key: "group_name", label: "组名" },
   { key: "store", label: "店铺" },
   { key: "country", label: "国家" },
-  { key: "site", label: "站点" },
   { key: "product_type", label: "新/老品" },
   { key: "chinese_keyword", label: "中文核心关键词" },
   { key: "english_keyword", label: "英文核心关键词" },
@@ -1808,14 +1807,6 @@ async function applyListingSelection() {
         width="90"
         align="center"
         :fixed="isListingColumnFixed('country')"
-      />
-      <el-table-column
-        v-if="isListingColumnVisible('site')"
-        prop="site"
-        label="站点"
-        width="80"
-        align="center"
-        :fixed="isListingColumnFixed('site')"
       />
       <el-table-column
         v-if="isListingColumnVisible('product_type')"

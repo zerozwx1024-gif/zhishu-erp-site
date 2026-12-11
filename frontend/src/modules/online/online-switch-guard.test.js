@@ -61,7 +61,6 @@ describe("online switch guards", () => {
       group_name: "1.1",
       store: "kulsa",
       country: "沙特",
-      site: "sa",
       product_type: "新品",
       chinese_keyword: "杯子",
       english_keyword: "cup",

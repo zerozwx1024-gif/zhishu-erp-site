@@ -1964,7 +1964,6 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
             "group_name": "1.1",
             "store": "lumix",
             "country": "沙特",
-            "site": "sa",
             "product_type": "新品",
             "chinese_keyword": "",
             "english_keyword": "",
@@ -2020,13 +2019,6 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
     def test_ad_only_flow_accepts_asin_and_optional_restock_fields(self):
         row = self.build_row(sp_auto_fixed="开")
         errors = validate_row(row)
-        self.assertIn(
-            "中文核心关键词",
-            [field for field, _message in errors],
-        )
-        row["chinese_keyword"] = "风扇"
-        row["english_keyword"] = "fan"
-        row["brand"] = "Aputue"
         row["restock_test_asin"] = "B012345678"
 
         self.assertEqual(validate_row(row), [])
@@ -2114,7 +2106,7 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
         )
         row["image_links"] = ["https://example.com/main.jpg"]
         messages = dict(validate_row(row))
-        self.assertIn("手动 Listing 标题", messages)
+        self.assertIn("Listing数据标题", messages)
 
         row.update(
             {
@@ -2215,23 +2207,23 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
         self.assertEqual(row["restock_test_fnsku"], "X001234567")
         self.assertEqual(row["restock_test_storage_type"], "标准仓储")
 
-    def test_config_mapping_fills_department_group_country_and_site(self):
+    def test_config_mapping_fills_department_group_and_country(self):
         workbook = Workbook()
         sheet = workbook.active
         sheet.title = "配置表"
-        sheet.append(["姓名", "部门", "小组名", "店铺", "国家", "站点"])
-        sheet.append(["刘琛", "运营一部", "1.1组", "lumix", "沙特", "sa"])
+        sheet.append(["姓名", "部门", "小组名", "店铺", "国家"])
+        sheet.append(["刘琛", "运营一部", "1.1组", "lumix", "沙特"])
         config = read_workbook_config(workbook)
-        values = [""] * 70
-        values[column_index_from_string("M") - 1] = "刘琛"
-        values[column_index_from_string("P") - 1] = "lumix"
+        values = [""] * 67
+        values[column_index_from_string("B") - 1] = "刘琛"
+        values[column_index_from_string("E") - 1] = "lumix"
 
         row = build_row(5, values, config)
 
         self.assertEqual(row["department"], "运营一部")
         self.assertEqual(row["group_name"], "1.1")
         self.assertEqual(row["country"], "沙特")
-        self.assertEqual(row["site"], "sa")
+        self.assertNotIn("site", row)
 
     def test_manual_listing_is_serialized_without_manual_image_columns(self):
         row = self.build_row(

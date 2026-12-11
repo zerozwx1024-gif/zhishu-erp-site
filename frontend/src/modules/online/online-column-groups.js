@@ -37,7 +37,6 @@ const PRODUCT_BASE_KEYS = new Set([
   "group_name",
   "store",
   "country",
-  "site",
   "product_type",
   "chinese_keyword",
   "english_keyword",

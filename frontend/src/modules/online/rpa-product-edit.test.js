@@ -35,7 +35,6 @@ const rows = [
     group_name: "一组",
     store: "店铺A",
     country: "美国",
-    site: "com",
   },
   {
     owner_name: "张三",
@@ -43,7 +42,6 @@ const rows = [
     group_name: "一组",
     store: "店铺B",
     country: "沙特",
-    site: "sa",
   },
 ]
 
@@ -55,7 +53,6 @@ function baseForm(overrides = {}) {
     group_name: "一组",
     store: "店铺A",
     country: "美国",
-    site: "com",
     product_type: "新品",
     chinese_keyword: "",
     english_keyword: "",
@@ -171,43 +168,41 @@ function uploadManualForm(overrides = {}) {
 function adOnlyForm(overrides = {}) {
   return baseForm({
     sp_auto_fixed: "开",
-    chinese_keyword: "杯子",
-    english_keyword: "cup",
-    brand: "Demo",
     restock_test_asin: "B012345678",
     ...overrides,
   })
 }
 
 describe("rpa product edit template groups", () => {
-  it("uses all twelve current third-row merged ranges in template order", () => {
+  it("uses all current third-row merged ranges in template order", () => {
     expect(
       RPA_PRODUCT_EDIT_SECTIONS.map(({ title, range }) => [title, range]),
     ).toEqual([
-      ["流程开关（除SB-视频外均必填）", "A-J"],
-      ["样本来源", "K"],
-      ["商品基础", "L-V"],
+      ["商品基础必填数据", "A-G"],
+      ["流程开关", "I-R"],
+      ["样本来源", "S"],
+      ["商品基础选填数据", "T-V"],
       ["上传店铺资料", "W-AB"],
       ["产品属性（选填）", "AC-AI"],
       [
-        "手动 Listing（AI写listing关闭+上传店铺开启）",
+        "Listing数据（AI写listing关闭+上传店铺开启）",
         "AJ-AP",
       ],
       ["样本ASIN（AI写listing开启+ASIN抓取）", "AQ-AW"],
       ["样本内容（AI写listing开启+直接提供）", "AX-BD"],
       ["原链接（上传开+老品）", "BE-BF"],
       ["新品图片（上传开+新品）", "BG-BO"],
-      ["广告/发补货资料", "BP-BR"],
-      ["自动校验（只读）", "BS-BZ"],
+      ["发补货测试 ASIN", "BP"],
     ])
   })
 
-  it("contains the seventy editable template columns and no deleted legacy inputs", () => {
+  it("contains the editable template columns without deleted legacy inputs", () => {
     const fields = RPA_PRODUCT_EDIT_SECTIONS.flatMap((section) =>
       section.fields.map((field) => field.field),
     )
 
-    expect(fields).toHaveLength(70)
+    expect(fields).toHaveLength(69)
+    expect(fields).not.toContain("site")
     expect(fields).not.toContain("manual_listing")
     expect(fields).not.toContain("manual_upload_store")
     expect(fields).not.toContain("restock_tested")
@@ -227,7 +222,7 @@ describe("rpa product edit template groups", () => {
       "fixed-disabled",
     )
     expect(productEditRequirementKind("chinese_keyword", baseForm())).toBe(
-      "dynamic-disabled",
+      "fixed-optional",
     )
     expect(
       productEditRequirementKind("chinese_keyword", aiAsinForm()),
@@ -245,8 +240,24 @@ describe("rpa product edit template groups", () => {
       "dynamic-optional",
     )
     expect(productEditRequirementKind("restock_test_fnsku", adOnlyForm())).toBe(
-      "dynamic-optional",
+      "fixed-optional",
     )
+    expect(
+      productEditRequirementKind("chinese_keyword", uploadManualForm()),
+    ).toBe("fixed-optional")
+    expect(
+      productEditRequirementKind("english_keyword", uploadManualForm()),
+    ).toBe("fixed-optional")
+    expect(
+      productEditRequirementKind("english_keyword", adOnlyForm()),
+    ).toBe("fixed-optional")
+    expect(productEditRequirementKind("brand", adOnlyForm())).toBe(
+      "fixed-optional",
+    )
+    expect(
+      productEditFieldState("chinese_keyword", uploadManualForm()).disabled,
+    ).toBe(false)
+    expect(productEditFieldState("brand", adOnlyForm()).disabled).toBe(false)
   })
 })
 
@@ -356,7 +367,7 @@ describe("rpa product edit validation", () => {
     ).toEqual({})
   })
 
-  it("requires listing keywords and brand in the independent ad flow", () => {
+  it("keeps listing keywords and brand optional in the independent ad flow", () => {
     const errors = validateProductEditForm(
       adOnlyForm({
         chinese_keyword: "",
@@ -364,9 +375,9 @@ describe("rpa product edit validation", () => {
         brand: "",
       }),
     )
-    expect(errors.chinese_keyword).toContain("不能为空")
-    expect(errors.english_keyword).toContain("不能为空")
-    expect(errors.brand).toContain("不能为空")
+    expect(errors.chinese_keyword).toBeUndefined()
+    expect(errors.english_keyword).toBeUndefined()
+    expect(errors.brand).toBeUndefined()
   })
 
   it("rejects invalid ASINs and duplicate sample ASINs", () => {
@@ -394,7 +405,6 @@ describe("rpa product edit form mapping", () => {
     expect(form.department).toBe("运营部")
     expect(form.group_name).toBe("一组")
     expect(form.country).toBe("沙特")
-    expect(form.site).toBe("sa")
     expect(productEditRelationWarnings(form, options)).toEqual([])
   })
 
@@ -429,16 +439,13 @@ describe("rpa product edit form mapping", () => {
       original_country: "老品必须填写原链接国家",
     }
     const basic = RPA_PRODUCT_EDIT_SECTIONS.find(
-      (section) => section.key === "product-basic",
+      (section) => section.key === "product-basic-optional",
     )
     const images = RPA_PRODUCT_EDIT_SECTIONS.find(
       (section) => section.key === "new-images",
     )
     const original = RPA_PRODUCT_EDIT_SECTIONS.find(
       (section) => section.key === "original-link",
-    )
-    const validation = RPA_PRODUCT_EDIT_SECTIONS.find(
-      (section) => section.key === "validation",
     )
 
     expect(productEditSectionErrors(basic, errors)).toEqual([
@@ -450,6 +457,5 @@ describe("rpa product edit form mapping", () => {
     expect(productEditSectionErrors(original, errors)).toEqual([
       "老品必须填写原链接国家",
     ])
-    expect(productEditSectionErrors(validation, errors)).toHaveLength(3)
   })
 })

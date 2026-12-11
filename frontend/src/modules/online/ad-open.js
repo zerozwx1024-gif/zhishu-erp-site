@@ -299,11 +299,13 @@ export function buildAdOpenCondition(
   if (!String(row?.group_name || "").trim()) missing.push("组名");
   if (!String(row?.store || "").trim()) missing.push("店铺");
   if (!String(row?.country || "").trim()) missing.push("国家");
-  if (!String(row?.site || "").trim()) missing.push("站点");
   if (!String(row?.product_type || "").trim()) missing.push("新/老品");
-  if (!String(row?.chinese_keyword || "").trim()) missing.push("产品中文名");
-  if (!String(row?.english_keyword || "").trim()) missing.push("英文核心关键词");
-  if (!String(row?.brand || "").trim()) missing.push("品牌");
+  if (
+    !String(row?.chinese_keyword || "").trim() &&
+    !String(row?.msku || "").trim()
+  ) {
+    missing.push("MSKU");
+  }
   if (campaign.hasCampaignId && !campaignId) {
     missing.push("广告活动ID");
   }

@@ -7,7 +7,6 @@ import {
   buildRestockCondition,
   restockResultMeta,
 } from "./restock-test";
-import { adOnlyEnabled } from "./product-flow-rules";
 
 const BASE_RPA_TASKS = [
   {
@@ -58,24 +57,28 @@ export const RPA_IMPORT_DATA_COLUMNS = [
   { letter: "D", prop: "group_name", label: "组名" },
   { letter: "E", prop: "store", label: "店铺" },
   { letter: "F", prop: "country", label: "国家" },
-  { letter: "G", prop: "site", label: "站点" },
-  { letter: "H", prop: "product_type", label: "新/老品" },
-  { letter: "I", prop: "chinese_keyword", label: "中文核心关键词" },
-  { letter: "J", prop: "english_keyword", label: "英文核心关键词" },
-  { letter: "K", prop: "brand", label: "品牌" },
-  { letter: "L", prop: "category_node", label: "类目节点" },
-  { letter: "M", prop: "price", label: "售价" },
-  { letter: "N", prop: "length_cm", label: "长(cm)" },
-  { letter: "O", prop: "width_cm", label: "宽(cm)" },
-  { letter: "P", prop: "height_cm", label: "高(cm)" },
-  { letter: "Q", prop: "weight_g", label: "重量(g)" },
-  { letter: "R", prop: "quantity", label: "数量" },
-  { letter: "S", prop: "color", label: "颜色" },
-  { letter: "T", prop: "capacity", label: "容量" },
-  { letter: "U", prop: "size", label: "尺寸" },
-  { letter: "V", prop: "product_weight", label: "产品重量" },
-  { letter: "W", prop: "power", label: "功率" },
-  { letter: "X", prop: "other", label: "其他" },
+  { letter: "G", prop: "product_type", label: "新/老品" },
+  { letter: "H", prop: "import_status", label: "导入状态" },
+  { letter: "I", prop: "ai_listing", label: "AI写listing" },
+  { letter: "J", prop: "upload_store", label: "上传店铺" },
+  { letter: "K", prop: "restock_test", label: "发补货测试" },
+  { letter: "S", prop: "sample_source", label: "样本来源" },
+  { letter: "T", prop: "chinese_keyword", label: "中文核心关键词" },
+  { letter: "U", prop: "english_keyword", label: "英文核心关键词" },
+  { letter: "V", prop: "brand", label: "品牌" },
+  { letter: "W", prop: "category_node", label: "类目节点" },
+  { letter: "X", prop: "price", label: "售价" },
+  { letter: "Y", prop: "length_cm", label: "长(cm)" },
+  { letter: "Z", prop: "width_cm", label: "宽(cm)" },
+  { letter: "AA", prop: "height_cm", label: "高(cm)" },
+  { letter: "AB", prop: "weight_g", label: "重量(g)" },
+  { letter: "AC", prop: "quantity", label: "数量" },
+  { letter: "AD", prop: "color", label: "颜色" },
+  { letter: "AE", prop: "capacity", label: "容量" },
+  { letter: "AF", prop: "size", label: "尺寸" },
+  { letter: "AG", prop: "product_weight", label: "产品重量" },
+  { letter: "AH", prop: "power", label: "功率" },
+  { letter: "AI", prop: "other", label: "其他" },
 ];
 
 export const RPA_FEEDBACK_STATES = {
@@ -320,9 +323,7 @@ function adOpenFeedback(row, campaign) {
     !text(row.group_name) && "组名",
     !text(row.store) && "店铺",
     !text(row.country) && "国家",
-    !text(row.site) && "站点",
     !text(row.product_type) && "新/老品",
-    !adOnlyEnabled(row) && !text(row.chinese_keyword) && "产品中文名",
   ].filter(Boolean);
   if (missing.length) {
     return result(

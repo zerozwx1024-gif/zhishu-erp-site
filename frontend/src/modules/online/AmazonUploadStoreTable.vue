@@ -510,7 +510,6 @@ function missingListingFields(row) {
     [row.group_name, "组名"],
     [row.store, "店铺"],
     [row.country, "国家"],
-    [row.site, "站点"],
     [row.product_type, "新/老品"],
     [row.chinese_keyword, "中文核心关键词"],
     [row.english_keyword, "英文核心关键词"],
@@ -741,7 +740,6 @@ const uploadStoreColumnOptions = [
   { key: "group_name", label: "组名" },
   { key: "store", label: "店铺" },
   { key: "country", label: "国家" },
-  { key: "site", label: "站点" },
   { key: "currency", label: "货币" },
   { key: "brand", label: "品牌" },
   { key: "title", label: "标题" },
@@ -998,17 +996,6 @@ function loadExportRows(onProgress) {
       >
         <template #default="{ row }">
           <AmazonUploadStoreCell :text="row.country" :width="180" />
-        </template>
-      </el-table-column>
-      <el-table-column
-        v-if="isUploadStoreColumnVisible('site')"
-        label="站点"
-        width="80"
-        align="center"
-        :fixed="isUploadStoreColumnFixed('site')"
-      >
-        <template #default="{ row }">
-          {{ row.site || "-" }}
         </template>
       </el-table-column>
       <el-table-column

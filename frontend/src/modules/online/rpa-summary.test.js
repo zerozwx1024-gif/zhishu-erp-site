@@ -36,9 +36,14 @@ describe("RPA summary", () => {
     );
   });
 
-  it("defines the 24 A-X columns and 10 summary tasks", () => {
+  it("defines the current import columns and 10 summary tasks", () => {
     expect(RPA_IMPORT_DATA_COLUMNS.map((column) => column.letter)).toEqual(
-      "ABCDEFGHIJKLMNOPQRSTUVWX".split(""),
+      [
+        "A", "B", "C", "D", "E", "F", "G", "H",
+        "I", "J", "K", "S", "T", "U", "V",
+        "W", "X", "Y", "Z", "AA", "AB", "AC", "AD", "AE",
+        "AF", "AG", "AH", "AI",
+      ],
     );
     expect(RPA_SUMMARY_TASKS).toHaveLength(10);
     expect(RPA_SUMMARY_TASKS.some((task) => task.key === "sbVideo")).toBe(
@@ -246,7 +251,6 @@ describe("RPA summary", () => {
         group_name: "1.1",
         store: "kulsa",
         country: "沙特",
-        site: "sa",
         product_type: "老品",
         chinese_keyword: "情人节贺卡",
       },
@@ -274,7 +278,6 @@ describe("RPA summary", () => {
       group_name: "1.1",
       store: "kulsa",
       country: "沙特",
-      site: "sa",
       product_type: "老品",
       chinese_keyword: "情人节贺卡",
     };
@@ -310,7 +313,6 @@ describe("RPA summary", () => {
       group_name: "1.1",
       store: "kulsa",
       country: "沙特",
-      site: "sa",
       product_type: "老品",
       chinese_keyword: "情人节贺卡",
       english_keyword: "valentine card",

@@ -305,10 +305,7 @@ def _upload_store_feedback(row: dict) -> dict:
         "department",
         "group_name",
         "country",
-        "site",
         "product_type",
-        "chinese_keyword",
-        "english_keyword",
         "category_node",
         "brand",
         "price",
@@ -396,11 +393,7 @@ def _ad_open_feedback(row: dict, task: dict, now: datetime) -> dict:
         not _text(row.get("group_name")),
         not _text(row.get("store")),
         not _text(row.get("country")),
-        not _text(row.get("site")),
         not _text(row.get("product_type")),
-        not _text(row.get("chinese_keyword")),
-        not _text(row.get("english_keyword")),
-        not _text(row.get("brand")),
     )
     if any(missing):
         return _result("manual")

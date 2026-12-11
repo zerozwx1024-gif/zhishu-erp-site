@@ -568,7 +568,7 @@ def process_own_gallery_job(job: dict) -> None:
         or product["original_asin"] != job["asin"]
         or marketplace_for_country(product["original_country"]) != job["marketplace"]
     ):
-        finish_job(job, "cancelled", error="商品ASIN或站点已变化")
+        finish_job(job, "cancelled", error="商品ASIN或原链接国家已变化")
         return
 
     update_own_image_status(product["id"], "running")
