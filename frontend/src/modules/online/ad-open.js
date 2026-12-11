@@ -1,7 +1,7 @@
 import { normalizeRestockAsin } from "./restock-test";
 import { productFlowMode } from "./product-flow-rules";
 
-export const AD_OPEN_CAMPAIGNS = [
+const AD_OPEN_CAMPAIGNS_BASE = [
   {
     key: "spAutoFixed",
     label: "SP-自动-激-固定",
@@ -75,6 +75,11 @@ export const AD_OPEN_CAMPAIGNS = [
   },
 ];
 
+export const AD_OPEN_CAMPAIGNS = [
+  ...AD_OPEN_CAMPAIGNS_BASE.filter((campaign) => campaign.key !== "sbVideo"),
+  ...AD_OPEN_CAMPAIGNS_BASE.filter((campaign) => campaign.key === "sbVideo"),
+];
+
 export function normalizeAdCampaignType(value) {
   return String(value || "")
     .replace(/\r?\n/g, "")
@@ -138,6 +143,13 @@ export function adOpenPrerequisite(row) {
   const mode = productFlowMode(row);
   const asin = resolveAdOpenAsin(row);
   if (asin) return null;
+  if (String(row?.restock_test || "").trim() === "开") {
+    return {
+      label: "等待发补货测试回写 ASIN",
+      type: "info",
+      detail: "发补货测试开启时，测试完成数据由流程回写",
+    };
+  }
   if (mode === "upload") {
     return {
       label: "等待上传生成 ASIN",

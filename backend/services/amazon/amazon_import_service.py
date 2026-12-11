@@ -252,9 +252,9 @@ DATA_COLUMNS = [
     ("N", "sp_auto_pick", "SP-自动-捡"),
     ("O", "sp_manual_asin", "SP-手动-捡-asin品类"),
     ("P", "sp_manual_keyword", "SP-手动-捡-词-广泛+词组+精准"),
-    ("Q", "sb_video", "SB-视频"),
-    ("R", "sd_asin", "SD-转化量-内容-asin品类"),
-    ("S", "sd_audience", "SD-转化量-受众"),
+    ("Q", "sd_asin", "SD-转化量-内容-asin品类"),
+    ("R", "sd_audience", "SD-转化量-受众"),
+    ("S", "sb_video", "SB-视频"),
     ("T", "sample_source", "样本来源"),
     ("U", "chinese_keyword", "中文核心关键词"),
     ("V", "english_keyword", "英文核心关键词"),
@@ -390,9 +390,9 @@ SWITCH_COLUMNS = [
     ("N", "sp_auto_pick", "SP-自动-捡"),
     ("O", "sp_manual_asin", "SP-手动-捡-asin品类"),
     ("P", "sp_manual_keyword", "SP-手动-捡-词-广泛+词组+精准"),
-    ("Q", "sb_video", "SB-视频"),
-    ("R", "sd_asin", "SD-转化量-内容-asin品类"),
-    ("S", "sd_audience", "SD-转化量-受众"),
+    ("Q", "sd_asin", "SD-转化量-内容-asin品类"),
+    ("R", "sd_audience", "SD-转化量-受众"),
+    ("S", "sb_video", "SB-视频"),
 ]
 
 SWITCH_VALUES = {"开", "关"}
@@ -3738,15 +3738,6 @@ def apply_field_exclusions(
     manual_listing_active = (
         ai_listing == "关" and upload_store == "开"
     )
-    ad_data_active = (
-        ai_listing == "关"
-        and upload_store == "关"
-        and restock_test == "关"
-        and any(
-            row.get(field) == "开"
-            for field in AD_SWITCH_FIELDS
-        )
-    )
     any_ad_open = any(
         row.get(field) == "开"
         for field in AD_SWITCH_FIELDS
@@ -3819,12 +3810,13 @@ def apply_field_exclusions(
     if template_mode:
         if ai_listing != "开":
             clear_fields(list(PRODUCT_ATTRIBUTE_FIELDS))
+            clear_fields(["english_keyword"])
         if not any_ad_open:
             clear_fields(["chinese_keyword"])
-        if upload_store == "开" or any_ad_open:
-            clear_fields(["english_keyword"])
-        if any_ad_open:
+        if ai_listing != "开" and upload_store != "开":
             clear_fields(["brand"])
+        if not (restock_test == "关" and any_ad_open):
+            clear_fields(["restock_test_asin"])
 
     if upload_store != "开":
         clear_fields(
@@ -3875,19 +3867,11 @@ def validate_row(
     manual_listing_active = (
         ai_listing == "关" and upload_store == "开"
     )
-    ad_data_active = (
-        ai_listing == "关"
-        and upload_store == "关"
-        and restock_test == "关"
-        and any(
-            row.get(field) == "开"
-            for field in AD_SWITCH_FIELDS
-        )
-    )
     any_ad_open = any(
         row.get(field) == "开"
         for field in AD_SWITCH_FIELDS
     )
+    restock_data_active = restock_test == "关" and any_ad_open
 
     for field, label in REQUIRED_FIELDS:
         if not row[field]:
@@ -3904,12 +3888,9 @@ def validate_row(
         "chinese_keyword": any_ad_open,
         "english_keyword": (
             ai_listing == "开"
-            and upload_store != "开"
-            and not any_ad_open
         ),
         "brand": (
-            (ai_listing == "开" or upload_store == "开")
-            and not any_ad_open
+            ai_listing == "开" or upload_store == "开"
         ),
     }
     for field, label in LISTING_REQUIRED_FIELDS:
@@ -4006,11 +3987,11 @@ def validate_row(
         if row["image_links"]:
             add("图片链接", "上传店铺关闭时，新品图片链接必须留空")
 
-    if ad_data_active:
+    if restock_data_active:
         if not row["restock_test_asin"]:
             add(
                 "ASIN",
-                "广告流程开启且AI、上传、发补货均关闭时，ASIN不能为空",
+                "发补货测试关闭且任一广告开启时，ASIN不能为空",
             )
     elif not allow_external_restock_data and any(
         row.get(field)
@@ -4022,7 +4003,7 @@ def validate_row(
     ):
         add(
             "ASIN",
-            "ASIN、FNSKU、仓储类型只允许在广告流程单独开启时填写",
+            "ASIN、FNSKU、仓储类型只允许在发补货测试关闭且广告开启时填写",
         )
 
     if row["original_asin"] and not is_valid_asin(row["original_asin"]):

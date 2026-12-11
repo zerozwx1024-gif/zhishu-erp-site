@@ -11,9 +11,9 @@ const SWITCH_FIELDS = [
   "sp_auto_pick",
   "sp_manual_asin",
   "sp_manual_keyword",
-  "sb_video",
   "sd_asin",
   "sd_audience",
+  "sb_video",
 ]
 
 const AD_SWITCH_FIELDS = [
@@ -368,7 +368,7 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
     key: "ad-restock",
     title: "发补货测试完成数据",
     range: "BQ",
-    description: "ASIN 在广告流程开启时动态必填；FNSKU和仓储类型不进入导入模板，在编辑弹窗中动态选填。",
+    description: "发补货测试开启时由流程回写并动态禁用；仅发补货测试关闭且广告开启时启用，ASIN动态必填，FNSKU和仓储类型动态选填。",
     fields: [
       "restock_test_asin",
       "restock_test_fnsku",
@@ -465,8 +465,8 @@ function listingBasicRequired(form = {}) {
   const adOpen = anyAdSwitchOpen(form)
   return {
     chinese_keyword: adOpen,
-    english_keyword: aiEnabled && !uploadEnabled && !adOpen,
-    brand: (aiEnabled || uploadEnabled) && !adOpen,
+    english_keyword: aiEnabled,
+    brand: aiEnabled || uploadEnabled,
   }
 }
 
@@ -633,6 +633,7 @@ export function productEditFieldState(field, form = {}) {
   const uploadEnabled = text(form.upload_store) === "开"
   const sampleSource = text(form.sample_source)
   const productType = text(form.product_type)
+  const restockTest = text(form.restock_test)
   const manualEnabled = manualListingEnabled(form)
 
   if (["department", "group_name", "country"].includes(field)) {
@@ -694,6 +695,26 @@ export function productEditFieldState(field, form = {}) {
     }
     if (productType !== "新品") {
       return { disabled: true, reason: "仅新/老品选择新品时启用" }
+    }
+  }
+  if (
+    [
+      "restock_test_asin",
+      "restock_test_fnsku",
+      "restock_test_storage_type",
+    ].includes(field)
+  ) {
+    if (restockTest === "开") {
+      return {
+        disabled: true,
+        reason: "发补货测试开启时，测试数据由流程回写",
+      }
+    }
+    if (!anyAdSwitchOpen(form)) {
+      return {
+        disabled: true,
+        reason: "仅发补货测试关闭且广告开关开启时启用",
+      }
     }
   }
   return { disabled: false, reason: "" }
@@ -899,7 +920,11 @@ export function validateProductEditForm(form = {}) {
     }
   }
 
-  if (adOpen && !text(normalized.restock_test_asin)) {
+  if (
+    adOpen &&
+    text(normalized.restock_test) !== "开" &&
+    !text(normalized.restock_test_asin)
+  ) {
     errors.restock_test_asin =
       "广告流程开启且AI、上传、发补货均关闭时，ASIN不能为空"
   }
@@ -989,7 +1014,11 @@ export function isProductEditFieldRequired(field, form = {}) {
   ) {
     return true
   }
-  if (anyAdSwitchOpen(normalized) && field === "restock_test_asin") {
+  if (
+    anyAdSwitchOpen(normalized) &&
+    text(normalized.restock_test) !== "开" &&
+    field === "restock_test_asin"
+  ) {
     return true
   }
   return false

@@ -49,9 +49,9 @@ COLUMNS = [
     ("N", "sp_auto_pick", "SP-自动-捡 *"),
     ("O", "sp_manual_asin", "SP-手动-捡-asin品类 *"),
     ("P", "sp_manual_keyword", "SP-手动-捡-词-广泛+词组+精准 *"),
-    ("Q", "sb_video", "SB-视频（暂不允许填写）"),
-    ("R", "sd_asin", "SD-转化量-内容-asin品类 *"),
-    ("S", "sd_audience", "SD-转化量-受众 *"),
+    ("Q", "sd_asin", "SD-转化量-内容-asin品类 *"),
+    ("R", "sd_audience", "SD-转化量-受众 *"),
+    ("S", "sb_video", "SB-视频（暂不允许填写）"),
     ("T", "sample_source", "样本来源"),
     ("U", "chinese_keyword", "中文核心关键词"),
     ("V", "english_keyword", "英文核心关键词"),
@@ -136,9 +136,8 @@ GROUPS = [
         "U3:W3",
         "商品基础选填数据",
         "7C5B24",
-        "中文核心关键词在AI写listing开启时禁用，任一广告开关开启时必须填写；"
-        "英文核心关键词仅在AI写listing开启、上传店铺关闭且未开启广告时填写；"
-        "品牌在上传店铺或AI写listing开启且未开启广告时填写。",
+        "任一广告开关开启时中文核心关键词必填；AI写listing开启时英文核心关键词必填；"
+        "AI写listing或上传店铺任意一个开启时品牌必填。",
     ),
     (
         "X3:AC3",
@@ -514,8 +513,8 @@ def build_formulas(row):
             ("N", "SP-自动-捡"),
             ("O", "SP-手动-捡-asin品类"),
             ("P", "SP-手动-捡-词-广泛+词组+精准"),
-            ("R", "SD-转化量-内容-asin品类"),
-            ("S", "SD-转化量-受众"),
+            ("Q", "SD-转化量-内容-asin品类"),
+            ("R", "SD-转化量-受众"),
         ]
     )
     fixed_required = "&".join(
@@ -567,10 +566,10 @@ def build_formulas(row):
     )
     any_ad_open = (
         f'OR($M{row}="开",$N{row}="开",$O{row}="开",$P{row}="开",'
-        f'$R{row}="开",$S{row}="开")'
+        f'$Q{row}="开",$R{row}="开")'
     )
-    ad_active = (
-        f'AND($J{row}="关",$K{row}="关",$L{row}="关",{any_ad_open})'
+    restock_data_enabled = (
+        f'AND($L{row}="关",{any_ad_open})'
     )
 
     return {
@@ -596,9 +595,9 @@ def build_formulas(row):
             f'),"")&'
             f'IF(AND({any_ad_open},$U{row}=""),'
             f'"{field_ref("U", "中文核心关键词")}不能为空 ","")&'
-            f'IF(AND($J{row}="开",$K{row}<>"开",NOT({any_ad_open}),$V{row}=""),'
+            f'IF(AND($J{row}="开",$V{row}=""),'
             f'"{field_ref("V", "英文核心关键词")}不能为空 ","")&'
-            f'IF(AND(OR($J{row}="开",$K{row}="开"),NOT({any_ad_open}),$W{row}=""),'
+            f'IF(AND(OR($J{row}="开",$K{row}="开"),$W{row}=""),'
             f'"{field_ref("W", "品牌")}不能为空 ","")&'
             f'IF(AND($J{row}="关",$K{row}="开"),{manual_required},"")&'
             f'IF($K{row}="开",TRIM({upload_required}&'
@@ -606,7 +605,7 @@ def build_formulas(row):
             f'IF(AND($G{row}="老品",$BG{row}=""),"{field_ref("BG", "原链接国家")}不能为空 ","")&'
             f'IF(AND($G{row}="新品",$BH{row}=""),"{field_ref("BH", "新品第1个图片链接")}不能为空 ","")'
             f'),"")&'
-            f'IF({ad_active},IF($BQ{row}="","{field_ref("BQ", "ASIN")}不能为空 ",""),"")'
+            f'IF({restock_data_enabled},IF($BQ{row}="","{field_ref("BQ", "ASIN")}不能为空 ",""),"")'
             f'),"")'
         ),
         "CE": (
@@ -625,7 +624,7 @@ def build_formulas(row):
         ),
         "CF": (
             f'=IF({row_active},TRIM('
-            f'IF($Q{row}<>"","{field_ref("Q", "SB-视频")}必须留空 ","")&'
+            f'IF($S{row}<>"","{field_ref("S", "SB-视频")}必须留空 ","")&'
             f'IF(AND($J{row}="开",$T{row}="样本ASIN处抓取",COUNTA($AY{row}:$BE{row})>0),'
             f'"{range_ref("AY", "BE", "样本内容")}必须留空 ","")&'
             f'IF(AND($J{row}="开",$T{row}="直接提供样本数据",COUNTA($AR{row}:$AX{row})>0),'
@@ -735,7 +734,7 @@ def rebuild_data_sheet(workbook):
         for cell in sheet[column][FIRST_ROW - 1 : MAX_ROW]:
             cell.fill = AUTO_FILL
             cell.protection = Protection(locked=True)
-    for cell in sheet["Q"][FIRST_ROW - 1 : MAX_ROW]:
+    for cell in sheet["S"][FIRST_ROW - 1 : MAX_ROW]:
         cell.fill = copy(DISABLED_FILL)
         cell.font = copy(WHITE_FONT)
         cell.protection = Protection(locked=True)
@@ -751,7 +750,7 @@ def rebuild_data_sheet(workbook):
     sheet.protection.sheet = True
     sheet.protection.deleteRows = False
 
-    for column in ["J", "K", "L", "M", "N", "O", "P", "R", "S"]:
+    for column in ["J", "K", "L", "M", "N", "O", "P", "Q", "R"]:
         add_validation(
             sheet,
             "list",
@@ -763,8 +762,8 @@ def rebuild_data_sheet(workbook):
     add_validation(
         sheet,
         "custom",
-        f'Q{FIRST_ROW}=""',
-        f"Q{FIRST_ROW}:Q{MAX_ROW}",
+        f'S{FIRST_ROW}=""',
+        f"S{FIRST_ROW}:S{MAX_ROW}",
         "SB-视频暂不允许填写",
         prompt="SB-视频目前不允许填写，请保持空白。",
     )
@@ -806,7 +805,7 @@ def rebuild_data_sheet(workbook):
         "BrandList",
         f"W{FIRST_ROW}:W{MAX_ROW}",
         "请从品牌下拉框选择",
-        prompt="选择品牌。若已开启任一广告开关，此单元格保持空白。",
+        prompt="AI写listing或上传店铺任意一个开启时必填；两者均关闭时禁用。",
     )
     add_validation(
         sheet,
@@ -827,27 +826,22 @@ def rebuild_data_sheet(workbook):
         prompt="选填数量；AI写listing关闭时本单元格保持空白。",
     )
 
-    ad_data_enabled = (
-        f'AND($J{FIRST_ROW}="关",$K{FIRST_ROW}="关",'
-        f'$L{FIRST_ROW}="关",OR('
+    restock_data_enabled = (
+        f'AND($L{FIRST_ROW}="关",OR('
         f'$M{FIRST_ROW}="开",$N{FIRST_ROW}="开",'
         f'$O{FIRST_ROW}="开",$P{FIRST_ROW}="开",'
-        f'$R{FIRST_ROW}="开",$S{FIRST_ROW}="开"))'
+        f'$Q{FIRST_ROW}="开",$R{FIRST_ROW}="开"))'
     )
     any_ad_open = (
         f'OR($M{FIRST_ROW}="开",$N{FIRST_ROW}="开",'
         f'$O{FIRST_ROW}="开",$P{FIRST_ROW}="开",'
-        f'$R{FIRST_ROW}="开",$S{FIRST_ROW}="开")'
+        f'$Q{FIRST_ROW}="开",$R{FIRST_ROW}="开")'
     )
     ai_enabled = f'$J{FIRST_ROW}="开"'
     upload_enabled = f'$K{FIRST_ROW}="开"'
     chinese_enabled = any_ad_open
-    english_enabled = (
-        f'AND({ai_enabled},NOT({upload_enabled}),NOT({any_ad_open}))'
-    )
-    brand_enabled = (
-        f'AND(OR({ai_enabled},{upload_enabled}),NOT({any_ad_open}))'
-    )
+    english_enabled = ai_enabled
+    brand_enabled = f'OR({ai_enabled},{upload_enabled})'
     attributes_enabled = ai_enabled
     manual_enabled = (
         f'AND($J{FIRST_ROW}="关",$K{FIRST_ROW}="开")'
@@ -880,8 +874,8 @@ def rebuild_data_sheet(workbook):
         "custom",
         enabled_or_blank("V", english_enabled),
         f"V{FIRST_ROW}:V{MAX_ROW}",
-        "上传店铺或任一广告开关开启时英文核心关键词禁用",
-        prompt="仅在AI写listing开启、上传店铺关闭且未开启任一广告时填写。",
+        "AI写listing关闭时英文核心关键词禁用",
+        prompt="AI写listing开启时必填；关闭时保持空白。",
     )
     for column in ["X", "Y", "Z", "AA", "AB", "AC"]:
         add_validation(
@@ -964,7 +958,7 @@ def rebuild_data_sheet(workbook):
     add_validation(
         sheet,
         "custom",
-        asin_enabled_formula("BQ", ad_data_enabled),
+        asin_enabled_formula("BQ", restock_data_enabled),
         f"BQ{FIRST_ROW}:BQ{MAX_ROW}",
         "只有广告流程单独开启时才能填写，ASIN应为10位且以B开头",
         prompt="广告流程单独开启时必填；填写发补货测试抓取到的10位有效ASIN。",
@@ -1085,14 +1079,14 @@ def rebuild_data_sheet(workbook):
     apply_disabled_range(
         sheet,
         f"BQ{FIRST_ROW}:BQ{MAX_ROW}",
-        ad_data_enabled,
+        restock_data_enabled,
         "BQ",
         row_active=row_started,
     )
     add_conditional(
         sheet,
         f"BQ{FIRST_ROW}:BQ{MAX_ROW}",
-        f"AND({ad_data_enabled},LEN(TRIM(BQ{FIRST_ROW}))=0)",
+        f"AND({restock_data_enabled},LEN(TRIM(BQ{FIRST_ROW}))=0)",
         None,
         border=ERROR_BORDER,
     )
@@ -1284,10 +1278,10 @@ def rebuild_guide_sheet(workbook):
         ("填写方式", "只填写默认白色单元格；黑色单元格表示当前禁用；红色字体表示填写了禁用内容或缺少必填项。"),
         ("固定必填", "MSKU、归属人、部门、组名、店铺、国家、新/老品必须填写。部门和组名按归属人自动带出，国家按店铺自动带出。"),
         ("流程开关", "AI写listing、上传店铺、发补货测试以及6个广告开关必须选择“开”或“关”；SB-视频暂不允许填写。"),
-        ("AI写listing=开", "中文核心关键词禁用；英文关键词和品牌在未开启广告时填写。样本来源必填，选择“样本ASIN处抓取”时至少填写1个样本ASIN；选择“直接提供样本数据”时，样本品牌、标题和5条五点必填。"),
-        ("上传店铺=开", "必须填写类目节点、售价、长宽高和重量。中文、英文关键词禁用；品牌在不含广告流程时填写。新品第1张图片为主图；老品必须填写原链接ASIN和国家。"),
+        ("AI写listing=开", "英文核心关键词和品牌必填；任一广告开启时中文核心关键词必填。样本来源必填，选择“样本ASIN处抓取”时至少填写1个样本ASIN；选择“直接提供样本数据”时，样本品牌、标题和5条五点必填。"),
+        ("上传店铺=开", "必须填写类目节点、售价、长宽高、重量和品牌；AI关闭时英文关键词禁用。新品第1张图片为主图；老品必须填写原链接ASIN和国家。"),
         ("AI关+上传开", "Listing数据标题、五点1-5和ST词全部必填。"),
-        ("仅广告流程", "任一广告开关为“开”时，中文核心关键词和ASIN必填；英文关键词和品牌禁用。"),
+        ("仅广告流程", "任一广告开关为“开”时，中文核心关键词和ASIN必填。发补货测试关闭时填写测试完成数据，测试开启时由流程回写。"),
         ("产品属性", "数量、颜色、容量、尺寸、产品重量、功率、其他仅在AI写listing开启时填写，均为选填。"),
         ("校验提示", "自动校验只保留“导入状态”和“修改意见”；存在错误的单元格显示红色边框，点击单元格可查看填写提示。"),
         ("自动带出", "部门、组名、国家为灰色公式列，不要手工修改。"),

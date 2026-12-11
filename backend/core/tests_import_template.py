@@ -36,6 +36,9 @@ class ImportTemplateTests(SimpleTestCase):
         self.assertEqual(sheet["I4"].value, "修改意见")
         self.assertEqual(sheet["T4"].value, "样本来源")
         self.assertEqual(sheet["BQ4"].value, "ASIN")
+        self.assertTrue(str(sheet["Q4"].value).startswith("SD-转化量-内容-asin品类"))
+        self.assertTrue(str(sheet["R4"].value).startswith("SD-转化量-受众"))
+        self.assertTrue(str(sheet["S4"].value).startswith("SB-视频"))
         self.assertTrue(str(sheet["H3"].value).startswith("辅助编写"))
         self.assertTrue(
             str(sheet["BQ3"].value).startswith("发补货测试完成数据")
@@ -85,7 +88,6 @@ class ImportTemplateTests(SimpleTestCase):
         expected_widths = {
             "A": 13,
             "T": 30,
-            "U": 25,
             "BQ": 30,
             "CA": 22,
             "CG": 22,
@@ -107,7 +109,7 @@ class ImportTemplateTests(SimpleTestCase):
             components = [int(color[index : index + 2], 16) for index in (2, 4, 6)]
             self.assertLessEqual(max(components), 170)
             self.assertLessEqual(min(components), 110)
-        self.assertIn('Q5=""', validation_formulas)
+        self.assertIn('S5=""', validation_formulas)
         self.assertTrue(
             any(
                 'INDIRECT(IF($J5="开"' in formula
@@ -193,9 +195,9 @@ class ImportTemplateTests(SimpleTestCase):
             self.assertTrue(sheet[f"{column}5"].protection.locked)
         self.assertTrue(sheet.protection.sheet)
         self.assertFalse(sheet.protection.deleteRows)
-        self.assertEqual(sheet["Q5"].fill.fgColor.rgb, "FF202124")
-        self.assertTrue(sheet["Q5"].protection.locked)
-        self.assertEqual(sheet["Q5"].font.color.rgb, "FFFFFFFF")
+        self.assertEqual(sheet["S5"].fill.fgColor.rgb, "FF202124")
+        self.assertTrue(sheet["S5"].protection.locked)
+        self.assertEqual(sheet["S5"].font.color.rgb, "FFFFFFFF")
         self.assertIn('$J5="开"', sheet["CD5"].value)
         self.assertIn('$K5="开"', sheet["CD5"].value)
         self.assertIn('$M5="开"', sheet["CD5"].value)
@@ -424,8 +426,8 @@ class ImportTemplateTests(SimpleTestCase):
             "N": "关",
             "O": "关",
             "P": "关",
+            "Q": "关",
             "R": "关",
-            "S": "关",
             "W": "X spring",
             "X": "Category",
             "Y": 10,

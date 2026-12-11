@@ -215,6 +215,8 @@ def _ad_prerequisite_state(row: dict) -> str | None:
     asin = _has_restock_asin(row.get("restock_test_asin"))
     if asin:
         return None
+    if _text(row.get("restock_test")) == "开":
+        return "blocked"
     return "blocked" if mode == "upload" else "manual"
 
 

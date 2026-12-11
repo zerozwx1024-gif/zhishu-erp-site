@@ -253,7 +253,7 @@ describe("rpa product edit template groups", () => {
     ).toBe("dynamic-required")
     expect(
       productEditRequirementKind("restock_test_asin", baseForm()),
-    ).toBe("dynamic-optional")
+    ).toBe("dynamic-disabled")
     expect(
       productEditRequirementKind("chinese_keyword", uploadManualForm()),
     ).toBe("dynamic-optional")
@@ -270,6 +270,45 @@ describe("rpa product edit template groups", () => {
       productEditFieldState("chinese_keyword", uploadManualForm()).disabled,
     ).toBe(false)
     expect(productEditFieldState("brand", adOnlyForm()).disabled).toBe(false)
+
+    const aiAndUpload = baseForm({
+      ai_listing: "开",
+      upload_store: "开",
+      chinese_keyword: "杯子",
+      english_keyword: "cup",
+      brand: "Demo",
+    })
+    expect(
+      productEditRequirementKind("english_keyword", aiAndUpload),
+    ).toBe("dynamic-required")
+    expect(productEditRequirementKind("brand", aiAndUpload)).toBe(
+      "dynamic-required",
+    )
+    expect(
+      productEditRequirementKind(
+        "brand",
+        baseForm({
+          ai_listing: "开",
+          upload_store: "关",
+          english_keyword: "cup",
+          brand: "Demo",
+        }),
+      ),
+    ).toBe("dynamic-required")
+    expect(
+      productEditRequirementKind(
+        "brand",
+        baseForm({ upload_store: "开", brand: "Demo" }),
+      ),
+    ).toBe("dynamic-required")
+
+    const restockOn = adOnlyForm({ restock_test: "开" })
+    expect(
+      productEditRequirementKind("restock_test_asin", restockOn),
+    ).toBe("dynamic-disabled")
+    expect(
+      productEditRequirementKind("restock_test_fnsku", restockOn),
+    ).toBe("dynamic-disabled")
   })
 })
 

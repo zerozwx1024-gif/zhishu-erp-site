@@ -235,7 +235,7 @@ describe("RPA summary", () => {
     expect(feedback.state).toBe(RPA_FEEDBACK_STATES.SUCCESS);
   });
 
-  it("reports missing ad ASIN without waiting for restock", () => {
+  it("waits for restock-managed ASIN when the restock switch is on", () => {
     const task = RPA_TASKS.find((item) => item.key === "spAutoPick");
     const feedback = rpaTaskFeedback(
       {
@@ -257,12 +257,11 @@ describe("RPA summary", () => {
       task,
     );
 
-    expect(feedback.state).toBe(RPA_FEEDBACK_STATES.MANUAL);
-    expect(feedback.label).toBe("人工处理");
-    expect(feedback.detail).toContain("ASIN");
+    expect(feedback.state).toBe(RPA_FEEDBACK_STATES.BLOCKED);
+    expect(feedback.detail).toContain("流程回写");
   });
 
-  it("requires ASIN without requiring the restock result", () => {
+  it("keeps restock-managed ASIN blocked until a valid ASIN is returned", () => {
     const task = RPA_TASKS.find((item) => item.key === "spAutoPick");
     const row = {
       ai_listing: "关",
@@ -288,7 +287,7 @@ describe("RPA summary", () => {
     row.restock_test_result = "failed";
     row.restock_test_asin = "-";
     expect(rpaTaskFeedback(row, task).state).toBe(
-      RPA_FEEDBACK_STATES.MANUAL,
+      RPA_FEEDBACK_STATES.BLOCKED,
     );
 
     row.restock_test_asin = "B012345678";

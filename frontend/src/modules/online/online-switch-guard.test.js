@@ -132,7 +132,7 @@ describe("online switch guards", () => {
       task,
     );
     expect(missingAsin.allowed).toBe(false);
-    expect(missingAsin.message).toContain("ASIN");
+    expect(missingAsin.message).toContain("流程回写");
 
     expect(
       validateRpaSwitchChange(
@@ -160,7 +160,7 @@ describe("online switch guards", () => {
       task,
     );
     expect(placeholderAsin.allowed).toBe(false);
-    expect(placeholderAsin.message).toContain("ASIN");
+    expect(placeholderAsin.message).toContain("流程回写");
 
     expect(
       validateRpaSwitchChange(

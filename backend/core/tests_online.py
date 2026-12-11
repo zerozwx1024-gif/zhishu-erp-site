@@ -641,9 +641,9 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
             datetime(2026, 11, 12, 10, 0, 0),
         )
 
-        self.assertEqual(feedback["state"], "manual")
+        self.assertEqual(feedback["state"], "blocked")
 
-    def test_placeholder_asin_after_failed_restock_is_manual(self):
+    def test_placeholder_asin_after_failed_restock_stays_blocked(self):
         task = next(
             item
             for item in RPA_TASK_DEFINITIONS
@@ -667,7 +667,7 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
             datetime(2026, 11, 12, 10, 0, 0),
         )
 
-        self.assertEqual(feedback["state"], "manual")
+        self.assertEqual(feedback["state"], "blocked")
 
     def test_restock_three_hour_wait_depends_on_upload_store(self):
         task = next(

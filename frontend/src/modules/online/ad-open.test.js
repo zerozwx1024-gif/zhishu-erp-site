@@ -232,14 +232,14 @@ describe("ad-open helpers", () => {
     };
 
     const missingAsin = buildAdOpenCondition(row, autoPick, "campaign-id");
-    expect(missingAsin.label).toBe("前置数据缺失");
-    expect(missingAsin.detail).toContain("ASIN");
+    expect(missingAsin.label).toBe("等待发补货测试回写 ASIN");
+    expect(missingAsin.detail).toContain("流程回写");
 
     row.restock_test_result = "failed";
     row.restock_test_asin = "-";
     expect(
       buildAdOpenCondition(row, autoPick, "campaign-id").label,
-    ).toBe("前置数据缺失");
+    ).toBe("等待发补货测试回写 ASIN");
 
     row.restock_test_asin = "B0TESTASIN";
     const waiting = buildAdOpenCondition(row, autoPick, "campaign-id");
