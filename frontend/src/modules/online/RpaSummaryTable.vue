@@ -1736,7 +1736,6 @@ onBeforeUnmount(() => {
             </el-tab-pane>
           </el-tabs>
         </el-form>
-
       </div>
       <template #footer>
         <div class="rpa-edit-footer">
