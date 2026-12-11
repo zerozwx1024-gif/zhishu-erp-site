@@ -6,7 +6,6 @@ import {
   CircleCloseFilled,
   Clock,
   Connection,
-  InfoFilled,
   WarningFilled,
 } from "@element-plus/icons-vue";
 import {
@@ -705,26 +704,6 @@ const editRequirementMeta = {
   "dynamic-optional": { label: "动态选填", className: "is-dynamic-optional" },
   "dynamic-disabled": { label: "动态禁用", className: "is-dynamic-disabled" },
 };
-
-const editStoreUploadEnabled = computed(
-  () => editForm.upload_store === "开",
-);
-
-const editUploadRequirements = computed(() =>
-  [
-    "category_node",
-    "price",
-    "length_cm",
-    "width_cm",
-    "height_cm",
-    "weight_g",
-  ].map((field) => ({
-    field,
-    label: RPA_PRODUCT_EDIT_FIELD_META[field].label,
-    complete: String(editForm[field] ?? "").trim() !== "",
-    active: editStoreUploadEnabled.value,
-  })),
-);
 
 const editProcessItems = computed(() =>
   RPA_SUMMARY_TASKS.filter((task) =>
@@ -1523,19 +1502,11 @@ onBeforeUnmount(() => {
         <div class="rpa-edit-dialog-header">
           <div>
             <span class="rpa-edit-dialog-eyebrow">商品资料</span>
-            <h3>编辑商品 · {{ editingRow?.msku || "" }}</h3>
-            <p>严格按当前导入模板第三行 12 个合并区域维护字段；禁用项保存时自动清空。</p>
-          </div>
-          <div class="rpa-edit-dialog-badges">
-            <el-tag effect="plain">
+            <h3>
+              编辑商品 · {{ editingRow?.msku || "" }} ·
               {{ editingRow?.store || "未设置店铺" }}
-            </el-tag>
-            <el-tag
-              :type="editStoreUploadEnabled ? 'warning' : 'info'"
-              effect="plain"
-            >
-              上传店铺：{{ editForm.upload_store || "未设置" }}
-            </el-tag>
+            </h3>
+            <p>严格按当前导入模板第三行 12 个合并区域维护字段；禁用项保存时自动清空。</p>
           </div>
         </div>
       </template>
@@ -1793,34 +1764,6 @@ onBeforeUnmount(() => {
             <div v-else class="rpa-edit-success-note">
               <el-icon><CircleCheckFilled /></el-icon>
               归属与店铺关系匹配
-            </div>
-          </div>
-
-          <div class="rpa-edit-side-card">
-            <div class="rpa-edit-side-title">
-              <el-icon><InfoFilled /></el-icon>
-              上传店铺前置条件
-            </div>
-            <p class="rpa-edit-side-copy">
-              当前上传店铺开关为
-              <strong>{{ editForm.upload_store || "未设置" }}</strong>。
-              {{ editStoreUploadEnabled ? "以下资料必须完整。" : "开关未开启时，以下字段不参与校验。" }}
-            </p>
-            <div class="rpa-edit-requirement-list">
-              <span
-                v-for="item in editUploadRequirements"
-                :key="item.field"
-                :class="{
-                  'is-complete': item.complete,
-                  'is-inactive': !item.active,
-                }"
-              >
-                <el-icon>
-                  <CircleCheckFilled v-if="item.complete" />
-                  <WarningFilled v-else />
-                </el-icon>
-                {{ item.label }}
-              </span>
             </div>
           </div>
 
@@ -2126,15 +2069,6 @@ onBeforeUnmount(() => {
   font-size: 12px;
 }
 
-.rpa-edit-dialog-badges {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-  padding-top: 4px;
-}
-
 .rpa-edit-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 290px;
@@ -2290,7 +2224,7 @@ onBeforeUnmount(() => {
   flex: 1 1 auto;
   overflow-x: hidden;
   overflow-y: auto;
-  padding-right: 6px;
+  padding-right: 0;
   scrollbar-gutter: stable;
 }
 
@@ -2676,34 +2610,6 @@ onBeforeUnmount(() => {
   color: var(--erp-color-text);
 }
 
-.rpa-edit-requirement-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin: 10px 0 0;
-}
-
-.rpa-edit-requirement-list span {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 3px 6px;
-  border-radius: 5px;
-  background: #fef3c7;
-  color: #92400e;
-  font-size: 10px;
-}
-
-.rpa-edit-requirement-list span.is-complete {
-  background: #ecfdf5;
-  color: #15803d;
-}
-
-.rpa-edit-requirement-list span.is-inactive {
-  background: #f3f4f6;
-  color: #6b7280;
-}
-
 .rpa-edit-process-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2774,10 +2680,6 @@ onBeforeUnmount(() => {
 @media (max-width: 680px) {
   .rpa-edit-dialog-header {
     flex-direction: column;
-  }
-
-  .rpa-edit-dialog-badges {
-    justify-content: flex-start;
   }
 
   .rpa-edit-field-grid {
