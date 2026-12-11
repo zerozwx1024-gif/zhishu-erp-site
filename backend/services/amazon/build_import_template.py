@@ -27,10 +27,10 @@ TEMPLATE_PATH = (
 
 MAX_ROW = 1004
 FIRST_ROW = 5
-LAST_COL = "BP"
+LAST_COL = "BQ"
 HELPER_FIRST_COL = "CA"
-HELPER_LAST_COL = "CF"
-HELPER_COLUMNS = ["CA", "CB", "CC", "CD", "CE", "CF"]
+HELPER_LAST_COL = "CG"
+HELPER_COLUMNS = ["CA", "CB", "CC", "CD", "CE", "CF", "CG"]
 
 COLUMNS = [
     ("A", "msku", "MSKU *"),
@@ -41,66 +41,67 @@ COLUMNS = [
     ("F", "country", "国家 *"),
     ("G", "product_type", "新/老品 *"),
     ("H", "_import_status", "导入状态"),
-    ("I", "ai_listing", "AI写listing *"),
-    ("J", "upload_store", "上传店铺 *"),
-    ("K", "restock_test", "发补货测试 *"),
-    ("L", "sp_auto_fixed", "SP-自动-激-固定 *"),
-    ("M", "sp_auto_pick", "SP-自动-捡 *"),
-    ("N", "sp_manual_asin", "SP-手动-捡-asin品类 *"),
-    ("O", "sp_manual_keyword", "SP-手动-捡-词-广泛+词组+精准 *"),
-    ("P", "sd_asin", "SD-转化量-内容-asin品类 *"),
-    ("Q", "sd_audience", "SD-转化量-受众 *"),
-    ("R", "sb_video", "SB-视频（暂不允许填写）"),
-    ("S", "sample_source", "样本来源"),
-    ("T", "chinese_keyword", "中文核心关键词"),
-    ("U", "english_keyword", "英文核心关键词"),
-    ("V", "brand", "品牌"),
-    ("W", "category_node", "类目节点"),
-    ("X", "price", "售价"),
-    ("Y", "length_cm", "长cm"),
-    ("Z", "width_cm", "宽cm"),
-    ("AA", "height_cm", "高cm"),
-    ("AB", "weight_g", "重量g"),
-    ("AC", "quantity", "数量"),
-    ("AD", "color", "颜色"),
-    ("AE", "capacity", "容量"),
-    ("AF", "size", "尺寸"),
-    ("AG", "product_weight", "产品重量"),
-    ("AH", "power", "功率"),
-    ("AI", "other", "其他"),
-    ("AJ", "manual_listing_title", "Listing数据标题"),
-    ("AK", "manual_listing_point_1", "Listing数据五点1"),
-    ("AL", "manual_listing_point_2", "Listing数据五点2"),
-    ("AM", "manual_listing_point_3", "Listing数据五点3"),
-    ("AN", "manual_listing_point_4", "Listing数据五点4"),
-    ("AO", "manual_listing_point_5", "Listing数据五点5"),
-    ("AP", "manual_listing_keywords", "Listing数据ST词（换行分隔）"),
-    ("AQ", "sample_asin_1", "美国站第1个样本ASIN"),
-    ("AR", "sample_asin_2", "美国站第2个样本ASIN"),
-    ("AS", "sample_asin_3", "美国站第3个样本ASIN"),
-    ("AT", "sample_asin_4", "沙特第1个竞品ASIN"),
-    ("AU", "sample_asin_5", "沙特第2个竞品ASIN"),
-    ("AV", "sample_asin_6", "阿联酋第1个竞品ASIN"),
-    ("AW", "sample_asin_7", "阿联酋第2个竞品ASIN"),
-    ("AX", "sample_brand", "样本品牌"),
-    ("AY", "sample_title", "样本标题"),
-    ("AZ", "sample_point_1", "样本五点1"),
-    ("BA", "sample_point_2", "样本五点2"),
-    ("BB", "sample_point_3", "样本五点3"),
-    ("BC", "sample_point_4", "样本五点4"),
-    ("BD", "sample_point_5", "样本五点5"),
-    ("BE", "original_asin", "原链接的ASIN(老品)"),
-    ("BF", "original_country", "原链接ASIN的国家(老品)"),
-    ("BG", "image_1", "图片链接1(新品)"),
-    ("BH", "image_2", "图片链接2(新品)"),
-    ("BI", "image_3", "图片链接3(新品)"),
-    ("BJ", "image_4", "图片链接4(新品)"),
-    ("BK", "image_5", "图片链接5(新品)"),
-    ("BL", "image_6", "图片链接6(新品)"),
-    ("BM", "image_7", "图片链接7(新品)"),
-    ("BN", "image_8", "图片链接8(新品)"),
-    ("BO", "image_9", "图片链接9(新品)"),
-    ("BP", "restock_test_asin", "ASIN"),
+    ("I", "_correction", "修改意见"),
+    ("J", "ai_listing", "AI写listing *"),
+    ("K", "upload_store", "上传店铺 *"),
+    ("L", "restock_test", "发补货测试 *"),
+    ("M", "sp_auto_fixed", "SP-自动-激-固定 *"),
+    ("N", "sp_auto_pick", "SP-自动-捡 *"),
+    ("O", "sp_manual_asin", "SP-手动-捡-asin品类 *"),
+    ("P", "sp_manual_keyword", "SP-手动-捡-词-广泛+词组+精准 *"),
+    ("Q", "sd_asin", "SD-转化量-内容-asin品类 *"),
+    ("R", "sd_audience", "SD-转化量-受众 *"),
+    ("S", "sb_video", "SB-视频（暂不允许填写）"),
+    ("T", "sample_source", "样本来源"),
+    ("U", "chinese_keyword", "中文核心关键词"),
+    ("V", "english_keyword", "英文核心关键词"),
+    ("W", "brand", "品牌"),
+    ("X", "category_node", "类目节点"),
+    ("Y", "price", "售价"),
+    ("Z", "length_cm", "长cm"),
+    ("AA", "width_cm", "宽cm"),
+    ("AB", "height_cm", "高cm"),
+    ("AC", "weight_g", "重量g"),
+    ("AD", "quantity", "数量"),
+    ("AE", "color", "颜色"),
+    ("AF", "capacity", "容量"),
+    ("AG", "size", "尺寸"),
+    ("AH", "product_weight", "产品重量"),
+    ("AI", "power", "功率"),
+    ("AJ", "other", "其他"),
+    ("AK", "manual_listing_title", "Listing数据标题"),
+    ("AL", "manual_listing_point_1", "Listing数据五点1"),
+    ("AM", "manual_listing_point_2", "Listing数据五点2"),
+    ("AN", "manual_listing_point_3", "Listing数据五点3"),
+    ("AO", "manual_listing_point_4", "Listing数据五点4"),
+    ("AP", "manual_listing_point_5", "Listing数据五点5"),
+    ("AQ", "manual_listing_keywords", "Listing数据ST词（换行分隔）"),
+    ("AR", "sample_asin_1", "美国站第1个样本ASIN"),
+    ("AS", "sample_asin_2", "美国站第2个样本ASIN"),
+    ("AT", "sample_asin_3", "美国站第3个样本ASIN"),
+    ("AU", "sample_asin_4", "沙特第1个竞品ASIN"),
+    ("AV", "sample_asin_5", "沙特第2个竞品ASIN"),
+    ("AW", "sample_asin_6", "阿联酋第1个竞品ASIN"),
+    ("AX", "sample_asin_7", "阿联酋第2个竞品ASIN"),
+    ("AY", "sample_brand", "样本品牌"),
+    ("AZ", "sample_title", "样本标题"),
+    ("BA", "sample_point_1", "样本五点1"),
+    ("BB", "sample_point_2", "样本五点2"),
+    ("BC", "sample_point_3", "样本五点3"),
+    ("BD", "sample_point_4", "样本五点4"),
+    ("BE", "sample_point_5", "样本五点5"),
+    ("BF", "original_asin", "原链接的ASIN(老品)"),
+    ("BG", "original_country", "原链接ASIN的国家(老品)"),
+    ("BH", "image_1", "图片链接1(新品)"),
+    ("BI", "image_2", "图片链接2(新品)"),
+    ("BJ", "image_3", "图片链接3(新品)"),
+    ("BK", "image_4", "图片链接4(新品)"),
+    ("BL", "image_5", "图片链接5(新品)"),
+    ("BM", "image_6", "图片链接6(新品)"),
+    ("BN", "image_7", "图片链接7(新品)"),
+    ("BO", "image_8", "图片链接8(新品)"),
+    ("BP", "image_9", "图片链接9(新品)"),
+    ("BQ", "restock_test_asin", "ASIN"),
 ]
 
 GROUPS = [
@@ -112,46 +113,47 @@ GROUPS = [
         "部门、组名、国家根据归属人与店铺配置自动带出，请勿手工修改。",
     ),
     (
-        "H3",
-        "导入状态",
+        "H3:I3",
+        "辅助编写",
         "8A4A22",
-        "系统自动判断。可导入表示校验通过；需修正时请检查红色边框单元格提示。",
+        "系统根据当前填写内容自动判断导入状态，并汇总所有校验错误。"
+        "请根据修改意见调整对应单元格。",
     ),
     (
-        "I3:R3",
+        "J3:S3",
         "流程开关",
         "3E6E43",
         "根据本次需要执行的流程选择“开”或“关”。AI写listing、上传店铺、"
         "发补货测试以及各广告类型均需明确选择；SB-视频目前仅保留占位，不允许填写。",
     ),
     (
-        "S3",
+        "T3",
         "样本来源",
         "8A3C63",
         "AI写listing开启时必填：抓取样本ASIN，或直接提供品牌、标题和五点；关闭时留空。",
     ),
     (
-        "T3:V3",
+        "U3:W3",
         "商品基础选填数据",
         "7C5B24",
         "任一广告开关开启时中文核心关键词必填；AI写listing开启时英文核心关键词必填；"
         "AI写listing或上传店铺任意一个开启时品牌必填。",
     ),
     (
-        "W3:AB3",
+        "X3:AC3",
         "上传店铺资料",
         "536B2D",
         "上传店铺开启时填写类目节点、售价、长宽高和重量。这些资料用于生成店铺上传文件。",
     ),
     (
-        "AC3:AI3",
+        "AD3:AJ3",
         "产品属性（选填）",
         "704735",
         "填写数量、颜色、容量、尺寸、产品重量、功率和其他补充属性。"
         "这些字段均为选填；AI写listing关闭时整组保持空白。",
     ),
     (
-        "AJ3:AP3",
+        "AK3:AQ3",
         "Listing数据（AI关+上传开）",
         "7A3558",
         "当已经自己编写好了listing数据，或从其他途径让AI生成好了listing数据，"
@@ -159,35 +161,35 @@ GROUPS = [
         "本组标题、5条五点和ST词全部必填。",
     ),
     (
-        "AQ3:AW3",
+        "AR3:AX3",
         "样本ASIN（AI开+ASIN抓取）",
         "2D5E78",
         "AI写listing开启且样本来源选择“样本ASIN处抓取”时填写。"
         "请按页面列出的站点位置填写竞品ASIN，至少填写一个有效ASIN。",
     ),
     (
-        "AX3:BD3",
+        "AY3:BE3",
         "样本内容（AI开+直接提供）",
         "5E3A79",
         "AI写listing开启且样本来源选择“直接提供样本数据”时填写。"
         "样本品牌、样本标题和五条样本五点均为必填。",
     ),
     (
-        "BE3:BF3",
+        "BF3:BG3",
         "原链接（上传开+老品）",
         "8A303B",
         "上传店铺开启且商品为老品时填写。提供原链接ASIN和对应国家，"
         "供系统抓取图片和视频来源。",
     ),
     (
-        "BG3:BO3",
+        "BH3:BP3",
         "新品图片（上传开+新品）",
         "2F6950",
         "上传店铺开启且商品为新品时填写。第1张图片为主图，必须填写；"
         "其余图片可按需补充，最多9张。",
     ),
     (
-        "BP3",
+        "BQ3",
         "发补货测试完成数据",
         "6D4F19",
         "填写测试完成后的ASIN，广告和视频流程使用；FNSKU与仓储由影刀回写。",
@@ -504,15 +506,15 @@ def build_formulas(row):
     switch_required = "&".join(
         f'IF(${column}{row}="","{field_ref(column, label)}不能为空 ","")'
         for column, label in [
-            ("I", "AI写listing"),
-            ("J", "上传店铺"),
-            ("K", "发补货测试"),
-            ("L", "SP-自动-激-固定"),
-            ("M", "SP-自动-捡"),
-            ("N", "SP-手动-捡-asin品类"),
-            ("O", "SP-手动-捡-词-广泛+词组+精准"),
-            ("P", "SD-转化量-内容-asin品类"),
-            ("Q", "SD-转化量-受众"),
+            ("J", "AI写listing"),
+            ("K", "上传店铺"),
+            ("L", "发补货测试"),
+            ("M", "SP-自动-激-固定"),
+            ("N", "SP-自动-捡"),
+            ("O", "SP-手动-捡-asin品类"),
+            ("P", "SP-手动-捡-词-广泛+词组+精准"),
+            ("Q", "SD-转化量-内容-asin品类"),
+            ("R", "SD-转化量-受众"),
         ]
     )
     fixed_required = "&".join(
@@ -530,44 +532,44 @@ def build_formulas(row):
     upload_required = "&".join(
         f'IF(${column}{row}="","{field_ref(column, label)}不能为空 ","")'
         for column, label in [
-            ("W", "类目节点"),
-            ("X", "售价"),
-            ("Y", "长cm"),
-            ("Z", "宽cm"),
-            ("AA", "高cm"),
-            ("AB", "重量g"),
+            ("X", "类目节点"),
+            ("Y", "售价"),
+            ("Z", "长cm"),
+            ("AA", "宽cm"),
+            ("AB", "高cm"),
+            ("AC", "重量g"),
         ]
     )
     manual_required = "&".join(
         f'IF(${column}{row}="","{field_ref(column, label)}不能为空 ","")'
         for column, label in [
-            ("AJ", "Listing数据标题"),
-            ("AK", "Listing数据五点1"),
-            ("AL", "Listing数据五点2"),
-            ("AM", "Listing数据五点3"),
-            ("AN", "Listing数据五点4"),
-            ("AO", "Listing数据五点5"),
-            ("AP", "Listing数据ST词"),
+            ("AK", "Listing数据标题"),
+            ("AL", "Listing数据五点1"),
+            ("AM", "Listing数据五点2"),
+            ("AN", "Listing数据五点3"),
+            ("AO", "Listing数据五点4"),
+            ("AP", "Listing数据五点5"),
+            ("AQ", "Listing数据ST词"),
         ]
     )
     sample_content_required = "&".join(
         f'IF(${column}{row}="","{field_ref(column, label)}不能为空 ","")'
         for column, label in [
-            ("AX", "样本品牌"),
-            ("AY", "样本标题"),
-            ("AZ", "样本五点1"),
-            ("BA", "样本五点2"),
-            ("BB", "样本五点3"),
-            ("BC", "样本五点4"),
-            ("BD", "样本五点5"),
+            ("AY", "样本品牌"),
+            ("AZ", "样本标题"),
+            ("BA", "样本五点1"),
+            ("BB", "样本五点2"),
+            ("BC", "样本五点3"),
+            ("BD", "样本五点4"),
+            ("BE", "样本五点5"),
         ]
     )
     any_ad_open = (
-        f'OR($L{row}="开",$M{row}="开",$N{row}="开",$O{row}="开",'
-        f'$P{row}="开",$Q{row}="开")'
+        f'OR($M{row}="开",$N{row}="开",$O{row}="开",$P{row}="开",'
+        f'$Q{row}="开",$R{row}="开")'
     )
     restock_data_enabled = (
-        f'AND($K{row}="关",{any_ad_open})'
+        f'AND($L{row}="关",{any_ad_open})'
     )
 
     return {
@@ -584,59 +586,64 @@ def build_formulas(row):
         ),
         "CD": (
             f'=IF({row_active},TRIM('
-            f'IF($I{row}="开",TRIM('
-            f'IF($S{row}="","{field_ref("S", "样本来源")}不能为空 ","")&'
-            f'IF(AND($S{row}="样本ASIN处抓取",COUNTA($AQ{row}:$AW{row})=0),'
-            f'"{range_ref("AQ", "AW", "样本ASIN")}至少填写1个 ","")&'
-            f'IF(AND($S{row}="直接提供样本数据",COUNTA($AX{row}:$BD{row})<>7),'
+            f'IF($J{row}="开",TRIM('
+            f'IF($T{row}="","{field_ref("T", "样本来源")}不能为空 ","")&'
+            f'IF(AND($T{row}="样本ASIN处抓取",COUNTA($AR{row}:$AX{row})=0),'
+            f'"{range_ref("AR", "AX", "样本ASIN")}至少填写1个 ","")&'
+            f'IF(AND($T{row}="直接提供样本数据",COUNTA($AY{row}:$BE{row})<>7),'
             f'{sample_content_required},"")'
             f'),"")&'
-            f'IF(AND({any_ad_open},$T{row}=""),'
-            f'"{field_ref("T", "中文核心关键词")}不能为空 ","")&'
-            f'IF(AND($I{row}="开",$U{row}=""),'
-            f'"{field_ref("U", "英文核心关键词")}不能为空 ","")&'
-            f'IF(AND(OR($I{row}="开",$J{row}="开"),$V{row}=""),'
-            f'"{field_ref("V", "品牌")}不能为空 ","")&'
-            f'IF(AND($I{row}="关",$J{row}="开"),{manual_required},"")&'
-            f'IF($J{row}="开",TRIM({upload_required}&'
-            f'IF(AND($G{row}="老品",$BE{row}=""),"{field_ref("BE", "原链接ASIN")}不能为空 ","")&'
-            f'IF(AND($G{row}="老品",$BF{row}=""),"{field_ref("BF", "原链接国家")}不能为空 ","")&'
-            f'IF(AND($G{row}="新品",$BG{row}=""),"{field_ref("BG", "新品第1个图片链接")}不能为空 ","")'
+            f'IF(AND({any_ad_open},$U{row}=""),'
+            f'"{field_ref("U", "中文核心关键词")}不能为空 ","")&'
+            f'IF(AND($J{row}="开",$V{row}=""),'
+            f'"{field_ref("V", "英文核心关键词")}不能为空 ","")&'
+            f'IF(AND(OR($J{row}="开",$K{row}="开"),$W{row}=""),'
+            f'"{field_ref("W", "品牌")}不能为空 ","")&'
+            f'IF(AND($J{row}="关",$K{row}="开"),{manual_required},"")&'
+            f'IF($K{row}="开",TRIM({upload_required}&'
+            f'IF(AND($G{row}="老品",$BF{row}=""),"{field_ref("BF", "原链接ASIN")}不能为空 ","")&'
+            f'IF(AND($G{row}="老品",$BG{row}=""),"{field_ref("BG", "原链接国家")}不能为空 ","")&'
+            f'IF(AND($G{row}="新品",$BH{row}=""),"{field_ref("BH", "新品第1个图片链接")}不能为空 ","")'
             f'),"")&'
-            f'IF({restock_data_enabled},IF($BP{row}="","{field_ref("BP", "ASIN")}不能为空 ",""),"")'
+            f'IF({restock_data_enabled},IF($BQ{row}="","{field_ref("BQ", "ASIN")}不能为空 ",""),"")'
             f'),"")'
         ),
         "CE": (
             f'=IF({row_active},TRIM('
-            f'IF(AND($BE{row}<>"",NOT(AND(LEN($BE{row})=10,LEFT($BE{row},1)="B"))),'
-            f'"{field_ref("BE", "原链接ASIN")}应为10位且以B开头 ","")&'
-            f'IF(AND($BP{row}<>"",NOT(AND(LEN($BP{row})=10,LEFT($BP{row},1)="B"))),'
-            f'"{field_ref("BP", "ASIN")}应为10位且以B开头 ","")&'
+            f'IF(AND($BF{row}<>"",NOT(AND(LEN($BF{row})=10,LEFT($BF{row},1)="B"))),'
+            f'"{field_ref("BF", "原链接ASIN")}应为10位且以B开头 ","")&'
+            f'IF(AND($BQ{row}<>"",NOT(AND(LEN($BQ{row})=10,LEFT($BQ{row},1)="B"))),'
+            f'"{field_ref("BQ", "ASIN")}应为10位且以B开头 ","")&'
             f'IF(OR('
             + ",".join(
                 f'AND(${column}{row}<>"",NOT(AND(LEN(${column}{row})=10,LEFT(${column}{row},1)="B")))'
-                for column in ["AQ", "AR", "AS", "AT", "AU", "AV", "AW"]
+                for column in ["AR", "AS", "AT", "AU", "AV", "AW", "AX"]
             )
-            + f'),"{range_ref("AQ", "AW", "样本ASIN")}格式不正确","")'
+            + f'),"{range_ref("AR", "AX", "样本ASIN")}格式不正确","")'
             f'),"")'
         ),
         "CF": (
             f'=IF({row_active},TRIM('
-            f'IF($R{row}<>"","{field_ref("R", "SB-视频")}必须留空 ","")&'
-            f'IF(AND($I{row}="开",$S{row}="样本ASIN处抓取",COUNTA($AX{row}:$BD{row})>0),'
-            f'"{range_ref("AX", "BD", "样本内容")}必须留空 ","")&'
-            f'IF(AND($I{row}="开",$S{row}="直接提供样本数据",COUNTA($AQ{row}:$AW{row})>0),'
-            f'"{range_ref("AQ", "AW", "样本ASIN")}必须留空 ","")&'
-            f'IF(AND($J{row}="开",$G{row}="老品",COUNTA($BG{row}:$BO{row})>0),'
-            f'"{range_ref("BG", "BO", "新品图片")}必须留空 ","")&'
-            f'IF(AND($J{row}="开",$G{row}="新品",COUNTA($BE{row}:$BF{row})>0),'
-            f'"{range_ref("BE", "BF", "原链接")}必须留空 ","")'
+            f'IF($S{row}<>"","{field_ref("S", "SB-视频")}必须留空 ","")&'
+            f'IF(AND($J{row}="开",$T{row}="样本ASIN处抓取",COUNTA($AY{row}:$BE{row})>0),'
+            f'"{range_ref("AY", "BE", "样本内容")}必须留空 ","")&'
+            f'IF(AND($J{row}="开",$T{row}="直接提供样本数据",COUNTA($AR{row}:$AX{row})>0),'
+            f'"{range_ref("AR", "AX", "样本ASIN")}必须留空 ","")&'
+            f'IF(AND($K{row}="开",$G{row}="老品",COUNTA($BH{row}:$BP{row})>0),'
+            f'"{range_ref("BH", "BP", "新品图片")}必须留空 ","")&'
+            f'IF(AND($K{row}="开",$G{row}="新品",COUNTA($BF{row}:$BG{row})>0),'
+            f'"{range_ref("BF", "BG", "原链接")}必须留空 ","")'
             f'),"")'
+        ),
+        "CG": (
+            f'=IF({row_active},TRIM($CB{row}&" "&$CC{row}&" "&$CD{row}&" "&'
+            f'$CE{row}&" "&$CF{row}),"")'
         ),
         "H": (
             f'=IF({row_active},IF(AND($CB{row}="",$CC{row}="",'
             f'$CD{row}="",$CE{row}="",$CF{row}=""),"可导入","需修正"),"")'
         ),
+        "I": f'=$CG{row}',
     }
 
 
@@ -653,7 +660,7 @@ def rebuild_data_sheet(workbook):
     sheet.row_dimensions[1].height = 44
 
     sheet["A2"] = (
-        "先填写A-G商品基础必填数据，再填写I-R流程开关；"
+        "先填写A-G商品基础必填数据，再填写J-S流程开关；"
         "黑色单元格表示当前禁用；红色边框表示需要修正；"
         "第5行以后支持整行删除。"
     )
@@ -727,11 +734,11 @@ def rebuild_data_sheet(workbook):
         for cell in sheet[column][FIRST_ROW - 1 : MAX_ROW]:
             cell.fill = AUTO_FILL
             cell.protection = Protection(locked=True)
-    for cell in sheet["R"][FIRST_ROW - 1 : MAX_ROW]:
+    for cell in sheet["S"][FIRST_ROW - 1 : MAX_ROW]:
         cell.fill = copy(DISABLED_FILL)
         cell.font = copy(WHITE_FONT)
         cell.protection = Protection(locked=True)
-    for column in ["H", *HELPER_COLUMNS]:
+    for column in ["H", "I", *HELPER_COLUMNS]:
         for cell in sheet[column][FIRST_ROW - 1 : MAX_ROW]:
             cell.fill = HELPER_FILL
             cell.protection = Protection(locked=True)
@@ -743,7 +750,7 @@ def rebuild_data_sheet(workbook):
     sheet.protection.sheet = True
     sheet.protection.deleteRows = False
 
-    for column in ["I", "J", "K", "L", "M", "N", "O", "P", "Q"]:
+    for column in ["J", "K", "L", "M", "N", "O", "P", "Q", "R"]:
         add_validation(
             sheet,
             "list",
@@ -755,16 +762,16 @@ def rebuild_data_sheet(workbook):
     add_validation(
         sheet,
         "custom",
-        f'R{FIRST_ROW}=""',
-        f"R{FIRST_ROW}:R{MAX_ROW}",
+        f'S{FIRST_ROW}=""',
+        f"S{FIRST_ROW}:S{MAX_ROW}",
         "SB-视频暂不允许填写",
         prompt="SB-视频目前不允许填写，请保持空白。",
     )
     add_validation(
         sheet,
         "list",
-        f'INDIRECT(IF($I{FIRST_ROW}="开","SampleSourceList","BlankList"))',
-        f"S{FIRST_ROW}:S{MAX_ROW}",
+        f'INDIRECT(IF($J{FIRST_ROW}="开","SampleSourceList","BlankList"))',
+        f"T{FIRST_ROW}:T{MAX_ROW}",
         "AI写listing开启时请选择样本来源",
         prompt="AI写listing开启时选择“样本ASIN处抓取”或“直接提供样本数据”；关闭时保持空白。",
     )
@@ -796,7 +803,7 @@ def rebuild_data_sheet(workbook):
         sheet,
         "list",
         "BrandList",
-        f"V{FIRST_ROW}:V{MAX_ROW}",
+        f"W{FIRST_ROW}:W{MAX_ROW}",
         "请从品牌下拉框选择",
         prompt="AI写listing或上传店铺任意一个开启时必填；两者均关闭时禁用。",
     )
@@ -804,7 +811,7 @@ def rebuild_data_sheet(workbook):
         sheet,
         "decimal",
         "0",
-        f"W{FIRST_ROW}:AB{MAX_ROW}",
+        f"X{FIRST_ROW}:AC{MAX_ROW}",
         "请填写不小于0的数字",
         operator="greaterThanOrEqual",
         prompt="上传店铺开启时必填，填写不小于0的数字。",
@@ -813,25 +820,25 @@ def rebuild_data_sheet(workbook):
         sheet,
         "whole",
         "0",
-        f"AC{FIRST_ROW}:AC{MAX_ROW}",
+        f"AD{FIRST_ROW}:AD{MAX_ROW}",
         "请填写不小于0的整数",
         operator="greaterThanOrEqual",
         prompt="选填数量；AI写listing关闭时本单元格保持空白。",
     )
 
     restock_data_enabled = (
-        f'AND($K{FIRST_ROW}="关",OR('
-        f'$L{FIRST_ROW}="开",$M{FIRST_ROW}="开",'
-        f'$N{FIRST_ROW}="开",$O{FIRST_ROW}="开",'
-        f'$P{FIRST_ROW}="开",$Q{FIRST_ROW}="开"))'
+        f'AND($L{FIRST_ROW}="关",OR('
+        f'$M{FIRST_ROW}="开",$N{FIRST_ROW}="开",'
+        f'$O{FIRST_ROW}="开",$P{FIRST_ROW}="开",'
+        f'$Q{FIRST_ROW}="开",$R{FIRST_ROW}="开"))'
     )
     any_ad_open = (
-        f'OR($L{FIRST_ROW}="开",$M{FIRST_ROW}="开",'
-        f'$N{FIRST_ROW}="开",$O{FIRST_ROW}="开",'
-        f'$P{FIRST_ROW}="开",$Q{FIRST_ROW}="开")'
+        f'OR($M{FIRST_ROW}="开",$N{FIRST_ROW}="开",'
+        f'$O{FIRST_ROW}="开",$P{FIRST_ROW}="开",'
+        f'$Q{FIRST_ROW}="开",$R{FIRST_ROW}="开")'
     )
-    ai_enabled = f'$I{FIRST_ROW}="开"'
-    upload_enabled = f'$J{FIRST_ROW}="开"'
+    ai_enabled = f'$J{FIRST_ROW}="开"'
+    upload_enabled = f'$K{FIRST_ROW}="开"'
     chinese_enabled = any_ad_open
     english_enabled = ai_enabled
     brand_enabled = f'OR({ai_enabled},{upload_enabled})'
@@ -857,20 +864,20 @@ def rebuild_data_sheet(workbook):
     add_validation(
         sheet,
         "custom",
-        enabled_or_blank("T", chinese_enabled),
-        f"T{FIRST_ROW}:T{MAX_ROW}",
+        enabled_or_blank("U", chinese_enabled),
+        f"U{FIRST_ROW}:U{MAX_ROW}",
         "任一广告开关开启时中文核心关键词必填，其他流程禁用",
         prompt="任一广告开关开启时填写；其他流程保持空白。",
     )
     add_validation(
         sheet,
         "custom",
-        enabled_or_blank("U", english_enabled),
-        f"U{FIRST_ROW}:U{MAX_ROW}",
+        enabled_or_blank("V", english_enabled),
+        f"V{FIRST_ROW}:V{MAX_ROW}",
         "AI写listing关闭时英文核心关键词禁用",
         prompt="AI写listing开启时必填；关闭时保持空白。",
     )
-    for column in ["W", "X", "Y", "Z", "AA", "AB"]:
+    for column in ["X", "Y", "Z", "AA", "AB", "AC"]:
         add_validation(
             sheet,
             "custom",
@@ -879,7 +886,7 @@ def rebuild_data_sheet(workbook):
             "只有上传店铺开启时才能填写该字段",
             prompt="上传店铺开启时必填；上传店铺关闭时保持空白。",
         )
-    for column in ["AC", "AD", "AE", "AF", "AG", "AH", "AI"]:
+    for column in ["AD", "AE", "AF", "AG", "AH", "AI", "AJ"]:
         add_validation(
             sheet,
             "custom",
@@ -888,7 +895,7 @@ def rebuild_data_sheet(workbook):
             "AI写listing关闭时产品属性禁用",
             prompt="产品属性均为选填；仅在AI写listing开启时填写，其他流程保持空白。",
         )
-    for column in ["AJ", "AK", "AL", "AM", "AN", "AO", "AP"]:
+    for column in ["AK", "AL", "AM", "AN", "AO", "AP", "AQ"]:
         add_validation(
             sheet,
             "custom",
@@ -897,7 +904,7 @@ def rebuild_data_sheet(workbook):
             "只有AI关闭且上传店铺开启时才能填写",
             prompt="AI写listing关闭且上传店铺开启时必填；标题、五点和ST词均需提供。",
         )
-    for column in ["AQ", "AR", "AS", "AT", "AU", "AV", "AW"]:
+    for column in ["AR", "AS", "AT", "AU", "AV", "AW", "AX"]:
         add_validation(
             sheet,
             "custom",
@@ -909,12 +916,12 @@ def rebuild_data_sheet(workbook):
     add_validation(
         sheet,
         "custom",
-        enabled_or_blank("AX", sample_content_enabled),
-        f"AX{FIRST_ROW}:AX{MAX_ROW}",
+        enabled_or_blank("AY", sample_content_enabled),
+        f"AY{FIRST_ROW}:AY{MAX_ROW}",
         "只有直接提供样本数据时才能填写",
         prompt="样本来源为“直接提供样本数据”时，样本品牌、标题和五条五点均必填。",
     )
-    for column in ["AX", "AY", "AZ", "BA", "BB", "BC", "BD"]:
+    for column in ["AY", "AZ", "BA", "BB", "BC", "BD", "BE"]:
         add_validation(
             sheet,
             "custom",
@@ -926,8 +933,8 @@ def rebuild_data_sheet(workbook):
     add_validation(
         sheet,
         "custom",
-        asin_enabled_formula("BE", original_enabled),
-        f"BE{FIRST_ROW}:BE{MAX_ROW}",
+        asin_enabled_formula("BF", original_enabled),
+        f"BF{FIRST_ROW}:BF{MAX_ROW}",
         "只有上传店铺开启且为老品时才能填写，ASIN应为10位且以B开头",
         prompt="上传店铺开启且为老品时必填；ASIN应为10位且以B开头。",
     )
@@ -935,11 +942,11 @@ def rebuild_data_sheet(workbook):
         sheet,
         "list",
         f'INDIRECT(IF({original_enabled},"SourceCountryList","BlankList"))',
-        f"BF{FIRST_ROW}:BF{MAX_ROW}",
+        f"BG{FIRST_ROW}:BG{MAX_ROW}",
         "只有上传店铺开启且为老品时才能选择原链接国家",
         prompt="上传店铺开启且为老品时，选择原链接ASIN所在国家。",
     )
-    for column in ["BG", "BH", "BI", "BJ", "BK", "BL", "BM", "BN", "BO"]:
+    for column in ["BH", "BI", "BJ", "BK", "BL", "BM", "BN", "BO", "BP"]:
         add_validation(
             sheet,
             "custom",
@@ -951,8 +958,8 @@ def rebuild_data_sheet(workbook):
     add_validation(
         sheet,
         "custom",
-        asin_enabled_formula("BP", restock_data_enabled),
-        f"BP{FIRST_ROW}:BP{MAX_ROW}",
+        asin_enabled_formula("BQ", restock_data_enabled),
+        f"BQ{FIRST_ROW}:BQ{MAX_ROW}",
         "只有广告流程单独开启时才能填写，ASIN应为10位且以B开头",
         prompt="广告流程单独开启时必填；填写发补货测试抓取到的10位有效ASIN。",
     )
@@ -961,7 +968,7 @@ def rebuild_data_sheet(workbook):
         f"LEN(TRIM($A{FIRST_ROW}&$B{FIRST_ROW}&$C{FIRST_ROW}&$D{FIRST_ROW}&"
         f"$E{FIRST_ROW}&$F{FIRST_ROW}&$G{FIRST_ROW}))>0"
     )
-    for column in ["A", "B", "C", "D", "E", "F", "G", "I", "J", "K", "L", "M", "N", "O", "P", "Q"]:
+    for column in ["A", "B", "C", "D", "E", "F", "G", "J", "K", "L", "M", "N", "O", "P", "Q", "R"]:
         add_conditional(
             sheet,
             f"{column}{FIRST_ROW}:{column}{MAX_ROW}",
@@ -972,16 +979,8 @@ def rebuild_data_sheet(workbook):
 
     apply_disabled_range(
         sheet,
-        f"S{FIRST_ROW}:S{MAX_ROW}",
-        ai_enabled,
-        "S",
-        required=True,
-        row_active=row_started,
-    )
-    apply_disabled_range(
-        sheet,
         f"T{FIRST_ROW}:T{MAX_ROW}",
-        chinese_enabled,
+        ai_enabled,
         "T",
         required=True,
         row_active=row_started,
@@ -989,7 +988,7 @@ def rebuild_data_sheet(workbook):
     apply_disabled_range(
         sheet,
         f"U{FIRST_ROW}:U{MAX_ROW}",
-        english_enabled,
+        chinese_enabled,
         "U",
         required=True,
         row_active=row_started,
@@ -997,105 +996,120 @@ def rebuild_data_sheet(workbook):
     apply_disabled_range(
         sheet,
         f"V{FIRST_ROW}:V{MAX_ROW}",
-        brand_enabled,
+        english_enabled,
         "V",
         required=True,
         row_active=row_started,
     )
     apply_disabled_range(
         sheet,
-        f"W{FIRST_ROW}:AB{MAX_ROW}",
-        upload_enabled,
+        f"W{FIRST_ROW}:W{MAX_ROW}",
+        brand_enabled,
         "W",
         required=True,
         row_active=row_started,
     )
     apply_disabled_range(
         sheet,
-        f"AC{FIRST_ROW}:AI{MAX_ROW}",
+        f"X{FIRST_ROW}:AC{MAX_ROW}",
+        upload_enabled,
+        "X",
+        required=True,
+        row_active=row_started,
+    )
+    apply_disabled_range(
+        sheet,
+        f"AD{FIRST_ROW}:AJ{MAX_ROW}",
         attributes_enabled,
-        "AC",
+        "AD",
         row_active=row_started,
     )
     apply_disabled_range(
         sheet,
-        f"AJ{FIRST_ROW}:AP{MAX_ROW}",
+        f"AK{FIRST_ROW}:AQ{MAX_ROW}",
         manual_enabled,
-        "AJ",
+        "AK",
         required=True,
         row_active=row_started,
     )
     apply_disabled_range(
         sheet,
-        f"AQ{FIRST_ROW}:AW{MAX_ROW}",
+        f"AR{FIRST_ROW}:AX{MAX_ROW}",
         sample_asin_enabled,
-        "AQ",
+        "AR",
         row_active=row_started,
     )
     add_conditional(
         sheet,
-        f"AQ{FIRST_ROW}:AW{MAX_ROW}",
-        f"AND({sample_asin_enabled},COUNTA($AQ{FIRST_ROW}:$AW{FIRST_ROW})=0)",
+        f"AR{FIRST_ROW}:AX{MAX_ROW}",
+        f"AND({sample_asin_enabled},COUNTA($AR{FIRST_ROW}:$AX{FIRST_ROW})=0)",
         None,
         border=ERROR_BORDER,
     )
     apply_disabled_range(
         sheet,
-        f"AX{FIRST_ROW}:BD{MAX_ROW}",
+        f"AY{FIRST_ROW}:BE{MAX_ROW}",
         sample_content_enabled,
-        "AX",
+        "AY",
         required=True,
         row_active=row_started,
     )
     apply_disabled_range(
         sheet,
-        f"BE{FIRST_ROW}:BF{MAX_ROW}",
+        f"BF{FIRST_ROW}:BG{MAX_ROW}",
         original_enabled,
-        "BE",
+        "BF",
         required=True,
         row_active=row_started,
     )
     apply_disabled_range(
         sheet,
-        f"BG{FIRST_ROW}:BO{MAX_ROW}",
+        f"BH{FIRST_ROW}:BP{MAX_ROW}",
         images_enabled,
-        "BG",
+        "BH",
         row_active=row_started,
     )
     add_conditional(
         sheet,
-        f"BG{FIRST_ROW}:BG{MAX_ROW}",
-        f"AND({images_enabled},LEN(TRIM(BG{FIRST_ROW}))=0)",
+        f"BH{FIRST_ROW}:BH{MAX_ROW}",
+        f"AND({images_enabled},LEN(TRIM(BH{FIRST_ROW}))=0)",
         None,
         border=ERROR_BORDER,
     )
     apply_disabled_range(
         sheet,
-        f"BP{FIRST_ROW}:BP{MAX_ROW}",
+        f"BQ{FIRST_ROW}:BQ{MAX_ROW}",
         restock_data_enabled,
-        "BP",
+        "BQ",
         row_active=row_started,
     )
     add_conditional(
         sheet,
-        f"BP{FIRST_ROW}:BP{MAX_ROW}",
-        f"AND({restock_data_enabled},LEN(TRIM(BP{FIRST_ROW}))=0)",
+        f"BQ{FIRST_ROW}:BQ{MAX_ROW}",
+        f"AND({restock_data_enabled},LEN(TRIM(BQ{FIRST_ROW}))=0)",
         None,
         border=ERROR_BORDER,
     )
     add_conditional(
         sheet,
-        f"R{FIRST_ROW}:R{MAX_ROW}",
+        f"S{FIRST_ROW}:S{MAX_ROW}",
         "TRUE",
         DISABLED_FILL,
         font=WHITE_FONT,
     )
     add_conditional(
         sheet,
-        f"R{FIRST_ROW}:R{MAX_ROW}",
-        f"LEN(TRIM(R{FIRST_ROW}))>0",
+        f"S{FIRST_ROW}:S{MAX_ROW}",
+        f"LEN(TRIM(S{FIRST_ROW}))>0",
         None,
         border=ERROR_BORDER,
+    )
+    add_conditional(
+        sheet,
+        f"I{FIRST_ROW}:I{MAX_ROW}",
+        f"LEN(I{FIRST_ROW})>0",
+        None,
+        font=ERROR_FONT,
     )
     add_conditional(
         sheet,
@@ -1113,7 +1127,7 @@ def rebuild_data_sheet(workbook):
         font=ERROR_FONT,
         stop_if_true=True,
     )
-    for column in ["BE", "BP", "AQ", "AR", "AS", "AT", "AU", "AV", "AW"]:
+    for column in ["BF", "BQ", "AR", "AS", "AT", "AU", "AV", "AW", "AX"]:
         validation = (
             f"AND(LEN(TRIM({column}{FIRST_ROW}))>0,"
             f"NOT(AND(LEN(TRIM({column}{FIRST_ROW}))=10,"
@@ -1144,7 +1158,7 @@ def rebuild_data_sheet(workbook):
         None,
         border=ERROR_BORDER,
     )
-    for column in ["I", "J", "K", "L", "M", "N", "O", "P", "Q"]:
+    for column in ["J", "K", "L", "M", "N", "O", "P", "Q", "R"]:
         add_conditional(
             sheet,
             f"{column}{FIRST_ROW}:{column}{MAX_ROW}",
@@ -1163,12 +1177,12 @@ def rebuild_data_sheet(workbook):
     )
     add_conditional(
         sheet,
-        f"V{FIRST_ROW}:V{MAX_ROW}",
-        f'AND(LEN(TRIM(V{FIRST_ROW}))>0,COUNTIF(BrandList,V{FIRST_ROW})=0)',
+        f"W{FIRST_ROW}:W{MAX_ROW}",
+        f'AND(LEN(TRIM(W{FIRST_ROW}))>0,COUNTIF(BrandList,W{FIRST_ROW})=0)',
         None,
         border=ERROR_BORDER,
     )
-    for column in ["W", "X", "Y", "Z", "AA", "AB"]:
+    for column in ["X", "Y", "Z", "AA", "AB", "AC"]:
         add_conditional(
             sheet,
             f"{column}{FIRST_ROW}:{column}{MAX_ROW}",
@@ -1179,19 +1193,19 @@ def rebuild_data_sheet(workbook):
         )
     add_conditional(
         sheet,
-        f"AC{FIRST_ROW}:AC{MAX_ROW}",
-        f"AND(LEN(AC{FIRST_ROW})>0,"
-        f"OR(COUNT(AC{FIRST_ROW})=0,AC{FIRST_ROW}<0,"
-        f"INT(AC{FIRST_ROW})<>AC{FIRST_ROW}))",
+        f"AD{FIRST_ROW}:AD{MAX_ROW}",
+        f"AND(LEN(AD{FIRST_ROW})>0,"
+        f"OR(COUNT(AD{FIRST_ROW})=0,AD{FIRST_ROW}<0,"
+        f"INT(AD{FIRST_ROW})<>AD{FIRST_ROW}))",
         None,
         border=ERROR_BORDER,
     )
-    for column in ["AQ", "AR", "AS", "AT", "AU", "AV", "AW"]:
+    for column in ["AR", "AS", "AT", "AU", "AV", "AW", "AX"]:
         add_conditional(
             sheet,
             f"{column}{FIRST_ROW}:{column}{MAX_ROW}",
             f'AND(LEN(TRIM({column}{FIRST_ROW}))>0,'
-            f'COUNTIF($AQ{FIRST_ROW}:$AW{FIRST_ROW},{column}{FIRST_ROW})>1)',
+            f'COUNTIF($AR{FIRST_ROW}:$AX{FIRST_ROW},{column}{FIRST_ROW})>1)',
             None,
             border=ERROR_BORDER,
         )
@@ -1269,7 +1283,7 @@ def rebuild_guide_sheet(workbook):
         ("AI关+上传开", "Listing数据标题、五点1-5和ST词全部必填。"),
         ("仅广告流程", "任一广告开关为“开”时，中文核心关键词和ASIN必填。发补货测试关闭时填写测试完成数据，测试开启时由流程回写。"),
         ("产品属性", "数量、颜色、容量、尺寸、产品重量、功率、其他仅在AI写listing开启时填写，均为选填。"),
-        ("校验提示", "自动校验只保留“导入状态”；存在错误的单元格显示红色边框，点击单元格可查看填写提示。"),
+        ("校验提示", "自动校验只保留“导入状态”和“修改意见”；存在错误的单元格显示红色边框，点击单元格可查看填写提示。"),
         ("自动带出", "部门、组名、国家为灰色公式列，不要手工修改。"),
     ]
     row = 4

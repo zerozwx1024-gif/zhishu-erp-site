@@ -24,7 +24,7 @@ class ImportTemplateTests(SimpleTestCase):
         sheet = workbook["填写数据"]
         headers = [
             sheet.cell(row=4, column=index).value
-            for index in range(1, 69)
+            for index in range(1, 70)
         ]
 
         for letter, _field, parser_header in import_service.DATA_COLUMNS:
@@ -33,20 +33,22 @@ class ImportTemplateTests(SimpleTestCase):
             )
         self.assertEqual(sheet["A4"].value, "MSKU *")
         self.assertEqual(sheet["H4"].value, "导入状态")
-        self.assertEqual(sheet["I4"].value, "AI写listing *")
-        self.assertEqual(sheet["S4"].value, "样本来源")
-        self.assertEqual(sheet["BP4"].value, "ASIN")
-        self.assertTrue(str(sheet["P4"].value).startswith("SD-转化量-内容-asin品类"))
-        self.assertTrue(str(sheet["Q4"].value).startswith("SD-转化量-受众"))
-        self.assertTrue(str(sheet["R4"].value).startswith("SB-视频"))
-        self.assertTrue(str(sheet["H3"].value).startswith("导入状态"))
+        self.assertEqual(sheet["I4"].value, "修改意见")
+        self.assertEqual(sheet["T4"].value, "样本来源")
+        self.assertEqual(sheet["BQ4"].value, "ASIN")
+        self.assertTrue(str(sheet["Q4"].value).startswith("SD-转化量-内容-asin品类"))
+        self.assertTrue(str(sheet["R4"].value).startswith("SD-转化量-受众"))
+        self.assertTrue(str(sheet["S4"].value).startswith("SB-视频"))
+        self.assertTrue(str(sheet["H3"].value).startswith("辅助编写"))
         self.assertTrue(
-            str(sheet["BP3"].value).startswith("发补货测试完成数据")
+            str(sheet["BQ3"].value).startswith("发补货测试完成数据")
         )
-        self.assertNotIn("修改意见", [str(value) for value in headers])
         self.assertNotIn("站点 *", [str(value) for value in headers])
         self.assertNotIn("FNSKU", [str(value) for value in headers])
         self.assertNotIn("仓储类型", [str(value) for value in headers])
+        self.assertIn("import_status", import_service.PRODUCT_FIELDS)
+        self.assertNotIn("correction", import_service.PRODUCT_FIELDS)
+        self.assertNotIn("_correction", import_service.PRODUCT_FIELDS)
         for deleted_header in [
             "是否手动上传listing数据 *",
             "是否手动上传到店铺 *",
@@ -88,10 +90,10 @@ class ImportTemplateTests(SimpleTestCase):
         self.assertEqual(sheet.row_dimensions[4].height, 54)
         expected_widths = {
             "A": 13,
-            "S": 30,
-            "BP": 30,
+            "T": 30,
+            "BQ": 30,
             "CA": 22,
-            "CF": 22,
+            "CG": 22,
         }
         for column, width in expected_widths.items():
             self.assertEqual(sheet.column_dimensions[column].width, width)
@@ -103,25 +105,25 @@ class ImportTemplateTests(SimpleTestCase):
         )
         group_fills = {
             sheet[cell].fill.fgColor.rgb
-            for cell in ["A3", "H3", "I3", "S3", "T3", "W3", "AC3"]
+            for cell in ["A3", "H3", "J3", "T3", "U3", "X3", "AD3"]
         }
         self.assertGreaterEqual(len(group_fills), 7)
         for color in group_fills:
             components = [int(color[index : index + 2], 16) for index in (2, 4, 6)]
             self.assertLessEqual(max(components), 170)
             self.assertLessEqual(min(components), 110)
-        self.assertIn('R5=""', validation_formulas)
+        self.assertIn('S5=""', validation_formulas)
         self.assertTrue(
             any(
-                'INDIRECT(IF($I5="开"' in formula
+                'INDIRECT(IF($J5="开"' in formula
                 for formula in validation_formulas
             )
         )
         self.assertTrue(
             any(
-                '$L5="开"' in validation.formula1
+                '$M5="开"' in validation.formula1
                 for validation in sheet.data_validations.dataValidation
-                if "T5:T1004" in str(validation.sqref)
+                if "U5:U1004" in str(validation.sqref)
             )
         )
         black_rules = [
@@ -175,19 +177,20 @@ class ImportTemplateTests(SimpleTestCase):
         self.assertEqual(len(red_stars), 1)
         self.assertIn("LEN(TRIM($A5&$B5&$C5&$D5&$E5&$F5&$G5))>0", sheet["H5"].value)
         self.assertIn("LEN(TRIM($A9&$B9&$C9&$D9&$E9&$F9&$G9))>0", sheet["H9"].value)
-        self.assertIn("T列 中文核心关键词", sheet["CD5"].value)
+        self.assertIn("U列 中文核心关键词", sheet["CD5"].value)
+        self.assertEqual(sheet["I5"].value, "=$CG5")
         self.assertNotIn("第20列", sheet["CD5"].value)
         self.assertNotIn(
             "(第",
             "".join(str(sheet[f"{column}5"].value) for column in [
-                "CA", "CB", "CC", "CD", "CE", "CF"
+                "CA", "CB", "CC", "CD", "CE", "CF", "CG"
             ]),
         )
-        for column in ["CA", "CB", "CC", "CD", "CE", "CF"]:
+        for column in ["CA", "CB", "CC", "CD", "CE", "CF", "CG"]:
             self.assertEqual(sheet[f"{column}5"].font.name, "Arial")
             self.assertEqual(sheet[f"{column}5"].font.sz, 9)
             self.assertTrue(sheet.column_dimensions[column].hidden)
-        for column in ["C", "D", "F", "H", "CA", "CB", "CC", "CD", "CE", "CF"]:
+        for column in ["C", "D", "F", "H", "I", "CA", "CB", "CC", "CD", "CE", "CF", "CG"]:
             self.assertEqual(
                 sheet[f"{column}5"].fill.fgColor.rgb,
                 "FFF3F4F6",
@@ -195,12 +198,12 @@ class ImportTemplateTests(SimpleTestCase):
             self.assertTrue(sheet[f"{column}5"].protection.locked)
         self.assertTrue(sheet.protection.sheet)
         self.assertFalse(sheet.protection.deleteRows)
-        self.assertEqual(sheet["R5"].fill.fgColor.rgb, "FF202124")
-        self.assertTrue(sheet["R5"].protection.locked)
-        self.assertEqual(sheet["R5"].font.color.rgb, "FFFFFFFF")
-        self.assertIn('$I5="开"', sheet["CD5"].value)
+        self.assertEqual(sheet["S5"].fill.fgColor.rgb, "FF202124")
+        self.assertTrue(sheet["S5"].protection.locked)
+        self.assertEqual(sheet["S5"].font.color.rgb, "FFFFFFFF")
         self.assertIn('$J5="开"', sheet["CD5"].value)
-        self.assertIn('$L5="开"', sheet["CD5"].value)
+        self.assertIn('$K5="开"', sheet["CD5"].value)
+        self.assertIn('$M5="开"', sheet["CD5"].value)
 
         disabled_empty_rules = [
             rule
@@ -419,30 +422,30 @@ class ImportTemplateTests(SimpleTestCase):
             "B": "刘琛",
             "E": "lumix",
             "G": "新品",
-            "I": "关",
-            "J": "开",
-            "K": "关",
+            "J": "关",
+            "K": "开",
             "L": "关",
             "M": "关",
             "N": "关",
             "O": "关",
             "P": "关",
             "Q": "关",
-            "V": "X spring",
-            "W": "Category",
-            "X": 10,
-            "Y": 1,
+            "R": "关",
+            "W": "X spring",
+            "X": "Category",
+            "Y": 10,
             "Z": 1,
             "AA": 1,
-            "AB": 100,
-            "AJ": "Title",
-            "AK": "1",
-            "AL": "2",
-            "AM": "3",
-            "AN": "4",
-            "AO": "5",
-            "AP": "keyword",
-            "BG": "https://example.com/main.jpg",
+            "AB": 1,
+            "AC": 100,
+            "AK": "Title",
+            "AL": "1",
+            "AM": "2",
+            "AN": "3",
+            "AO": "4",
+            "AP": "5",
+            "AQ": "keyword",
+            "BH": "https://example.com/main.jpg",
         }
         for column, value in values.items():
             sheet[f"{column}5"] = value
