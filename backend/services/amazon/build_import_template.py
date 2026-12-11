@@ -175,8 +175,8 @@ DISABLED_FILL = PatternFill(
     fgColor="FF202124",
     bgColor="FF202124",
 )
-WHITE_FONT = Font(name="Arial", color="FFFFFF", bold=True, size=9)
-HEADER_FONT = Font(name="Arial", color="FFFFFF", bold=True, size=9)
+WHITE_FONT = Font(name="Arial", color="FFFFFFFF", bold=True, size=9)
+HEADER_FONT = Font(name="Arial", color="FFFFFFFF", bold=True, size=9)
 ERROR_FONT = Font(name="Arial", color="FFFF0000", bold=True, size=9)
 SUCCESS_FONT = Font(name="Arial", color="FF008000", bold=True, size=9)
 SUCCESS_FILL = PatternFill(
@@ -612,6 +612,10 @@ def rebuild_data_sheet(workbook):
         for cell in sheet[column][FIRST_ROW - 1 : MAX_ROW]:
             cell.fill = AUTO_FILL
             cell.protection = Protection(locked=True)
+    for cell in sheet["H"][FIRST_ROW - 1 : MAX_ROW]:
+        cell.fill = copy(DISABLED_FILL)
+        cell.font = copy(WHITE_FONT)
+        cell.protection = Protection(locked=True)
     for column in ["BS", "BT", "BU", "BV", "BW", "BX", "BY", "BZ"]:
         for cell in sheet[column][FIRST_ROW - 1 : MAX_ROW]:
             cell.fill = HELPER_FILL
