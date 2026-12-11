@@ -270,7 +270,7 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
   {
     key: "flows",
     title: "流程开关",
-    range: "J-S",
+    range: "I-R",
     layout: "three",
     description: "AI、上传、发补货及广告开关均需明确选择；SB-视频固定禁用。",
     fields: SWITCH_FIELDS,
@@ -278,14 +278,14 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
   {
     key: "sample-source",
     title: "样本来源",
-    range: "T",
+    range: "S",
     description: "AI写listing开启时必填，关闭时动态禁用并清空。",
     fields: ["sample_source"],
   },
   {
     key: "product-basic-optional",
     title: "商品基础选填数据",
-    range: "U-W",
+    range: "T-V",
     description: "中文关键词、英文关键词和品牌按 AI、上传店铺和广告开关动态显示为必填或选填。",
     fields: [
       "chinese_keyword",
@@ -296,7 +296,7 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
   {
     key: "upload-store",
     title: "上传店铺资料",
-    range: "X-AC",
+    range: "W-AB",
     description: "上传店铺开启时，类目节点、售价、长宽高和重量全部动态必填。",
     fields: [
       "category_node",
@@ -310,7 +310,7 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
   {
     key: "attributes",
     title: "产品属性（选填）",
-    range: "AD-AJ",
+    range: "AC-AI",
     layout: "three",
     description: "七项产品属性在编辑弹窗中始终固定选填。",
     fields: PRODUCT_ATTRIBUTE_FIELDS,
@@ -318,14 +318,14 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
   {
     key: "manual-listing",
     title: "Listing数据（AI写listing关闭+上传店铺开启）",
-    range: "AK-AQ",
+    range: "AJ-AP",
     description: "仅 AI写listing关闭且上传店铺开启时启用；标题、5个五点和ST词全部动态必填。",
     fields: MANUAL_LISTING_FIELDS,
   },
   {
     key: "sample-asins",
     title: "样本ASIN（AI写listing开启+ASIN抓取）",
-    range: "AR-AX",
+    range: "AQ-AW",
     layout: "three",
     description: "AI写listing开启且样本来源为“样本ASIN处抓取”时启用，至少填写1个。",
     fields: RPA_SAMPLE_ASIN_SLOTS.map((slot) => slot.field),
@@ -333,7 +333,7 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
   {
     key: "sample-content",
     title: "样本内容（AI写listing开启+直接提供）",
-    range: "AY-BE",
+    range: "AX-BD",
     layout: "three",
     description: "AI写listing开启且样本来源为“直接提供样本数据”时启用，样本品牌、标题和5个五点全部动态必填。",
     fields: [
@@ -349,7 +349,7 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
   {
     key: "original-link",
     title: "原链接（上传开+老品）",
-    range: "BF-BG",
+    range: "BE-BF",
     description: "上传店铺开启且新/老品为“老品”时，原链接ASIN和国家动态必填。",
     fields: [
       "original_asin",
@@ -359,7 +359,7 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
   {
     key: "new-images",
     title: "新品图片（上传开+新品）",
-    range: "BH-BP",
+    range: "BG-BO",
     layout: "three",
     description: "上传店铺开启且为新品时启用；图片链接1为主图并动态必填。",
     fields: Array.from({ length: 9 }, (_, index) => `image_link_${index + 1}`),
@@ -367,7 +367,7 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
   {
     key: "ad-restock",
     title: "发补货测试完成数据",
-    range: "BQ",
+    range: "BP",
     description: "发补货测试开启时由流程回写并动态禁用；仅发补货测试关闭且广告开启时启用，ASIN动态必填，FNSKU和仓储类型动态选填。",
     fields: [
       "restock_test_asin",
