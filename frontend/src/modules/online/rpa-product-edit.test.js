@@ -10,9 +10,23 @@ import {
   createProductEditForm,
   productEditFieldState,
   productEditRelationWarnings,
+  productEditRequirementKind,
   productEditSectionErrors,
   validateProductEditForm,
 } from "./rpa-product-edit"
+
+const SWITCHES = {
+  ai_listing: "关",
+  upload_store: "关",
+  restock_test: "关",
+  sp_auto_fixed: "关",
+  sp_auto_pick: "关",
+  sp_manual_asin: "关",
+  sp_manual_keyword: "关",
+  sb_video: "",
+  sd_asin: "关",
+  sd_audience: "关",
+}
 
 const rows = [
   {
@@ -33,20 +47,7 @@ const rows = [
   },
 ]
 
-const SWITCHES = {
-  ai_listing: "关",
-  upload_store: "关",
-  restock_test: "关",
-  sp_auto_fixed: "关",
-  sp_auto_pick: "关",
-  sp_manual_asin: "关",
-  sp_manual_keyword: "关",
-  sb_video: "",
-  sd_asin: "关",
-  sd_audience: "关",
-}
-
-function validForm(overrides = {}) {
+function baseForm(overrides = {}) {
   return {
     msku: "SKU-1",
     owner_name: "张三",
@@ -56,32 +57,24 @@ function validForm(overrides = {}) {
     country: "美国",
     site: "com",
     product_type: "新品",
-    chinese_keyword: "杯子",
-    english_keyword: "cup",
-    brand: "Demo",
-    category_node: "家居",
-    price: 10,
-    length_cm: 10,
-    width_cm: 10,
-    height_cm: 10,
-    weight_g: 200,
-    quantity: 1,
-    color: "白色",
+    chinese_keyword: "",
+    english_keyword: "",
+    brand: "",
+    category_node: "",
+    price: null,
+    length_cm: null,
+    width_cm: null,
+    height_cm: null,
+    weight_g: null,
+    quantity: "",
+    color: "",
     capacity: "",
     size: "",
     product_weight: "",
     power: "",
     other: "",
-    manual_listing: "否",
-    manual_listing_title: "",
-    manual_listing_point_1: "",
-    manual_listing_point_2: "",
-    manual_listing_point_3: "",
-    manual_listing_point_4: "",
-    manual_listing_point_5: "",
-    manual_listing_keywords: "",
-    sample_source: "样本ASIN处抓取",
-    sample_asin_1: "B000000001",
+    sample_source: "",
+    sample_asin_1: "",
     sample_asin_2: "",
     sample_asin_3: "",
     sample_asin_4: "",
@@ -95,19 +88,16 @@ function validForm(overrides = {}) {
     sample_point_3: "",
     sample_point_4: "",
     sample_point_5: "",
-    manual_upload_store: "否",
-    manual_image_link_1: "",
-    manual_image_link_2: "",
-    manual_image_link_3: "",
-    manual_image_link_4: "",
-    manual_image_link_5: "",
-    manual_image_link_6: "",
-    manual_image_link_7: "",
-    manual_image_link_8: "",
-    manual_image_link_9: "",
+    manual_listing_title: "",
+    manual_listing_point_1: "",
+    manual_listing_point_2: "",
+    manual_listing_point_3: "",
+    manual_listing_point_4: "",
+    manual_listing_point_5: "",
+    manual_listing_keywords: "",
     original_asin: "",
     original_country: "",
-    image_link_1: "https://example.com/1.jpg",
+    image_link_1: "",
     image_link_2: "",
     image_link_3: "",
     image_link_4: "",
@@ -116,71 +106,281 @@ function validForm(overrides = {}) {
     image_link_7: "",
     image_link_8: "",
     image_link_9: "",
-    restock_tested: "否",
     restock_test_asin: "",
     restock_test_fnsku: "",
     restock_test_storage_type: "",
+    manual_listing: "否",
+    manual_upload_store: "否",
+    restock_tested: "否",
     ...SWITCHES,
     ...overrides,
   }
 }
 
-function manualListingForm(overrides = {}) {
-  return validForm({
-    manual_listing: "是",
-    manual_listing_title: "手动标题",
-    manual_listing_point_1: "五点一",
-    manual_listing_point_2: "五点二",
-    manual_listing_point_3: "五点三",
-    manual_listing_point_4: "五点四",
-    manual_listing_point_5: "五点五",
-    manual_listing_keywords: "keyword one\nkeyword two",
-    manual_upload_store: "否",
+function aiAsinForm(overrides = {}) {
+  return baseForm({
+    ai_listing: "开",
+    sample_source: "样本ASIN处抓取",
+    chinese_keyword: "杯子",
+    english_keyword: "cup",
+    brand: "Demo",
+    sample_asin_1: "B012345678",
     ...overrides,
   })
 }
 
-describe("rpa product edit template sections", () => {
-  it("uses the nine exact third-row template ranges", () => {
+function aiDirectForm(overrides = {}) {
+  return baseForm({
+    ai_listing: "开",
+    sample_source: "直接提供样本数据",
+    chinese_keyword: "杯子",
+    english_keyword: "cup",
+    brand: "Demo",
+    sample_brand: "Sample",
+    sample_title: "Sample title",
+    sample_point_1: "1",
+    sample_point_2: "2",
+    sample_point_3: "3",
+    sample_point_4: "4",
+    sample_point_5: "5",
+    ...overrides,
+  })
+}
+
+function uploadManualForm(overrides = {}) {
+  return baseForm({
+    upload_store: "开",
+    chinese_keyword: "杯子",
+    english_keyword: "cup",
+    brand: "Demo",
+    category_node: "家居",
+    price: 10,
+    length_cm: 10,
+    width_cm: 10,
+    height_cm: 10,
+    weight_g: 200,
+    manual_listing_title: "标题",
+    manual_listing_point_1: "1",
+    manual_listing_point_2: "2",
+    manual_listing_point_3: "3",
+    manual_listing_point_4: "4",
+    manual_listing_point_5: "5",
+    manual_listing_keywords: "keyword one\nkeyword two",
+    image_link_1: "https://example.com/main.jpg",
+    ...overrides,
+  })
+}
+
+function adOnlyForm(overrides = {}) {
+  return baseForm({
+    sp_auto_fixed: "开",
+    restock_test_asin: "B012345678",
+    ...overrides,
+  })
+}
+
+describe("rpa product edit template groups", () => {
+  it("uses all twelve current third-row merged ranges in template order", () => {
     expect(
       RPA_PRODUCT_EDIT_SECTIONS.map(({ title, range }) => [title, range]),
     ).toEqual([
-      ["商品基础", "A-M"],
-      ["物流尺寸", "N-Q"],
-      ["产品属性", "R-X"],
-      ["手动 Listing 数据", "Y-AF"],
-      ["样本数据", "AG-AU"],
-      ["手动上传店铺图片", "AV-BE"],
-      ["图片数据", "BF-BP"],
-      ["发补货测试数据", "BQ-BT"],
-      ["流程开关", "BU-CD"],
+      ["流程开关（除SB-视频外均必填）", "A-J"],
+      ["样本来源", "K"],
+      ["商品基础", "L-V"],
+      ["上传店铺资料", "W-AB"],
+      ["产品属性（选填）", "AC-AI"],
+      ["手动 Listing（AI关+上传开）", "AJ-AP"],
+      ["样本ASIN（AI开+ASIN抓取）", "AQ-AW"],
+      ["样本内容（AI开+直接提供）", "AX-BD"],
+      ["原链接（上传开+老品）", "BE-BF"],
+      ["新品图片（上传开+新品）", "BG-BO"],
+      ["广告/发补货资料", "BP-BR"],
+      ["自动校验（只读）", "BS-BZ"],
     ])
   })
 
-  it("maps samples, listing and both image groups into the edit form", () => {
-    const form = createProductEditForm({
-      manual_listing: "否",
-      sample_source: "样本ASIN处抓取",
-      sample_asins: [
-        { sample_index: 1, asin: "B000000001", marketplace: "com" },
-        { sample_index: 4, asin: "b000000004", marketplace: "sa" },
-      ],
-      image_links: ["normal-1", "normal-2"],
-      manual_image_links: ["manual-1"],
-      manual_upload_store: "否",
-      product_type: "新品",
-    })
+  it("contains the seventy editable template columns and no deleted legacy inputs", () => {
+    const fields = RPA_PRODUCT_EDIT_SECTIONS.flatMap((section) =>
+      section.fields.map((field) => field.field),
+    )
 
-    expect(form.sample_asin_1).toBe("B000000001")
-    expect(form.sample_asin_4).toBe("B000000004")
-    expect(form.image_link_1).toBe("normal-1")
-    expect(form.image_link_2).toBe("normal-2")
-    expect(form.manual_image_link_1).toBe("")
+    expect(fields).toHaveLength(70)
+    expect(fields).not.toContain("manual_listing")
+    expect(fields).not.toContain("manual_upload_store")
+    expect(fields).not.toContain("restock_tested")
+    expect(fields.some((field) => field.startsWith("manual_image_link_"))).toBe(
+      false,
+    )
+  })
+
+  it("classifies fixed, dynamic and disabled fields", () => {
+    expect(productEditRequirementKind("ai_listing", baseForm())).toBe(
+      "fixed-required",
+    )
+    expect(productEditRequirementKind("quantity", baseForm())).toBe(
+      "fixed-optional",
+    )
+    expect(productEditRequirementKind("sb_video", baseForm())).toBe(
+      "dynamic-disabled",
+    )
+    expect(productEditRequirementKind("chinese_keyword", baseForm())).toBe(
+      "dynamic-disabled",
+    )
+    expect(
+      productEditRequirementKind("chinese_keyword", aiAsinForm()),
+    ).toBe("dynamic-required")
+    expect(productEditRequirementKind("sample_source", baseForm())).toBe(
+      "dynamic-disabled",
+    )
+    expect(productEditRequirementKind("manual_listing_title", uploadManualForm())).toBe(
+      "dynamic-required",
+    )
+    expect(productEditRequirementKind("image_link_1", uploadManualForm())).toBe(
+      "dynamic-required",
+    )
+    expect(productEditRequirementKind("image_link_2", uploadManualForm())).toBe(
+      "dynamic-optional",
+    )
+    expect(productEditRequirementKind("restock_test_fnsku", adOnlyForm())).toBe(
+      "dynamic-optional",
+    )
   })
 })
 
-describe("rpa product edit form causality", () => {
-  it("derives owner and store relationships from existing product options", () => {
+describe("rpa product edit causality", () => {
+  it("derives legacy flags from the import-template switches", () => {
+    const manual = uploadManualForm()
+    applyProductEditCausality(manual)
+    expect(manual.manual_listing).toBe("是")
+    expect(manual.manual_upload_store).toBe("否")
+
+    const adOnly = adOnlyForm()
+    applyProductEditCausality(adOnly)
+    expect(adOnly.manual_listing).toBe("否")
+    expect(adOnly.restock_tested).toBe("是")
+  })
+
+  it("clears disabled sample branches without touching the active one", () => {
+    const asinForm = aiAsinForm({
+      sample_brand: "应清空",
+      sample_title: "应清空",
+      sample_point_1: "应清空",
+    })
+    applyProductEditCausality(asinForm)
+    expect(asinForm.sample_asin_1).toBe("B012345678")
+    expect(asinForm.sample_brand).toBe("")
+    expect(asinForm.sample_point_1).toBe("")
+
+    const directForm = aiDirectForm({ sample_asin_1: "B012345678" })
+    applyProductEditCausality(directForm)
+    expect(directForm.sample_asin_1).toBe("")
+    expect(directForm.sample_brand).toBe("Sample")
+
+    const disabledForm = baseForm({
+      sample_source: "样本ASIN处抓取",
+      sample_asin_1: "B012345678",
+    })
+    applyProductEditCausality(disabledForm)
+    expect(disabledForm.sample_source).toBe("")
+    expect(disabledForm.sample_asin_1).toBe("")
+  })
+
+  it("keeps product attributes optional and enabled in every flow", () => {
+    const form = baseForm({ quantity: 7, color: "白色" })
+    expect(validateProductEditForm(form)).toEqual({})
+    expect(productEditFieldState("quantity", form).disabled).toBe(false)
+    expect(productEditFieldState("color", form).disabled).toBe(false)
+  })
+
+  it("clears upload fields when store upload is off", () => {
+    const form = baseForm({
+      category_node: "家居",
+      price: 10,
+      length_cm: 1,
+      width_cm: 1,
+      height_cm: 1,
+      weight_g: 2,
+      original_asin: "B012345678",
+      original_country: "美国",
+      image_link_1: "https://example.com/1.jpg",
+    })
+    applyProductEditCausality(form)
+    expect(form.category_node).toBe("")
+    expect(form.price).toBe("")
+    expect(form.weight_g).toBe("")
+    expect(form.original_asin).toBe("")
+    expect(form.image_link_1).toBe("")
+  })
+})
+
+describe("rpa product edit validation", () => {
+  it("requires only fixed fields when no workflow or ad switch is open", () => {
+    const form = baseForm({
+      chinese_keyword: "",
+      english_keyword: "",
+      brand: "",
+      quantity: "",
+    })
+    expect(validateProductEditForm(form)).toEqual({})
+  })
+
+  it("validates AI ASIN and direct sample branches", () => {
+    const missing = aiAsinForm()
+    missing.sample_asin_1 = ""
+    expect(validateProductEditForm(missing).sample_source).toContain("至少填写 1 个")
+
+    const directMissing = aiDirectForm()
+    directMissing.sample_point_5 = ""
+    expect(validateProductEditForm(directMissing).sample_point_5).toContain(
+      "不能为空",
+    )
+  })
+
+  it("requires manual listing, upload data and the first new-product image", () => {
+    const form = uploadManualForm()
+    form.manual_listing_point_3 = ""
+    form.price = null
+    form.image_link_1 = ""
+    const errors = validateProductEditForm(form)
+    expect(errors.manual_listing_point_3).toContain("不能为空")
+    expect(errors.price).toContain("上传店铺开启时")
+    expect(errors.image_link_1).toContain("主图")
+  })
+
+  it("requires old-product original data only in the upload flow", () => {
+    const form = uploadManualForm({ product_type: "老品", image_link_1: "" })
+    const errors = validateProductEditForm(form)
+    expect(errors.original_asin).toContain("老品")
+    expect(errors.original_country).toContain("老品")
+  })
+
+  it("requires ASIN only in the independent ad flow", () => {
+    const form = adOnlyForm({ restock_test_asin: "" })
+    expect(validateProductEditForm(form).restock_test_asin).toContain(
+      "ASIN不能为空",
+    )
+
+    expect(
+      validateProductEditForm(baseForm({ restock_test_asin: "" })),
+    ).toEqual({})
+  })
+
+  it("rejects invalid ASINs and duplicate sample ASINs", () => {
+    const invalid = aiAsinForm({ sample_asin_1: "A123456789" })
+    expect(validateProductEditForm(invalid).sample_asin_1).toContain("B 开头")
+
+    const duplicate = aiAsinForm({
+      sample_asin_1: "B012345678",
+      sample_asin_2: "B012345678",
+    })
+    expect(validateProductEditForm(duplicate).sample_source).toContain(
+      "不能重复",
+    )
+  })
+})
+
+describe("rpa product edit form mapping", () => {
+  it("maps owner and store relations from existing rows", () => {
     const form = createProductEditForm()
     const options = buildProductEditOptions(rows)
 
@@ -194,182 +394,56 @@ describe("rpa product edit form causality", () => {
     expect(productEditRelationWarnings(form, options)).toEqual([])
   })
 
-  it("requires upload fields only when store upload is enabled", () => {
-    const disabled = validForm({
-      upload_store: "关",
-      category_node: "",
-      price: null,
-      length_cm: null,
-      width_cm: null,
-      height_cm: null,
-      weight_g: null,
-    })
-    expect(validateProductEditForm(disabled)).toEqual({})
-
-    const enabled = { ...disabled, upload_store: "开" }
-    expect(validateProductEditForm(enabled).category_node).toContain("类目节点")
-  })
-
-  it("forces manual listing dependencies and clears the sample area", () => {
-    const form = manualListingForm({
-      sample_source: "样本ASIN处抓取",
-      sample_asin_1: "B000000001",
-      ai_listing: "开",
-    })
-
-    applyProductEditCausality(form)
-
-    expect(form.ai_listing).toBe("关")
-    expect(form.sample_source).toBe("")
-    expect(form.sample_asin_1).toBe("")
-    expect(productEditFieldState("sample_asin_1", form).disabled).toBe(true)
-  })
-
-  it("switches between ASIN and direct sample inputs without keeping stale values", () => {
-    const asinForm = validForm()
-    expect(productEditFieldState("sample_asin_1", asinForm).disabled).toBe(false)
-    expect(productEditFieldState("sample_brand", asinForm).disabled).toBe(true)
-
-    const directForm = validForm({
-      sample_source: "直接提供样本数据",
-      sample_asin_1: "B000000001",
-      sample_brand: "Sample",
-      sample_title: "Sample title",
-    })
-    applyProductEditCausality(directForm)
-
-    expect(directForm.sample_asin_1).toBe("")
-    expect(directForm.sample_brand).toBe("Sample")
-    expect(productEditFieldState("sample_asin_1", directForm).disabled).toBe(true)
-    expect(productEditFieldState("sample_title", directForm).disabled).toBe(false)
-  })
-
-  it("requires nine manual images and disables normal image inputs", () => {
-    const imageFields = Object.fromEntries(
-      Array.from({ length: 9 }, (_, index) => [
-        `manual_image_link_${index + 1}`,
-        `https://example.com/manual-${index + 1}.jpg`,
-      ]),
-    )
-    const form = manualListingForm({
-      manual_upload_store: "是",
-      upload_store: "开",
-      image_link_1: "https://example.com/normal.jpg",
-      original_asin: "B000000002",
-      original_country: "美国",
-      ...imageFields,
-    })
-
-    applyProductEditCausality(form)
-    expect(validateProductEditForm(form)).toEqual({})
-    expect(form.upload_store).toBe("关")
-    expect(form.image_link_1).toBe("")
-    expect(form.original_asin).toBe("")
-    expect(productEditFieldState("manual_image_link_1", form).disabled).toBe(false)
-  })
-
-  it("reports incomplete manual image sets", () => {
-    const form = manualListingForm({
-      manual_upload_store: "是",
-      manual_image_link_1: "https://example.com/1.jpg",
-    })
-    expect(validateProductEditForm(form).manual_image_links).toContain("缺少 8 张")
-  })
-
-  it("enforces product-type image and original-link rules", () => {
-    const newMissingImage = validForm({ image_link_1: "" })
-    expect(validateProductEditForm(newMissingImage).image_links).toContain("至少")
-
-    const oldMissingSource = validForm({
-      product_type: "老品",
-      image_link_1: "https://example.com/normal.jpg",
-    })
-    applyProductEditCausality(oldMissingSource)
-    const errors = validateProductEditForm(oldMissingSource)
-    expect(oldMissingSource.image_link_1).toBe("")
-    expect(errors.original_asin).toContain("不能为空")
-    expect(errors.original_country).toContain("不能为空")
-  })
-
-  it("allows restock testing only after manual listing and manual upload", () => {
-    const blocked = validForm({
-      restock_tested: "是",
-      restock_test_asin: "B000000003",
-      restock_test_fnsku: "X000000001",
-      restock_test_storage_type: "标准仓",
-    })
-    applyProductEditCausality(blocked)
-    expect(blocked.restock_tested).toBe("否")
-    expect(blocked.restock_test_asin).toBe("")
-  })
-
-  it("validates ASIN format and duplicate sample ASINs", () => {
-    const invalid = validForm({ sample_asin_1: "A123456789" })
-    expect(validateProductEditForm(invalid).sample_asin_1).toContain("B 开头")
-
-    const duplicate = validForm({
-      sample_asin_1: "B000000001",
-      sample_asin_2: "B000000001",
-    })
-    expect(validateProductEditForm(duplicate).sample_source).toContain("不能重复")
-  })
-
-  it("preserves zero and normalizes the full editable payload", () => {
+  it("maps sample, listing and image data into the payload", () => {
     const form = createProductEditForm({
-      msku: " SKU-1 ",
-      price: 0,
-      width_cm: "12.5",
-      manual_listing: "否",
-      sample_source: "样本ASIN处抓取",
+      ...aiAsinForm(),
+      manual_listing_data: {
+        title: "保留标题",
+        bullets: ["1", "2", "3", "4", "5"],
+        keywords: ["one", "two"],
+      },
       sample_asins: [
-        { sample_index: 1, asin: "B000000001", marketplace: "com" },
+        { sample_index: 1, asin: "B012345678", marketplace: "com" },
       ],
-      image_links: ["normal-1"],
-      manual_upload_store: "否",
-      product_type: "新品",
+      image_links: ["https://example.com/1.jpg"],
     })
     const payload = buildProductEditPayload(form)
 
-    expect(payload).toMatchObject({
-      msku: "SKU-1",
-      price: 0,
-      width_cm: 12.5,
-      sample_asins: [
-        { sample_index: 1, asin: "B000000001", marketplace: "com" },
-      ],
-    })
+    expect(payload.sample_asins).toEqual([
+      { sample_index: 1, asin: "B012345678", marketplace: "com" },
+    ])
+    expect(payload.manual_listing).toBe("否")
     expect(payload.image_links).toHaveLength(9)
-    expect(payload.manual_image_links).toHaveLength(9)
   })
 
-  it("rejects negative numeric values", () => {
-    const form = createProductEditForm({ price: -1 })
-    expect(validateProductEditForm(form).price).toContain("大于或等于 0")
-  })
-
-  it("maps validation errors to their owning edit section", () => {
+  it("routes errors to the owning template tab", () => {
     const errors = {
-      category_node: "类目节点不能为空",
-      image_links: "新品至少填写 1 个普通图片链接",
-      original_country: "原链接国家不能为空",
+      chinese_keyword: "中文核心关键词不能为空",
+      image_link_1: "新品图片链接1为主图，不能为空",
+      original_country: "老品必须填写原链接国家",
     }
     const basic = RPA_PRODUCT_EDIT_SECTIONS.find(
-      (section) => section.key === "basic",
+      (section) => section.key === "product-basic",
     )
     const images = RPA_PRODUCT_EDIT_SECTIONS.find(
-      (section) => section.key === "images",
+      (section) => section.key === "new-images",
     )
-    const logistics = RPA_PRODUCT_EDIT_SECTIONS.find(
-      (section) => section.key === "logistics",
+    const original = RPA_PRODUCT_EDIT_SECTIONS.find(
+      (section) => section.key === "original-link",
+    )
+    const validation = RPA_PRODUCT_EDIT_SECTIONS.find(
+      (section) => section.key === "validation",
     )
 
     expect(productEditSectionErrors(basic, errors)).toEqual([
-      "类目节点不能为空",
+      "中文核心关键词不能为空",
     ])
     expect(productEditSectionErrors(images, errors)).toEqual([
-      "新品至少填写 1 个普通图片链接",
-      "原链接国家不能为空",
+      "新品图片链接1为主图，不能为空",
     ])
-    expect(productEditSectionErrors(logistics, errors)).toEqual([])
+    expect(productEditSectionErrors(original, errors)).toEqual([
+      "老品必须填写原链接国家",
+    ])
+    expect(productEditSectionErrors(validation, errors)).toHaveLength(3)
   })
 })

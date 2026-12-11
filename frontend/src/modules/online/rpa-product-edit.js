@@ -25,6 +25,46 @@ const MANUAL_LISTING_FIELDS = [
   "manual_listing_keywords",
 ]
 
+const PRODUCT_ATTRIBUTE_FIELDS = [
+  "quantity",
+  "color",
+  "capacity",
+  "size",
+  "product_weight",
+  "power",
+  "other",
+]
+
+const FIXED_REQUIRED_FIELDS = new Set([
+  "ai_listing",
+  "upload_store",
+  "restock_test",
+  "sp_auto_fixed",
+  "sp_auto_pick",
+  "sp_manual_asin",
+  "sp_manual_keyword",
+  "sd_asin",
+  "sd_audience",
+  "msku",
+  "owner_name",
+  "department",
+  "group_name",
+  "store",
+  "country",
+  "site",
+  "product_type",
+])
+
+const FIXED_OPTIONAL_FIELDS = new Set(PRODUCT_ATTRIBUTE_FIELDS)
+const AD_SWITCH_FIELDS = [
+  "sp_auto_fixed",
+  "sp_auto_pick",
+  "sp_manual_asin",
+  "sp_manual_keyword",
+  "sd_asin",
+  "sd_audience",
+]
+
 export const RPA_SAMPLE_ASIN_SLOTS = Object.freeze([
   { index: 1, field: "sample_asin_1", marketplace: "com", label: "美国样本 1" },
   { index: 2, field: "sample_asin_2", marketplace: "com", label: "美国样本 2" },
@@ -65,9 +105,9 @@ const FIELD_META = {
     type: "select",
     options: ["新品", "老品"],
   },
-  chinese_keyword: { label: "中文核心关键词", required: true },
-  english_keyword: { label: "英文核心关键词", required: true },
-  brand: { label: "品牌", required: true },
+  chinese_keyword: { label: "中文核心关键词" },
+  english_keyword: { label: "英文核心关键词" },
+  brand: { label: "品牌" },
   category_node: {
     label: "类目节点",
     requiredWhenStoreUpload: true,
@@ -234,10 +274,25 @@ export const RPA_PRODUCT_EDIT_FIELD_META = Object.freeze(FIELD_META)
 
 export const RPA_PRODUCT_EDIT_SECTIONS = [
   {
-    key: "basic",
+    key: "flows",
+    title: "流程开关（除SB-视频外均必填）",
+    range: "A-J",
+    layout: "three",
+    description: "AI、上传、发补货及广告开关位于最前面；SB-视频固定禁用，其余均为固定必填。",
+    fields: SWITCH_FIELDS,
+  },
+  {
+    key: "sample-source",
+    title: "样本来源",
+    range: "K",
+    description: "AI写listing开启时必填，关闭时动态禁用并清空。",
+    fields: ["sample_source"],
+  },
+  {
+    key: "product-basic",
     title: "商品基础",
-    range: "A-M",
-    description: "归属人带出部门/组名，店铺带出国家/站点；售价与上传店铺前置条件联动。",
+    range: "L-V",
+    description: "MSKU 至新/老品为固定必填；中文关键词、英文关键词和品牌在 AI 或上传店铺开启时动态必填。",
     fields: [
       "msku",
       "owner_name",
@@ -250,40 +305,52 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
       "chinese_keyword",
       "english_keyword",
       "brand",
-      "category_node",
-      "price",
     ],
   },
   {
-    key: "logistics",
-    title: "物流尺寸",
-    range: "N-Q",
-    description: "上传店铺为“开”时，长、宽、高和重量均为必填。",
-    fields: ["length_cm", "width_cm", "height_cm", "weight_g"],
+    key: "upload-store",
+    title: "上传店铺资料",
+    range: "W-AB",
+    description: "上传店铺开启时，类目节点、售价、长宽高和重量全部动态必填。",
+    fields: [
+      "category_node",
+      "price",
+      "length_cm",
+      "width_cm",
+      "height_cm",
+      "weight_g",
+    ],
   },
   {
     key: "attributes",
-    title: "产品属性",
-    range: "R-X",
-    description: "属性只填写模板已有数据，不应为了生成 Listing 虚构材质或配件。",
-    fields: ["quantity", "color", "capacity", "size", "product_weight", "power", "other"],
+    title: "产品属性（选填）",
+    range: "AC-AI",
+    layout: "three",
+    description: "七项产品属性始终是固定选填，不因流程开关变化而禁用。",
+    fields: PRODUCT_ATTRIBUTE_FIELDS,
   },
   {
     key: "manual-listing",
-    title: "手动 Listing 数据",
-    range: "Y-AF",
-    description: "选择“是”后，标题、5 个五点和 ST 词必填；样本区禁用，AI 开关强制关闭。",
-    fields: ["manual_listing", ...MANUAL_LISTING_FIELDS],
+    title: "手动 Listing（AI关+上传开）",
+    range: "AJ-AP",
+    description: "仅 AI写listing关闭且上传店铺开启时启用，标题、5个五点和ST词全部动态必填。",
+    fields: MANUAL_LISTING_FIELDS,
   },
   {
-    key: "samples",
-    title: "样本数据",
-    range: "AG-AU",
-    description: "仅当手动 Listing 为“否”时启用；ASIN 抓取与直接提供样本数据二选一。",
+    key: "sample-asins",
+    title: "样本ASIN（AI开+ASIN抓取）",
+    range: "AQ-AW",
     layout: "three",
+    description: "AI写listing开启且样本来源为“样本ASIN处抓取”时启用，至少填写1个。",
+    fields: RPA_SAMPLE_ASIN_SLOTS.map((slot) => slot.field),
+  },
+  {
+    key: "sample-content",
+    title: "样本内容（AI开+直接提供）",
+    range: "AX-BD",
+    layout: "three",
+    description: "样本来源为“直接提供样本数据”时启用，样本品牌、标题和5个五点全部动态必填。",
     fields: [
-      "sample_source",
-      ...RPA_SAMPLE_ASIN_SLOTS.map((slot) => slot.field),
       "sample_brand",
       "sample_title",
       "sample_point_1",
@@ -294,46 +361,41 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
     ],
   },
   {
-    key: "manual-images",
-    title: "手动上传店铺图片",
-    range: "AV-BE",
-    description: "只有手动 Listing 为“是”时可手动上传到店铺；选择“是”时必须填满 9 张。",
-    layout: "three",
-    fields: [
-      "manual_upload_store",
-      ...Array.from({ length: 9 }, (_, index) => `manual_image_link_${index + 1}`),
-    ],
-  },
-  {
-    key: "images",
-    title: "图片数据",
-    range: "BF-BP",
-    description: "非手动上传店铺时：新品至少 1 张普通图片；老品填写原链接 ASIN 和国家。",
-    layout: "three",
+    key: "original-link",
+    title: "原链接（上传开+老品）",
+    range: "BE-BF",
+    description: "上传店铺开启且新/老品为“老品”时，原链接ASIN和国家动态必填。",
     fields: [
       "original_asin",
       "original_country",
-      ...Array.from({ length: 9 }, (_, index) => `image_link_${index + 1}`),
     ],
   },
   {
-    key: "restock",
-    title: "发补货测试数据",
-    range: "BQ-BT",
-    description: "仅手动 Listing 和手动上传店铺都为“是”时可选“是”，测试数据完整时发补货开关强制关闭。",
+    key: "new-images",
+    title: "新品图片（上传开+新品）",
+    range: "BG-BO",
+    layout: "three",
+    description: "上传店铺开启且为新品时启用；图片链接1为主图并动态必填。",
+    fields: Array.from({ length: 9 }, (_, index) => `image_link_${index + 1}`),
+  },
+  {
+    key: "ad-restock",
+    title: "广告/发补货资料",
+    range: "BP-BR",
+    description: "仅 AI、上传店铺、发补货测试均为“关”且任一广告开关开启时启用；ASIN动态必填，FNSKU和仓储类型动态选填。",
     fields: [
-      "restock_tested",
       "restock_test_asin",
       "restock_test_fnsku",
       "restock_test_storage_type",
     ],
   },
   {
-    key: "switches",
-    title: "流程开关",
-    range: "BU-CD",
-    description: "除 SB 外全部选择“开/关”；手动 Listing、手动上传店铺和发补货测试会联动锁定开关。",
-    fields: SWITCH_FIELDS,
+    key: "validation",
+    title: "自动校验（只读）",
+    range: "BS-BZ",
+    readonly: true,
+    description: "对应模板自动列：唯一键、必填检查、重复检查、联动必填、格式、互斥、导入状态和修正提示。",
+    fields: [],
   },
 ].map((section) => ({
   ...section,
@@ -581,155 +643,174 @@ export function applyStoreRelation(form, options, storeName) {
   form.site = uniqueValue(options.storeSites.get(store))
 }
 
+function manualListingEnabled(form = {}) {
+  return text(form.ai_listing) === "关" && text(form.upload_store) === "开"
+}
+
+function adDataEnabled(form = {}) {
+  return (
+    text(form.ai_listing) === "关" &&
+    text(form.upload_store) === "关" &&
+    text(form.restock_test) === "关" &&
+    AD_SWITCH_FIELDS.some((field) => text(form[field]) === "开")
+  )
+}
+
 export function productEditFieldState(field, form = {}) {
-  const manualListing = text(form.manual_listing)
+  const aiEnabled = text(form.ai_listing) === "开"
+  const uploadEnabled = text(form.upload_store) === "开"
   const sampleSource = text(form.sample_source)
   const productType = text(form.product_type)
-  const manualUpload = text(form.manual_upload_store)
-  const restockTested = text(form.restock_tested)
+  const manualEnabled = manualListingEnabled(form)
+  const adsEnabled = adDataEnabled(form)
 
   if (["department", "group_name", "country", "site"].includes(field)) {
     return { disabled: true, reason: "由配置关系自动带出" }
   }
-  if (MANUAL_LISTING_FIELDS.includes(field) && manualListing !== "是") {
-    return { disabled: true, reason: "手动 Listing 为“否”时禁用" }
+  if (field === "sb_video") {
+    return { disabled: true, reason: "模板固定禁用，保持空白" }
   }
-  if (field === "sample_source" && manualListing !== "否") {
-    return { disabled: true, reason: "先选择手动 Listing 为“否”" }
+  if (field === "sample_source" && !aiEnabled) {
+    return { disabled: true, reason: "仅 AI写listing 开启时启用" }
   }
   if (RPA_SAMPLE_ASIN_SLOTS.some((slot) => slot.field === field)) {
-    if (manualListing !== "否" || sampleSource !== "样本ASIN处抓取") {
-      return { disabled: true, reason: "仅“样本ASIN处抓取”时启用" }
+    if (!aiEnabled || sampleSource !== "样本ASIN处抓取") {
+      return { disabled: true, reason: "仅 AI开且样本来源为 ASIN 抓取时启用" }
     }
   }
   if (
     ["sample_brand", "sample_title", ...SAMPLE_POINT_FIELDS].includes(field) &&
-    (manualListing !== "否" || sampleSource !== "直接提供样本数据")
+    (!aiEnabled || sampleSource !== "直接提供样本数据")
   ) {
-    return { disabled: true, reason: "仅“直接提供样本数据”时启用" }
+    return { disabled: true, reason: "仅 AI开且直接提供样本数据时启用" }
   }
-  if (field === "manual_upload_store" && manualListing !== "是") {
-    return { disabled: true, reason: "手动 Listing 为“否”时只能选“否”" }
+  if (["chinese_keyword", "english_keyword", "brand"].includes(field)) {
+    if (!aiEnabled && !uploadEnabled) {
+      return { disabled: true, reason: "仅 AI 或上传店铺开启时启用" }
+    }
   }
-  if (MANUAL_IMAGE_FIELDS.includes(field) && manualUpload !== "是") {
-    return { disabled: true, reason: "未手动上传到店铺时禁用" }
+  if (
+    [
+      "category_node",
+      "price",
+      "length_cm",
+      "width_cm",
+      "height_cm",
+      "weight_g",
+    ].includes(field) &&
+    !uploadEnabled
+  ) {
+    return { disabled: true, reason: "仅上传店铺开启时启用" }
+  }
+  if (MANUAL_LISTING_FIELDS.includes(field) && !manualEnabled) {
+    return {
+      disabled: true,
+      reason: "仅 AI关闭且上传店铺开启时启用",
+    }
   }
   if (["original_asin", "original_country"].includes(field)) {
-    if (manualUpload === "是") {
-      return { disabled: true, reason: "手动上传店铺时不使用原链接" }
-    }
-    if (productType === "新品") {
-      return { disabled: true, reason: "新品不使用原链接" }
+    if (!uploadEnabled) {
+      return { disabled: true, reason: "仅上传店铺开启时启用" }
     }
     if (productType !== "老品") {
-      return { disabled: true, reason: "选择老品后启用" }
+      return { disabled: true, reason: "仅新/老品选择老品时启用" }
     }
   }
   if (IMAGE_FIELDS.includes(field)) {
-    if (manualUpload === "是") {
-      return { disabled: true, reason: "手动上传店铺时不使用普通图片" }
-    }
-    if (productType === "老品") {
-      return { disabled: true, reason: "老品图片从原链接抓取" }
+    if (!uploadEnabled) {
+      return { disabled: true, reason: "仅上传店铺开启时启用" }
     }
     if (productType !== "新品") {
-      return { disabled: true, reason: "选择新品后启用" }
+      return { disabled: true, reason: "仅新/老品选择新品时启用" }
     }
   }
-  if (field === "restock_tested" && (manualListing !== "是" || manualUpload !== "是")) {
-    return { disabled: true, reason: "仅手动 Listing 且手动上传店铺时可选“是”" }
-  }
   if (
-    ["restock_test_asin", "restock_test_fnsku", "restock_test_storage_type"].includes(
-      field,
-    ) &&
-    restockTested !== "是"
+    [
+      "restock_test_asin",
+      "restock_test_fnsku",
+      "restock_test_storage_type",
+    ].includes(field) &&
+    !adsEnabled
   ) {
-    return { disabled: true, reason: "选择已测试后启用" }
-  }
-  if (field === "ai_listing" && manualListing === "是") {
-    return { disabled: true, reason: "手动 Listing 时强制关闭" }
-  }
-  if (field === "upload_store" && manualUpload === "是") {
-    return { disabled: true, reason: "手动上传店铺时强制关闭" }
-  }
-  if (field === "restock_test" && restockTested === "是") {
-    return { disabled: true, reason: "已完成发补货测试时强制关闭" }
-  }
-  if (field === "sb_video") {
-    return { disabled: true, reason: "模板暂不允许填写" }
+    return {
+      disabled: true,
+      reason: "仅 AI、上传、发补货均关闭且广告开启时启用",
+    }
   }
   return { disabled: false, reason: "" }
 }
 
 export function applyProductEditCausality(form = {}) {
-  const manualListing = text(form.manual_listing)
-  const sampleSource = text(form.sample_source)
+  const aiEnabled = text(form.ai_listing) === "开"
+  const uploadEnabled = text(form.upload_store) === "开"
+  const manualEnabled = manualListingEnabled(form)
+  const adsEnabled = adDataEnabled(form)
   const productType = text(form.product_type)
-  let manualUpload = text(form.manual_upload_store)
-  let restockTested = text(form.restock_tested)
+  const sampleSource = text(form.sample_source)
 
-  if (manualListing !== "是") {
+  form.manual_listing = manualEnabled ? "是" : "否"
+  form.manual_upload_store = "否"
+  form.restock_tested = text(form.restock_test_asin) ? "是" : "否"
+  form.sb_video = ""
+
+  for (const field of MANUAL_IMAGE_FIELDS) form[field] = ""
+  if (!manualEnabled) {
     for (const field of MANUAL_LISTING_FIELDS) form[field] = ""
-    manualUpload = "否"
-    restockTested = "否"
-  } else {
+  }
+
+  if (!aiEnabled) {
     form.sample_source = ""
     form.sample_brand = ""
     form.sample_title = ""
     for (const slot of RPA_SAMPLE_ASIN_SLOTS) form[slot.field] = ""
     for (const field of SAMPLE_POINT_FIELDS) form[field] = ""
-    form.ai_listing = "关"
-  }
-  form.manual_upload_store = manualUpload
-
-  if (
-    manualListing !== "否" ||
-    sampleSource !== "样本ASIN处抓取"
-  ) {
-    for (const slot of RPA_SAMPLE_ASIN_SLOTS) form[slot.field] = ""
-  }
-  if (
-    manualListing !== "否" ||
-    sampleSource !== "直接提供样本数据"
-  ) {
+  } else if (sampleSource === "样本ASIN处抓取") {
     form.sample_brand = ""
     form.sample_title = ""
     for (const field of SAMPLE_POINT_FIELDS) form[field] = ""
+  } else if (sampleSource === "直接提供样本数据") {
+    for (const slot of RPA_SAMPLE_ASIN_SLOTS) form[slot.field] = ""
   }
 
-  if (manualUpload !== "是") {
-    for (const field of MANUAL_IMAGE_FIELDS) form[field] = ""
+  if (!aiEnabled && !uploadEnabled) {
+    form.chinese_keyword = ""
+    form.english_keyword = ""
+    form.brand = ""
+  }
+
+  if (!uploadEnabled) {
+    for (const field of [
+      "category_node",
+      "price",
+      "length_cm",
+      "width_cm",
+      "height_cm",
+      "weight_g",
+    ]) {
+      form[field] = ""
+    }
+  }
+
+  if (!uploadEnabled) {
+    form.original_asin = ""
+    form.original_country = ""
+    for (const field of IMAGE_FIELDS) form[field] = ""
+  } else if (productType === "新品") {
+    form.original_asin = ""
+    form.original_country = ""
+  } else if (productType === "老品") {
+    for (const field of IMAGE_FIELDS) form[field] = ""
   } else {
-    form.upload_store = "关"
     form.original_asin = ""
     form.original_country = ""
     for (const field of IMAGE_FIELDS) form[field] = ""
   }
 
-  if (manualUpload !== "是") {
-    if (productType === "新品") {
-      form.original_asin = ""
-      form.original_country = ""
-    } else if (productType === "老品") {
-      for (const field of IMAGE_FIELDS) form[field] = ""
-    } else {
-      form.original_asin = ""
-      form.original_country = ""
-      for (const field of IMAGE_FIELDS) form[field] = ""
-    }
-  }
-
-  if (manualListing !== "是" || manualUpload !== "是") restockTested = "否"
-  form.restock_tested = restockTested
-  if (restockTested !== "是") {
+  if (!adsEnabled) {
     form.restock_test_asin = ""
     form.restock_test_fnsku = ""
     form.restock_test_storage_type = ""
-  } else {
-    form.restock_test = "关"
   }
-  form.sb_video = ""
   return form
 }
 
@@ -783,39 +864,30 @@ function sameAsin(values) {
 export function validateProductEditForm(form = {}) {
   const normalized = applyProductEditCausality({ ...form })
   const errors = {}
-  const uploadStoreEnabled = normalized.upload_store === "开"
+  const aiEnabled = normalized.ai_listing === "开"
+  const uploadEnabled = normalized.upload_store === "开"
+  const manualEnabled = manualListingEnabled(normalized)
+  const adsEnabled = adDataEnabled(normalized)
 
-  for (const field of [
-    "msku",
-    "owner_name",
-    "department",
-    "group_name",
-    "store",
-    "country",
-    "site",
-    "product_type",
-    "chinese_keyword",
-    "english_keyword",
-    "brand",
-    "manual_listing",
-    "manual_upload_store",
-    "restock_tested",
-    "ai_listing",
-    "upload_store",
-    "restock_test",
-    "sp_auto_fixed",
-    "sp_auto_pick",
-    "sp_manual_asin",
-    "sp_manual_keyword",
-    "sd_asin",
-    "sd_audience",
-  ]) {
+  for (const field of FIXED_REQUIRED_FIELDS) {
     if (!text(normalized[field])) {
       setRequiredError(errors, field, FIELD_META[field]?.label || field)
     }
   }
 
-  if (uploadStoreEnabled) {
+  if (normalized.product_type && !["新品", "老品"].includes(normalized.product_type)) {
+    errors.product_type = "新/老品只能选择新品或老品"
+  }
+
+  if (aiEnabled || uploadEnabled) {
+    for (const field of ["chinese_keyword", "english_keyword", "brand"]) {
+      if (!text(normalized[field])) {
+        setRequiredError(errors, field, FIELD_META[field].label)
+      }
+    }
+  }
+
+  if (uploadEnabled) {
     for (const field of [
       "category_node",
       "price",
@@ -829,37 +901,30 @@ export function validateProductEditForm(form = {}) {
           `上传店铺开启时，${FIELD_META[field].label}不能为空`
       }
     }
-  }
 
-  if (
-    normalized.product_type === "新品" &&
-    normalized.manual_upload_store !== "是" &&
-    !IMAGE_FIELDS.some((field) => text(normalized[field]))
-  ) {
-    errors.image_links = "新品至少填写 1 个普通图片链接"
-  }
-  if (
-    normalized.product_type === "老品" &&
-    normalized.manual_upload_store !== "是"
-  ) {
-    if (!text(normalized.original_asin)) {
-      errors.original_asin = "老品原链接 ASIN 不能为空"
-    }
-    if (!text(normalized.original_country)) {
-      errors.original_country = "老品原链接国家不能为空"
+    if (normalized.product_type === "新品") {
+      if (!text(normalized.image_link_1)) {
+        errors.image_link_1 = "新品图片链接1为主图，不能为空"
+      }
+    } else if (normalized.product_type === "老品") {
+      if (!text(normalized.original_asin)) {
+        errors.original_asin = "老品必须填写原链接 ASIN"
+      }
+      if (!text(normalized.original_country)) {
+        errors.original_country = "老品必须填写原链接国家"
+      }
     }
   }
 
-  if (normalized.manual_listing === "是") {
+  if (manualEnabled) {
     for (const field of MANUAL_LISTING_FIELDS) {
       if (!text(normalized[field])) {
         setRequiredError(errors, field, FIELD_META[field].label)
       }
     }
-    if (normalized.ai_listing === "开") {
-      errors.ai_listing = "手动 Listing 时，AI 开关必须为“关”"
-    }
-  } else {
+  }
+
+  if (aiEnabled) {
     if (!text(normalized.sample_source)) {
       errors.sample_source = "样本来源不能为空"
     } else if (normalized.sample_source === "样本ASIN处抓取") {
@@ -876,36 +941,33 @@ export function validateProductEditForm(form = {}) {
         }
       }
     } else if (normalized.sample_source === "直接提供样本数据") {
-      if (
-        !normalized.sample_brand &&
-        !normalized.sample_title &&
-        !SAMPLE_POINT_FIELDS.some((field) => text(normalized[field]))
-      ) {
-        errors.sample_source = "直接提供样本数据时，至少填写样本品牌、标题或五点之一"
+      for (const field of [
+        "sample_brand",
+        "sample_title",
+        ...SAMPLE_POINT_FIELDS,
+      ]) {
+        if (!text(normalized[field])) {
+          setRequiredError(errors, field, FIELD_META[field].label)
+        }
       }
+    } else if (normalized.sample_source) {
+      errors.sample_source =
+        "样本来源只能选择“样本ASIN处抓取”或“直接提供样本数据”"
     }
   }
 
-  if (normalized.manual_upload_store === "是") {
-    const missing = MANUAL_IMAGE_FIELDS.filter((field) => !text(normalized[field]))
-    if (missing.length) {
-      errors.manual_image_links = `手动上传店铺需完整 9 张图片，缺少 ${missing.length} 张`
-    }
-    if (normalized.upload_store === "开") {
-      errors.upload_store = "手动上传店铺时，上传店铺开关必须为“关”"
-    }
+  if (adsEnabled && !text(normalized.restock_test_asin)) {
+    errors.restock_test_asin =
+      "广告流程开启且AI、上传、发补货均关闭时，ASIN不能为空"
   }
 
-  if (normalized.restock_tested === "是") {
-    for (const field of [
-      "restock_test_asin",
-      "restock_test_fnsku",
-      "restock_test_storage_type",
-    ]) {
-      setRequiredError(errors, field, FIELD_META[field].label)
-    }
-    if (normalized.restock_test === "开") {
-      errors.restock_test = "已测试时，发补货测试开关必须为“关”"
+  for (const field of SWITCH_FIELDS) {
+    if (field === "sb_video") continue
+    if (
+      normalized[field] &&
+      !["开", "关"].includes(normalized[field])
+    ) {
+      errors[field] = "流程开关只能选择“开”或“关”"
     }
   }
 
@@ -941,23 +1003,66 @@ export function validateProductEditForm(form = {}) {
 
 export function isProductEditFieldRequired(field, form = {}) {
   const normalized = applyProductEditCausality({ ...form })
-  if (FIELD_META[field]?.required) return true
-  if (normalized.upload_store === "开" && FIELD_META[field]?.requiredWhenStoreUpload) {
-    return true
-  }
-  if (normalized.manual_listing === "是" && MANUAL_LISTING_FIELDS.includes(field)) {
-    return true
-  }
-  if (normalized.manual_upload_store === "是" && MANUAL_IMAGE_FIELDS.includes(field)) {
-    return true
-  }
+  const aiEnabled = normalized.ai_listing === "开"
+  const uploadEnabled = normalized.upload_store === "开"
+
+  if (FIXED_REQUIRED_FIELDS.has(field)) return true
   if (
-    normalized.restock_tested === "是" &&
-    ["restock_test_asin", "restock_test_fnsku", "restock_test_storage_type"].includes(field)
+    (aiEnabled || uploadEnabled) &&
+    ["chinese_keyword", "english_keyword", "brand"].includes(field)
   ) {
     return true
   }
+  if (
+    uploadEnabled &&
+    [
+      "category_node",
+      "price",
+      "length_cm",
+      "width_cm",
+      "height_cm",
+      "weight_g",
+    ].includes(field)
+  ) {
+    return true
+  }
+  if (aiEnabled && field === "sample_source") return true
+  if (
+    aiEnabled &&
+    normalized.sample_source === "直接提供样本数据" &&
+    ["sample_brand", "sample_title", ...SAMPLE_POINT_FIELDS].includes(field)
+  ) {
+    return true
+  }
+  if (manualListingEnabled(normalized) && MANUAL_LISTING_FIELDS.includes(field)) {
+    return true
+  }
+  if (
+    uploadEnabled &&
+    normalized.product_type === "老品" &&
+    ["original_asin", "original_country"].includes(field)
+  ) {
+    return true
+  }
+  if (
+    uploadEnabled &&
+    normalized.product_type === "新品" &&
+    field === "image_link_1"
+  ) {
+    return true
+  }
+  if (adDataEnabled(normalized) && field === "restock_test_asin") {
+    return true
+  }
   return false
+}
+
+export function productEditRequirementKind(field, form = {}) {
+  if (FIXED_REQUIRED_FIELDS.has(field)) return "fixed-required"
+  if (FIXED_OPTIONAL_FIELDS.has(field)) return "fixed-optional"
+  if (productEditFieldState(field, form).disabled) return "dynamic-disabled"
+  if (isProductEditFieldRequired(field, form)) return "dynamic-required"
+  return "dynamic-optional"
 }
 
 export function productEditFieldHint(field, form = {}) {
@@ -988,9 +1093,9 @@ export function productEditRelationWarnings(form, options) {
 }
 
 export function productEditSectionErrors(section, errors = {}) {
+  if (section.key === "validation") return Object.values(errors)
   const fieldNames = new Set(section.fields.map((field) => field.field))
-  if (section.key === "manual-images") fieldNames.add("manual_image_links")
-  if (section.key === "images") fieldNames.add("image_links")
+  if (section.key === "new-images") fieldNames.add("image_links")
   return Object.entries(errors)
     .filter(([field]) => fieldNames.has(field))
     .map(([, message]) => message)

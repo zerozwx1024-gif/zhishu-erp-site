@@ -6,7 +6,6 @@ import {
   CircleCloseFilled,
   Clock,
   Connection,
-  InfoFilled,
   WarningFilled,
 } from "@element-plus/icons-vue";
 import {
@@ -56,9 +55,9 @@ import {
   buildProductEditOptions,
   buildProductEditPayload,
   createProductEditForm,
-  isProductEditFieldRequired,
   productEditFieldHint,
   productEditFieldState,
+  productEditRequirementKind,
   productEditSectionErrors,
   productEditRelationWarnings,
   validateProductEditForm,
@@ -327,7 +326,7 @@ const editVisible = ref(false);
 const editSaving = ref(false);
 const editingRow = ref(null);
 const editForm = reactive({});
-const editActiveSection = ref("basic");
+const editActiveSection = ref("flows");
 const deletingId = ref(null);
 let clockTimer = null;
 let refreshTimer = null;
@@ -697,40 +696,102 @@ const editWarnings = computed(() =>
   productEditRelationWarnings(editForm, editOptions.value),
 );
 
+const editRequirementMeta = {
+  "fixed-required": { label: "固定必填", className: "is-fixed-required" },
+  "fixed-optional": { label: "固定选填", className: "is-fixed-optional" },
+  "dynamic-required": { label: "动态必填", className: "is-dynamic-required" },
+  "dynamic-optional": { label: "动态选填", className: "is-dynamic-optional" },
+  "dynamic-disabled": { label: "动态禁用", className: "is-dynamic-disabled" },
+};
+
 const editStoreUploadEnabled = computed(
   () => editForm.upload_store === "开",
 );
 
-const editUploadRequirements = computed(() => {
-  if (!editStoreUploadEnabled.value) return [];
-  return [
-    "category_node",
-    "price",
-    "length_cm",
-    "width_cm",
-    "height_cm",
-    "weight_g",
-  ].map((field) => ({
+const editErrorItems = computed(() =>
+  Object.entries(editErrors.value).map(([field, message]) => ({
     field,
-    label: RPA_PRODUCT_EDIT_FIELD_META[field].label,
-    complete: String(editForm[field] ?? "").trim() !== "",
-  }));
+    label: RPA_PRODUCT_EDIT_FIELD_META[field]?.label || field,
+    message,
+  })),
+);
+
+const editValidationRows = computed(() => {
+  const errorCount = editErrorItems.value.length;
+  const status = errorCount ? "需修正" : "可导入";
+  return [
+    {
+      key: "unique",
+      label: "唯一键",
+      value: `${editForm.msku || "缺少 MSKU"} / ${editForm.store || "缺少店铺"}`,
+      state: editForm.msku && editForm.store ? "ready" : "error",
+    },
+    {
+      key: "required",
+      label: "必填检查",
+      value: errorCount ? `${errorCount} 项待修正` : "通过",
+      state: errorCount ? "error" : "ready",
+    },
+    {
+      key: "duplicate",
+      label: "重复检查",
+      value: "保存时校验 MSKU + 店铺唯一性",
+      state: "info",
+    },
+    {
+      key: "dependency",
+      label: "联动必填检查",
+      value: editErrors.value.sample_source ||
+        editErrors.value.restock_test_asin ||
+        "按当前流程开关实时校验",
+      state:
+        editErrors.value.sample_source || editErrors.value.restock_test_asin
+          ? "error"
+          : "ready",
+    },
+    {
+      key: "format",
+      label: "格式检查",
+      value:
+        editErrors.value.original_asin ||
+        editErrors.value.restock_test_asin ||
+        "通过",
+      state:
+        editErrors.value.original_asin || editErrors.value.restock_test_asin
+          ? "error"
+          : "ready",
+    },
+    {
+      key: "exclusion",
+      label: "互斥检查",
+      value: editErrorItems.value.length
+        ? "已禁用字段保存时自动清空"
+        : "互斥字段未冲突",
+      state: "info",
+    },
+    {
+      key: "import-status",
+      label: "导入状态",
+      value: status,
+      state: errorCount ? "error" : "ready",
+    },
+    {
+      key: "correction",
+      label: "修正提示",
+      value: errorCount
+        ? editErrorItems.value.slice(0, 3).map((item) => item.message).join("；")
+        : "自动校验通过",
+      state: errorCount ? "error" : "ready",
+    },
+  ];
 });
 
-const editProcessItems = computed(() => {
-  return RPA_SUMMARY_TASKS
-    .filter((task) =>
-      Object.prototype.hasOwnProperty.call(editForm, task.switchField),
-    )
-    .map((task) => ({
-      key: task.key,
-      label: task.label,
-      value: editForm[task.switchField] || "关",
-    }));
-});
-
-function editFieldRequired(field) {
-  return isProductEditFieldRequired(field, editForm);
+function editFieldRequirement(field) {
+  const kind = productEditRequirementKind(field, editForm);
+  return {
+    kind,
+    ...editRequirementMeta[kind],
+  };
 }
 
 function editFieldError(field) {
@@ -746,6 +807,9 @@ function editFieldHint(field) {
 }
 
 function editSectionErrors(section) {
+  if (section.key === "validation") {
+    return editErrorItems.value.map((item) => item.message);
+  }
   return productEditSectionErrors(section, editErrors.value);
 }
 
@@ -772,18 +836,34 @@ function changeEditStore(value) {
 
 watch(
   () => [
-    editForm.manual_listing,
+    editForm.ai_listing,
+    editForm.upload_store,
+    editForm.restock_test,
+    editForm.sp_auto_fixed,
+    editForm.sp_auto_pick,
+    editForm.sp_manual_asin,
+    editForm.sp_manual_keyword,
+    editForm.sd_asin,
+    editForm.sd_audience,
     editForm.sample_source,
     editForm.product_type,
-    editForm.manual_upload_store,
-    editForm.restock_tested,
   ],
   normalizeEditCausality,
 );
 
+function focusFirstEditError() {
+  const firstField = Object.keys(editErrors.value)[0];
+  if (!firstField) return;
+  const section = RPA_PRODUCT_EDIT_SECTIONS.find((item) =>
+    item.fields.some((field) => field.field === firstField),
+  );
+  if (section) editActiveSection.value = section.key;
+}
+
 async function saveProductEdit() {
   if (!editingRow.value || editSaving.value) return;
   if (Object.keys(editErrors.value).length) {
+    focusFirstEditError();
     ElMessage.warning("请先修正弹窗中标记的字段");
     return;
   }
@@ -1406,7 +1486,7 @@ onBeforeUnmount(() => {
 
     <el-dialog
       v-model="editVisible"
-      width="1120px"
+      width="1280px"
       class="rpa-product-edit-dialog"
       align-center
       :close-on-click-modal="false"
@@ -1416,7 +1496,7 @@ onBeforeUnmount(() => {
           <div>
             <span class="rpa-edit-dialog-eyebrow">商品资料</span>
             <h3>编辑商品 · {{ editingRow?.msku || "" }}</h3>
-            <p>严格按导入模板第三行 9 个合并区域维护字段，禁用项保存时会自动清空。</p>
+            <p>严格按当前导入模板第三行 12 个合并区域维护字段；禁用项保存时自动清空。</p>
           </div>
           <div class="rpa-edit-dialog-badges">
             <el-tag effect="plain">
@@ -1438,6 +1518,21 @@ onBeforeUnmount(() => {
           class="rpa-product-edit-form"
           @submit.prevent
         >
+          <div class="rpa-edit-requirement-legend">
+            <span class="is-fixed-required">固定必填</span>
+            <span class="is-fixed-optional">固定选填</span>
+            <span class="is-dynamic-disabled">动态禁用</span>
+            <span class="is-dynamic-required">动态必填</span>
+            <span class="is-dynamic-optional">动态选填</span>
+          </div>
+
+          <div v-if="editWarnings.length" class="rpa-edit-global-warning">
+            <p v-for="warning in editWarnings" :key="warning">
+              <el-icon><WarningFilled /></el-icon>
+              {{ warning }}
+            </p>
+          </div>
+
           <el-tabs
             v-model="editActiveSection"
             class="rpa-edit-tabs"
@@ -1482,7 +1577,7 @@ onBeforeUnmount(() => {
                 </div>
 
                 <div
-                  v-if="editSectionErrors(section).length"
+                  v-if="!section.readonly && editSectionErrors(section).length"
                   class="rpa-edit-section-errors"
                 >
                   <p
@@ -1495,6 +1590,32 @@ onBeforeUnmount(() => {
                 </div>
 
                 <div
+                  v-if="section.readonly"
+                  class="rpa-edit-validation-panel"
+                >
+                  <div class="rpa-edit-validation-grid">
+                    <article
+                      v-for="item in editValidationRows"
+                      :key="item.key"
+                      :class="`is-${item.state}`"
+                    >
+                      <span>{{ item.label }}</span>
+                      <strong>{{ item.value }}</strong>
+                    </article>
+                  </div>
+                  <div v-if="editErrorItems.length" class="rpa-edit-detail-errors">
+                    <article
+                      v-for="item in editErrorItems"
+                      :key="item.field"
+                    >
+                      <span>{{ item.label }}</span>
+                      <p>{{ item.message }}</p>
+                    </article>
+                  </div>
+                </div>
+
+                <div
+                  v-else
                   class="rpa-edit-field-grid"
                   :class="{
                     'is-three-column':
@@ -1514,16 +1635,11 @@ onBeforeUnmount(() => {
                     <template #label>
                       <span class="rpa-edit-field-label">
                         {{ field.label }}
-                        <em v-if="editFieldRequired(field.field)">必填</em>
-                        <span v-else-if="field.requiredWhenStoreUpload">
-                          上传时必填
-                        </span>
-                        <span
-                          v-if="editFieldDisabled(field.field)"
-                          class="is-disabled-badge"
+                        <em
+                          :class="editFieldRequirement(field.field).className"
                         >
-                          已禁用
-                        </span>
+                          {{ editFieldRequirement(field.field).label }}
+                        </em>
                       </span>
                     </template>
 
@@ -1621,80 +1737,6 @@ onBeforeUnmount(() => {
           </el-tabs>
         </el-form>
 
-        <aside class="rpa-edit-side">
-          <div class="rpa-edit-side-card">
-            <div class="rpa-edit-side-title">
-              <el-icon><Connection /></el-icon>
-              关联校验
-            </div>
-            <div class="rpa-edit-relation">
-              <span>归属人</span>
-              <strong>{{ editForm.owner_name || "未设置" }}</strong>
-              <el-icon><Connection /></el-icon>
-              <span>{{ editForm.department || "部门缺失" }} · {{ editForm.group_name || "组名缺失" }}</span>
-            </div>
-            <div class="rpa-edit-relation">
-              <span>店铺</span>
-              <strong>{{ editForm.store || "未设置" }}</strong>
-              <el-icon><Connection /></el-icon>
-              <span>{{ editForm.country || "国家缺失" }} · {{ editForm.site || "站点缺失" }}</span>
-            </div>
-            <div v-if="editWarnings.length" class="rpa-edit-warning-list">
-              <p v-for="warning in editWarnings" :key="warning">
-                <el-icon><WarningFilled /></el-icon>
-                {{ warning }}
-              </p>
-            </div>
-            <div v-else class="rpa-edit-success-note">
-              <el-icon><CircleCheckFilled /></el-icon>
-              归属与店铺关系匹配
-            </div>
-          </div>
-
-          <div class="rpa-edit-side-card">
-            <div class="rpa-edit-side-title">
-              <el-icon><InfoFilled /></el-icon>
-              上传店铺前置条件
-            </div>
-            <p class="rpa-edit-side-copy">
-              当前上传店铺开关为
-              <strong>{{ editForm.upload_store || "未设置" }}</strong>。
-              {{ editStoreUploadEnabled ? "以下资料必须完整。" : "开关未开启时，以下字段可暂不填写。" }}
-            </p>
-            <div class="rpa-edit-requirement-list">
-              <span
-                v-for="item in editUploadRequirements"
-                :key="item.field"
-                :class="{ 'is-complete': item.complete }"
-              >
-                <el-icon>
-                  <CircleCheckFilled v-if="item.complete" />
-                  <WarningFilled v-else />
-                </el-icon>
-                {{ item.label }}
-              </span>
-            </div>
-          </div>
-
-          <div class="rpa-edit-side-card">
-            <div class="rpa-edit-side-title">
-              当前流程开关
-            </div>
-            <div class="rpa-edit-process-grid">
-              <span
-                v-for="item in editProcessItems"
-                :key="item.key"
-                :class="{ 'is-on': item.value === '开' }"
-              >
-                {{ item.label }}
-                <strong>{{ item.value }}</strong>
-              </span>
-            </div>
-            <p class="rpa-edit-side-copy">
-              保存后会按新资料同步样本/图片抓取任务、清理失效 AI 结果，并在数据完整时重新进入可导入与自动流程。
-            </p>
-          </div>
-        </aside>
       </div>
       <template #footer>
         <div class="rpa-edit-footer">
@@ -1988,20 +2030,54 @@ onBeforeUnmount(() => {
 }
 
 .rpa-edit-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 290px;
-  gap: 18px;
   height: min(650px, calc(100vh - 250px));
   min-height: 460px;
 }
 
 .rpa-product-edit-form {
   display: flex;
+  height: 100%;
   min-height: 0;
   min-width: 0;
   flex-direction: column;
   overflow: hidden;
   padding-right: 0;
+}
+
+.rpa-edit-requirement-legend {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+
+.rpa-edit-requirement-legend span {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.rpa-edit-global-warning {
+  flex: 0 0 auto;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid #fde68a;
+  border-radius: var(--erp-radius-sm);
+  background: #fffbeb;
+}
+
+.rpa-edit-global-warning p {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  color: #b45309;
+  font-size: 12px;
+}
+
+.rpa-edit-global-warning p + p {
+  margin-top: 4px;
 }
 
 .rpa-edit-tabs {
@@ -2029,8 +2105,8 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   display: grid;
   float: none;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
   transform: none !important;
   white-space: normal;
 }
@@ -2066,14 +2142,15 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  height: 38px;
+  min-height: 42px;
+  height: auto;
   margin: 0;
-  padding: 0 16px;
+  padding: 6px 10px;
   border: 1px solid var(--erp-color-border-soft);
   border-radius: var(--erp-radius-sm);
   background: #fff;
   color: var(--erp-color-text-secondary);
-  font-size: var(--erp-font-size-sm);
+  font-size: 11px;
   font-weight: var(--erp-font-weight-medium);
   white-space: normal;
 }
@@ -2115,8 +2192,10 @@ onBeforeUnmount(() => {
 .rpa-edit-tab-label {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 5px;
-  white-space: nowrap;
+  line-height: 1.35;
+  white-space: normal;
 }
 
 .rpa-edit-tab-label small,
@@ -2195,8 +2274,7 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
-.rpa-edit-field-label em,
-.rpa-edit-field-label > span {
+.rpa-edit-field-label em {
   padding: 1px 5px;
   border-radius: 4px;
   font-size: 10px;
@@ -2204,19 +2282,34 @@ onBeforeUnmount(() => {
   font-weight: 500;
 }
 
-.rpa-edit-field-label em {
+.rpa-edit-field-label em.is-fixed-required,
+.rpa-edit-requirement-legend .is-fixed-required {
   background: #fef2f2;
   color: #dc2626;
 }
 
-.rpa-edit-field-label > span {
-  background: #fffbeb;
-  color: #b45309;
+.rpa-edit-field-label em.is-fixed-optional,
+.rpa-edit-requirement-legend .is-fixed-optional {
+  background: #eef2f7;
+  color: #475569;
 }
 
-.rpa-edit-field-label > .is-disabled-badge {
-  background: var(--erp-color-surface-subtle);
-  color: var(--erp-color-text-muted);
+.rpa-edit-field-label em.is-dynamic-required,
+.rpa-edit-requirement-legend .is-dynamic-required {
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+.rpa-edit-field-label em.is-dynamic-optional,
+.rpa-edit-requirement-legend .is-dynamic-optional {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.rpa-edit-field-label em.is-dynamic-disabled,
+.rpa-edit-requirement-legend .is-dynamic-disabled {
+  background: #f3f4f6;
+  color: #6b7280;
 }
 
 .rpa-edit-section-errors {
@@ -2239,6 +2332,90 @@ onBeforeUnmount(() => {
 
 .rpa-edit-section-errors p + p {
   margin-top: 4px;
+}
+
+.rpa-edit-validation-panel {
+  display: grid;
+  gap: 14px;
+}
+
+.rpa-edit-validation-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.rpa-edit-validation-grid article {
+  min-height: 76px;
+  padding: 12px;
+  border: 1px solid var(--erp-color-border-soft);
+  border-radius: var(--erp-radius-sm);
+  background: #fff;
+}
+
+.rpa-edit-validation-grid span {
+  display: block;
+  color: var(--erp-color-text-muted);
+  font-size: 11px;
+}
+
+.rpa-edit-validation-grid strong {
+  display: block;
+  margin-top: 8px;
+  color: var(--erp-color-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.rpa-edit-validation-grid article.is-ready {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+
+.rpa-edit-validation-grid article.is-ready strong {
+  color: #15803d;
+}
+
+.rpa-edit-validation-grid article.is-error {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.rpa-edit-validation-grid article.is-error strong {
+  color: #b91c1c;
+}
+
+.rpa-edit-validation-grid article.is-info {
+  background: #f8fafc;
+}
+
+.rpa-edit-detail-errors {
+  display: grid;
+  gap: 7px;
+}
+
+.rpa-edit-detail-errors article {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid #fecaca;
+  border-radius: var(--erp-radius-sm);
+  background: #fff7f7;
+}
+
+.rpa-edit-detail-errors span {
+  color: #991b1b;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rpa-edit-detail-errors p {
+  margin: 0;
+  color: #b91c1c;
+  font-size: 12px;
 }
 
 .rpa-product-edit-form :deep(.el-form-item) {
@@ -2274,172 +2451,6 @@ onBeforeUnmount(() => {
   line-height: 1.4;
 }
 
-.rpa-edit-side {
-  display: flex;
-  min-height: 0;
-  flex-direction: column;
-  gap: 10px;
-  overflow-y: auto;
-  padding-right: 4px;
-  scrollbar-gutter: stable;
-}
-
-.rpa-edit-side-card {
-  padding: 14px;
-  border: 1px solid var(--erp-color-border);
-  border-radius: var(--erp-radius-md);
-  background: var(--erp-color-surface-subtle);
-}
-
-.rpa-edit-side-title {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-bottom: 10px;
-  color: var(--erp-color-text);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.rpa-edit-side-title .el-icon {
-  color: var(--erp-color-primary);
-}
-
-.rpa-edit-relation {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 4px 8px;
-  padding: 9px 10px;
-  border-radius: 6px;
-  background: #fff;
-  font-size: 11px;
-}
-
-.rpa-edit-relation + .rpa-edit-relation {
-  margin-top: 7px;
-}
-
-.rpa-edit-relation > span:first-child {
-  color: var(--erp-color-text-muted);
-}
-
-.rpa-edit-relation > strong {
-  color: var(--erp-color-text);
-  font-size: 12px;
-}
-
-.rpa-edit-relation > .el-icon {
-  color: var(--erp-color-primary);
-}
-
-.rpa-edit-relation > span:last-child {
-  color: var(--erp-color-text-secondary);
-  text-align: right;
-}
-
-.rpa-edit-warning-list {
-  margin-top: 10px;
-  padding: 9px 10px;
-  border-radius: 6px;
-  background: #fffbeb;
-}
-
-.rpa-edit-warning-list p {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 0;
-  color: #92400e;
-  font-size: 11px;
-  line-height: 1.55;
-}
-
-.rpa-edit-warning-list p + p {
-  margin-top: 5px;
-}
-
-.rpa-edit-warning-list .el-icon {
-  flex: 0 0 auto;
-  margin-top: 2px;
-}
-
-.rpa-edit-success-note {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 10px;
-  color: #15803d;
-  font-size: 11px;
-}
-
-.rpa-edit-side-copy {
-  margin: 0;
-  color: var(--erp-color-text-secondary);
-  font-size: 11px;
-  line-height: 1.6;
-}
-
-.rpa-edit-side-copy strong {
-  color: var(--erp-color-text);
-}
-
-.rpa-edit-requirement-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin: 10px 0;
-}
-
-.rpa-edit-requirement-list span {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 3px 6px;
-  border-radius: 5px;
-  background: #fef3c7;
-  color: #92400e;
-  font-size: 10px;
-}
-
-.rpa-edit-requirement-list span.is-complete {
-  background: #ecfdf5;
-  color: #15803d;
-}
-
-.rpa-edit-process-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 5px;
-  margin-bottom: 10px;
-}
-
-.rpa-edit-process-grid > span {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 5px 7px;
-  border: 1px solid var(--erp-color-border);
-  border-radius: 5px;
-  background: #fff;
-  color: var(--erp-color-text-secondary);
-  font-size: 10px;
-}
-
-.rpa-edit-process-grid strong {
-  color: var(--erp-color-text-muted);
-}
-
-.rpa-edit-process-grid > span.is-on {
-  border-color: #bbf7d0;
-  background: #f0fdf4;
-}
-
-.rpa-edit-process-grid > span.is-on strong {
-  color: #15803d;
-}
-
 .rpa-edit-footer {
   display: flex;
   align-items: center;
@@ -2464,13 +2475,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 980px) {
   .rpa-edit-layout {
-    grid-template-columns: 1fr;
     max-height: calc(100vh - 250px);
-  }
-
-  .rpa-edit-side {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -2483,9 +2488,13 @@ onBeforeUnmount(() => {
     justify-content: flex-start;
   }
 
-  .rpa-edit-field-grid,
-  .rpa-edit-side {
+  .rpa-edit-field-grid {
     grid-template-columns: 1fr;
+  }
+
+  .rpa-edit-tabs :deep(.el-tabs__nav),
+  .rpa-edit-validation-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .rpa-edit-footer {
