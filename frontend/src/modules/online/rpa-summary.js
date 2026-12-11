@@ -122,19 +122,12 @@ export function rpaSummaryOverallFeedback(
 }
 
 export function rpaSummaryListing(row = {}) {
-  const listing =
-    row.upload_listing ||
-    row.manual_listing_data ||
-    row.ai_listing_selected ||
-    null;
+  const listing = row.upload_listing || null;
   return listing && typeof listing === "object" ? listing : {};
 }
 
 export function rpaSummaryImages(row = {}) {
-  const images =
-    Array.isArray(row.image_links) && row.image_links.length
-      ? row.image_links
-      : row.manual_image_links;
+  const images = row.image_links;
   return Array.isArray(images) ? images : [];
 }
 

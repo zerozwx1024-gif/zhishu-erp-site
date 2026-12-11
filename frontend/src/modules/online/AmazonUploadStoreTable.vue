@@ -22,7 +22,6 @@ import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
 import { onlineStatusMeta } from "./online.status";
-import { manualListingEnabled } from "./product-flow-rules";
 import {
   applyTableColumnOrder,
   useOnlineTableColumns,
@@ -195,17 +194,11 @@ function text(value) {
 }
 
 function uploadListing(row) {
-  if (row.upload_listing) return row.upload_listing;
-  if (manualListingEnabled(row) && row.manual_listing_data) {
-    return row.manual_listing_data;
-  }
-  return row.ai_listing_selected || null;
+  return row.upload_listing || null;
 }
 
 function uploadImages(row) {
-  const images = Array.isArray(row.image_links) && row.image_links.length
-    ? row.image_links
-    : row.manual_image_links;
+  const images = row.image_links;
   return Array.isArray(images) ? images : [];
 }
 

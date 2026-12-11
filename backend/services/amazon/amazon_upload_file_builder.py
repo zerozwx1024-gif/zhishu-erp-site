@@ -163,34 +163,9 @@ def normalize_listing_points(value: Any) -> list[str]:
     return points
 
 
-def manual_listing(sample_data: Any) -> dict[str, Any] | None:
-    samples = sample_data if isinstance(sample_data, list) else []
-    for sample in samples:
-        if not isinstance(sample, dict) or sample.get("source_type") != "manual":
-            continue
-        has_content = bool(
-            text(sample.get("brand"))
-            or text(sample.get("title"))
-            or normalize_listing_points(sample.get("points"))
-        )
-        if has_content:
-            return sample
-    return None
-
-
 def upload_listing(product: dict[str, Any]) -> dict[str, Any] | None:
     unified = parse_json_value(product.get("upload_listing_json"), None)
-    if isinstance(unified, dict):
-        return unified
-    imported = parse_json_value(product.get("manual_listing_json"), None)
-    if isinstance(imported, dict):
-        return imported
-    sample_data = parse_json_value(product.get("sample_data_json"), [])
-    manual = manual_listing(sample_data)
-    if manual:
-        return manual
-    selected = parse_json_value(product.get("ai_listing_selected_json"), None)
-    return selected if isinstance(selected, dict) else None
+    return unified if isinstance(unified, dict) else None
 
 
 def listing_bullets(listing: dict[str, Any] | None) -> list[str]:
@@ -522,10 +497,7 @@ def fetch_products(
     select_columns = (
         "id,date_time,msku,owner_name,store,country,product_type,brand,"
         "category_node,price,length_cm,width_cm,height_cm,weight_g,"
-        "image_links_json,manual_image_links_json,manual_upload_store,"
-        "manual_listing,manual_listing_json,upload_listing_json,"
-        "sample_data_json,"
-        "ai_listing_selected_json,import_status,upload_store,"
+        "image_links_json,upload_listing_json,import_status,upload_store,"
         "upload_result,upload_time"
     )
     where = [

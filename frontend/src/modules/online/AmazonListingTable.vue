@@ -481,7 +481,7 @@ function computeDecision(row) {
     };
   }
   if (manualListingEnabled(row)) {
-    const listing = manualListing(row);
+    const listing = listingForUpload(row);
     const points = Array.isArray(listing?.bullets)
       ? listing.bullets
       : Array.isArray(listing?.points)
@@ -512,7 +512,7 @@ function computeDecision(row) {
           ? "样本 ASIN 已填写，开启生成开关后将抓取样本"
           : "生成开关未开启，且未填写样本 ASIN";
     } else if (row.sample_source === "直接提供样本数据") {
-      reason = manualListing(row) || row.has_manual_listing
+      reason = manualSample(row)
         ? "手动样本已提供，开启生成开关后将创建 AI 任务"
         : "生成开关未开启，且未填写样本数据";
     } else if (row.sample_source) {
@@ -798,7 +798,7 @@ async function beforeAiListingChange(row) {
   if (
     row.sample_source === "直接提供样本数据" &&
     !row.has_manual_listing &&
-    !manualListing(row)
+    !manualSample(row)
   ) {
     ElMessage.warning("请先填写样本数据，再开启 AI Listing 生成");
     return false;
@@ -821,7 +821,7 @@ async function changeAiListing(row, value) {
     value === "开" &&
     row.sample_source === "直接提供样本数据" &&
     !row.has_manual_listing &&
-    !manualListing(row)
+    !manualSample(row)
   ) {
     ElMessage.warning("请先填写样本数据，再开启 AI Listing 生成");
     return;
@@ -874,8 +874,7 @@ function generationStatusMeta(row) {
   return onlineStatusMeta(row.ai_listing_task_status);
 }
 
-function manualListing(row) {
-  if (row.manual_listing_data) return row.manual_listing_data;
+function manualSample(row) {
   const samples = Array.isArray(row.sample_data) ? row.sample_data : [];
   return (
     samples.find(
@@ -887,7 +886,7 @@ function manualListing(row) {
 }
 
 function sampleContentComplete(row) {
-  const sample = manualListing(row);
+  const sample = manualSample(row);
   if (!sample) return false;
   const points = Array.isArray(sample.points) ? sample.points : [];
   return (
@@ -901,6 +900,10 @@ function sampleContentComplete(row) {
 
 function selectedListing(row) {
   return row.ai_listing_selected || null;
+}
+
+function listingForUpload(row) {
+  return row.upload_listing || null;
 }
 
 function computeSelectionCellState(row) {
@@ -1138,11 +1141,7 @@ function updateListingPopoverPlacement(event) {
 }
 
 function hasListingData(row) {
-  return Boolean(
-    row.upload_listing ||
-    selectedListing(row) ||
-    manualListing(row),
-  );
+  return Boolean(listingForUpload(row));
 }
 
 function listingDataLabel(row) {

@@ -260,12 +260,7 @@ def _parse_datetime(value):
 
 def _has_listing_data(row: dict) -> bool:
     unified = _parse_json(row.get("upload_listing_json"))
-    if isinstance(unified, dict) and unified:
-        return True
-    if bool(row.get("has_manual_listing")):
-        return True
-    selected = _parse_json(row.get("ai_listing_selected_json"))
-    return isinstance(selected, dict) and bool(selected)
+    return isinstance(unified, dict) and bool(unified)
 
 
 def _ai_listing_feedback(row: dict) -> dict:

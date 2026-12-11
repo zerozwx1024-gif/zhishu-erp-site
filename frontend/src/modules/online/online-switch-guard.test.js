@@ -73,7 +73,7 @@ describe("online switch guards", () => {
       width_cm: 1,
       height_cm: 1,
       weight_g: 100,
-      manual_listing_data: {
+      upload_listing: {
         title: "标题",
         bullets: ["1", "2", "3", "4", "5"],
         keywords: ["cup"],

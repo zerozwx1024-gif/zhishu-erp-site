@@ -8,12 +8,7 @@ function text(value) {
 }
 
 function listingOf(row) {
-  return (
-    row?.upload_listing ||
-    row?.manual_listing_data ||
-    row?.ai_listing_selected ||
-    null
-  );
+  return row?.upload_listing || null;
 }
 
 function listingBullets(listing) {

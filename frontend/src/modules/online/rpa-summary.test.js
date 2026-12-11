@@ -101,7 +101,7 @@ describe("RPA summary", () => {
         manual_image_links: ["legacy"],
         image_links: [],
       }),
-    ).toEqual(["legacy"]);
+    ).toEqual([]);
   });
 
   it("builds overall feedback from ordered non-empty task results", () => {

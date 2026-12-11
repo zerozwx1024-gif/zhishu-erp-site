@@ -152,7 +152,9 @@ UPLOAD_ELIGIBLE_SQL = """
         AND TRIM(COALESCE(p.msku, '')) <> ''
         AND TRIM(COALESCE(p.owner_name, '')) <> ''
         AND TRIM(COALESCE(p.department, '')) <> ''
+        AND TRIM(COALESCE(p.group_name, '')) <> ''
         AND TRIM(COALESCE(p.store, '')) <> ''
+        AND p.product_type IN ('新品', '老品')
         AND (
             p.product_type <> '老品'
             OR (
@@ -163,6 +165,8 @@ UPLOAD_ELIGIBLE_SQL = """
         AND TRIM(COALESCE(p.category_node, '')) <> ''
         AND TRIM(COALESCE(p.country, '')) <> ''
         AND TRIM(COALESCE(p.site, '')) <> ''
+        AND TRIM(COALESCE(p.chinese_keyword, '')) <> ''
+        AND TRIM(COALESCE(p.english_keyword, '')) <> ''
         AND TRIM(COALESCE(p.brand, '')) <> ''
         AND p.price IS NOT NULL
         AND p.length_cm IS NOT NULL
@@ -5139,11 +5143,7 @@ def serialize_product(
         None,
     )
     manual_listing = imported_manual_listing or sample_manual_listing
-    canonical_listing = (
-        unified_listing
-        or imported_manual_listing
-        or selected_listing
-    )
+    canonical_listing = unified_listing
     field_pairs = [
         ("image_links_json", "image_links"),
         ("manual_image_links_json", "manual_image_links"),
@@ -5511,34 +5511,13 @@ def _load_amazon_product_filter_facets() -> list[dict]:
                        p.sp_manual_asin_feedback, p.sp_manual_keyword_feedback,
                        p.sb_video_feedback, p.sd_asin_feedback,
                        p.sd_audience_feedback,
-                        p.ai_listing_selected_json, p.upload_listing_json,
+                        p.upload_listing_json,
                        g.status AS ai_listing_task_status,
                        CASE
                            WHEN {UPLOAD_ELIGIBLE_SQL}
                            THEN '可上传'
                            ELSE '不可上传'
-                       END AS upload_eligibility,
-                       (
-                           (
-                               p.manual_listing_json IS NOT NULL
-                               AND p.manual_listing_json NOT IN ('', 'null', '{{}}')
-                           )
-                           OR EXISTS (
-                               SELECT 1
-                               FROM erp_amazon_sample_listing manual_listing
-                               WHERE manual_listing.product_id=p.id
-                                 AND manual_listing.is_active=1
-                                 AND manual_listing.source_type='manual'
-                                 AND (
-                                     TRIM(COALESCE(manual_listing.brand, '')) <> ''
-                                     OR TRIM(COALESCE(manual_listing.title, '')) <> ''
-                                     OR (
-                                         COALESCE(manual_listing.bullets_json, '') <> ''
-                                         AND manual_listing.bullets_json <> '[]'
-                                     )
-                                 )
-                           )
-                       ) AS has_manual_listing
+                        END AS upload_eligibility
                 FROM erp_amazon_product p
                 LEFT JOIN (
                     SELECT current_task.*
@@ -5578,19 +5557,13 @@ def _load_amazon_product_filter_facets() -> list[dict]:
             row.get("upload_eligibility") or ""
         ).strip()
         task_status = str(row.get("ai_listing_task_status") or "").strip()
-        selected_json = str(
-            row.get("ai_listing_selected_json") or ""
-        ).strip()
         upload_listing_json = str(
             row.get("upload_listing_json") or ""
         ).strip()
         has_listing = (
             bool(upload_listing_json)
             and upload_listing_json not in {"null", "{}"}
-        ) or (
-            bool(selected_json)
-            and selected_json not in {"null", "{}"}
-        ) or bool(row.get("has_manual_listing"))
+        )
         facets.append(
             {
                 "msku": str(row.get("msku") or "").strip(),
@@ -9933,28 +9906,7 @@ def capture_rpa_feedback_snapshot(
                     p.sb_video_feedback,
                     p.sd_asin_feedback,
                     p.sd_audience_feedback,
-                    g.status AS ai_listing_task_status,
-                    (
-                        (
-                            p.manual_listing_json IS NOT NULL
-                            AND p.manual_listing_json NOT IN ('', 'null', '{{}}')
-                        )
-                        OR EXISTS (
-                            SELECT 1
-                            FROM erp_amazon_sample_listing manual_listing
-                            WHERE manual_listing.product_id=p.id
-                              AND manual_listing.is_active=1
-                              AND manual_listing.source_type='manual'
-                              AND (
-                                  TRIM(COALESCE(manual_listing.brand, '')) <> ''
-                                  OR TRIM(COALESCE(manual_listing.title, '')) <> ''
-                                  OR (
-                                      COALESCE(manual_listing.bullets_json, '') <> ''
-                                      AND manual_listing.bullets_json <> '[]'
-                                  )
-                              )
-                        )
-                    ) AS has_manual_listing
+                    g.status AS ai_listing_task_status
                 FROM erp_amazon_product p
                 LEFT JOIN erp_amazon_import_batch b
                     ON b.id=p.batch_id
