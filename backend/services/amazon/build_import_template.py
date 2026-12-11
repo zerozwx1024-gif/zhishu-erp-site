@@ -968,7 +968,7 @@ def rebuild_data_sheet(workbook):
         f"LEN(TRIM($A{FIRST_ROW}&$B{FIRST_ROW}&$C{FIRST_ROW}&$D{FIRST_ROW}&"
         f"$E{FIRST_ROW}&$F{FIRST_ROW}&$G{FIRST_ROW}))>0"
     )
-    for column in ["A", "B", "C", "D", "E", "F", "G", "J", "K", "L", "M", "N", "O", "P", "R", "S"]:
+    for column in ["A", "B", "C", "D", "E", "F", "G", "J", "K", "L", "M", "N", "O", "P", "Q", "R"]:
         add_conditional(
             sheet,
             f"{column}{FIRST_ROW}:{column}{MAX_ROW}",
@@ -1092,15 +1092,15 @@ def rebuild_data_sheet(workbook):
     )
     add_conditional(
         sheet,
-        f"Q{FIRST_ROW}:Q{MAX_ROW}",
+        f"S{FIRST_ROW}:S{MAX_ROW}",
         "TRUE",
         DISABLED_FILL,
         font=WHITE_FONT,
     )
     add_conditional(
         sheet,
-        f"Q{FIRST_ROW}:Q{MAX_ROW}",
-        f"LEN(TRIM(Q{FIRST_ROW}))>0",
+        f"S{FIRST_ROW}:S{MAX_ROW}",
+        f"LEN(TRIM(S{FIRST_ROW}))>0",
         None,
         border=ERROR_BORDER,
     )
@@ -1158,7 +1158,7 @@ def rebuild_data_sheet(workbook):
         None,
         border=ERROR_BORDER,
     )
-    for column in ["J", "K", "L", "M", "N", "O", "P", "R", "S"]:
+    for column in ["J", "K", "L", "M", "N", "O", "P", "Q", "R"]:
         add_conditional(
             sheet,
             f"{column}{FIRST_ROW}:{column}{MAX_ROW}",
