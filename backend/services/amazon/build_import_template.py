@@ -137,18 +137,6 @@ GROUP_COLORS = [
     "5B4030",
     "3F3F3F",
 ]
-REFERENCE_WIDTHS = {
-    "A": 13.625,
-    "T": 16.625,
-    "V": 13.625,
-    "AJ": 16.625,
-    "AQ": 13.625,
-    "AY": 16.625,
-    "BE": 13.625,
-    "BG": 16.625,
-    "BP": 13.625,
-    "BS": 22.625,
-}
 HEADER_FILL = PatternFill(
     fill_type="solid",
     fgColor="FF173B57",
@@ -310,7 +298,7 @@ def range_ref(start, end, label):
 
 
 def template_column_width(column):
-    return REFERENCE_WIDTHS.get(column, 9)
+    return 22 if column_index_from_string(column) > column_index_from_string("BR") else 13
 
 
 def apply_arial_9(workbook):

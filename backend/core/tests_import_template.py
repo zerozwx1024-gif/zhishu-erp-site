@@ -66,18 +66,10 @@ class ImportTemplateTests(SimpleTestCase):
         self.assertEqual(sheet.row_dimensions[2].height, 30)
         self.assertEqual(sheet.row_dimensions[4].height, 54)
         expected_widths = {
-            "A": 13.625,
-            "L": 9,
-            "T": 16.625,
-            "V": 13.625,
-            "AJ": 16.625,
-            "AQ": 13.625,
-            "AY": 16.625,
-            "BE": 13.625,
-            "BG": 16.625,
-            "BP": 13.625,
-            "BS": 22.625,
-            "BZ": 9,
+            "A": 13,
+            "BR": 13,
+            "BS": 22,
+            "BZ": 22,
         }
         for column, width in expected_widths.items():
             self.assertEqual(sheet.column_dimensions[column].width, width)
