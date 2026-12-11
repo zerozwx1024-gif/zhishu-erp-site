@@ -296,6 +296,14 @@ describe("ad-open helpers", () => {
       buildAdOpenCondition(adRow, autoPick, "campaign-id").label,
     ).toBe("等待创建");
 
+    const missingChinese = {
+      ...adRow,
+      chinese_keyword: "",
+    };
+    expect(
+      buildAdOpenCondition(missingChinese, autoPick, "campaign-id").detail,
+    ).toContain("中文核心关键词");
+
     adRow.restock_test_asin = "";
     expect(buildAdOpenCondition(adRow, autoPick, "campaign-id")).toMatchObject(
       {

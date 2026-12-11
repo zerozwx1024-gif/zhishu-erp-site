@@ -300,12 +300,7 @@ export function buildAdOpenCondition(
   if (!String(row?.store || "").trim()) missing.push("店铺");
   if (!String(row?.country || "").trim()) missing.push("国家");
   if (!String(row?.product_type || "").trim()) missing.push("新/老品");
-  if (
-    !String(row?.chinese_keyword || "").trim() &&
-    !String(row?.msku || "").trim()
-  ) {
-    missing.push("MSKU");
-  }
+  if (!String(row?.chinese_keyword || "").trim()) missing.push("中文核心关键词");
   if (campaign.hasCampaignId && !campaignId) {
     missing.push("广告活动ID");
   }

@@ -1,7 +1,4 @@
-import {
-  adOnlyEnabled,
-  manualListingEnabled,
-} from "./product-flow-rules"
+import { manualListingEnabled } from "./product-flow-rules"
 
 const SWITCH_OPTIONS = ["开", "关"]
 const SAMPLE_SOURCE_OPTIONS = ["样本ASIN处抓取", "直接提供样本数据"]
@@ -67,11 +64,7 @@ const FIXED_REQUIRED_FIELDS = new Set([
   "product_type",
 ])
 
-const FIXED_OPTIONAL_FIELDS = new Set([
-  ...PRODUCT_ATTRIBUTE_FIELDS,
-  "restock_test_fnsku",
-  "restock_test_storage_type",
-])
+const FIXED_OPTIONAL_FIELDS = new Set(PRODUCT_ATTRIBUTE_FIELDS)
 const FIXED_DISABLED_FIELDS = new Set(["sb_video"])
 
 export const RPA_SAMPLE_ASIN_SLOTS = Object.freeze([
@@ -277,7 +270,7 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
   {
     key: "flows",
     title: "流程开关",
-    range: "I-R",
+    range: "J-S",
     layout: "three",
     description: "AI、上传、发补货及广告开关均需明确选择；SB-视频固定禁用。",
     fields: SWITCH_FIELDS,
@@ -285,15 +278,15 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
   {
     key: "sample-source",
     title: "样本来源",
-    range: "S",
+    range: "T",
     description: "AI写listing开启时必填，关闭时动态禁用并清空。",
     fields: ["sample_source"],
   },
   {
     key: "product-basic-optional",
     title: "商品基础选填数据",
-    range: "T-V",
-    description: "中文关键词、英文关键词和品牌按 AI、上传店铺和广告开关动态确定是否必填；模板禁用的条件在编辑弹窗中固定选填。",
+    range: "U-W",
+    description: "中文关键词、英文关键词和品牌按 AI、上传店铺和广告开关动态显示为必填或选填。",
     fields: [
       "chinese_keyword",
       "english_keyword",
@@ -303,7 +296,7 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
   {
     key: "upload-store",
     title: "上传店铺资料",
-    range: "W-AB",
+    range: "X-AC",
     description: "上传店铺开启时，类目节点、售价、长宽高和重量全部动态必填。",
     fields: [
       "category_node",
@@ -317,7 +310,7 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
   {
     key: "attributes",
     title: "产品属性（选填）",
-    range: "AC-AI",
+    range: "AD-AJ",
     layout: "three",
     description: "七项产品属性在编辑弹窗中始终固定选填。",
     fields: PRODUCT_ATTRIBUTE_FIELDS,
@@ -325,14 +318,14 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
   {
     key: "manual-listing",
     title: "Listing数据（AI写listing关闭+上传店铺开启）",
-    range: "AJ-AP",
+    range: "AK-AQ",
     description: "仅 AI写listing关闭且上传店铺开启时启用；标题、5个五点和ST词全部动态必填。",
     fields: MANUAL_LISTING_FIELDS,
   },
   {
     key: "sample-asins",
     title: "样本ASIN（AI写listing开启+ASIN抓取）",
-    range: "AQ-AW",
+    range: "AR-AX",
     layout: "three",
     description: "AI写listing开启且样本来源为“样本ASIN处抓取”时启用，至少填写1个。",
     fields: RPA_SAMPLE_ASIN_SLOTS.map((slot) => slot.field),
@@ -340,7 +333,7 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
   {
     key: "sample-content",
     title: "样本内容（AI写listing开启+直接提供）",
-    range: "AX-BD",
+    range: "AY-BE",
     layout: "three",
     description: "AI写listing开启且样本来源为“直接提供样本数据”时启用，样本品牌、标题和5个五点全部动态必填。",
     fields: [
@@ -356,7 +349,7 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
   {
     key: "original-link",
     title: "原链接（上传开+老品）",
-    range: "BE-BF",
+    range: "BF-BG",
     description: "上传店铺开启且新/老品为“老品”时，原链接ASIN和国家动态必填。",
     fields: [
       "original_asin",
@@ -366,16 +359,16 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
   {
     key: "new-images",
     title: "新品图片（上传开+新品）",
-    range: "BG-BO",
+    range: "BH-BP",
     layout: "three",
     description: "上传店铺开启且为新品时启用；图片链接1为主图并动态必填。",
     fields: Array.from({ length: 9 }, (_, index) => `image_link_${index + 1}`),
   },
   {
     key: "ad-restock",
-    title: "发补货测试 ASIN",
-    range: "BP",
-    description: "仅独立广告流程开启时 ASIN 动态必填；FNSKU和仓储类型不进入导入模板，在编辑弹窗中固定选填。",
+    title: "发补货测试完成数据",
+    range: "BQ",
+    description: "ASIN 在广告流程开启时动态必填；FNSKU和仓储类型不进入导入模板，在编辑弹窗中动态选填。",
     fields: [
       "restock_test_asin",
       "restock_test_fnsku",
@@ -471,7 +464,7 @@ function listingBasicRequired(form = {}) {
   const uploadEnabled = text(form.upload_store) === "开"
   const adOpen = anyAdSwitchOpen(form)
   return {
-    chinese_keyword: aiEnabled && !uploadEnabled,
+    chinese_keyword: adOpen,
     english_keyword: aiEnabled && !uploadEnabled && !adOpen,
     brand: (aiEnabled || uploadEnabled) && !adOpen,
   }
@@ -641,7 +634,6 @@ export function productEditFieldState(field, form = {}) {
   const sampleSource = text(form.sample_source)
   const productType = text(form.product_type)
   const manualEnabled = manualListingEnabled(form)
-  const adsEnabled = adOnlyEnabled(form)
 
   if (["department", "group_name", "country"].includes(field)) {
     return { disabled: true, reason: "由配置关系自动带出" }
@@ -704,12 +696,6 @@ export function productEditFieldState(field, form = {}) {
       return { disabled: true, reason: "仅新/老品选择新品时启用" }
     }
   }
-  if (field === "restock_test_asin" && !adsEnabled) {
-    return {
-      disabled: true,
-      reason: "仅 AI、上传、发补货均关闭且广告开启时启用",
-    }
-  }
   return { disabled: false, reason: "" }
 }
 
@@ -717,7 +703,6 @@ export function applyProductEditCausality(form = {}) {
   const aiEnabled = text(form.ai_listing) === "开"
   const uploadEnabled = text(form.upload_store) === "开"
   const manualEnabled = manualListingEnabled(form)
-  const adsEnabled = adOnlyEnabled(form)
   const productType = text(form.product_type)
   const sampleSource = text(form.sample_source)
 
@@ -770,9 +755,6 @@ export function applyProductEditCausality(form = {}) {
     for (const field of IMAGE_FIELDS) form[field] = ""
   }
 
-  if (!adsEnabled) {
-    form.restock_test_asin = ""
-  }
   return form
 }
 
@@ -829,7 +811,7 @@ export function validateProductEditForm(form = {}) {
   const aiEnabled = normalized.ai_listing === "开"
   const uploadEnabled = normalized.upload_store === "开"
   const manualEnabled = manualListingEnabled(normalized)
-  const adsEnabled = adOnlyEnabled(normalized)
+  const adOpen = anyAdSwitchOpen(normalized)
 
   for (const field of FIXED_REQUIRED_FIELDS) {
     if (!text(normalized[field])) {
@@ -917,7 +899,7 @@ export function validateProductEditForm(form = {}) {
     }
   }
 
-  if (adsEnabled && !text(normalized.restock_test_asin)) {
+  if (adOpen && !text(normalized.restock_test_asin)) {
     errors.restock_test_asin =
       "广告流程开启且AI、上传、发补货均关闭时，ASIN不能为空"
   }
@@ -1007,7 +989,7 @@ export function isProductEditFieldRequired(field, form = {}) {
   ) {
     return true
   }
-  if (adOnlyEnabled(normalized) && field === "restock_test_asin") {
+  if (anyAdSwitchOpen(normalized) && field === "restock_test_asin") {
     return true
   }
   return false
@@ -1017,16 +999,6 @@ export function productEditRequirementKind(field, form = {}) {
   if (FIXED_REQUIRED_FIELDS.has(field)) return "fixed-required"
   if (FIXED_OPTIONAL_FIELDS.has(field)) return "fixed-optional"
   if (FIXED_DISABLED_FIELDS.has(field)) return "fixed-disabled"
-  const aiEnabled = text(form.ai_listing) === "开"
-  const uploadEnabled = text(form.upload_store) === "开"
-  const adOpen = anyAdSwitchOpen(form)
-  if (
-    (field === "chinese_keyword" && (!aiEnabled || uploadEnabled)) ||
-    (field === "english_keyword" && (uploadEnabled || adOpen)) ||
-    (field === "brand" && adOpen)
-  ) {
-    return "fixed-optional"
-  }
   if (productEditFieldState(field, form).disabled) return "dynamic-disabled"
   if (isProductEditFieldRequired(field, form)) return "dynamic-required"
   return "dynamic-optional"

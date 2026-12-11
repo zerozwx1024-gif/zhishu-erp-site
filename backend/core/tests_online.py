@@ -2019,7 +2019,12 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
     def test_ad_only_flow_accepts_asin_and_optional_restock_fields(self):
         row = self.build_row(sp_auto_fixed="开")
         errors = validate_row(row)
+        self.assertIn(
+            "中文核心关键词",
+            [field for field, _message in errors],
+        )
         row["restock_test_asin"] = "B012345678"
+        row["chinese_keyword"] = "风扇"
 
         self.assertEqual(validate_row(row), [])
 

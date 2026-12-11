@@ -39,10 +39,10 @@ describe("RPA summary", () => {
   it("defines the current import columns and 10 summary tasks", () => {
     expect(RPA_IMPORT_DATA_COLUMNS.map((column) => column.letter)).toEqual(
       [
-        "A", "B", "C", "D", "E", "F", "G", "H",
-        "I", "J", "K", "S", "T", "U", "V",
-        "W", "X", "Y", "Z", "AA", "AB", "AC", "AD", "AE",
-        "AF", "AG", "AH", "AI",
+        "A", "B", "C", "D", "E", "F", "G", "H", "I",
+        "J", "K", "L", "T", "U", "V", "W",
+        "X", "Y", "Z", "AA", "AB", "AC", "AD", "AE",
+        "AF", "AG", "AH", "AI", "AJ",
       ],
     );
     expect(RPA_SUMMARY_TASKS).toHaveLength(10);

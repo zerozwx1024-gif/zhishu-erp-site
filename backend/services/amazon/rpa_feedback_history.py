@@ -394,6 +394,7 @@ def _ad_open_feedback(row: dict, task: dict, now: datetime) -> dict:
         not _text(row.get("store")),
         not _text(row.get("country")),
         not _text(row.get("product_type")),
+        not _text(row.get("chinese_keyword")),
     )
     if any(missing):
         return _result("manual")

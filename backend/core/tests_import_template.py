@@ -4,8 +4,10 @@ from pathlib import Path
 from django.test import SimpleTestCase
 from openpyxl import load_workbook
 from openpyxl.cell.rich_text import CellRichText
+from openpyxl.utils import column_index_from_string
 
 from services.amazon import amazon_import_service as import_service
+from services.amazon import build_import_template as template_builder
 
 
 class ImportTemplateTests(SimpleTestCase):
@@ -22,7 +24,7 @@ class ImportTemplateTests(SimpleTestCase):
         sheet = workbook["填写数据"]
         headers = [
             sheet.cell(row=4, column=index).value
-            for index in range(1, 68)
+            for index in range(1, 70)
         ]
 
         for letter, _field, parser_header in import_service.DATA_COLUMNS:
@@ -31,8 +33,13 @@ class ImportTemplateTests(SimpleTestCase):
             )
         self.assertEqual(sheet["A4"].value, "MSKU *")
         self.assertEqual(sheet["H4"].value, "导入状态")
-        self.assertEqual(sheet["S4"].value, "样本来源")
-        self.assertEqual(sheet["BP4"].value, "ASIN")
+        self.assertEqual(sheet["I4"].value, "修改意见")
+        self.assertEqual(sheet["T4"].value, "样本来源")
+        self.assertEqual(sheet["BQ4"].value, "ASIN")
+        self.assertTrue(str(sheet["H3"].value).startswith("辅助编写"))
+        self.assertTrue(
+            str(sheet["BQ3"].value).startswith("发补货测试完成数据")
+        )
         self.assertNotIn("站点 *", [str(value) for value in headers])
         self.assertNotIn("FNSKU", [str(value) for value in headers])
         self.assertNotIn("仓储类型", [str(value) for value in headers])
@@ -70,16 +77,18 @@ class ImportTemplateTests(SimpleTestCase):
         self.assertIsNone(sheet.freeze_panes)
         self.assertEqual(sheet["A1"].fill.fgColor.rgb, "FF173B57")
         self.assertEqual(sheet["A2"].fill.fgColor.rgb, "FFDDEBF7")
-        self.assertEqual(sheet["A4"].fill.fgColor.rgb, "FF6B4635")
+        self.assertEqual(sheet["A4"].fill.fgColor.rgb, "FF5C3A64")
         self.assertEqual(sheet.row_dimensions[1].height, 44)
         self.assertEqual(sheet.row_dimensions[2].height, 30)
-        self.assertEqual(sheet.row_dimensions[3].height, 132)
+        self.assertEqual(sheet.row_dimensions[3].height, 60)
         self.assertEqual(sheet.row_dimensions[4].height, 54)
         expected_widths = {
             "A": 13,
-            "BP": 13,
+            "T": 30,
+            "U": 25,
+            "BQ": 30,
             "CA": 22,
-            "CF": 22,
+            "CG": 22,
         }
         for column, width in expected_widths.items():
             self.assertEqual(sheet.column_dimensions[column].width, width)
@@ -91,25 +100,25 @@ class ImportTemplateTests(SimpleTestCase):
         )
         group_fills = {
             sheet[cell].fill.fgColor.rgb
-            for cell in ["A3", "H3", "I3", "S3", "T3", "W3", "AC3"]
+            for cell in ["A3", "H3", "J3", "T3", "U3", "X3", "AD3"]
         }
         self.assertGreaterEqual(len(group_fills), 7)
         for color in group_fills:
             components = [int(color[index : index + 2], 16) for index in (2, 4, 6)]
             self.assertLessEqual(max(components), 170)
             self.assertLessEqual(min(components), 110)
-        self.assertIn('P5=""', validation_formulas)
+        self.assertIn('Q5=""', validation_formulas)
         self.assertTrue(
             any(
-                'INDIRECT(IF($I5="开"' in formula
+                'INDIRECT(IF($J5="开"' in formula
                 for formula in validation_formulas
             )
         )
         self.assertTrue(
             any(
-                '$I5="开"' in validation.formula1
+                '$M5="开"' in validation.formula1
                 for validation in sheet.data_validations.dataValidation
-                if "T5:T1004" in str(validation.sqref)
+                if "U5:U1004" in str(validation.sqref)
             )
         )
         black_rules = [
@@ -161,23 +170,22 @@ class ImportTemplateTests(SimpleTestCase):
             and str(block) == " *"
         ]
         self.assertEqual(len(red_stars), 1)
-        self.assertIn("COUNTA($I5:$O5)>0", sheet["H5"].value)
-        self.assertIn("COUNTA($Q5:$R5)>0", sheet["H5"].value)
-        self.assertIn("COUNTA($I9:$O9)>0", sheet["H9"].value)
-        self.assertIn("COUNTA($Q9:$R9)>0", sheet["H9"].value)
-        self.assertIn("T列 中文核心关键词", sheet["CD5"].value)
+        self.assertIn("LEN(TRIM($A5&$B5&$C5&$D5&$E5&$F5&$G5))>0", sheet["H5"].value)
+        self.assertIn("LEN(TRIM($A9&$B9&$C9&$D9&$E9&$F9&$G9))>0", sheet["H9"].value)
+        self.assertIn("U列 中文核心关键词", sheet["CD5"].value)
+        self.assertEqual(sheet["I5"].value, "=$CG5")
         self.assertNotIn("第20列", sheet["CD5"].value)
         self.assertNotIn(
             "(第",
             "".join(str(sheet[f"{column}5"].value) for column in [
-                "CA", "CB", "CC", "CD", "CE", "CF"
+                "CA", "CB", "CC", "CD", "CE", "CF", "CG"
             ]),
         )
-        for column in ["CA", "CB", "CC", "CD", "CE", "CF"]:
+        for column in ["CA", "CB", "CC", "CD", "CE", "CF", "CG"]:
             self.assertEqual(sheet[f"{column}5"].font.name, "Arial")
             self.assertEqual(sheet[f"{column}5"].font.sz, 9)
             self.assertTrue(sheet.column_dimensions[column].hidden)
-        for column in ["C", "D", "F", "H", "CA", "CB", "CC", "CD", "CE", "CF"]:
+        for column in ["C", "D", "F", "H", "I", "CA", "CB", "CC", "CD", "CE", "CF", "CG"]:
             self.assertEqual(
                 sheet[f"{column}5"].fill.fgColor.rgb,
                 "FFF3F4F6",
@@ -185,11 +193,30 @@ class ImportTemplateTests(SimpleTestCase):
             self.assertTrue(sheet[f"{column}5"].protection.locked)
         self.assertTrue(sheet.protection.sheet)
         self.assertFalse(sheet.protection.deleteRows)
-        self.assertEqual(sheet["P5"].fill.fgColor.rgb, "FF202124")
-        self.assertTrue(sheet["P5"].protection.locked)
-        self.assertEqual(sheet["P5"].font.color.rgb, "FFFFFFFF")
-        self.assertIn('$I5="开"', sheet["CD5"].value)
+        self.assertEqual(sheet["Q5"].fill.fgColor.rgb, "FF202124")
+        self.assertTrue(sheet["Q5"].protection.locked)
+        self.assertEqual(sheet["Q5"].font.color.rgb, "FFFFFFFF")
         self.assertIn('$J5="开"', sheet["CD5"].value)
+        self.assertIn('$K5="开"', sheet["CD5"].value)
+        self.assertIn('$M5="开"', sheet["CD5"].value)
+
+        disabled_empty_rules = [
+            rule
+            for rules in sheet.conditional_formatting._cf_rules.values()
+            for rule in rules
+            if rule.dxf
+            and rule.dxf.fill
+            and rule.dxf.fill.fgColor.rgb == "FF202124"
+            and rule.formula
+            and "=0)" in str(rule.formula[0])
+        ]
+        self.assertTrue(disabled_empty_rules)
+        self.assertTrue(
+            all(
+                not rule.dxf.border
+                for rule in disabled_empty_rules
+            )
+        )
         self.assertEqual(workbook["配置表"]["A4"].font.name, "Arial")
         self.assertEqual(workbook["配置表"]["A4"].font.sz, 9)
         self.assertEqual(workbook["说明"]["B2"].font.name, "Arial")
@@ -221,7 +248,31 @@ class ImportTemplateTests(SimpleTestCase):
         self.assertIn("FFE2F0D9", status_fill_colors)
         self.assertIn("FFFFF2CC", status_fill_colors)
 
-    def test_ad_only_flow_requires_asin(self):
+        for cell_range, title, _color, description in template_builder.GROUPS:
+            start, _, end = cell_range.replace("3", "").partition(":")
+            end = end or start
+            columns = [
+                template_builder.get_column_letter(index)
+                for index in range(
+                    column_index_from_string(start),
+                    column_index_from_string(end) + 1,
+                )
+            ]
+            widths = {
+                sheet.column_dimensions[column].width
+                for column in columns
+            }
+            self.assertEqual(len(widths), 1)
+            units = sum(
+                2 if ord(character) > 127 else 1
+                for character in f"{title}{description}"
+            )
+            self.assertLessEqual(
+                units,
+                len(columns) * next(iter(widths)) * 3 * 1.02,
+            )
+
+    def test_ad_only_flow_requires_asin_and_chinese_keyword(self):
         row = self.base_row(
             sp_auto_fixed="开",
         )
@@ -231,10 +282,19 @@ class ImportTemplateTests(SimpleTestCase):
             "ASIN",
             [field for field, _message in errors],
         )
+        self.assertIn(
+            "中文核心关键词",
+            [field for field, _message in errors],
+        )
 
         row["restock_test_asin"] = "B012345678"
         errors = import_service.validate_row(row)
         self.assertNotIn("ASIN", [field for field, _message in errors])
+        self.assertIn(
+            "中文核心关键词",
+            [field for field, _message in errors],
+        )
+        row["chinese_keyword"] = "风扇"
         self.assertEqual(import_service.validate_row(row), [])
 
     def test_ai_listing_asin_source_and_direct_source_rules(self):
@@ -357,31 +417,30 @@ class ImportTemplateTests(SimpleTestCase):
             "B": "刘琛",
             "E": "lumix",
             "G": "新品",
-            "I": "关",
-            "J": "开",
-            "K": "关",
+            "J": "关",
+            "K": "开",
             "L": "关",
             "M": "关",
             "N": "关",
             "O": "关",
-            "Q": "关",
+            "P": "关",
             "R": "关",
-            "U": "keyword",
-            "V": "X spring",
-            "W": "Category",
-            "X": 10,
-            "Y": 1,
+            "S": "关",
+            "W": "X spring",
+            "X": "Category",
+            "Y": 10,
             "Z": 1,
             "AA": 1,
-            "AB": 100,
-            "AJ": "Title",
-            "AK": "1",
-            "AL": "2",
-            "AM": "3",
-            "AN": "4",
-            "AO": "5",
-            "AP": "keyword",
-            "BG": "https://example.com/main.jpg",
+            "AB": 1,
+            "AC": 100,
+            "AK": "Title",
+            "AL": "1",
+            "AM": "2",
+            "AN": "3",
+            "AO": "4",
+            "AP": "5",
+            "AQ": "keyword",
+            "BH": "https://example.com/main.jpg",
         }
         for column, value in values.items():
             sheet[f"{column}5"] = value

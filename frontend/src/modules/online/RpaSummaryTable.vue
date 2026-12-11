@@ -91,7 +91,7 @@ const props = defineProps({
 });
 const summaryDataColumns = RPA_IMPORT_DATA_COLUMNS.filter(
   (column) =>
-    !["A", "B", "C", "D", "E", "F", "G", "I", "J", "K"].includes(
+    !["A", "B", "C", "D", "E", "F", "G", "J", "K", "L"].includes(
       column.letter,
     ),
 );

@@ -179,20 +179,20 @@ describe("rpa product edit template groups", () => {
       RPA_PRODUCT_EDIT_SECTIONS.map(({ title, range }) => [title, range]),
     ).toEqual([
       ["商品基础必填数据", "A-G"],
-      ["流程开关", "I-R"],
-      ["样本来源", "S"],
-      ["商品基础选填数据", "T-V"],
-      ["上传店铺资料", "W-AB"],
-      ["产品属性（选填）", "AC-AI"],
+      ["流程开关", "J-S"],
+      ["样本来源", "T"],
+      ["商品基础选填数据", "U-W"],
+      ["上传店铺资料", "X-AC"],
+      ["产品属性（选填）", "AD-AJ"],
       [
         "Listing数据（AI写listing关闭+上传店铺开启）",
-        "AJ-AP",
+        "AK-AQ",
       ],
-      ["样本ASIN（AI写listing开启+ASIN抓取）", "AQ-AW"],
-      ["样本内容（AI写listing开启+直接提供）", "AX-BD"],
-      ["原链接（上传开+老品）", "BE-BF"],
-      ["新品图片（上传开+新品）", "BG-BO"],
-      ["发补货测试 ASIN", "BP"],
+      ["样本ASIN（AI写listing开启+ASIN抓取）", "AR-AX"],
+      ["样本内容（AI写listing开启+直接提供）", "AY-BE"],
+      ["原链接（上传开+老品）", "BF-BG"],
+      ["新品图片（上传开+新品）", "BH-BP"],
+      ["发补货测试完成数据", "BQ"],
     ])
   })
 
@@ -222,10 +222,13 @@ describe("rpa product edit template groups", () => {
       "fixed-disabled",
     )
     expect(productEditRequirementKind("chinese_keyword", baseForm())).toBe(
-      "fixed-optional",
+      "dynamic-optional",
     )
     expect(
       productEditRequirementKind("chinese_keyword", aiAsinForm()),
+    ).toBe("dynamic-optional")
+    expect(
+      productEditRequirementKind("chinese_keyword", adOnlyForm()),
     ).toBe("dynamic-required")
     expect(productEditRequirementKind("sample_source", baseForm())).toBe(
       "dynamic-disabled",
@@ -240,19 +243,28 @@ describe("rpa product edit template groups", () => {
       "dynamic-optional",
     )
     expect(productEditRequirementKind("restock_test_fnsku", adOnlyForm())).toBe(
-      "fixed-optional",
+      "dynamic-optional",
     )
     expect(
+      productEditRequirementKind("restock_test_storage_type", adOnlyForm()),
+    ).toBe("dynamic-optional")
+    expect(
+      productEditRequirementKind("restock_test_asin", adOnlyForm()),
+    ).toBe("dynamic-required")
+    expect(
+      productEditRequirementKind("restock_test_asin", baseForm()),
+    ).toBe("dynamic-optional")
+    expect(
       productEditRequirementKind("chinese_keyword", uploadManualForm()),
-    ).toBe("fixed-optional")
+    ).toBe("dynamic-optional")
     expect(
       productEditRequirementKind("english_keyword", uploadManualForm()),
-    ).toBe("fixed-optional")
+    ).toBe("dynamic-optional")
     expect(
       productEditRequirementKind("english_keyword", adOnlyForm()),
-    ).toBe("fixed-optional")
+    ).toBe("dynamic-optional")
     expect(productEditRequirementKind("brand", adOnlyForm())).toBe(
-      "fixed-optional",
+      "dynamic-optional",
     )
     expect(
       productEditFieldState("chinese_keyword", uploadManualForm()).disabled,
@@ -367,7 +379,7 @@ describe("rpa product edit validation", () => {
     ).toEqual({})
   })
 
-  it("keeps listing keywords and brand optional in the independent ad flow", () => {
+  it("requires Chinese keyword but keeps English keyword and brand optional in the independent ad flow", () => {
     const errors = validateProductEditForm(
       adOnlyForm({
         chinese_keyword: "",
@@ -375,9 +387,15 @@ describe("rpa product edit validation", () => {
         brand: "",
       }),
     )
-    expect(errors.chinese_keyword).toBeUndefined()
+    expect(errors.chinese_keyword).toContain("不能为空")
     expect(errors.english_keyword).toBeUndefined()
     expect(errors.brand).toBeUndefined()
+
+    expect(
+      validateProductEditForm(
+        adOnlyForm({ chinese_keyword: "风扇" }),
+      ),
+    ).toEqual({})
   })
 
   it("rejects invalid ASINs and duplicate sample ASINs", () => {
