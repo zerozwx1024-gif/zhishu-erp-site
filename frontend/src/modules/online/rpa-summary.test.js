@@ -72,14 +72,14 @@ describe("RPA summary", () => {
     ).toBe("");
   });
 
-  it("uses the same listing and image sources as the upload builder", () => {
+  it("uses the unified listing field and processed image field", () => {
     expect(
       rpaSummaryListing({
         manual_listing_data: { title: "手动标题" },
         ai_listing_selected: { title: "AI标题" },
         upload_listing: { title: "旧快照" },
       }).title,
-    ).toBe("手动标题");
+    ).toBe("旧快照");
 
     expect(
       rpaSummaryImages({
@@ -94,7 +94,14 @@ describe("RPA summary", () => {
         manual_image_links: ["manual"],
         image_links: ["processed"],
       }),
-    ).toEqual(["manual"]);
+    ).toEqual(["processed"]);
+    expect(
+      rpaSummaryImages({
+        manual_upload_store: "是",
+        manual_image_links: ["legacy"],
+        image_links: [],
+      }),
+    ).toEqual(["legacy"]);
   });
 
   it("builds overall feedback from ordered non-empty task results", () => {
@@ -226,43 +233,56 @@ describe("RPA summary", () => {
     expect(feedback.state).toBe(RPA_FEEDBACK_STATES.SUCCESS);
   });
 
-  it("leaves dependent ad feedback empty while restock is pending", () => {
+  it("reports missing ad ASIN without waiting for restock", () => {
     const task = RPA_TASKS.find((item) => item.key === "spAutoPick");
     const feedback = rpaTaskFeedback(
       {
+        ai_listing: "关",
+        upload_store: "关",
         sp_auto_pick: "开",
         restock_test: "开",
         restock_test_result: "idle",
-        has_listing_data: true,
-        upload_result: "未上传",
+        msku: "MSKU-1",
         date_time: "2026-10-23",
         owner_name: "王丹",
+        department: "运营部",
+        group_name: "1.1",
         store: "kulsa",
         country: "沙特",
+        site: "sa",
+        product_type: "老品",
         chinese_keyword: "情人节贺卡",
       },
       task,
     );
 
-    expect(feedback.state).toBe(RPA_FEEDBACK_STATES.BLOCKED);
-    expect(feedback.label).toBe("");
-    expect(feedback.detail).toContain("等待发补货测试完成并回传 ASIN");
+    expect(feedback.state).toBe(RPA_FEEDBACK_STATES.MANUAL);
+    expect(feedback.label).toBe("人工处理");
+    expect(feedback.detail).toContain("ASIN");
   });
 
-  it("requires a completed restock result before ad feedback starts", () => {
+  it("requires ASIN without requiring the restock result", () => {
     const task = RPA_TASKS.find((item) => item.key === "spAutoPick");
     const row = {
+      ai_listing: "关",
+      upload_store: "关",
+      restock_test: "开",
       sp_auto_pick: "开",
       restock_test_result: "idle",
       restock_test_asin: "B012345678",
+      msku: "MSKU-1",
       date_time: "2026-10-23",
       owner_name: "王丹",
+      department: "运营部",
+      group_name: "1.1",
       store: "kulsa",
       country: "沙特",
+      site: "sa",
+      product_type: "老品",
       chinese_keyword: "情人节贺卡",
     };
     expect(rpaTaskFeedback(row, task).state).toBe(
-      RPA_FEEDBACK_STATES.BLOCKED,
+      RPA_FEEDBACK_STATES.WAITING,
     );
 
     row.restock_test_result = "failed";
@@ -272,6 +292,34 @@ describe("RPA summary", () => {
     );
 
     row.restock_test_asin = "B012345678";
+    expect(rpaTaskFeedback(row, task).state).toBe(
+      RPA_FEEDBACK_STATES.WAITING,
+    );
+  });
+
+  it("does not require restock in the independent-ad flow", () => {
+    const task = RPA_TASKS.find((item) => item.key === "spAutoPick");
+    const row = {
+      ai_listing: "关",
+      upload_store: "关",
+      restock_test: "关",
+      sp_auto_pick: "开",
+      restock_test_result: "idle",
+      restock_test_asin: "B012345678",
+      msku: "MSKU-1",
+      date_time: "2026-10-23",
+      owner_name: "王丹",
+      department: "运营部",
+      group_name: "1.1",
+      store: "kulsa",
+      country: "沙特",
+      site: "sa",
+      product_type: "老品",
+      chinese_keyword: "情人节贺卡",
+      english_keyword: "valentine card",
+      brand: "Demo",
+    };
+
     expect(rpaTaskFeedback(row, task).state).toBe(
       RPA_FEEDBACK_STATES.WAITING,
     );

@@ -24,6 +24,7 @@ describe("online switch guards", () => {
     const result = validateRpaSwitchChange(
       {
         ai_listing: "关",
+        upload_store: "开",
         manual_listing: "是",
       },
       task,
@@ -47,23 +48,66 @@ describe("online switch guards", () => {
     expect(result.message).toContain("Listing 数据");
   });
 
+  it("uses current new and old product upload conditions", () => {
+    const task = RPA_TASKS.find((item) => item.key === "uploadStore");
+    const base = {
+      ai_listing: "关",
+      upload_store: "关",
+      restock_test: "关",
+      import_status: "可导入",
+      date_time: "2026-11-12",
+      msku: "MSKU-1",
+      owner_name: "张三",
+      department: "运营部",
+      group_name: "1.1",
+      store: "kulsa",
+      country: "沙特",
+      site: "sa",
+      product_type: "新品",
+      chinese_keyword: "杯子",
+      english_keyword: "cup",
+      brand: "Demo",
+      category_node: "家居",
+      price: 10,
+      length_cm: 1,
+      width_cm: 1,
+      height_cm: 1,
+      weight_g: 100,
+      manual_listing_data: {
+        title: "标题",
+        bullets: ["1", "2", "3", "4", "5"],
+        keywords: ["cup"],
+      },
+      image_links: ["https://example.com/main.jpg"],
+    };
+
+    expect(validateRpaSwitchChange(base, task).allowed).toBe(true);
+    expect(
+      validateRpaSwitchChange(
+        { ...base, image_links: [] },
+        task,
+      ).allowed,
+    ).toBe(false);
+    expect(
+      validateRpaSwitchChange(
+        {
+          ...base,
+          product_type: "老品",
+          image_links: [],
+          original_asin: "B012345678",
+          original_country: "沙特",
+        },
+        task,
+      ).allowed,
+    ).toBe(true);
+  });
+
   it("blocks the disabled SB video task", () => {
     const task = RPA_TASKS.find((item) => item.key === "sbVideo");
     expect(validateRpaSwitchChange({}, task).allowed).toBe(false);
   });
 
-  it("blocks store upload and restock test toggles in the manual chain", () => {
-    const uploadTask = RPA_TASKS.find((item) => item.key === "uploadStore");
-    expect(
-      validateRpaSwitchChange(
-        {
-          upload_store: "关",
-          manual_upload_store: "是",
-        },
-        uploadTask,
-      ).allowed,
-    ).toBe(false);
-
+  it("does not use legacy tested flags as a restock switch blocker", () => {
     const restockTask = RPA_TASKS.find((item) => item.key === "restockTest");
     expect(
       validateRpaSwitchChange(
@@ -73,37 +117,60 @@ describe("online switch guards", () => {
         },
         restockTask,
       ).allowed,
-    ).toBe(false);
+    ).toBe(true);
   });
 
-  it("requires a completed restock test and its ASIN before ads can start", () => {
+  it("requires ASIN without requiring a completed restock result", () => {
     const task = RPA_TASKS.find((item) => item.key === "spAutoPick");
 
-    const notTested = validateRpaSwitchChange(
+    const missingAsin = validateRpaSwitchChange(
       {
+        ai_listing: "关",
+        upload_store: "关",
+        restock_test: "开",
         sp_auto_pick: "关",
         restock_test_result: "idle",
         restock_test_asin: "",
       },
       task,
     );
-    expect(notTested.allowed).toBe(false);
-    expect(notTested.message).toContain("尚未进行");
+    expect(missingAsin.allowed).toBe(false);
+    expect(missingAsin.message).toContain("ASIN");
 
-    const missingAsin = validateRpaSwitchChange(
+    expect(
+      validateRpaSwitchChange(
+        {
+          ai_listing: "关",
+          upload_store: "关",
+          restock_test: "开",
+          sp_auto_pick: "关",
+          restock_test_result: "idle",
+          restock_test_asin: "B012345678",
+        },
+        task,
+      ).allowed,
+    ).toBe(true);
+
+    const placeholderAsin = validateRpaSwitchChange(
       {
+        ai_listing: "关",
+        upload_store: "关",
+        restock_test: "开",
         sp_auto_pick: "关",
         restock_test_result: "failed",
         restock_test_asin: "-",
       },
       task,
     );
-    expect(missingAsin.allowed).toBe(false);
-    expect(missingAsin.message).toContain("未抓取到 ASIN");
+    expect(placeholderAsin.allowed).toBe(false);
+    expect(placeholderAsin.message).toContain("ASIN");
 
     expect(
       validateRpaSwitchChange(
         {
+          ai_listing: "关",
+          upload_store: "关",
+          restock_test: "开",
           sp_auto_pick: "关",
           restock_test_result: "failed",
           restock_test_asin: "B012345678",
@@ -114,8 +181,40 @@ describe("online switch guards", () => {
     expect(
       validateRpaSwitchChange(
         {
+          ai_listing: "关",
+          upload_store: "关",
+          restock_test: "开",
           sp_auto_pick: "关",
           restock_test_result: "success",
+          restock_test_asin: "B012345678",
+        },
+        task,
+      ).allowed,
+    ).toBe(true);
+  });
+
+  it("allows upload and independent-ad ASIN sources without restock", () => {
+    const task = RPA_TASKS.find((item) => item.key === "spAutoPick");
+    expect(
+      validateRpaSwitchChange(
+        {
+          ai_listing: "关",
+          upload_store: "开",
+          restock_test: "关",
+          sp_auto_pick: "关",
+          restock_test_asin: "B012345678",
+        },
+        task,
+      ).allowed,
+    ).toBe(true);
+
+    expect(
+      validateRpaSwitchChange(
+        {
+          ai_listing: "关",
+          upload_store: "关",
+          restock_test: "关",
+          sp_auto_pick: "关",
           restock_test_asin: "B012345678",
         },
         task,

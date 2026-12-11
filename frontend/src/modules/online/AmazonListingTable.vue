@@ -24,6 +24,7 @@ import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { onlineStatusMeta } from "./online.status";
 import { ONLINE_ACTIONS } from "./online.permissions";
+import { manualListingEnabled } from "./product-flow-rules";
 import {
   downloadAmazonListingExport,
   fetchAiProviderBalance,
@@ -479,7 +480,7 @@ function computeDecision(row) {
       canContinue: "否",
     };
   }
-  if (row.manual_listing === "是") {
+  if (manualListingEnabled(row)) {
     const listing = manualListing(row);
     const points = Array.isArray(listing?.bullets)
       ? listing.bullets
@@ -520,6 +521,48 @@ function computeDecision(row) {
     return {
       canStart: "否",
       reason,
+      canContinue: "否",
+    };
+  }
+
+  const missingGenerationFields = [
+    ["chinese_keyword", "中文核心关键词"],
+    ["english_keyword", "英文核心关键词"],
+    ["brand", "品牌"],
+  ]
+    .filter(([field]) => !String(row[field] || "").trim())
+    .map(([, label]) => label);
+  if (missingGenerationFields.length) {
+    return {
+      canStart: "否",
+      reason: `缺少：${missingGenerationFields.join("、")}`,
+      canContinue: "否",
+    };
+  }
+  if (!row.sample_source) {
+    return {
+      canStart: "否",
+      reason: "缺少：样本来源",
+      canContinue: "否",
+    };
+  }
+  if (
+    row.sample_source === "样本ASIN处抓取" &&
+    !(Array.isArray(row.sample_asins) && row.sample_asins.length)
+  ) {
+    return {
+      canStart: "否",
+      reason: "样本来源为 ASIN 抓取，至少填写 1 个样本 ASIN",
+      canContinue: "否",
+    };
+  }
+  if (
+    row.sample_source === "直接提供样本数据" &&
+    !sampleContentComplete(row)
+  ) {
+    return {
+      canStart: "否",
+      reason: "直接提供样本时，需完整填写样本品牌、标题和5个五点",
       canContinue: "否",
     };
   }
@@ -741,7 +784,7 @@ async function saveSampleSource() {
 
 async function beforeAiListingChange(row) {
   if (row.ai_listing === "开") return true;
-  if (row.manual_listing === "是") {
+  if (manualListingEnabled(row)) {
     ElMessage.warning("手动 Listing 数据模式下不能开启 AI Listing");
     return false;
   }
@@ -840,6 +883,19 @@ function manualListing(row) {
         sample.source_type === "manual" &&
         (sample.brand || sample.title || (sample.points || []).length),
     ) || null
+  );
+}
+
+function sampleContentComplete(row) {
+  const sample = manualListing(row);
+  if (!sample) return false;
+  const points = Array.isArray(sample.points) ? sample.points : [];
+  return (
+    Boolean(String(sample.brand || "").trim()) &&
+    Boolean(String(sample.title || "").trim()) &&
+    Array.from({ length: 5 }, (_, index) =>
+      String(points[index] || "").trim(),
+    ).every(Boolean)
   );
 }
 
@@ -1082,7 +1138,11 @@ function updateListingPopoverPlacement(event) {
 }
 
 function hasListingData(row) {
-  return Boolean(selectedListing(row) || manualListing(row));
+  return Boolean(
+    row.upload_listing ||
+    selectedListing(row) ||
+    manualListing(row),
+  );
 }
 
 function listingDataLabel(row) {
@@ -1818,7 +1878,7 @@ async function applyListingSelection() {
               :disabled="
                 Boolean(row._ai_listing_saving) ||
                   !canUpdateAiSwitch ||
-                  row.manual_listing === '是'
+                  manualListingEnabled(row)
               "
               :before-change="() => beforeAiListingChange(row)"
               size="small"

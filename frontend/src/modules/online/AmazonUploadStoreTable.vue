@@ -22,6 +22,7 @@ import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
 import { onlineStatusMeta } from "./online.status";
+import { manualListingEnabled } from "./product-flow-rules";
 import {
   applyTableColumnOrder,
   useOnlineTableColumns,
@@ -194,17 +195,17 @@ function text(value) {
 }
 
 function uploadListing(row) {
-  if (row.manual_listing === "是" && row.manual_listing_data) {
+  if (row.upload_listing) return row.upload_listing;
+  if (manualListingEnabled(row) && row.manual_listing_data) {
     return row.manual_listing_data;
   }
-  return row.ai_listing_selected || row.manual_listing_data || null;
+  return row.ai_listing_selected || null;
 }
 
 function uploadImages(row) {
-  const images =
-    row.manual_upload_store === "是"
-      ? row.manual_image_links
-      : row.image_links;
+  const images = Array.isArray(row.image_links) && row.image_links.length
+    ? row.image_links
+    : row.manual_image_links;
   return Array.isArray(images) ? images : [];
 }
 
@@ -512,7 +513,14 @@ function missingListingFields(row) {
     [row.date_time, "导入日期"],
     [row.msku, "MSKU"],
     [row.owner_name, "归属人"],
+    [row.department, "部门"],
+    [row.group_name, "组名"],
     [row.store, "店铺"],
+    [row.country, "国家"],
+    [row.site, "站点"],
+    [row.product_type, "新/老品"],
+    [row.chinese_keyword, "中文核心关键词"],
+    [row.english_keyword, "英文核心关键词"],
     [row.category_node, "类目节点"],
     [currencyOf(row), "货币"],
     [priceOf(row), "售价"],
@@ -538,6 +546,13 @@ function uploadCheck(row) {
   const imageCount = uploadImageCount(row);
   const reasons = [];
 
+  if (row.upload_store !== "开") {
+    return {
+      allowed: false,
+      reason: "上传店铺开关未开启",
+    };
+  }
+
   if (row.import_status !== "可导入") {
     reasons.push(`导入校验未通过（当前：${row.import_status || "异常"}）`);
   }
@@ -553,14 +568,16 @@ function uploadCheck(row) {
     const otherFields = missingListing.filter((item) => item !== "Listing 数据");
     reasons.push(
       otherFields.length
-        ? `没有 Listing 数据（另缺少${otherFields.join("、")}）`
-        : "没有 Listing 数据",
+        ? `Listing 数据未就绪（另缺少${otherFields.join("、")}）`
+        : row.ai_listing === "开"
+          ? "AI Listing 结果尚未选择"
+          : "手动 Listing 数据未填写",
     );
   } else if (missingListing.length) {
     reasons.push(`Listing 数据不完整（缺少${missingListing.join("、")}）`);
   }
 
-  if (imageCount === 0) {
+  if (row.product_type === "新品" && imageCount === 0) {
     reasons.push("没有图片链接");
   }
 

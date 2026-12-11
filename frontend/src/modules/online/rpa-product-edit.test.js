@@ -174,6 +174,9 @@ function uploadManualForm(overrides = {}) {
 function adOnlyForm(overrides = {}) {
   return baseForm({
     sp_auto_fixed: "开",
+    chinese_keyword: "杯子",
+    english_keyword: "cup",
+    brand: "Demo",
     restock_test_asin: "B012345678",
     ...overrides,
   })
@@ -366,6 +369,19 @@ describe("rpa product edit validation", () => {
     expect(
       validateProductEditForm(baseForm({ restock_test_asin: "" })),
     ).toEqual({})
+  })
+
+  it("requires listing keywords and brand in the independent ad flow", () => {
+    const errors = validateProductEditForm(
+      adOnlyForm({
+        chinese_keyword: "",
+        english_keyword: "",
+        brand: "",
+      }),
+    )
+    expect(errors.chinese_keyword).toContain("不能为空")
+    expect(errors.english_keyword).toContain("不能为空")
+    expect(errors.brand).toContain("不能为空")
   })
 
   it("rejects invalid ASINs and duplicate sample ASINs", () => {

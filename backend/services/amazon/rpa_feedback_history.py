@@ -33,6 +33,14 @@ SUMMARY_PRIORITY = (
 )
 RESTOCK_TEST_SUCCESS_RESULTS = {"success", "成功", "测试成功"}
 RESTOCK_READY_HOURS = 3
+AD_SWITCH_FIELDS = (
+    "sp_auto_fixed",
+    "sp_auto_pick",
+    "sp_manual_asin",
+    "sp_manual_keyword",
+    "sd_asin",
+    "sd_audience",
+)
 
 RPA_TASK_DEFINITIONS = (
     {
@@ -181,6 +189,35 @@ def _has_restock_asin(value) -> bool:
     return bool(re.fullmatch(r"B[A-Z0-9]{9}", _text(value).upper()))
 
 
+def _flow_mode(row: dict) -> str:
+    ai_listing = _text(row.get("ai_listing"))
+    upload_store = _text(row.get("upload_store"))
+    restock_test = _text(row.get("restock_test"))
+    if ai_listing == "开":
+        return "ai"
+    if ai_listing != "关":
+        return "invalid"
+    if upload_store == "开":
+        return "upload"
+    if upload_store != "关":
+        return "invalid"
+    if restock_test == "开":
+        return "restock"
+    if restock_test != "关":
+        return "invalid"
+    if any(_text(row.get(field)) == "开" for field in AD_SWITCH_FIELDS):
+        return "ad"
+    return "idle"
+
+
+def _ad_prerequisite_state(row: dict) -> str | None:
+    mode = _flow_mode(row)
+    asin = _has_restock_asin(row.get("restock_test_asin"))
+    if asin:
+        return None
+    return "blocked" if mode == "upload" else "manual"
+
+
 def _result(state: str, label: str = "") -> dict:
     return {"state": state, "label": label}
 
@@ -222,6 +259,9 @@ def _parse_datetime(value):
 
 
 def _has_listing_data(row: dict) -> bool:
+    unified = _parse_json(row.get("upload_listing_json"))
+    if isinstance(unified, dict) and unified:
+        return True
     if bool(row.get("has_manual_listing")):
         return True
     selected = _parse_json(row.get("ai_listing_selected_json"))
@@ -267,6 +307,13 @@ def _upload_store_feedback(row: dict) -> dict:
     if not _has_listing_data(row):
         return _result("manual")
     required_fields = (
+        "department",
+        "group_name",
+        "country",
+        "site",
+        "product_type",
+        "chinese_keyword",
+        "english_keyword",
         "category_node",
         "brand",
         "price",
@@ -294,11 +341,15 @@ def _restock_feedback(row: dict, now: datetime) -> dict:
         return _result(state)
     if _text(row.get("restock_test")) != "开":
         return _result("disabled")
-    if not _has_listing_data(row):
+    if (
+        _text(row.get("import_status"))
+        and _text(row.get("import_status")) != "可导入"
+    ):
         return _result("manual")
+    if _text(row.get("upload_store")) != "开":
+        return _result("waiting")
     if _text(row.get("upload_result")) != "已上传":
         return _result("blocked")
-
     upload_time = _parse_datetime(row.get("upload_time"))
     if upload_time is None:
         return _result("manual")
@@ -338,21 +389,25 @@ def _ad_open_feedback(row: dict, task: dict, now: datetime) -> dict:
     if _text(row.get(task["switch_field"])) != "开":
         return _result("disabled")
 
+    prerequisite_state = _ad_prerequisite_state(row)
+    if prerequisite_state:
+        return _result(prerequisite_state)
+
     missing = (
         not _has_import_date(row.get("date_time")),
+        not _text(row.get("msku")),
         not _text(row.get("owner_name")),
+        not _text(row.get("department")),
+        not _text(row.get("group_name")),
         not _text(row.get("store")),
         not _text(row.get("country")),
+        not _text(row.get("site")),
+        not _text(row.get("product_type")),
         not _text(row.get("chinese_keyword")),
+        not _text(row.get("english_keyword")),
+        not _text(row.get("brand")),
     )
     if any(missing):
-        return _result("manual")
-    restock_result = _normalize_restock_result(
-        row.get("restock_test_result")
-    )
-    if not restock_result or restock_result.casefold() == "idle":
-        return _result("blocked")
-    if not _has_restock_asin(row.get("restock_test_asin")):
         return _result("manual")
     return _result("waiting")
 
@@ -375,11 +430,9 @@ def _upload_video_feedback(row: dict) -> dict:
         return _result("disabled")
     if not _text(row.get("m3u8_url")):
         return _result("blocked")
-    normalized_result = _text(
-        row.get("restock_test_result")
-    ).casefold()
-    if normalized_result not in RESTOCK_TEST_SUCCESS_RESULTS:
-        return _result("blocked")
+    prerequisite_state = _ad_prerequisite_state(row)
+    if prerequisite_state:
+        return _result(prerequisite_state)
     if _text(row.get("upload_video")) != "开":
         return _result("disabled")
     upload_result = _normalize_upload_result(

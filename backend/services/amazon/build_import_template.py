@@ -450,7 +450,8 @@ def build_formulas(row):
         "BT": (
             f'=IF({row_active},TRIM('
             f'{switch_required}&{fixed_required}&'
-            f'IF(OR($A{row}="开",$B{row}="开"),{listing_required},"")'
+            f'IF(OR($A{row}="开",$B{row}="开",{ad_active}),'
+            f'{listing_required},"")'
             f'),"")'
         ),
         "BU": (
@@ -529,7 +530,8 @@ def rebuild_data_sheet(workbook):
 
     sheet["A2"] = (
         "先填写A-J流程开关；黑色单元格表示当前禁用；"
-        "SB-视频暂不允许填写；红色字体表示校验未通过。"
+        "SB-视频暂不允许填写；红色字体表示校验未通过；"
+        "第5行以后支持整行删除。"
     )
     sheet["A2"].fill = NOTE_FILL
     sheet["A2"].font = Font(color="1F2937", size=10)
@@ -613,6 +615,7 @@ def rebuild_data_sheet(workbook):
             cell.font = copy(ERROR_FONT)
 
     sheet.protection.sheet = True
+    sheet.protection.deleteRows = False
 
     for column in ["A", "B", "C", "D", "E", "F", "G", "I", "J"]:
         add_validation(
@@ -681,7 +684,17 @@ def rebuild_data_sheet(workbook):
         operator="greaterThanOrEqual",
     )
 
-    listing_enabled = f'OR($A{FIRST_ROW}="开",$B{FIRST_ROW}="开")'
+    ad_data_enabled = (
+        f'AND($A{FIRST_ROW}="关",$B{FIRST_ROW}="关",'
+        f'$C{FIRST_ROW}="关",OR('
+        f'$D{FIRST_ROW}="开",$E{FIRST_ROW}="开",'
+        f'$F{FIRST_ROW}="开",$G{FIRST_ROW}="开",'
+        f'$I{FIRST_ROW}="开",$J{FIRST_ROW}="开"))'
+    )
+    listing_enabled = (
+        f'OR($A{FIRST_ROW}="开",$B{FIRST_ROW}="开",'
+        f'{ad_data_enabled})'
+    )
     upload_enabled = f'$B{FIRST_ROW}="开"'
     manual_enabled = (
         f'AND($A{FIRST_ROW}="关",$B{FIRST_ROW}="开")'
@@ -699,13 +712,6 @@ def rebuild_data_sheet(workbook):
     )
     images_enabled = (
         f'AND($B{FIRST_ROW}="开",$S{FIRST_ROW}="新品")'
-    )
-    ad_data_enabled = (
-        f'AND($A{FIRST_ROW}="关",$B{FIRST_ROW}="关",'
-        f'$C{FIRST_ROW}="关",OR('
-        f'$D{FIRST_ROW}="开",$E{FIRST_ROW}="开",'
-        f'$F{FIRST_ROW}="开",$G{FIRST_ROW}="开",'
-        f'$I{FIRST_ROW}="开",$J{FIRST_ROW}="开"))'
     )
 
     for column in ["T", "U", "V"]:

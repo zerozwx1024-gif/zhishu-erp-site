@@ -1,7 +1,5 @@
 export const RESTOCK_READY_HOURS = 3
-
 export const RESTOCK_READY_RESULTS = new Set(['已上传'])
-
 export const RESTOCK_TEST_SUCCESS_RESULTS = new Set([
   'success',
   '成功',
@@ -106,13 +104,30 @@ export function buildRestockCondition(row, nowValue = Date.now()) {
       detail: `当前测试结果：${testResult}`,
     }
   }
-  if (!row?.has_listing_data) {
+  if (text(row?.restock_test) !== '开') {
     return {
-      label: '没有listing数据',
-      type: 'danger',
-      detail: 'Listing 数据为空，无法进行发补货测试',
+      label: '未开启',
+      type: 'info',
+      detail: '发补货测试开关未开启',
     }
   }
+
+  if (row?.import_status && row.import_status !== '可导入') {
+    return {
+      label: '导入校验未通过',
+      type: 'danger',
+      detail: `当前导入状态：${row.import_status}`,
+    }
+  }
+
+  if (row?.upload_store !== '开') {
+    return {
+      label: '可以测试',
+      type: 'success',
+      detail: '上传店铺关闭，无需等待上传时间',
+    }
+  }
+
   const uploadResult = text(row?.upload_result)
   if (!RESTOCK_READY_RESULTS.has(uploadResult)) {
     return {
@@ -138,6 +153,7 @@ export function buildRestockCondition(row, nowValue = Date.now()) {
       detail: `距离可测试还需 ${formatDuration(requiredMilliseconds - elapsed)}`,
     }
   }
+
   return {
     label: '可以测试',
     type: 'success',

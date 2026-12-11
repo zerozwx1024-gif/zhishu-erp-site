@@ -179,6 +179,9 @@ def manual_listing(sample_data: Any) -> dict[str, Any] | None:
 
 
 def upload_listing(product: dict[str, Any]) -> dict[str, Any] | None:
+    unified = parse_json_value(product.get("upload_listing_json"), None)
+    if isinstance(unified, dict):
+        return unified
     imported = parse_json_value(product.get("manual_listing_json"), None)
     if isinstance(imported, dict):
         return imported
@@ -246,18 +249,13 @@ def parse_number(value: Any) -> float | None:
 
 def product_from_db_row(row: dict[str, Any]) -> ProductRow:
     listing = upload_listing(row)
-    image_source = (
-        row.get("manual_image_links_json")
-        if text(row.get("manual_upload_store")) == "是"
-        else row.get("image_links_json")
-    )
     return ProductRow(
         raw=row,
         listing=listing,
         title=text(listing.get("title")) if listing else "",
         bullets=listing_bullets(listing),
         keywords=listing_keywords(listing),
-        images=parse_images(image_source),
+        images=parse_images(row.get("image_links_json")),
         currency=normalize_country(row.get("country")),
         price=parse_price(row.get("price")),
     )
@@ -525,7 +523,8 @@ def fetch_products(
         "id,date_time,msku,owner_name,store,country,product_type,brand,"
         "category_node,price,length_cm,width_cm,height_cm,weight_g,"
         "image_links_json,manual_image_links_json,manual_upload_store,"
-        "manual_listing,manual_listing_json,sample_data_json,"
+        "manual_listing,manual_listing_json,upload_listing_json,"
+        "sample_data_json,"
         "ai_listing_selected_json,import_status,upload_store,"
         "upload_result,upload_time"
     )

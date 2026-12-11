@@ -1,9 +1,13 @@
-import { AD_OPEN_CAMPAIGNS, adOpenFeedbackMeta } from "./ad-open";
+import {
+  AD_OPEN_CAMPAIGNS,
+  adOpenFeedbackMeta,
+  adOpenPrerequisite,
+} from "./ad-open";
 import {
   buildRestockCondition,
-  hasRestockAsin,
   restockResultMeta,
 } from "./restock-test";
+import { adOnlyEnabled } from "./product-flow-rules";
 
 const BASE_RPA_TASKS = [
   {
@@ -119,6 +123,7 @@ export function rpaSummaryOverallFeedback(
 
 export function rpaSummaryListing(row = {}) {
   const listing =
+    row.upload_listing ||
     row.manual_listing_data ||
     row.ai_listing_selected ||
     null;
@@ -127,9 +132,9 @@ export function rpaSummaryListing(row = {}) {
 
 export function rpaSummaryImages(row = {}) {
   const images =
-    row.manual_upload_store === "是"
-      ? row.manual_image_links
-      : row.image_links;
+    Array.isArray(row.image_links) && row.image_links.length
+      ? row.image_links
+      : row.manual_image_links;
   return Array.isArray(images) ? images : [];
 }
 
@@ -303,31 +308,34 @@ function adOpenFeedback(row, campaign) {
   }
   if (row[campaign.switchField] !== "开") return disabledResult();
 
+  const prerequisite = adOpenPrerequisite(row);
+  if (prerequisite) {
+    return prerequisite.type === "danger"
+      ? result(
+          RPA_FEEDBACK_STATES.MANUAL,
+          "人工处理",
+          prerequisite.detail,
+        )
+      : blockedResult(prerequisite.detail);
+  }
+
   const missing = [
     !text(row.date_time) && "导入日期",
+    !text(row.msku) && "MSKU",
     !text(row.owner_name) && "归属人",
+    !text(row.department) && "部门",
+    !text(row.group_name) && "组名",
     !text(row.store) && "店铺",
     !text(row.country) && "国家",
-    !text(row.chinese_keyword) && "产品中文名",
+    !text(row.site) && "站点",
+    !text(row.product_type) && "新/老品",
+    !adOnlyEnabled(row) && !text(row.chinese_keyword) && "产品中文名",
   ].filter(Boolean);
   if (missing.length) {
     return result(
       RPA_FEEDBACK_STATES.MANUAL,
       "人工处理",
       `缺少：${missing.join("、")}`,
-    );
-  }
-  const restockResult = restockResultMeta(row.restock_test_result);
-  if (!restockResult.hasValue) {
-    return blockedResult("等待发补货测试完成并回传 ASIN");
-  }
-  if (!hasRestockAsin(row.restock_test_asin)) {
-    return result(
-      RPA_FEEDBACK_STATES.MANUAL,
-      "人工处理",
-      restockResult.type === "danger"
-        ? "发补货测试失败且未抓取到 ASIN"
-        : "发补货测试已完成但未抓取到 ASIN",
     );
   }
   return result(RPA_FEEDBACK_STATES.WAITING, "等待运行");
@@ -370,20 +378,15 @@ function uploadVideoFeedback(row) {
       "等待原链接抓取任务获取视频链接",
     );
   }
-  const restockResult = restockResultMeta(row.restock_test_result);
-  if (!restockResult.hasValue) {
-    return result(
-      RPA_FEEDBACK_STATES.BLOCKED,
-      "",
-      "等待发补货测试完成",
-    );
-  }
-  if (!hasRestockAsin(row.restock_test_asin)) {
-    return result(
-      RPA_FEEDBACK_STATES.MANUAL,
-      "人工处理",
-      "发补货测试进行之后没有抓取到 ASIN",
-    );
+  const prerequisite = adOpenPrerequisite(row);
+  if (prerequisite) {
+    return prerequisite.type === "danger"
+      ? result(
+          RPA_FEEDBACK_STATES.MANUAL,
+          "人工处理",
+          prerequisite.detail,
+        )
+      : blockedResult(prerequisite.detail);
   }
   if (row.upload_video !== "开") {
     return disabledResult();

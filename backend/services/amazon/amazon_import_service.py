@@ -122,74 +122,30 @@ ONLINE_COMPONENT_VIEW_PERMISSION_CODES = tuple(
 )
 UPLOAD_ELIGIBLE_SQL = """
     (
-        (
-            (
-                p.manual_listing = '是'
-                AND p.manual_listing_json IS NOT NULL
-                AND p.manual_listing_json NOT IN ('', 'null', '{}')
-                AND COALESCE(
-                    JSON_UNQUOTE(
-                        JSON_EXTRACT(p.manual_listing_json, '$.title')
-                    ),
-                    ''
-                ) <> ''
-                AND JSON_LENGTH(
-                    p.manual_listing_json, '$.bullets'
-                ) = 5
-                AND NOT JSON_CONTAINS(
-                    p.manual_listing_json, '""', '$.bullets'
-                )
-                AND JSON_LENGTH(
-                    p.manual_listing_json, '$.keywords'
-                ) >= 1
-                AND NOT JSON_CONTAINS(
-                    p.manual_listing_json, '""', '$.keywords'
-                )
-            )
-            OR
-            (
-                p.manual_listing <> '是'
-                AND p.ai_listing_selected_json IS NOT NULL
-                AND p.ai_listing_selected_json NOT IN ('', 'null', '{}')
-                AND COALESCE(
-                    JSON_UNQUOTE(
-                        JSON_EXTRACT(p.ai_listing_selected_json, '$.title')
-                    ),
-                    ''
-                ) <> ''
-                AND JSON_LENGTH(
-                    p.ai_listing_selected_json, '$.bullets'
-                ) = 5
-                AND NOT JSON_CONTAINS(
-                    p.ai_listing_selected_json, '""', '$.bullets'
-                )
-                AND JSON_LENGTH(
-                    p.ai_listing_selected_json, '$.keywords'
-                ) >= 1
-                AND NOT JSON_CONTAINS(
-                    p.ai_listing_selected_json, '""', '$.keywords'
-                )
-            )
+        p.upload_listing_json IS NOT NULL
+        AND p.upload_listing_json NOT IN ('', 'null', '{}')
+        AND COALESCE(
+            JSON_UNQUOTE(
+                JSON_EXTRACT(p.upload_listing_json, '$.title')
+            ),
+            ''
+        ) <> ''
+        AND JSON_LENGTH(
+            p.upload_listing_json, '$.bullets'
+        ) = 5
+        AND NOT JSON_CONTAINS(
+            p.upload_listing_json, '""', '$.bullets'
+        )
+        AND JSON_LENGTH(
+            p.upload_listing_json, '$.keywords'
+        ) >= 1
+        AND NOT JSON_CONTAINS(
+            p.upload_listing_json, '""', '$.keywords'
         )
         AND (
-            (
-                p.manual_upload_store = '是'
-                AND JSON_LENGTH(
-                    COALESCE(p.manual_image_links_json, '[]')
-                ) >= 1
-                AND NOT JSON_CONTAINS(
-                    COALESCE(p.manual_image_links_json, '[]'), '""'
-                )
-            )
-            OR
-            (
-                p.manual_upload_store <> '是'
-                AND JSON_LENGTH(
-                    COALESCE(p.image_links_json, '[]')
-                ) >= 1
-                AND NOT JSON_CONTAINS(
-                    COALESCE(p.image_links_json, '[]'), '""'
-                )
+            JSON_LENGTH(COALESCE(p.image_links_json, '[]')) >= 1
+            AND NOT JSON_CONTAINS(
+                COALESCE(p.image_links_json, '[]'), '""'
             )
         )
         AND TRIM(COALESCE(p.date_time, '')) <> ''
@@ -198,8 +154,7 @@ UPLOAD_ELIGIBLE_SQL = """
         AND TRIM(COALESCE(p.department, '')) <> ''
         AND TRIM(COALESCE(p.store, '')) <> ''
         AND (
-            p.manual_upload_store = '是'
-            OR p.product_type <> '老品'
+            p.product_type <> '老品'
             OR (
                 TRIM(COALESCE(p.original_asin, '')) <> ''
                 AND TRIM(COALESCE(p.original_country, '')) <> ''
@@ -226,7 +181,8 @@ AMAZON_PRODUCT_LIST_COLUMNS = """
     p.capacity, p.size, p.product_weight, p.power, p.other,
     p.manual_listing, p.manual_upload_store, p.restock_tested,
     p.original_asin, p.original_country, p.image_links_json,
-    p.manual_image_links_json, p.manual_listing_json, p.m3u8_url,
+    p.manual_image_links_json, p.manual_listing_json,
+    p.upload_listing_json, p.m3u8_url,
     p.sample_source, p.sample_asins_json, p.sample_data_json,
     p.ai_listing, p.ai_listing_requested_by_id,
     p.ai_listing_requested_by_name, p.upload_store, p.upload_result,
@@ -270,10 +226,7 @@ def amazon_product_list_columns(view: str = "") -> str:
     columns = AMAZON_PRODUCT_LIST_COLUMNS.replace(
         "p.ai_listing_prompt_json,",
         "",
-    ).replace("p.raw_data_json,", "").replace(
-        "p.upload_listing_json,",
-        "",
-    )
+    ).replace("p.raw_data_json,", "")
     if view and view not in {"temp-sheet", "rpa-summary"}:
         for token in (
             *VIEW_OPTIONAL_PRODUCT_COLUMNS["sample"],
@@ -528,7 +481,8 @@ PRODUCT_FIELDS = ["date_time"] + [
     if item[1] not in VIRTUAL_DATA_FIELDS
 ] + DERIVED_DATABASE_FIELDS + [
     "image_links_json", "manual_image_links_json",
-    "sample_asins_json", "manual_listing_json", "sample_data_json",
+    "sample_asins_json", "manual_listing_json", "upload_listing_json",
+    "sample_data_json",
     "batch_id", "excel_row", "import_status", "raw_data_json",
     "created_at", "updated_at",
 ]
@@ -1705,6 +1659,25 @@ def init_db(database_name: str | None = None) -> None:
                 ensure_column(cursor, "erp_amazon_product", column_name, definition)
             cursor.execute(
                 "UPDATE erp_amazon_product SET sample_data_json='[]' WHERE sample_data_json IS NULL"
+            )
+            cursor.execute(
+                """
+                UPDATE erp_amazon_product
+                SET upload_listing_json=IF(
+                    manual_listing='是',
+                    manual_listing_json,
+                    ai_listing_selected_json
+                )
+                WHERE upload_listing_json IS NULL
+                  AND COALESCE(
+                      IF(
+                          manual_listing='是',
+                          manual_listing_json,
+                          ai_listing_selected_json
+                      ),
+                      ''
+                  ) NOT IN ('', 'null', '{}')
+                """
             )
             for column_name, definition in [
                 ("status", "VARCHAR(20) NOT NULL DEFAULT 'success'"),
@@ -3843,7 +3816,11 @@ def apply_field_exclusions(row: dict, raw_data: dict) -> None:
             [f"sample_asin_{index}" for index in range(1, 8)]
         )
 
-    if ai_listing != "开" and upload_store != "开":
+    if (
+        ai_listing != "开"
+        and upload_store != "开"
+        and not ad_data_active
+    ):
         clear_fields(
             [field for field, _label in LISTING_REQUIRED_FIELDS]
         )
@@ -3881,7 +3858,10 @@ def apply_field_exclusions(row: dict, raw_data: dict) -> None:
     )
 
 
-def validate_row(row: dict) -> list[tuple[str, str]]:
+def validate_row(
+    row: dict,
+    allow_external_restock_data: bool = False,
+) -> list[tuple[str, str]]:
     for _letter, field, _label in DATA_COLUMNS:
         row.setdefault(field, "")
     for field in DERIVED_DATABASE_FIELDS:
@@ -3928,7 +3908,7 @@ def validate_row(row: dict) -> list[tuple[str, str]]:
     if product_type and product_type not in {"新品", "老品"}:
         add("新/老品", "新/老品只能填写“新品”或“老品”")
 
-    if ai_listing == "开" or upload_store == "开":
+    if ai_listing == "开" or upload_store == "开" or ad_data_active:
         for field, label in LISTING_REQUIRED_FIELDS:
             if not row[field]:
                 add(label, f"{label}不能为空")
@@ -4029,7 +4009,7 @@ def validate_row(row: dict) -> list[tuple[str, str]]:
                 "ASIN",
                 "广告流程开启且AI、上传、发补货均关闭时，ASIN不能为空",
             )
-    elif any(
+    elif not allow_external_restock_data and any(
         row.get(field)
         for field in [
             "restock_test_asin",
@@ -4125,6 +4105,7 @@ def product_insert_values(row: dict, batch_id: int, now: datetime):
         json.dumps(row["image_links"], ensure_ascii=False),
         json.dumps(row.get("manual_image_links", []), ensure_ascii=False),
         json.dumps(row["sample_asins"], ensure_ascii=False),
+        json.dumps(manual_listing_data, ensure_ascii=False),
         json.dumps(manual_listing_data, ensure_ascii=False),
         json.dumps([], ensure_ascii=False),
         batch_id,
@@ -5135,6 +5116,14 @@ def serialize_product(
         imported_manual_listing = None
     if not isinstance(imported_manual_listing, dict):
         imported_manual_listing = None
+    try:
+        unified_listing = json.loads(
+            row.get("upload_listing_json") or "null"
+        )
+    except (TypeError, ValueError):
+        unified_listing = None
+    if not isinstance(unified_listing, dict):
+        unified_listing = None
     sample_manual_listing = next(
         (
             sample
@@ -5150,6 +5139,11 @@ def serialize_product(
         None,
     )
     manual_listing = imported_manual_listing or sample_manual_listing
+    canonical_listing = (
+        unified_listing
+        or imported_manual_listing
+        or selected_listing
+    )
     field_pairs = [
         ("image_links_json", "image_links"),
         ("manual_image_links_json", "manual_image_links"),
@@ -5177,6 +5171,7 @@ def serialize_product(
             ("manual_listing_json", "manual_listing_data"),
         ])
         result.pop("upload_listing_json", None)
+        result["upload_listing"] = canonical_listing
         if include_listing_candidates:
             field_pairs.append(
                 ("ai_listing_candidates_json", "ai_listing_candidates")
@@ -5189,6 +5184,7 @@ def serialize_product(
         result.pop("manual_listing_json", None)
         result.pop("manual_listing_data", None)
         result.pop("upload_listing_json", None)
+        result.pop("upload_listing", None)
     for source, target in field_pairs:
         raw = result.pop(source, None)
         try:
@@ -5208,11 +5204,7 @@ def serialize_product(
         }
     result["has_manual_listing"] = bool(manual_listing)
     result["has_listing_data"] = bool(
-        manual_listing
-        or (
-            isinstance(selected_listing, dict)
-            and selected_listing
-        )
+        canonical_listing
     )
     if include_listing and manual_listing:
         result["manual_listing_data"] = manual_listing
@@ -5396,41 +5388,14 @@ def build_amazon_product_query(query: dict) -> dict:
             product_clauses.append("g.status IS NULL")
 
     listing_data = query.get("listing_data", [""])[0].strip()
-    manual_listing_sql = """
-        (
-            (
-                p.manual_listing_json IS NOT NULL
-                AND p.manual_listing_json NOT IN ('', 'null', '{}')
-            )
-            OR EXISTS (
-                SELECT 1
-                FROM erp_amazon_sample_listing manual_listing
-                WHERE manual_listing.product_id=p.id
-                  AND manual_listing.is_active=1
-                  AND manual_listing.source_type='manual'
-                  AND (
-                      TRIM(COALESCE(manual_listing.brand, '')) <> ''
-                      OR TRIM(COALESCE(manual_listing.title, '')) <> ''
-                      OR (
-                          COALESCE(manual_listing.bullets_json, '') <> ''
-                          AND manual_listing.bullets_json <> '[]'
-                      )
-                  )
-            )
-        )
-    """
-    selected_listing_sql = (
-        "p.ai_listing_selected_json IS NOT NULL "
-        "AND p.ai_listing_selected_json NOT IN ('', 'null', '{}')"
+    listing_data_sql = (
+        "p.upload_listing_json IS NOT NULL "
+        "AND p.upload_listing_json NOT IN ('', 'null', '{}')"
     )
     if listing_data in {"有", "已确认"}:
-        product_clauses.append(
-            f"({selected_listing_sql} OR {manual_listing_sql})"
-        )
+        product_clauses.append(listing_data_sql)
     elif listing_data in {"无", "未确认"}:
-        product_clauses.append(
-            f"NOT ({selected_listing_sql} OR {manual_listing_sql})"
-        )
+        product_clauses.append(f"NOT ({listing_data_sql})")
 
     search_field = query.get("search_field", ["msku"])[0]
     search_column = {
@@ -5546,7 +5511,7 @@ def _load_amazon_product_filter_facets() -> list[dict]:
                        p.sp_manual_asin_feedback, p.sp_manual_keyword_feedback,
                        p.sb_video_feedback, p.sd_asin_feedback,
                        p.sd_audience_feedback,
-                       p.ai_listing_selected_json,
+                        p.ai_listing_selected_json, p.upload_listing_json,
                        g.status AS ai_listing_task_status,
                        CASE
                            WHEN {UPLOAD_ELIGIBLE_SQL}
@@ -5616,7 +5581,13 @@ def _load_amazon_product_filter_facets() -> list[dict]:
         selected_json = str(
             row.get("ai_listing_selected_json") or ""
         ).strip()
+        upload_listing_json = str(
+            row.get("upload_listing_json") or ""
+        ).strip()
         has_listing = (
+            bool(upload_listing_json)
+            and upload_listing_json not in {"null", "{}"}
+        ) or (
             bool(selected_json)
             and selected_json not in {"null", "{}"}
         ) or bool(row.get("has_manual_listing"))
@@ -7003,13 +6974,14 @@ def save_ai_listing_selection(
                 UPDATE erp_amazon_product
                 SET ai_listing_selected_json=%s,
                     ai_listing_selected_variant=%s,
-                    upload_listing_json=NULL,
+                    upload_listing_json=%s,
                     updated_at=%s
                 WHERE id=%s
                 """,
                 (
                     json.dumps(normalized, ensure_ascii=False),
                     variant_index,
+                    json.dumps(normalized, ensure_ascii=False),
                     now,
                     product_id,
                 ),
@@ -7038,7 +7010,7 @@ def save_product_upload_store(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT id, upload_store, manual_upload_store
+                SELECT id, upload_store
                 FROM erp_amazon_product
                 WHERE id=%s
                 FOR UPDATE
@@ -7048,13 +7020,6 @@ def save_product_upload_store(
             product = cursor.fetchone()
             if not product:
                 raise ImportValidationError("商品不存在或已被删除", 404)
-            if (
-                value == "开"
-                and str(product.get("manual_upload_store") or "").strip() == "是"
-            ):
-                raise ImportValidationError(
-                    "已选择手动上传到店铺，上传店铺开关必须保持“关”"
-                )
             cursor.execute(
                 """
                 UPDATE erp_amazon_product
@@ -7119,24 +7084,12 @@ def upload_video_condition(row: dict) -> dict:
                 "failed": "原链接抓取失败，无法确认视频来源",
             }.get(image_status, "原链接抓取尚未完成")
         )
-    raw_result = re.sub(
-        r"\s+\d{4}[-/.]\d{1,2}[-/.]\d{1,2}"
-        r"(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$",
-        "",
-        text_value(row.get("restock_test_result")),
-    )
-    normalized_result = raw_result.casefold()
-    if not normalized_result or normalized_result in {"idle", "null"}:
+    prerequisite_reason = ad_open_prerequisite_reason(row)
+    if prerequisite_reason:
         return {
             "allowed": False,
-            "permanent": True,
-            "reason": "发补货测试尚未进行",
-        }
-    if not normalize_asin_value(row.get("restock_test_asin")):
-        return {
-            "allowed": False,
-            "permanent": True,
-            "reason": "发补货测试进行之后，没有抓取到 ASIN",
+            "permanent": False,
+            "reason": prerequisite_reason,
         }
     return {
         "allowed": not reasons,
@@ -7152,8 +7105,10 @@ def sync_upload_video_switch(
 ) -> dict:
     cursor.execute(
         """
-        SELECT product_type, m3u8_url, restock_test_result,
-               restock_test_asin, upload_video
+        SELECT product_type, m3u8_url, ai_listing, upload_store,
+               restock_test, restock_test_result, restock_test_asin,
+               sp_auto_fixed, sp_auto_pick, sp_manual_asin,
+               sp_manual_keyword, sd_asin, sd_audience, upload_video
         FROM erp_amazon_product
         WHERE id=%s
         FOR UPDATE
@@ -7196,8 +7151,10 @@ def sync_auto_upload_video_switches(
                 """
                 SELECT id, product_type, m3u8_url,
                        original_asin, original_country,
-                       image_scrape_status, restock_test_result,
-                       restock_test_asin
+                       image_scrape_status, ai_listing, upload_store,
+                       restock_test, restock_test_result, restock_test_asin,
+                       sp_auto_fixed, sp_auto_pick, sp_manual_asin,
+                       sp_manual_keyword, sd_asin, sd_audience
                 FROM erp_amazon_product
                 WHERE product_type='老品'
                   AND COALESCE(upload_video, '') <> '开'
@@ -7244,8 +7201,10 @@ def save_product_upload_video_switch(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT product_type, m3u8_url, restock_test_result,
-                       restock_test_asin, upload_video
+                SELECT product_type, m3u8_url, ai_listing, upload_store,
+                       restock_test, restock_test_result, restock_test_asin,
+                       sp_auto_fixed, sp_auto_pick, sp_manual_asin,
+                       sp_manual_keyword, sd_asin, sd_audience, upload_video
                 FROM erp_amazon_product
                 WHERE id=%s
                 FOR UPDATE
@@ -7399,7 +7358,7 @@ def save_product_restock_test(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT id, restock_test, restock_tested
+                SELECT id, restock_test
                 FROM erp_amazon_product
                 WHERE id=%s
                 FOR UPDATE
@@ -7409,13 +7368,6 @@ def save_product_restock_test(
             product = cursor.fetchone()
             if not product:
                 raise ImportValidationError("商品不存在或已被删除", 404)
-            if (
-                value == "开"
-                and str(product.get("restock_tested") or "").strip() == "是"
-            ):
-                raise ImportValidationError(
-                    "已标记进行了发补货测试，发补货开关必须保持“关”"
-                )
             cursor.execute(
                 """
                 UPDATE erp_amazon_product
@@ -7450,6 +7402,37 @@ def normalize_ad_open_campaign_type(value) -> str:
     return re.sub(r"-广告组$", "", campaign_type).strip()
 
 
+def ad_open_flow_mode(row: dict) -> str:
+    ai_listing = text_value(row.get("ai_listing"))
+    upload_store = text_value(row.get("upload_store"))
+    restock_test = text_value(row.get("restock_test"))
+    if ai_listing == "开":
+        return "ai"
+    if ai_listing != "关":
+        return "invalid"
+    if upload_store == "开":
+        return "upload"
+    if upload_store != "关":
+        return "invalid"
+    if restock_test == "开":
+        return "restock"
+    if restock_test != "关":
+        return "invalid"
+    if any(text_value(row.get(field)) == "开" for field in AD_SWITCH_FIELDS):
+        return "ad"
+    return "idle"
+
+
+def ad_open_prerequisite_reason(row: dict) -> str:
+    mode = ad_open_flow_mode(row)
+    asin = normalize_asin_value(row.get("restock_test_asin"))
+    if asin:
+        return ""
+    if mode == "upload":
+        return "上传店铺尚未生成 ASIN"
+    return "缺少 ASIN"
+
+
 def save_product_ad_open_switch(
     product_id: int,
     campaign_type: str,
@@ -7469,7 +7452,8 @@ def save_product_ad_open_switch(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT id, restock_test_result, restock_test_asin
+                SELECT id, ai_listing, upload_store, restock_test,
+                       restock_test_result, restock_test_asin
                 FROM erp_amazon_product
                 WHERE id=%s
                 FOR UPDATE
@@ -7480,18 +7464,10 @@ def save_product_ad_open_switch(
             if not product:
                 raise ImportValidationError("商品不存在或已被删除", 404)
             if value == "开":
-                restock_result = str(
-                    product.get("restock_test_result") or ""
-                ).strip()
-                if not restock_result or restock_result.casefold() == "idle":
+                blocked_reason = ad_open_prerequisite_reason(product)
+                if blocked_reason:
                     raise ImportValidationError(
-                        "发补货测试尚未进行，不能开启广告"
-                    )
-                if not normalize_asin_value(
-                    product.get("restock_test_asin")
-                ):
-                    raise ImportValidationError(
-                        "发补货测试未抓取到 ASIN，不能开启广告"
+                        f"{blocked_reason}，不能开启广告"
                     )
             cursor.execute(
                 f"""
@@ -8101,6 +8077,7 @@ def save_product_upload_data(
                     upload_video_file_name='',
                     upload_video_time=NULL,
                     ai_listing_selected_json=%s,
+                    upload_listing_json=%s,
                     updated_at=%s
                 WHERE id=%s
                 """,
@@ -8118,6 +8095,7 @@ def save_product_upload_data(
                     image_scrape_status,
                     image_scraped_at,
                     image_scrape_error,
+                    selected_listing_json,
                     selected_listing_json,
                     now,
                     product_id,
@@ -8243,6 +8221,10 @@ def canonical_json_value(value) -> str:
 
 def build_product_edit_row(product: dict, payload: dict) -> dict:
     row = {}
+    field_labels = {
+        field: label
+        for _letter, field, label in DATA_COLUMNS
+    }
     for _letter, field, _label in DATA_COLUMNS:
         row[field] = (
             ""
@@ -8448,6 +8430,45 @@ def build_product_edit_row(product: dict, payload: dict) -> dict:
     row["owner_config_found"] = True
     row["store_config_found"] = True
     apply_field_exclusions(row, raw_data)
+    existing_image_links = decode_edit_json(
+        product.get("image_links_json"),
+        [],
+    )
+    if (
+        row.get("product_type") == "老品"
+        and isinstance(existing_image_links, list)
+        and any(normalize_cell(item) for item in existing_image_links)
+        and not any(normalize_cell(item) for item in row["image_links"])
+    ):
+        row["image_links"] = (
+            [normalize_cell(item) for item in existing_image_links][:9]
+            + [""] * 9
+        )[:9]
+        for index, value in enumerate(row["image_links"], start=1):
+            raw_data[f"图片链接{index}"] = value
+
+    ad_data_active = (
+        row.get("ai_listing") == "关"
+        and row.get("upload_store") == "关"
+        and row.get("restock_test") == "关"
+        and any(
+            row.get(field) == "开"
+            for field in AD_SWITCH_FIELDS
+        )
+    )
+    if not ad_data_active:
+        for field in (
+            "restock_test_asin",
+            "restock_test_fnsku",
+            "restock_test_storage_type",
+        ):
+            row[field] = normalize_cell(product.get(field))
+            label = field_labels.get(field)
+            if label:
+                raw_data[label] = row[field]
+        row["restock_tested"] = (
+            "是" if row["restock_test_asin"] else "否"
+        )
     return row
 
 
@@ -8546,7 +8567,10 @@ def save_product_summary_data(
             if not product:
                 raise ImportValidationError("商品不存在或已被删除", 404)
             row = build_product_edit_row(product, payload)
-            row_errors = validate_row(row)
+            row_errors = validate_row(
+                row,
+                allow_external_restock_data=True,
+            )
             if row_errors:
                 detail = "；".join(
                     f"{field}：{message}"
@@ -9889,7 +9913,11 @@ def capture_rpa_feedback_snapshot(
                     p.group_name,
                     p.store,
                     p.country,
+                    p.site,
                     p.chinese_keyword,
+                    p.english_keyword,
+                    p.manual_listing_json,
+                    p.upload_listing_json,
                     p.sp_auto_fixed,
                     p.sp_auto_pick,
                     p.sp_manual_asin,

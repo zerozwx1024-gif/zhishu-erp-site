@@ -158,14 +158,24 @@ describe("ad-open helpers", () => {
       (campaign) => campaign.key === "spAutoPick",
     );
     const row = {
+      msku: "MSKU-1",
       owner_name: "王丹",
+      department: "运营部",
+      group_name: "1.1",
       chinese_keyword: "情人节贺卡",
+      english_keyword: "valentine card",
+      brand: "Demo",
       date_time: "2026-10-23",
       original_asin: "B0FFSJ8LRD",
       restock_test_asin: "B0FFSJ8LRD",
       restock_test_result: "success",
       store: "kulsa",
       country: "沙特",
+      site: "sa",
+      product_type: "老品",
+      ai_listing: "关",
+      upload_store: "关",
+      restock_test: "开",
       sp_auto_pick: "开",
     };
 
@@ -200,32 +210,101 @@ describe("ad-open helpers", () => {
     expect(adOpenFeedbackMeta(row, autoPick).label).toBe("未开始");
   });
 
-  it("never waits for ad creation without a restock test and ASIN", () => {
+  it("uses the restock flow only when it is the active business flow", () => {
     const autoPick = AD_OPEN_CAMPAIGNS.find(
       (campaign) => campaign.key === "spAutoPick",
     );
     const row = {
+      msku: "MSKU-1",
       owner_name: "王丹",
+      department: "运营部",
+      group_name: "1.1",
       chinese_keyword: "情人节贺卡",
+      english_keyword: "valentine card",
+      brand: "Demo",
       date_time: "2026-10-23",
-      restock_test_asin: "B0TESTASIN",
       store: "kulsa",
       country: "沙特",
+      site: "sa",
+      product_type: "老品",
+      ai_listing: "关",
+      upload_store: "关",
+      restock_test: "开",
       sp_auto_pick: "开",
     };
 
-    const notTested = buildAdOpenCondition(row, autoPick, "campaign-id");
-    expect(notTested.label).toBe("发补货测试未进行");
-    expect(notTested.detail).toContain("完成发补货测试");
+    const missingAsin = buildAdOpenCondition(row, autoPick, "campaign-id");
+    expect(missingAsin.label).toBe("前置数据缺失");
+    expect(missingAsin.detail).toContain("ASIN");
 
     row.restock_test_result = "failed";
     row.restock_test_asin = "-";
-    const missingAsin = buildAdOpenCondition(row, autoPick, "campaign-id");
-    expect(missingAsin.label).toBe("前置数据缺失");
-    expect(missingAsin.detail).toContain("发补货测试 ASIN");
+    expect(
+      buildAdOpenCondition(row, autoPick, "campaign-id").label,
+    ).toBe("前置数据缺失");
 
     row.restock_test_asin = "B0TESTASIN";
     const waiting = buildAdOpenCondition(row, autoPick, "campaign-id");
     expect(waiting.label).toBe("等待创建");
+  });
+
+  it("accepts upload and independent-ad ASIN sources without restock", () => {
+    const autoPick = AD_OPEN_CAMPAIGNS.find(
+      (campaign) => campaign.key === "spAutoPick",
+    );
+    const base = {
+      msku: "MSKU-1",
+      owner_name: "王丹",
+      department: "运营部",
+      group_name: "1.1",
+      chinese_keyword: "情人节贺卡",
+      english_keyword: "valentine card",
+      brand: "Demo",
+      date_time: "2026-10-23",
+      store: "kulsa",
+      country: "沙特",
+      site: "sa",
+      product_type: "老品",
+      restock_test_result: "idle",
+      sp_auto_pick: "开",
+    };
+
+    const uploadRow = {
+      ...base,
+      ai_listing: "关",
+      upload_store: "开",
+      restock_test: "关",
+      restock_test_asin: "B012345678",
+    };
+    expect(
+      buildAdOpenCondition(uploadRow, autoPick, "campaign-id").label,
+    ).toBe("等待创建");
+
+    const uploadMissingAsin = { ...uploadRow, restock_test_asin: "" };
+    expect(
+      buildAdOpenCondition(uploadMissingAsin, autoPick, "campaign-id"),
+    ).toMatchObject({
+      label: "等待上传生成 ASIN",
+      type: "info",
+    });
+
+    const adRow = {
+      ...base,
+      ai_listing: "关",
+      upload_store: "关",
+      restock_test: "关",
+      restock_test_asin: "B012345678",
+    };
+    expect(
+      buildAdOpenCondition(adRow, autoPick, "campaign-id").label,
+    ).toBe("等待创建");
+
+    adRow.restock_test_asin = "";
+    expect(buildAdOpenCondition(adRow, autoPick, "campaign-id")).toMatchObject(
+      {
+        label: "前置数据缺失",
+        detail: "缺少：ASIN",
+      },
+    );
   });
 });

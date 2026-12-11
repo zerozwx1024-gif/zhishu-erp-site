@@ -94,6 +94,13 @@ class ImportTemplateTests(SimpleTestCase):
                 for formula in validation_formulas
             )
         )
+        self.assertTrue(
+            any(
+                '$D5="开"' in validation.formula1
+                for validation in sheet.data_validations.dataValidation
+                if "T5:T1004" in str(validation.sqref)
+            )
+        )
         black_rules = [
             rule
             for rules in sheet.conditional_formatting._cf_rules.values()
@@ -170,9 +177,13 @@ class ImportTemplateTests(SimpleTestCase):
             )
             self.assertTrue(sheet[f"{column}5"].protection.locked)
         self.assertTrue(sheet.protection.sheet)
+        self.assertFalse(sheet.protection.deleteRows)
         self.assertEqual(sheet["H5"].fill.fgColor.rgb, "FF202124")
         self.assertTrue(sheet["H5"].protection.locked)
         self.assertEqual(sheet["H5"].font.color.rgb, "FFFFFFFF")
+        self.assertIn('$D5="开"', sheet["BT5"].value)
+        self.assertIn('$A5="开"', sheet["BT5"].value)
+        self.assertIn('$B5="开"', sheet["BT5"].value)
         self.assertEqual(workbook["配置表"]["A4"].font.name, "Arial")
         self.assertEqual(workbook["配置表"]["A4"].font.sz, 9)
         self.assertEqual(workbook["说明"]["B2"].font.name, "Arial")
@@ -218,6 +229,14 @@ class ImportTemplateTests(SimpleTestCase):
         row["restock_test_asin"] = "B012345678"
         errors = import_service.validate_row(row)
         self.assertNotIn("ASIN", [field for field, _message in errors])
+        self.assertIn(
+            "中文核心关键词",
+            [field for field, _message in errors],
+        )
+        row["chinese_keyword"] = "风扇"
+        row["english_keyword"] = "fan"
+        row["brand"] = "Aputue"
+        self.assertEqual(import_service.validate_row(row), [])
 
     def test_ai_listing_asin_source_and_direct_source_rules(self):
         row = self.base_row(

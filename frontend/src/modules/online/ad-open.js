@@ -1,7 +1,5 @@
-import {
-  normalizeRestockAsin,
-  restockResultMeta,
-} from "./restock-test";
+import { normalizeRestockAsin } from "./restock-test";
+import { productFlowMode } from "./product-flow-rules";
 
 export const AD_OPEN_CAMPAIGNS = [
   {
@@ -134,6 +132,24 @@ export function formatAdOpenDate(value) {
 
 export function resolveAdOpenAsin(row) {
   return normalizeRestockAsin(row?.restock_test_asin);
+}
+
+export function adOpenPrerequisite(row) {
+  const mode = productFlowMode(row);
+  const asin = resolveAdOpenAsin(row);
+  if (asin) return null;
+  if (mode === "upload") {
+    return {
+      label: "等待上传生成 ASIN",
+      type: "info",
+      detail: "上传店铺并生成 ASIN 后才能创建广告",
+    };
+  }
+  return {
+    label: "前置数据缺失",
+    type: "danger",
+    detail: "缺少：ASIN",
+  };
 }
 
 function joinAdName(parts) {
@@ -272,27 +288,22 @@ export function buildAdOpenCondition(
       detail: "开启广告开关后才能创建",
     };
   }
-  const restockResult = restockResultMeta(row?.restock_test_result);
-  if (!restockResult.hasValue) {
-    return {
-      label: "发补货测试未进行",
-      type: "info",
-      detail: "完成发补货测试并抓取 ASIN 后才能创建广告",
-    };
-  }
-  if (!resolveAdOpenAsin(row)) {
-    return {
-      label: "前置数据缺失",
-      type: "danger",
-      detail: "缺少：发补货测试 ASIN",
-    };
-  }
+  const prerequisite = adOpenPrerequisite(row);
+  if (prerequisite) return prerequisite;
+
   const missing = [];
   if (!formatAdOpenDate(row?.date_time)) missing.push("导入日期");
+  if (!String(row?.msku || "").trim()) missing.push("MSKU");
   if (!String(row?.owner_name || "").trim()) missing.push("归属人");
+  if (!String(row?.department || "").trim()) missing.push("部门");
+  if (!String(row?.group_name || "").trim()) missing.push("组名");
   if (!String(row?.store || "").trim()) missing.push("店铺");
   if (!String(row?.country || "").trim()) missing.push("国家");
+  if (!String(row?.site || "").trim()) missing.push("站点");
+  if (!String(row?.product_type || "").trim()) missing.push("新/老品");
   if (!String(row?.chinese_keyword || "").trim()) missing.push("产品中文名");
+  if (!String(row?.english_keyword || "").trim()) missing.push("英文核心关键词");
+  if (!String(row?.brand || "").trim()) missing.push("品牌");
   if (campaign.hasCampaignId && !campaignId) {
     missing.push("广告活动ID");
   }

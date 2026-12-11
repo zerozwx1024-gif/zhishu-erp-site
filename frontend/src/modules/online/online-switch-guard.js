@@ -1,7 +1,5 @@
-import {
-  hasRestockAsin,
-  restockResultMeta,
-} from "./restock-test";
+import { adOpenPrerequisite } from "./ad-open";
+import { manualListingEnabled } from "./product-flow-rules";
 
 function text(value) {
   return value === null || value === undefined
@@ -10,7 +8,12 @@ function text(value) {
 }
 
 function listingOf(row) {
-  return row?.manual_listing_data || row?.ai_listing_selected || null;
+  return (
+    row?.upload_listing ||
+    row?.manual_listing_data ||
+    row?.ai_listing_selected ||
+    null
+  );
 }
 
 function listingBullets(listing) {
@@ -65,9 +68,15 @@ function uploadValidation(row) {
     [row.date_time, "导入日期"],
     [row.msku, "MSKU"],
     [row.owner_name, "归属人"],
+    [row.department, "部门"],
+    [row.group_name, "组名"],
     [row.store, "店铺"],
     [row.category_node, "类目节点"],
     [row.country, "国家"],
+    [row.site, "站点"],
+    [row.product_type, "新/老品"],
+    [row.chinese_keyword, "中文核心关键词"],
+    [row.english_keyword, "英文核心关键词"],
     [row.price, "售价"],
     [row.brand, "品牌"],
     [row.length_cm, "长(cm)"],
@@ -79,10 +88,7 @@ function uploadValidation(row) {
     if (!text(value)) missing.push(label);
   });
 
-  const imageSource =
-    row?.manual_upload_store === "是"
-      ? row.manual_image_links
-      : row.image_links;
+  const imageSource = row.image_links;
   const images = Array.isArray(imageSource) ? imageSource : [];
   const missingImages = Array.from({ length: 9 }, (_, index) => index + 1)
     .filter((index) => !text(images[index - 1]));
@@ -106,10 +112,10 @@ function uploadValidation(row) {
   } else if (missing.length) {
     reasons.push(`Listing 数据不完整（缺少${missing.join("、")}）`);
   }
-  if (missingImages.length === 9) {
+  if (row.product_type === "新品" && missingImages.length === 9) {
     reasons.push("没有图片链接");
-  } else if (missingImages.length) {
-    reasons.push(`图片链接不完整（缺少第${missingImages.join("、")}张）`);
+  } else if (row.product_type === "新品" && missingImages.includes(1)) {
+    reasons.push("图片链接1为主图，不能为空");
   }
   return {
     allowed: reasons.length === 0,
@@ -121,7 +127,7 @@ export function validateRpaSwitchChange(row, task) {
   if (task?.campaign?.disabled) {
     return { allowed: false, message: "该广告类型当前禁用" };
   }
-  if (task?.kind === "aiListing" && row?.manual_listing === "是") {
+  if (task?.kind === "aiListing" && manualListingEnabled(row)) {
     return {
       allowed: false,
       message: "已选择手动上传Listing数据，AI写listing开关必须保持“关”",
@@ -148,39 +154,18 @@ export function validateRpaSwitchChange(row, task) {
       };
     }
   }
-  if (
-    task?.kind === "uploadStore" &&
-    row?.manual_upload_store === "是"
-  ) {
-    return {
-      allowed: false,
-      message: "已选择手动上传到店铺，上传店铺开关必须保持“关”",
-    };
-  }
   if (task?.kind === "uploadStore" && row?.upload_store !== "开") {
     return uploadValidation(row);
-  }
-  if (task?.kind === "restockTest" && row?.restock_tested === "是") {
-    return {
-      allowed: false,
-      message: "已标记进行了发补货测试，发补货测试开关必须保持“关”",
-    };
   }
   if (
     task?.kind === "adOpen" &&
     row?.[task.campaign.switchField] !== "开"
   ) {
-    const restockResult = restockResultMeta(row.restock_test_result);
-    if (!restockResult.hasValue) {
+    const prerequisite = adOpenPrerequisite(row);
+    if (prerequisite) {
       return {
         allowed: false,
-        message: "发补货测试尚未进行，不能开启广告",
-      };
-    }
-    if (!hasRestockAsin(row.restock_test_asin)) {
-      return {
-        allowed: false,
-        message: "发补货测试未抓取到 ASIN，不能开启广告",
+        message: prerequisite.detail,
       };
     }
   }
@@ -224,18 +209,11 @@ export function validateRpaSwitchChange(row, task) {
           "原链接抓取尚未完成，不能开启上传视频",
       };
     }
-    const restockResult = restockResultMeta(row.restock_test_result);
-    if (!restockResult.hasValue) {
+    const prerequisite = adOpenPrerequisite(row);
+    if (prerequisite) {
       return {
         allowed: false,
-        message: "发补货测试尚未进行，不能开启上传视频",
-      };
-    }
-    if (!hasRestockAsin(row.restock_test_asin)) {
-      return {
-        allowed: false,
-        message:
-          "发补货测试进行之后没有抓取到 ASIN，不能开启上传视频",
+        message: `${prerequisite.detail}，不能开启上传视频`,
       };
     }
   }

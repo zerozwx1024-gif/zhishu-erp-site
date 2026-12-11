@@ -1,3 +1,8 @@
+import {
+  adOnlyEnabled,
+  manualListingEnabled,
+} from "./product-flow-rules"
+
 const YES_NO_OPTIONS = ["是", "否"]
 const SWITCH_OPTIONS = ["开", "关"]
 const SAMPLE_SOURCE_OPTIONS = ["样本ASIN处抓取", "直接提供样本数据"]
@@ -57,14 +62,6 @@ const FIXED_REQUIRED_FIELDS = new Set([
 
 const FIXED_OPTIONAL_FIELDS = new Set(PRODUCT_ATTRIBUTE_FIELDS)
 const FIXED_DISABLED_FIELDS = new Set(["sb_video"])
-const AD_SWITCH_FIELDS = [
-  "sp_auto_fixed",
-  "sp_auto_pick",
-  "sp_manual_asin",
-  "sp_manual_keyword",
-  "sd_asin",
-  "sd_audience",
-]
 
 export const RPA_SAMPLE_ASIN_SLOTS = Object.freeze([
   { index: 1, field: "sample_asin_1", marketplace: "com", label: "美国样本 1" },
@@ -293,7 +290,7 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
     key: "product-basic",
     title: "商品基础",
     range: "L-V",
-    description: "MSKU 至新/老品为固定必填；中文关键词、英文关键词和品牌在 AI 或上传店铺开启时动态必填。",
+    description: "MSKU 至新/老品为固定必填；中文关键词、英文关键词和品牌在 AI、上传店铺或独立广告流程开启时动态必填。",
     fields: [
       "msku",
       "owner_name",
@@ -644,26 +641,13 @@ export function applyStoreRelation(form, options, storeName) {
   form.site = uniqueValue(options.storeSites.get(store))
 }
 
-function manualListingEnabled(form = {}) {
-  return text(form.ai_listing) === "关" && text(form.upload_store) === "开"
-}
-
-function adDataEnabled(form = {}) {
-  return (
-    text(form.ai_listing) === "关" &&
-    text(form.upload_store) === "关" &&
-    text(form.restock_test) === "关" &&
-    AD_SWITCH_FIELDS.some((field) => text(form[field]) === "开")
-  )
-}
-
 export function productEditFieldState(field, form = {}) {
   const aiEnabled = text(form.ai_listing) === "开"
   const uploadEnabled = text(form.upload_store) === "开"
   const sampleSource = text(form.sample_source)
   const productType = text(form.product_type)
   const manualEnabled = manualListingEnabled(form)
-  const adsEnabled = adDataEnabled(form)
+  const adsEnabled = adOnlyEnabled(form)
 
   if (["department", "group_name", "country", "site"].includes(field)) {
     return { disabled: true, reason: "由配置关系自动带出" }
@@ -692,8 +676,11 @@ export function productEditFieldState(field, form = {}) {
     }
   }
   if (["chinese_keyword", "english_keyword", "brand"].includes(field)) {
-    if (!aiEnabled && !uploadEnabled) {
-      return { disabled: true, reason: "仅 AI 或上传店铺开启时启用" }
+    if (!aiEnabled && !uploadEnabled && !adsEnabled) {
+      return {
+        disabled: true,
+        reason: "仅 AI、上传店铺或独立广告流程开启时启用",
+      }
     }
   }
   if (
@@ -751,7 +738,7 @@ export function applyProductEditCausality(form = {}) {
   const aiEnabled = text(form.ai_listing) === "开"
   const uploadEnabled = text(form.upload_store) === "开"
   const manualEnabled = manualListingEnabled(form)
-  const adsEnabled = adDataEnabled(form)
+  const adsEnabled = adOnlyEnabled(form)
   const productType = text(form.product_type)
   const sampleSource = text(form.sample_source)
 
@@ -779,7 +766,7 @@ export function applyProductEditCausality(form = {}) {
     for (const slot of RPA_SAMPLE_ASIN_SLOTS) form[slot.field] = ""
   }
 
-  if (!aiEnabled && !uploadEnabled) {
+  if (!aiEnabled && !uploadEnabled && !adsEnabled) {
     form.chinese_keyword = ""
     form.english_keyword = ""
     form.brand = ""
@@ -874,7 +861,7 @@ export function validateProductEditForm(form = {}) {
   const aiEnabled = normalized.ai_listing === "开"
   const uploadEnabled = normalized.upload_store === "开"
   const manualEnabled = manualListingEnabled(normalized)
-  const adsEnabled = adDataEnabled(normalized)
+  const adsEnabled = adOnlyEnabled(normalized)
 
   for (const field of FIXED_REQUIRED_FIELDS) {
     if (!text(normalized[field])) {
@@ -886,7 +873,7 @@ export function validateProductEditForm(form = {}) {
     errors.product_type = "新/老品只能选择新品或老品"
   }
 
-  if (aiEnabled || uploadEnabled) {
+  if (aiEnabled || uploadEnabled || adsEnabled) {
     for (const field of ["chinese_keyword", "english_keyword", "brand"]) {
       if (!text(normalized[field])) {
         setRequiredError(errors, field, FIELD_META[field].label)
@@ -1015,7 +1002,7 @@ export function isProductEditFieldRequired(field, form = {}) {
 
   if (FIXED_REQUIRED_FIELDS.has(field)) return true
   if (
-    (aiEnabled || uploadEnabled) &&
+    (aiEnabled || uploadEnabled || adOnlyEnabled(normalized)) &&
     ["chinese_keyword", "english_keyword", "brand"].includes(field)
   ) {
     return true
@@ -1058,7 +1045,7 @@ export function isProductEditFieldRequired(field, form = {}) {
   ) {
     return true
   }
-  if (adDataEnabled(normalized) && field === "restock_test_asin") {
+  if (adOnlyEnabled(normalized) && field === "restock_test_asin") {
     return true
   }
   return false

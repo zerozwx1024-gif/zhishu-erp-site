@@ -58,7 +58,10 @@ from services.amazon.amazon_import_service import (
     validate_online_view_permissions,
     verify_token,
 )
-from services.amazon.amazon_upload_file_builder import write_cell_value
+from services.amazon.amazon_upload_file_builder import (
+    product_from_db_row,
+    write_cell_value,
+)
 from services.amazon.amazon_listing_scraper import (
     build_listing_url,
     parse_listing_html,
@@ -428,6 +431,10 @@ class OnlineProductUpdateRuleTests(SimpleTestCase):
             {"title": 1, "bullets": 2, "keywords": 1},
         )
         self.assertEqual(stored["bullets"], ["A", "B", "C", "D", "E"])
+        self.assertEqual(
+            json.loads(update_call.args[1][2]),
+            stored,
+        )
         connection.commit.assert_called_once()
 
     def test_product_serialization_can_omit_heavy_view_fields(self):
@@ -458,7 +465,10 @@ class OnlineProductUpdateRuleTests(SimpleTestCase):
         self.assertNotIn("sample_asins", serialized)
         self.assertNotIn("sample_data", serialized)
         self.assertNotIn("raw_data", serialized)
-        self.assertNotIn("upload_listing", serialized)
+        self.assertEqual(
+            serialized["upload_listing"],
+            {"title": "Upload"},
+        )
         self.assertEqual(
             serialized["ai_listing_selected"],
             {"title": "Selected"},
@@ -466,6 +476,42 @@ class OnlineProductUpdateRuleTests(SimpleTestCase):
         self.assertEqual(
             serialized["ad_open_keywords"],
             ["manual keyword"],
+        )
+
+    def test_upload_builder_prefers_unified_listing_and_processed_images(self):
+        product = product_from_db_row(
+            {
+                "upload_listing_json": json.dumps(
+                    {
+                        "title": "统一标题",
+                        "bullets": ["1", "2", "3", "4", "5"],
+                        "keywords": ["cup"],
+                    },
+                    ensure_ascii=False,
+                ),
+                "manual_listing_json": json.dumps(
+                    {"title": "旧手动标题"},
+                    ensure_ascii=False,
+                ),
+                "ai_listing_selected_json": json.dumps(
+                    {"title": "旧AI标题"},
+                    ensure_ascii=False,
+                ),
+                "image_links_json": json.dumps(
+                    ["https://example.com/processed.jpg"]
+                ),
+                "manual_image_links_json": json.dumps(
+                    ["https://example.com/manual.jpg"]
+                ),
+                "country": "SA",
+                "price": 10,
+            }
+        )
+
+        self.assertEqual(product.title, "统一标题")
+        self.assertEqual(
+            product.images,
+            ["https://example.com/processed.jpg"],
         )
 
     def test_product_view_projection_removes_heavy_columns(self):
@@ -578,6 +624,8 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
         )
         feedback = build_rpa_task_feedback(
             {
+                "ai_listing": "关",
+                "upload_store": "关",
                 "sp_auto_pick": "开",
                 "restock_test": "开",
                 "restock_test_result": "idle",
@@ -593,7 +641,7 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
             datetime(2026, 11, 12, 10, 0, 0),
         )
 
-        self.assertEqual(feedback["state"], "blocked")
+        self.assertEqual(feedback["state"], "manual")
 
     def test_placeholder_asin_after_failed_restock_is_manual(self):
         task = next(
@@ -603,6 +651,9 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
         )
         feedback = build_rpa_task_feedback(
             {
+                "ai_listing": "关",
+                "upload_store": "关",
+                "restock_test": "开",
                 "sp_auto_pick": "开",
                 "restock_test_result": "failed",
                 "restock_test_asin": "-",
@@ -618,6 +669,52 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
 
         self.assertEqual(feedback["state"], "manual")
 
+    def test_restock_three_hour_wait_depends_on_upload_store(self):
+        task = next(
+            item
+            for item in RPA_TASK_DEFINITIONS
+            if item["key"] == "restockTest"
+        )
+        no_upload = build_rpa_task_feedback(
+            {
+                "restock_test": "开",
+                "upload_store": "关",
+                "restock_test_result": "idle",
+                "import_status": "可导入",
+            },
+            task,
+            datetime(2026, 11, 12, 12, 0, 0),
+        )
+        self.assertEqual(no_upload["state"], "waiting")
+
+        uploading = build_rpa_task_feedback(
+            {
+                "restock_test": "开",
+                "upload_store": "开",
+                "restock_test_result": "idle",
+                "upload_result": "已上传",
+                "upload_time": datetime(2026, 11, 12, 11, 0, 0),
+                "import_status": "可导入",
+            },
+            task,
+            datetime(2026, 11, 12, 12, 0, 0),
+        )
+        self.assertEqual(uploading["state"], "blocked")
+
+        ready = build_rpa_task_feedback(
+            {
+                "restock_test": "开",
+                "upload_store": "开",
+                "restock_test_result": "idle",
+                "upload_result": "已上传",
+                "upload_time": datetime(2026, 11, 12, 8, 0, 0),
+                "import_status": "可导入",
+            },
+            task,
+            datetime(2026, 11, 12, 12, 0, 0),
+        )
+        self.assertEqual(ready["state"], "waiting")
+
     def test_upload_video_requires_old_product_m3u8_and_successful_restock(self):
         task = next(
             item
@@ -628,7 +725,11 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
             {
                 "product_type": "老品",
                 "m3u8_url": "https://video.example.com/jobtemplate.hls.m3u8",
+                "ai_listing": "关",
+                "upload_store": "开",
+                "restock_test": "关",
                 "restock_test_result": "success",
+                "restock_test_asin": "B012345678",
                 "upload_video": "开",
             },
             task,
@@ -649,6 +750,9 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
             {
                 "product_type": "老品",
                 "m3u8_url": "https://video.example.com/a.m3u8",
+                "ai_listing": "关",
+                "upload_store": "开",
+                "restock_test": "关",
                 "restock_test_result": "failed",
                 "restock_test_asin": "B012345678",
             }
@@ -657,6 +761,9 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
             {
                 "product_type": "老品",
                 "m3u8_url": "https://video.example.com/a.m3u8",
+                "ai_listing": "关",
+                "upload_store": "开",
+                "restock_test": "关",
                 "restock_test_result": "failed",
                 "restock_test_asin": "-",
             }
@@ -665,6 +772,9 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
             {
                 "product_type": "老品",
                 "m3u8_url": "https://video.example.com/a.m3u8",
+                "ai_listing": "关",
+                "upload_store": "关",
+                "restock_test": "开",
                 "restock_test_result": "idle",
                 "restock_test_asin": "B012345678",
             }
@@ -678,9 +788,8 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
         self.assertFalse(missing["allowed"])
         self.assertTrue(ready["allowed"])
         self.assertFalse(missing_asin["allowed"])
-        self.assertIn("没有抓取到 ASIN", missing_asin["reason"])
-        self.assertFalse(not_tested["allowed"])
-        self.assertIn("尚未进行", not_tested["reason"])
+        self.assertIn("尚未生成 ASIN", missing_asin["reason"])
+        self.assertTrue(not_tested["allowed"])
         self.assertIn("新品没有视频来源", new_product["reason"])
 
     def test_restock_success_keeps_ad_and_video_branches_independent(self):
@@ -737,7 +846,7 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
 
 class AdOpenRuleTests(SimpleTestCase):
     @patch("services.amazon.amazon_import_service.connect_db")
-    def test_ad_switch_requires_completed_restock_and_asin(
+    def test_ad_switch_uses_the_active_business_flow(
         self,
         connect_db,
     ):
@@ -748,29 +857,57 @@ class AdOpenRuleTests(SimpleTestCase):
 
         cursor.fetchone.return_value = {
             "id": 45,
+            "ai_listing": "关",
+            "upload_store": "关",
+            "restock_test": "开",
             "restock_test_result": "idle",
             "restock_test_asin": "B012345678",
         }
-        with self.assertRaisesRegex(
-            ImportValidationError,
-            "尚未进行",
-        ):
-            save_product_ad_open_switch(45, "SP-自动-捡", "开")
+        result = save_product_ad_open_switch(45, "SP-自动-捡", "开")
+        self.assertEqual(result["sp_auto_pick"], "开")
 
         cursor.fetchone.return_value = {
             "id": 45,
+            "ai_listing": "关",
+            "upload_store": "关",
+            "restock_test": "开",
             "restock_test_result": "failed",
             "restock_test_asin": "-",
         }
         with self.assertRaisesRegex(
             ImportValidationError,
-            "未抓取到 ASIN",
+            "ASIN",
         ):
             save_product_ad_open_switch(45, "SP-自动-捡", "开")
 
         cursor.fetchone.return_value = {
             "id": 45,
+            "ai_listing": "关",
+            "upload_store": "关",
+            "restock_test": "开",
             "restock_test_result": "failed",
+            "restock_test_asin": "B012345678",
+        }
+        result = save_product_ad_open_switch(45, "SP-自动-捡", "开")
+        self.assertEqual(result["sp_auto_pick"], "开")
+
+        cursor.fetchone.return_value = {
+            "id": 45,
+            "ai_listing": "关",
+            "upload_store": "开",
+            "restock_test": "关",
+            "restock_test_result": "idle",
+            "restock_test_asin": "B012345678",
+        }
+        result = save_product_ad_open_switch(45, "SP-自动-捡", "开")
+        self.assertEqual(result["sp_auto_pick"], "开")
+
+        cursor.fetchone.return_value = {
+            "id": 45,
+            "ai_listing": "关",
+            "upload_store": "关",
+            "restock_test": "关",
+            "restock_test_result": "idle",
             "restock_test_asin": "B012345678",
         }
         result = save_product_ad_open_switch(45, "SP-自动-捡", "开")
@@ -1882,6 +2019,14 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
 
     def test_ad_only_flow_accepts_asin_and_optional_restock_fields(self):
         row = self.build_row(sp_auto_fixed="开")
+        errors = validate_row(row)
+        self.assertIn(
+            "中文核心关键词",
+            [field for field, _message in errors],
+        )
+        row["chinese_keyword"] = "风扇"
+        row["english_keyword"] = "fan"
+        row["brand"] = "Aputue"
         row["restock_test_asin"] = "B012345678"
 
         self.assertEqual(validate_row(row), [])
@@ -2041,6 +2186,37 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
         self.assertEqual(row["sample_points"], ["1", "2", "3", "4", "5"])
         self.assertEqual(row["image_links"], [])
 
+    def test_edit_preserves_worker_images_and_restock_shared_fields(self):
+        product = {
+            **self.build_row(
+                ai_listing="关",
+                upload_store="关",
+                restock_test="关",
+                product_type="老品",
+            ),
+            "id": 89,
+            "excel_row": 6,
+            "sample_asins_json": "[]",
+            "sample_data_json": "[]",
+            "manual_listing_json": None,
+            "image_links_json": '["https://example.com/worker.jpg"]',
+            "manual_image_links_json": "[]",
+            "raw_data_json": "{}",
+            "restock_test_asin": "B012345678",
+            "restock_test_fnsku": "X001234567",
+            "restock_test_storage_type": "标准仓储",
+        }
+
+        row = build_product_edit_row(product, {})
+
+        self.assertEqual(
+            row["image_links"],
+            ["https://example.com/worker.jpg"] + [""] * 8,
+        )
+        self.assertEqual(row["restock_test_asin"], "B012345678")
+        self.assertEqual(row["restock_test_fnsku"], "X001234567")
+        self.assertEqual(row["restock_test_storage_type"], "标准仓储")
+
     def test_config_mapping_fills_department_group_country_and_site(self):
         workbook = Workbook()
         sheet = workbook.active
@@ -2091,10 +2267,12 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
         payload = dict(zip(fields, values))
 
         manual_listing = json.loads(payload["manual_listing_json"])
+        upload_listing = json.loads(payload["upload_listing_json"])
         manual_images = json.loads(payload["manual_image_links_json"])
         self.assertEqual(payload["manual_listing"], "是")
         self.assertEqual(manual_listing["title"], "Manual listing")
         self.assertEqual(manual_listing["keywords"], ["fan", "cooling"])
+        self.assertEqual(upload_listing, manual_listing)
         self.assertEqual(manual_images, [])
 
 

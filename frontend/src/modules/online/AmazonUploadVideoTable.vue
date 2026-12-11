@@ -21,10 +21,7 @@ import { mergeFilterState } from "./filter-state";
 import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
 import { onlineStatusMeta } from "./online.status";
 import { ONLINE_ACTIONS } from "./online.permissions";
-import {
-  hasRestockAsin,
-  restockResultMeta,
-} from "./restock-test";
+import { adOpenPrerequisite } from "./ad-open";
 import {
   applyTableColumnOrder,
   useOnlineTableColumns,
@@ -261,19 +258,12 @@ function videoCondition(row) {
       }[row.image_scrape_status] || "原链接抓取尚未完成",
     );
   }
-  const restockResult = restockResultMeta(row.restock_test_result);
-  if (!restockResult.hasValue) {
+  const prerequisite = adOpenPrerequisite(row);
+  if (prerequisite) {
     return {
       allowed: false,
-      permanent: true,
-      reason: "发补货测试尚未进行",
-    };
-  }
-  if (!hasRestockAsin(row.restock_test_asin)) {
-    return {
-      allowed: false,
-      permanent: true,
-      reason: "发补货测试进行之后，没有抓取到 ASIN",
+      permanent: false,
+      reason: prerequisite.detail,
     };
   }
   return {

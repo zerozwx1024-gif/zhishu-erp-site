@@ -164,8 +164,8 @@ const hasPendingRestockUpdates = computed(() =>
   props.products.some(
     (row) =>
       row.restock_test === "开" &&
-      (row.upload_result !== "已上传" ||
-        !restockResultMeta(row.restock_test_result).hasValue),
+      !restockResultMeta(row.restock_test_result).hasValue &&
+      buildRestockCondition(row).type === "success",
   ),
 );
 
