@@ -45,6 +45,12 @@ class ImportTemplateTests(SimpleTestCase):
             len(import_service.PRODUCT_FIELDS),
             len(set(import_service.PRODUCT_FIELDS)),
         )
+        for legacy_field in (
+            "manual_listing",
+            "manual_upload_store",
+            "restock_tested",
+        ):
+            self.assertNotIn(legacy_field, import_service.PRODUCT_FIELDS)
 
     def test_template_contains_dynamic_disabled_validations(self):
         workbook = load_workbook(
@@ -394,7 +400,6 @@ class ImportTemplateTests(SimpleTestCase):
         row = import_service.build_row(rows[0][0], rows[0][1], config)
 
         self.assertEqual(row["msku"], "MSKU-INTEGRATION")
-        self.assertEqual(row["manual_listing"], "是")
         self.assertEqual(import_service.validate_row(row), [])
         fields, values = import_service.product_insert_values(
             row,

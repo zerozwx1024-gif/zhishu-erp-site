@@ -83,21 +83,18 @@ describe("RPA summary", () => {
 
     expect(
       rpaSummaryImages({
-        manual_upload_store: "否",
         manual_image_links: ["manual"],
         image_links: ["processed"],
       }),
     ).toEqual(["processed"]);
     expect(
       rpaSummaryImages({
-        manual_upload_store: "是",
         manual_image_links: ["manual"],
         image_links: ["processed"],
       }),
     ).toEqual(["processed"]);
     expect(
       rpaSummaryImages({
-        manual_upload_store: "是",
         manual_image_links: ["legacy"],
         image_links: [],
       }),

@@ -603,7 +603,7 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
             "chinese_keyword": "测试产品",
             "date_time": "2026-11-12",
             "restock_test_asin": "",
-            "has_manual_listing": 0,
+            "has_manual_sample": 0,
         }
         snapshot = build_rpa_feedback_snapshot(
             [row],
@@ -635,7 +635,7 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
                 "store": "kulsa",
                 "country": "沙特",
                 "chinese_keyword": "测试产品",
-                "has_manual_listing": 1,
+                "has_manual_sample": 1,
             },
             task,
             datetime(2026, 11, 12, 10, 0, 0),
@@ -1302,7 +1302,7 @@ class PromptTemplateTests(SimpleTestCase):
                 "upload_result": "",
                 "ai_listing_task_status": "success",
                 "ai_listing_selected_json": None,
-                "has_manual_listing": 0,
+                "has_manual_sample": 0,
                 "upload_eligibility": "不可上传",
             },
             {
@@ -1320,7 +1320,7 @@ class PromptTemplateTests(SimpleTestCase):
                 "upload_result": "未上传",
                 "ai_listing_task_status": "failed",
                 "ai_listing_selected_json": '{"title":"A"}',
-                "has_manual_listing": 0,
+                "has_manual_sample": 0,
                 "upload_eligibility": "可上传",
             },
         ]
@@ -2149,8 +2149,6 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
         self.assertEqual(row["sample_brand"], "")
         self.assertEqual(row["sample_title"], "")
         self.assertEqual(row["sample_points"], [])
-        self.assertEqual(row["manual_listing"], "否")
-        self.assertEqual(row["manual_upload_store"], "否")
         self.assertEqual(row["sb_video"], "")
 
     def test_edit_row_keeps_upload_images_for_enabled_branch(self):
@@ -2269,7 +2267,9 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
         manual_listing = json.loads(payload["manual_listing_json"])
         upload_listing = json.loads(payload["upload_listing_json"])
         manual_images = json.loads(payload["manual_image_links_json"])
-        self.assertEqual(payload["manual_listing"], "是")
+        self.assertNotIn("manual_listing", payload)
+        self.assertNotIn("manual_upload_store", payload)
+        self.assertNotIn("restock_tested", payload)
         self.assertEqual(manual_listing["title"], "Manual listing")
         self.assertEqual(manual_listing["keywords"], ["fan", "cooling"])
         self.assertEqual(upload_listing, manual_listing)

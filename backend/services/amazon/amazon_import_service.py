@@ -183,7 +183,6 @@ AMAZON_PRODUCT_LIST_COLUMNS = """
     p.english_keyword, p.brand, p.category_node, p.price, p.length_cm,
     p.width_cm, p.height_cm, p.weight_g, p.quantity, p.color,
     p.capacity, p.size, p.product_weight, p.power, p.other,
-    p.manual_listing, p.manual_upload_store, p.restock_tested,
     p.original_asin, p.original_country, p.image_links_json,
     p.manual_image_links_json, p.manual_listing_json,
     p.upload_listing_json, p.m3u8_url,
@@ -386,11 +385,7 @@ AD_SWITCH_FIELDS = [
     "sd_asin",
     "sd_audience",
 ]
-DERIVED_DATABASE_FIELDS = [
-    "manual_listing",
-    "manual_upload_store",
-    "restock_tested",
-]
+DERIVED_DATABASE_FIELDS = []
 
 SWITCH_COLUMNS = [
     ("A", "ai_listing", "AI写listing"),
@@ -506,11 +501,10 @@ TEXT_LIMITS = {
     "color": 100, "capacity": 100, "size": 100, "product_weight": 100,
     "power": 100, "other": 500, "original_asin": 20,
     "original_country": 50,
-    "manual_listing": 10, "manual_listing_title": 500,
+    "manual_listing_title": 500,
     "manual_listing_point_1": 1000, "manual_listing_point_2": 1000,
     "manual_listing_point_3": 1000, "manual_listing_point_4": 1000,
     "manual_listing_point_5": 1000, "manual_listing_keywords": 10000,
-    "manual_upload_store": 10, "restock_tested": 10,
     "restock_test_asin": 20, "restock_test_fnsku": 20,
     "restock_test_storage_type": 100,
     "sample_source": 50, "sample_brand": 100,
@@ -1386,9 +1380,7 @@ def init_db(database_name: str | None = None) -> None:
             product_weight VARCHAR(100) NOT NULL DEFAULT '',
             power VARCHAR(100) NOT NULL DEFAULT '',
             other VARCHAR(500) NOT NULL DEFAULT '',
-            manual_listing VARCHAR(10) NOT NULL DEFAULT '',
             manual_listing_json LONGTEXT NULL,
-            manual_upload_store VARCHAR(10) NOT NULL DEFAULT '',
             original_asin VARCHAR(20) NOT NULL DEFAULT '',
             original_country VARCHAR(50) NOT NULL DEFAULT '',
             image_links_json LONGTEXT NOT NULL,
@@ -1405,7 +1397,6 @@ def init_db(database_name: str | None = None) -> None:
             upload_result VARCHAR(50) NOT NULL DEFAULT '未上传',
             upload_file_name VARCHAR(255) NOT NULL DEFAULT '',
             upload_time DATETIME(6) NULL,
-            restock_tested VARCHAR(10) NOT NULL DEFAULT '',
             restock_test VARCHAR(20) NOT NULL DEFAULT '',
             restock_test_asin VARCHAR(20) NOT NULL DEFAULT '',
             restock_test_fnsku VARCHAR(20) NOT NULL DEFAULT '',
@@ -1605,11 +1596,8 @@ def init_db(database_name: str | None = None) -> None:
             for column_name, definition in [
                 ("department", "VARCHAR(100) NOT NULL DEFAULT ''"),
                 ("site", "VARCHAR(20) NOT NULL DEFAULT ''"),
-                ("manual_listing", "VARCHAR(10) NOT NULL DEFAULT ''"),
                 ("manual_listing_json", "LONGTEXT NULL"),
-                ("manual_upload_store", "VARCHAR(10) NOT NULL DEFAULT ''"),
                 ("manual_image_links_json", "LONGTEXT NULL"),
-                ("restock_tested", "VARCHAR(10) NOT NULL DEFAULT ''"),
                 ("image_scrape_status", "VARCHAR(20) NOT NULL DEFAULT 'idle'"),
                 ("image_scraped_at", "DATETIME(6) NULL"),
                 ("image_scrape_error", "VARCHAR(500) NOT NULL DEFAULT ''"),
@@ -1667,22 +1655,33 @@ def init_db(database_name: str | None = None) -> None:
             cursor.execute(
                 """
                 UPDATE erp_amazon_product
-                SET upload_listing_json=IF(
-                    manual_listing='是',
+                SET upload_listing_json=COALESCE(
                     manual_listing_json,
                     ai_listing_selected_json
                 )
                 WHERE upload_listing_json IS NULL
                   AND COALESCE(
-                      IF(
-                          manual_listing='是',
-                          manual_listing_json,
-                          ai_listing_selected_json
-                      ),
+                      manual_listing_json,
+                      ai_listing_selected_json,
                       ''
                   ) NOT IN ('', 'null', '{}')
                 """
             )
+            cursor.execute("SHOW COLUMNS FROM erp_amazon_product")
+            legacy_columns = {
+                str(row.get("Field") or "")
+                for row in cursor.fetchall()
+            }
+            for column_name in (
+                "manual_listing",
+                "manual_upload_store",
+                "restock_tested",
+            ):
+                if column_name in legacy_columns:
+                    cursor.execute(
+                        f"ALTER TABLE erp_amazon_product "
+                        f"DROP COLUMN `{column_name}`"
+                    )
             for column_name, definition in [
                 ("status", "VARCHAR(20) NOT NULL DEFAULT 'success'"),
                 ("last_error", "VARCHAR(500) NOT NULL DEFAULT ''"),
@@ -1730,11 +1729,8 @@ def verify_online_schema() -> None:
     required_product_columns = {
         "department",
         "site",
-        "manual_listing",
         "manual_listing_json",
-        "manual_upload_store",
         "manual_image_links_json",
-        "restock_tested",
         "ai_listing_candidates_json",
         "ai_listing_prompt_json",
         "ai_listing_selected_json",
@@ -3754,8 +3750,6 @@ def apply_field_exclusions(row: dict, raw_data: dict) -> None:
         )
     )
 
-    row["manual_listing"] = "是" if manual_listing_active else "否"
-    row["manual_upload_store"] = "否"
     row["manual_image_links"] = []
     row["sb_video"] = ""
 
@@ -3857,11 +3851,6 @@ def apply_field_exclusions(row: dict, raw_data: dict) -> None:
                 "restock_test_storage_type",
             ]
         )
-    row["restock_tested"] = (
-        "是" if row.get("restock_test_asin") else "否"
-    )
-
-
 def validate_row(
     row: dict,
     allow_external_restock_data: bool = False,
@@ -4087,7 +4076,11 @@ def product_insert_values(row: dict, batch_id: int, now: datetime):
         else:
             values.append(value)
     manual_listing_data = row.get("manual_listing_data")
-    if manual_listing_data is None and row.get("manual_listing") == "是":
+    if (
+        manual_listing_data is None
+        and row.get("ai_listing") == "关"
+        and row.get("upload_store") == "开"
+    ):
         manual_listing_data = {
             "index": 1,
             "source_type": "manual",
@@ -4762,7 +4755,7 @@ def save_product_sample_source(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT id, import_status, ai_listing, manual_listing
+                SELECT id, import_status, ai_listing, upload_store
                 FROM erp_amazon_product
                 WHERE id=%s
                 FOR UPDATE
@@ -4774,7 +4767,10 @@ def save_product_sample_source(
                 raise ImportValidationError("商品不存在或已被删除", 404)
             if product.get("import_status") != "可导入":
                 raise ImportValidationError("商品导入校验未通过，不能修改样本来源")
-            if str(product.get("manual_listing") or "").strip() == "是":
+            if (
+                str(product.get("ai_listing") or "").strip() == "关"
+                and str(product.get("upload_store") or "").strip() == "开"
+            ):
                 raise ImportValidationError(
                     "已选择手动上传Listing数据，不能修改样本来源"
                 )
@@ -5202,7 +5198,7 @@ def serialize_product(
             if key not in {"样本来源", "样本品牌", "样本标题"}
             and not key.startswith(("样本ASIN", "样本五点"))
         }
-    result["has_manual_listing"] = bool(manual_listing)
+    result["has_manual_sample"] = bool(manual_listing)
     result["has_listing_data"] = bool(
         canonical_listing
     )
@@ -8439,9 +8435,6 @@ def build_product_edit_row(product: dict, payload: dict) -> dict:
             label = field_labels.get(field)
             if label:
                 raw_data[label] = row[field]
-        row["restock_tested"] = (
-            "是" if row["restock_test_asin"] else "否"
-        )
     return row
 
 
@@ -8462,12 +8455,9 @@ def upload_inputs_changed(product: dict, row: dict) -> bool:
         "height_cm",
         "weight_g",
         "product_type",
-        "manual_listing",
-        "manual_upload_store",
         "original_asin",
         "original_country",
         "sample_source",
-        "restock_tested",
     ]
     if any(
         normalize_cell(product.get(field)) != normalize_cell(row.get(field))
@@ -8495,7 +8485,7 @@ def upload_inputs_changed(product: dict, row: dict) -> bool:
         "manual_image_links": decode_edit_json(
             product.get("manual_image_links_json"), []
         ),
-        "manual_listing": decode_edit_json(
+                    "manual_listing_data": decode_edit_json(
             product.get("manual_listing_json"), None
         ),
         "manual_sample": {
@@ -8511,7 +8501,7 @@ def upload_inputs_changed(product: dict, row: dict) -> bool:
     current = {
         "image_links": row.get("image_links", []),
         "manual_image_links": row.get("manual_image_links", []),
-        "manual_listing": row.get("manual_listing_data"),
+                    "manual_listing_data": row.get("manual_listing_data"),
         "manual_sample": {
             "brand": row.get("sample_brand", ""),
             "title": row.get("sample_title", ""),
@@ -8573,7 +8563,8 @@ def save_product_summary_data(
                     row["manual_listing_data"],
                     ensure_ascii=False,
                 )
-                if row.get("manual_listing") == "是"
+                if row.get("ai_listing") == "关"
+                and row.get("upload_store") == "开"
                 and row.get("manual_listing_data")
                 else None
             )
@@ -8594,9 +8585,6 @@ def save_product_summary_data(
             )
             existing_listing_fingerprint = canonical_json_value(
                 {
-                    "manual_listing": normalize_cell(
-                        product.get("manual_listing")
-                    ),
                     "manual_listing_json": decode_edit_json(
                         product.get("manual_listing_json"),
                         None,
@@ -8628,7 +8616,6 @@ def save_product_summary_data(
             )
             next_listing_fingerprint = canonical_json_value(
                 {
-                    "manual_listing": row.get("manual_listing", ""),
                     "manual_listing_json": decode_edit_json(
                         manual_listing_json,
                         None,
@@ -8654,7 +8641,6 @@ def save_product_summary_data(
                 normalize_cell(product.get(field))
                 != normalize_cell(row.get(field))
                 for field in (
-                    "restock_tested",
                     "restock_test_asin",
                     "restock_test_fnsku",
                     "restock_test_storage_type",
@@ -8690,7 +8676,10 @@ def save_product_summary_data(
             }
             if listing_changed:
                 assignments["sample_data_json"] = "[]"
-            if row.get("manual_listing") == "是":
+            if (
+                row.get("ai_listing") == "关"
+                and row.get("upload_store") == "开"
+            ):
                 assignments["upload_listing_json"] = manual_listing_json
             elif listing_changed:
                 assignments["upload_listing_json"] = None
@@ -11509,8 +11498,8 @@ class Handler(BaseHTTPRequestHandler):
                     with connection.cursor() as cursor:
                         cursor.execute(
                             """
-                            SELECT ai_listing, sample_source, sample_asins_json,
-                                   manual_listing
+                            SELECT ai_listing, upload_store, sample_source,
+                                   sample_asins_json
                             FROM erp_amazon_product
                             WHERE id=%s
                             FOR UPDATE
@@ -11525,9 +11514,9 @@ class Handler(BaseHTTPRequestHandler):
                             if (
                                 value == "开"
                                 and str(
-                                    product.get("manual_listing") or ""
+                                    product.get("upload_store") or ""
                                 ).strip()
-                                == "是"
+                                == "开"
                             ):
                                 raise ImportValidationError(
                                     "已选择手动上传Listing数据，AI写listing开关必须保持“关”"

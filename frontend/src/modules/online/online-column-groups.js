@@ -71,7 +71,6 @@ const RESTOCK_KEYS = new Set([
   "restock_test_asin",
   "restock_test_fnsku",
   "restock_test_storage_type",
-  "restock_tested",
 ])
 
 function normalizedKey(column) {

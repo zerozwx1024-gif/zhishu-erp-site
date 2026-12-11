@@ -25,7 +25,6 @@ describe("online switch guards", () => {
       {
         ai_listing: "关",
         upload_store: "开",
-        manual_listing: "是",
       },
       task,
     );
@@ -107,13 +106,12 @@ describe("online switch guards", () => {
     expect(validateRpaSwitchChange({}, task).allowed).toBe(false);
   });
 
-  it("does not use legacy tested flags as a restock switch blocker", () => {
+  it("does not block restock toggles with derived legacy data", () => {
     const restockTask = RPA_TASKS.find((item) => item.key === "restockTest");
     expect(
       validateRpaSwitchChange(
         {
           restock_test: "关",
-          restock_tested: "是",
         },
         restockTask,
       ).allowed,

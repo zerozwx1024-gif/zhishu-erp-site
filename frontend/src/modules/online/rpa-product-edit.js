@@ -3,7 +3,6 @@ import {
   manualListingEnabled,
 } from "./product-flow-rules"
 
-const YES_NO_OPTIONS = ["是", "否"]
 const SWITCH_OPTIONS = ["开", "关"]
 const SAMPLE_SOURCE_OPTIONS = ["样本ASIN处抓取", "直接提供样本数据"]
 
@@ -147,12 +146,6 @@ const FIELD_META = {
   product_weight: { label: "产品重量" },
   power: { label: "功率" },
   other: { label: "其他", multiline: true, wide: true },
-  manual_listing: {
-    label: "是否手动上传 Listing 数据",
-    required: true,
-    type: "select",
-    options: YES_NO_OPTIONS,
-  },
   manual_listing_title: {
     label: "手动 Listing 标题",
     multiline: true,
@@ -180,23 +173,11 @@ const FIELD_META = {
   sample_point_3: { label: "样本五点 3", multiline: true, wide: true },
   sample_point_4: { label: "样本五点 4", multiline: true, wide: true },
   sample_point_5: { label: "样本五点 5", multiline: true, wide: true },
-  manual_upload_store: {
-    label: "是否手动上传到店铺",
-    required: true,
-    type: "select",
-    options: YES_NO_OPTIONS,
-  },
   original_asin: { label: "老品原链接 ASIN" },
   original_country: {
     label: "老品原链接国家",
     type: "select",
     options: ["沙特", "阿联酋", "美国"],
-  },
-  restock_tested: {
-    label: "是否已进行发补货测试",
-    required: true,
-    type: "select",
-    options: YES_NO_OPTIONS,
   },
   restock_test_asin: { label: "发补货测试 ASIN" },
   restock_test_fnsku: { label: "FNSKU" },
@@ -428,14 +409,11 @@ const BASE_FIELDS = [
   "product_weight",
   "power",
   "other",
-  "manual_listing",
   "sample_source",
   "sample_brand",
   "sample_title",
-  "manual_upload_store",
   "original_asin",
   "original_country",
-  "restock_tested",
   "restock_test_asin",
   "restock_test_fnsku",
   "restock_test_storage_type",
@@ -742,9 +720,6 @@ export function applyProductEditCausality(form = {}) {
   const productType = text(form.product_type)
   const sampleSource = text(form.sample_source)
 
-  form.manual_listing = manualEnabled ? "是" : "否"
-  form.manual_upload_store = "否"
-  form.restock_tested = text(form.restock_test_asin) ? "是" : "否"
   form.sb_video = ""
 
   for (const field of MANUAL_IMAGE_FIELDS) form[field] = ""

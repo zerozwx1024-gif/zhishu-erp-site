@@ -732,7 +732,7 @@ async function saveSampleSource() {
     ai_listing_candidates: [],
     ai_listing_selected: null,
     ai_listing_selected_variant: null,
-    has_manual_listing: payload.sample_source === "直接提供样本数据",
+    has_manual_sample: payload.sample_source === "直接提供样本数据",
   };
   if (payload.sample_source === "样本ASIN处抓取") {
     const marketplaceByIndex = Object.fromEntries(
@@ -797,7 +797,7 @@ async function beforeAiListingChange(row) {
   }
   if (
     row.sample_source === "直接提供样本数据" &&
-    !row.has_manual_listing &&
+    !row.has_manual_sample &&
     !manualSample(row)
   ) {
     ElMessage.warning("请先填写样本数据，再开启 AI Listing 生成");
@@ -820,7 +820,7 @@ async function changeAiListing(row, value) {
   if (
     value === "开" &&
     row.sample_source === "直接提供样本数据" &&
-    !row.has_manual_listing &&
+    !row.has_manual_sample &&
     !manualSample(row)
   ) {
     ElMessage.warning("请先填写样本数据，再开启 AI Listing 生成");

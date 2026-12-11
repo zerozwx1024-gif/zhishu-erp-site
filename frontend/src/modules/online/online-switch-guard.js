@@ -140,7 +140,7 @@ export function validateRpaSwitchChange(row, task) {
     }
     if (
       row?.sample_source === "直接提供样本数据" &&
-      !row.has_manual_listing &&
+      !row.has_manual_sample &&
       !manualListing(row)
     ) {
       return {

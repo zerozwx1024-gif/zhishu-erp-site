@@ -109,9 +109,6 @@ function baseForm(overrides = {}) {
     restock_test_asin: "",
     restock_test_fnsku: "",
     restock_test_storage_type: "",
-    manual_listing: "否",
-    manual_upload_store: "否",
-    restock_tested: "否",
     ...SWITCHES,
     ...overrides,
   }
@@ -254,18 +251,6 @@ describe("rpa product edit template groups", () => {
 })
 
 describe("rpa product edit causality", () => {
-  it("derives legacy flags from the import-template switches", () => {
-    const manual = uploadManualForm()
-    applyProductEditCausality(manual)
-    expect(manual.manual_listing).toBe("是")
-    expect(manual.manual_upload_store).toBe("否")
-
-    const adOnly = adOnlyForm()
-    applyProductEditCausality(adOnly)
-    expect(adOnly.manual_listing).toBe("否")
-    expect(adOnly.restock_tested).toBe("是")
-  })
-
   it("clears disabled sample branches without touching the active one", () => {
     const asinForm = aiAsinForm({
       sample_brand: "应清空",
@@ -431,7 +416,9 @@ describe("rpa product edit form mapping", () => {
     expect(payload.sample_asins).toEqual([
       { sample_index: 1, asin: "B012345678", marketplace: "com" },
     ])
-    expect(payload.manual_listing).toBe("否")
+    expect(payload).not.toHaveProperty("manual_listing")
+    expect(payload).not.toHaveProperty("manual_upload_store")
+    expect(payload).not.toHaveProperty("restock_tested")
     expect(payload.image_links).toHaveLength(9)
   })
 
