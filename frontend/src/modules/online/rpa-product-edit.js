@@ -56,6 +56,7 @@ const FIXED_REQUIRED_FIELDS = new Set([
 ])
 
 const FIXED_OPTIONAL_FIELDS = new Set(PRODUCT_ATTRIBUTE_FIELDS)
+const FIXED_DISABLED_FIELDS = new Set(["sb_video"])
 const AD_SWITCH_FIELDS = [
   "sp_auto_fixed",
   "sp_auto_pick",
@@ -331,14 +332,14 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
   },
   {
     key: "manual-listing",
-    title: "手动 Listing（AI关+上传开）",
+    title: "手动 Listing（AI写listing关闭+上传店铺开启）",
     range: "AJ-AP",
     description: "仅 AI写listing关闭且上传店铺开启时启用，标题、5个五点和ST词全部动态必填。",
     fields: MANUAL_LISTING_FIELDS,
   },
   {
     key: "sample-asins",
-    title: "样本ASIN（AI开+ASIN抓取）",
+    title: "样本ASIN（AI写listing开启+ASIN抓取）",
     range: "AQ-AW",
     layout: "three",
     description: "AI写listing开启且样本来源为“样本ASIN处抓取”时启用，至少填写1个。",
@@ -346,10 +347,10 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
   },
   {
     key: "sample-content",
-    title: "样本内容（AI开+直接提供）",
+    title: "样本内容（AI写listing开启+直接提供）",
     range: "AX-BD",
     layout: "three",
-    description: "样本来源为“直接提供样本数据”时启用，样本品牌、标题和5个五点全部动态必填。",
+    description: "AI写listing开启且样本来源为“直接提供样本数据”时启用，样本品牌、标题和5个五点全部动态必填。",
     fields: [
       "sample_brand",
       "sample_title",
@@ -671,18 +672,24 @@ export function productEditFieldState(field, form = {}) {
     return { disabled: true, reason: "模板固定禁用，保持空白" }
   }
   if (field === "sample_source" && !aiEnabled) {
-    return { disabled: true, reason: "仅 AI写listing 开启时启用" }
+    return { disabled: true, reason: "AI写listing开启时启用" }
   }
   if (RPA_SAMPLE_ASIN_SLOTS.some((slot) => slot.field === field)) {
     if (!aiEnabled || sampleSource !== "样本ASIN处抓取") {
-      return { disabled: true, reason: "仅 AI开且样本来源为 ASIN 抓取时启用" }
+      return {
+        disabled: true,
+        reason: "AI写listing开启且样本来源为 ASIN 抓取时启用",
+      }
     }
   }
   if (
     ["sample_brand", "sample_title", ...SAMPLE_POINT_FIELDS].includes(field) &&
     (!aiEnabled || sampleSource !== "直接提供样本数据")
   ) {
-    return { disabled: true, reason: "仅 AI开且直接提供样本数据时启用" }
+    return {
+      disabled: true,
+      reason: "AI写listing开启且直接提供样本数据时启用",
+    }
   }
   if (["chinese_keyword", "english_keyword", "brand"].includes(field)) {
     if (!aiEnabled && !uploadEnabled) {
@@ -1060,6 +1067,7 @@ export function isProductEditFieldRequired(field, form = {}) {
 export function productEditRequirementKind(field, form = {}) {
   if (FIXED_REQUIRED_FIELDS.has(field)) return "fixed-required"
   if (FIXED_OPTIONAL_FIELDS.has(field)) return "fixed-optional"
+  if (FIXED_DISABLED_FIELDS.has(field)) return "fixed-disabled"
   if (productEditFieldState(field, form).disabled) return "dynamic-disabled"
   if (isProductEditFieldRequired(field, form)) return "dynamic-required"
   return "dynamic-optional"

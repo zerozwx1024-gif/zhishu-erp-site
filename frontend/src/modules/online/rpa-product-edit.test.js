@@ -189,9 +189,12 @@ describe("rpa product edit template groups", () => {
       ["商品基础", "L-V"],
       ["上传店铺资料", "W-AB"],
       ["产品属性（选填）", "AC-AI"],
-      ["手动 Listing（AI关+上传开）", "AJ-AP"],
-      ["样本ASIN（AI开+ASIN抓取）", "AQ-AW"],
-      ["样本内容（AI开+直接提供）", "AX-BD"],
+      [
+        "手动 Listing（AI写listing关闭+上传店铺开启）",
+        "AJ-AP",
+      ],
+      ["样本ASIN（AI写listing开启+ASIN抓取）", "AQ-AW"],
+      ["样本内容（AI写listing开启+直接提供）", "AX-BD"],
       ["原链接（上传开+老品）", "BE-BF"],
       ["新品图片（上传开+新品）", "BG-BO"],
       ["广告/发补货资料", "BP-BR"],
@@ -221,7 +224,7 @@ describe("rpa product edit template groups", () => {
       "fixed-optional",
     )
     expect(productEditRequirementKind("sb_video", baseForm())).toBe(
-      "dynamic-disabled",
+      "fixed-disabled",
     )
     expect(productEditRequirementKind("chinese_keyword", baseForm())).toBe(
       "dynamic-disabled",
