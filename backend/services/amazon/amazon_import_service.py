@@ -3841,6 +3841,7 @@ def apply_field_exclusions(
 def validate_row(
     row: dict,
     allow_external_restock_data: bool = False,
+    summary_mode: bool = False,
 ) -> list[tuple[str, str]]:
     for _letter, field, _label in DATA_COLUMNS:
         row.setdefault(field, "")
@@ -3853,6 +3854,7 @@ def validate_row(
     row.setdefault("sample_points", [])
     row.setdefault("owner_config_found", True)
     row.setdefault("store_config_found", True)
+    row.setdefault("upload_video", "关")
 
     errors: list[tuple[str, str]] = []
 
@@ -3908,7 +3910,11 @@ def validate_row(
         value = row[field]
         if value and value not in SWITCH_VALUES:
             add(label, "流程开关只能选择“开”或“关”")
-    if row["sb_video"]:
+    if summary_mode:
+        upload_video_value = normalize_cell(row.get("upload_video"))
+        if upload_video_value and upload_video_value not in SWITCH_VALUES:
+            add("上传视频", "上传视频开关只能选择“开”或“关”")
+    if row["sb_video"] and not summary_mode:
         add("SB-视频", "SB-视频暂不允许填写")
 
     if ai_listing == "开":
@@ -3925,7 +3931,7 @@ def validate_row(
                     "样本ASIN",
                     "样本来源为ASIN抓取时，至少填写1个样本ASIN",
                 )
-            if any(
+            if not summary_mode and any(
                 row.get(field)
                 for field in [
                     "sample_brand",
@@ -3941,19 +3947,19 @@ def validate_row(
                     "样本来源为ASIN抓取时，样本品牌、标题和五点必须留空",
                 )
         elif source == "直接提供样本数据":
-            if row["sample_asin_slots"]:
+            if not summary_mode and row["sample_asin_slots"]:
                 add("样本ASIN", "直接提供样本数据时，样本ASIN必须留空")
             for field, label in SAMPLE_CONTENT_REQUIRED_FIELDS:
                 if not row.get(field):
                     add(label, f"{label}不能为空")
-    elif source:
+    elif source and not summary_mode:
         add("样本来源", "AI写listing关闭时，样本来源必须留空")
 
     if manual_listing_active:
         for field, label in MANUAL_LISTING_REQUIRED_FIELDS:
             if not row.get(field):
                 add(label, f"{label}不能为空")
-    elif any(
+    elif not summary_mode and any(
         row.get(field)
         for field, _label in MANUAL_LISTING_REQUIRED_FIELDS
     ):
@@ -3971,20 +3977,26 @@ def validate_row(
                     "原链接ASIN的国家",
                     "老品必须填写原链接ASIN国家",
                 )
-            if row["image_links"]:
+            if not summary_mode and row["image_links"]:
                 add("图片链接", "老品不能填写新品图片链接")
         elif product_type == "新品":
             if not row["image_links"] or not row["image_links"][0]:
                 add("图片链接1", "新品第1个图片链接为主图，不能为空")
-            if row["original_asin"] or row["original_country"]:
+            if (
+                not summary_mode
+                and (row["original_asin"] or row["original_country"])
+            ):
                 add("原链接", "新品不能填写原链接ASIN或国家")
     else:
-        if row["original_asin"] or row["original_country"]:
+        if (
+            not summary_mode
+            and (row["original_asin"] or row["original_country"])
+        ):
             add(
                 "原链接",
                 "上传店铺关闭时，原链接ASIN和国家必须留空",
             )
-        if row["image_links"]:
+        if not summary_mode and row["image_links"]:
             add("图片链接", "上传店铺关闭时，新品图片链接必须留空")
 
     if restock_data_active:
@@ -3993,7 +4005,7 @@ def validate_row(
                 "ASIN",
                 "发补货测试关闭且任一广告开启时，ASIN不能为空",
             )
-    elif not allow_external_restock_data and any(
+    elif not summary_mode and not allow_external_restock_data and any(
         row.get(field)
         for field in [
             "restock_test_asin",
@@ -4006,21 +4018,39 @@ def validate_row(
             "ASIN、FNSKU、仓储类型只允许在发补货测试关闭且广告开启时填写",
         )
 
-    if row["original_asin"] and not is_valid_asin(row["original_asin"]):
+    validate_original_asin = (
+        not summary_mode
+        or (upload_store == "开" and product_type == "老品")
+    )
+    if (
+        validate_original_asin
+        and row["original_asin"]
+        and not is_valid_asin(row["original_asin"])
+    ):
         add("原链接的ASIN", "原链接ASIN应为10位且以B开头")
-    if row["restock_test_asin"] and not is_valid_asin(row["restock_test_asin"]):
+    validate_restock_asin = not summary_mode or restock_data_active
+    if (
+        validate_restock_asin
+        and row["restock_test_asin"]
+        and not is_valid_asin(row["restock_test_asin"])
+    ):
         add("ASIN", "ASIN应为10位且以B开头")
-    seen_sample_asins = set()
-    for slot in row["sample_asin_slots"]:
-        asin = slot["asin"]
-        if not is_valid_asin(asin):
-            add(
-                f"样本ASIN{slot['sample_index']}",
-                "ASIN应为10位且以B开头",
-            )
-        if asin in seen_sample_asins:
-            add("样本ASIN", "样本ASIN不能重复")
-        seen_sample_asins.add(asin)
+    validate_sample_asins = (
+        not summary_mode
+        or (ai_listing == "开" and source == "样本ASIN处抓取")
+    )
+    if validate_sample_asins:
+        seen_sample_asins = set()
+        for slot in row["sample_asin_slots"]:
+            asin = slot["asin"]
+            if not is_valid_asin(asin):
+                add(
+                    f"样本ASIN{slot['sample_index']}",
+                    "ASIN应为10位且以B开头",
+                )
+            if asin in seen_sample_asins:
+                add("样本ASIN", "样本ASIN不能重复")
+            seen_sample_asins.add(asin)
 
     if row["group_name"] and row["group_name"] not in ALLOWED_GROUPS:
         add("组名", "组名必须从下拉选项中选择")
@@ -4032,7 +4062,16 @@ def validate_row(
         add("店铺", "店铺必须从下拉选项中选择")
     if row["country"] and row["country"] not in ALLOWED_COUNTRIES:
         add("国家", "国家只能填写沙特、阿联酋或土耳其")
-    if row["brand"] and row["brand"] not in ALLOWED_BRANDS:
+    require_brand_check = (
+        not summary_mode
+        or ai_listing == "开"
+        or upload_store == "开"
+    )
+    if (
+        require_brand_check
+        and row["brand"]
+        and row["brand"] not in ALLOWED_BRANDS
+    ):
         add("品牌", "品牌必须从下拉选项中选择")
 
     for field, label in NUMERIC_FIELDS.items():
@@ -8197,6 +8236,9 @@ def build_product_edit_row(product: dict, payload: dict) -> dict:
     for field in DERIVED_DATABASE_FIELDS:
         if field in payload:
             row[field] = normalize_cell(payload.get(field))
+    row["upload_video"] = normalize_cell(
+        payload.get("upload_video", product.get("upload_video") or "关")
+    )
     for field in (
         "restock_test_fnsku",
         "restock_test_storage_type",
@@ -8353,11 +8395,16 @@ def build_product_edit_row(product: dict, payload: dict) -> dict:
     slots.sort(key=lambda item: item["sample_index"])
     row["sample_asins"] = slots
     row["sample_asin_slots"] = slots
+    manual_listing_values = [
+        row.get("manual_listing_title", ""),
+        *(
+            row.get(f"manual_listing_point_{index}", "")
+            for index in range(1, 6)
+        ),
+        row.get("manual_listing_keywords", ""),
+    ]
     row["manual_listing_data"] = None
-    if (
-        row.get("ai_listing") == "关"
-        and row.get("upload_store") == "开"
-    ):
+    if any(normalize_cell(value) for value in manual_listing_values):
         row["manual_listing_data"] = {
             "index": 1,
             "source_type": "manual",
@@ -8394,7 +8441,6 @@ def build_product_edit_row(product: dict, payload: dict) -> dict:
     row["raw_data"] = raw_data
     row["owner_config_found"] = True
     row["store_config_found"] = True
-    apply_field_exclusions(row, raw_data, template_mode=False)
     existing_image_links = decode_edit_json(
         product.get("image_links_json"),
         [],
@@ -8509,6 +8555,7 @@ def save_product_summary_data(
             row_errors = validate_row(
                 row,
                 allow_external_restock_data=True,
+                summary_mode=True,
             )
             if row_errors:
                 detail = "；".join(
@@ -8516,14 +8563,18 @@ def save_product_summary_data(
                     for field, message in row_errors[:12]
                 )
                 raise ImportValidationError(
-                    f"商品资料未通过导入模板校验：{detail}"
+                    f"商品资料缺少当前流程必填数据：{detail}"
                 )
 
             database_fields = [
                 field
                 for _letter, field, _label in DATA_COLUMNS
                 if field not in VIRTUAL_DATA_FIELDS
-            ] + DERIVED_DATABASE_FIELDS
+            ] + DERIVED_DATABASE_FIELDS + [
+                "restock_test_fnsku",
+                "restock_test_storage_type",
+                "upload_video",
+            ]
             values: dict[str, object] = {}
             for field in database_fields:
                 value = row.get(field, "")
@@ -8539,9 +8590,7 @@ def save_product_summary_data(
                     row["manual_listing_data"],
                     ensure_ascii=False,
                 )
-                if row.get("ai_listing") == "关"
-                and row.get("upload_store") == "开"
-                and row.get("manual_listing_data")
+                if row.get("manual_listing_data")
                 else None
             )
             existing_sample_data = decode_edit_json(
@@ -8611,7 +8660,8 @@ def save_product_summary_data(
             )
             ai_was_enabled = str(product.get("ai_listing") or "") == "开"
             ai_enabled = str(row.get("ai_listing") or "") == "开"
-            invalidate_ai = listing_changed or (ai_was_enabled and not ai_enabled)
+            ai_disabled = ai_was_enabled and not ai_enabled
+            invalidate_ai = listing_changed
 
             restock_changed = any(
                 normalize_cell(product.get(field))
@@ -8655,10 +8705,8 @@ def save_product_summary_data(
             if (
                 row.get("ai_listing") == "关"
                 and row.get("upload_store") == "开"
-            ):
+            ) or manual_listing_json:
                 assignments["upload_listing_json"] = manual_listing_json
-            elif listing_changed:
-                assignments["upload_listing_json"] = None
             if invalidate_ai:
                 assignments.update(
                     {
@@ -8688,7 +8736,7 @@ def save_product_summary_data(
                     }
                 )
 
-            if invalidate_ai:
+            if invalidate_ai or ai_disabled:
                 cursor.execute(
                     """
                     UPDATE erp_amazon_listing_generation

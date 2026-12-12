@@ -26,6 +26,7 @@ const SWITCHES = {
   sb_video: "",
   sd_asin: "关",
   sd_audience: "关",
+  upload_video: "关",
 }
 
 const rows = [
@@ -313,7 +314,7 @@ describe("rpa product edit template groups", () => {
 })
 
 describe("rpa product edit causality", () => {
-  it("clears disabled sample branches without touching the active one", () => {
+  it("preserves every sample value when switches change", () => {
     const asinForm = aiAsinForm({
       sample_brand: "应清空",
       sample_title: "应清空",
@@ -321,12 +322,12 @@ describe("rpa product edit causality", () => {
     })
     applyProductEditCausality(asinForm)
     expect(asinForm.sample_asin_1).toBe("B012345678")
-    expect(asinForm.sample_brand).toBe("")
-    expect(asinForm.sample_point_1).toBe("")
+    expect(asinForm.sample_brand).toBe("应清空")
+    expect(asinForm.sample_point_1).toBe("应清空")
 
     const directForm = aiDirectForm({ sample_asin_1: "B012345678" })
     applyProductEditCausality(directForm)
-    expect(directForm.sample_asin_1).toBe("")
+    expect(directForm.sample_asin_1).toBe("B012345678")
     expect(directForm.sample_brand).toBe("Sample")
 
     const disabledForm = baseForm({
@@ -334,8 +335,8 @@ describe("rpa product edit causality", () => {
       sample_asin_1: "B012345678",
     })
     applyProductEditCausality(disabledForm)
-    expect(disabledForm.sample_source).toBe("")
-    expect(disabledForm.sample_asin_1).toBe("")
+    expect(disabledForm.sample_source).toBe("样本ASIN处抓取")
+    expect(disabledForm.sample_asin_1).toBe("B012345678")
   })
 
   it("keeps product attributes optional and enabled in every flow", () => {
@@ -345,7 +346,7 @@ describe("rpa product edit causality", () => {
     expect(productEditFieldState("color", form).disabled).toBe(false)
   })
 
-  it("clears upload fields when store upload is off", () => {
+  it("preserves upload fields when store upload is off", () => {
     const form = baseForm({
       category_node: "家居",
       price: 10,
@@ -358,11 +359,11 @@ describe("rpa product edit causality", () => {
       image_link_1: "https://example.com/1.jpg",
     })
     applyProductEditCausality(form)
-    expect(form.category_node).toBe("")
-    expect(form.price).toBe("")
-    expect(form.weight_g).toBe("")
-    expect(form.original_asin).toBe("")
-    expect(form.image_link_1).toBe("")
+    expect(form.category_node).toBe("家居")
+    expect(form.price).toBe(10)
+    expect(form.weight_g).toBe(2)
+    expect(form.original_asin).toBe("B012345678")
+    expect(form.image_link_1).toBe("https://example.com/1.jpg")
   })
 })
 
@@ -405,6 +406,29 @@ describe("rpa product edit validation", () => {
     const errors = validateProductEditForm(form)
     expect(errors.original_asin).toContain("老品")
     expect(errors.original_country).toContain("老品")
+  })
+
+  it("keeps worker images for an old product instead of rejecting them", () => {
+    const form = uploadManualForm({
+      product_type: "老品",
+      original_asin: "B012345678",
+      original_country: "沙特",
+      image_link_1: "https://example.com/worker-image.jpg",
+    })
+    expect(validateProductEditForm(form)).toEqual({})
+  })
+
+  it("ignores extra data that the current switches do not require", () => {
+    const form = baseForm({
+      original_asin: "B012345678",
+      image_link_1: "https://example.com/worker-image.jpg",
+      manual_listing_title: "历史 Listing 数据",
+      sample_source: "样本ASIN处抓取",
+      sample_asin_1: "B012345678",
+      sb_video: "开",
+      restock_test_asin: "worker-note",
+    })
+    expect(validateProductEditForm(form)).toEqual({})
   })
 
   it("requires ASIN only in the independent ad flow", () => {
@@ -487,6 +511,23 @@ describe("rpa product edit form mapping", () => {
     expect(payload).not.toHaveProperty("manual_upload_store")
     expect(payload).not.toHaveProperty("restock_tested")
     expect(payload.image_links).toHaveLength(9)
+  })
+
+  it("shows and preserves listing data even when the current flow does not use it", () => {
+    const form = createProductEditForm({
+      ...baseForm({ ai_listing: "关", upload_store: "关" }),
+      upload_listing: {
+        title: "Worker selected listing",
+        bullets: ["1", "2", "3", "4", "5"],
+        keywords: ["worker", "keyword"],
+      },
+    })
+    const payload = buildProductEditPayload(form)
+
+    expect(form.manual_listing_title).toBe("Worker selected listing")
+    expect(payload.manual_listing_title).toBe("Worker selected listing")
+    expect(payload.manual_listing_point_1).toBe("1")
+    expect(payload.manual_listing_keywords).toBe("worker\nkeyword")
   })
 
   it("routes errors to the owning template tab", () => {

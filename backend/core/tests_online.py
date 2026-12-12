@@ -2179,7 +2179,7 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
         self.assertEqual(row["sample_asins"], [])
         self.assertEqual(row["sample_brand"], "Sample Brand")
         self.assertEqual(row["sample_points"], ["1", "2", "3", "4", "5"])
-        self.assertEqual(row["image_links"], [])
+        self.assertEqual(row["image_links"], [""] * 9)
 
     def test_edit_preserves_worker_images_and_restock_shared_fields(self):
         product = {
@@ -2211,6 +2211,45 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
         self.assertEqual(row["restock_test_asin"], "B012345678")
         self.assertEqual(row["restock_test_fnsku"], "X001234567")
         self.assertEqual(row["restock_test_storage_type"], "标准仓储")
+
+    def test_edit_preserves_data_that_the_current_flow_does_not_use(self):
+        product = {
+            **self.build_row(
+                ai_listing="关",
+                upload_store="关",
+                restock_test="关",
+                product_type="老品",
+            ),
+            "id": 90,
+            "excel_row": 7,
+            "sample_asins_json": "[]",
+            "sample_data_json": "[]",
+            "manual_listing_json": json.dumps(
+                {
+                    "title": "历史标题",
+                    "bullets": ["1", "2", "3", "4", "5"],
+                    "keywords": ["old"],
+                },
+                ensure_ascii=False,
+            ),
+            "image_links_json": '["https://example.com/worker.jpg"]',
+            "manual_image_links_json": "[]",
+            "raw_data_json": "{}",
+            "restock_test_asin": "worker-note",
+            "restock_test_fnsku": "X001234567",
+            "restock_test_storage_type": "标准仓储",
+            "sb_video": "开",
+        }
+
+        row = build_product_edit_row(product, {})
+
+        self.assertEqual(row["manual_listing_title"], "历史标题")
+        self.assertEqual(row["manual_listing_point_1"], "1")
+        self.assertEqual(row["image_links"][0], "https://example.com/worker.jpg")
+        self.assertEqual(row["restock_test_asin"], "worker-note")
+        self.assertEqual(row["restock_test_fnsku"], "X001234567")
+        self.assertEqual(row["restock_test_storage_type"], "标准仓储")
+        self.assertEqual(row["sb_video"], "开")
 
     def test_config_mapping_fills_department_group_and_country(self):
         workbook = Workbook()

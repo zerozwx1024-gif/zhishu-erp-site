@@ -23,6 +23,7 @@ import {
 import { useAuthStore } from "@/modules/auth/auth.store";
 import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
 import OnlineTableTools from "./OnlineTableTools.vue";
+import RpaProductFullDataForm from "./RpaProductFullDataForm.vue";
 import {
   productBaseFilterState,
   productFilterConfig,
@@ -50,7 +51,6 @@ import {
   RPA_PRODUCT_EDIT_FIELD_META,
   RPA_PRODUCT_EDIT_SECTIONS,
   applyOwnerRelation,
-  applyProductEditCausality,
   applyStoreRelation,
   buildProductEditOptions,
   buildProductEditPayload,
@@ -327,7 +327,8 @@ const editVisible = ref(false);
 const editSaving = ref(false);
 const editingRow = ref(null);
 const editForm = reactive({});
-const editActiveSection = ref("flows");
+const editActiveSection = ref("product-basic-required");
+const editViewMode = ref("details");
 const deletingId = ref(null);
 let clockTimer = null;
 let refreshTimer = null;
@@ -680,7 +681,8 @@ function openEditDialog(row) {
   editingRow.value = row;
   Object.keys(editForm).forEach((key) => delete editForm[key]);
   Object.assign(editForm, createProductEditForm(row));
-  editActiveSection.value = "basic";
+  editActiveSection.value = "product-basic-required";
+  editViewMode.value = "details";
   editVisible.value = true;
 }
 
@@ -700,10 +702,10 @@ const editWarnings = computed(() =>
 const editRequirementMeta = {
   "fixed-required": { label: "固定必填", className: "is-fixed-required" },
   "fixed-optional": { label: "固定选填", className: "is-fixed-optional" },
-  "fixed-disabled": { label: "固定禁用", className: "is-fixed-disabled" },
+  "fixed-disabled": { label: "固定禁用，可保留", className: "is-fixed-disabled" },
   "dynamic-required": { label: "动态必填", className: "is-dynamic-required" },
   "dynamic-optional": { label: "动态选填", className: "is-dynamic-optional" },
-  "dynamic-disabled": { label: "动态禁用", className: "is-dynamic-disabled" },
+  "dynamic-disabled": { label: "当前不需要，可保留", className: "is-dynamic-disabled" },
 };
 
 const editProcessItems = computed(() =>
@@ -770,11 +772,9 @@ const editValidationRows = computed(() => {
           : "ready",
     },
     {
-      key: "exclusion",
-      label: "互斥检查",
-      value: editErrorItems.value.length
-        ? "已禁用字段保存时自动清空"
-        : "互斥字段未冲突",
+      key: "retention",
+      label: "数据保留",
+      value: "开关切换和保存都不会清空已有数据",
       state: "info",
     },
     {
@@ -829,11 +829,6 @@ function editSectionWarningText(section) {
   return `${section.title}还有 ${editSectionErrors(section).length} 个字段需要修正`;
 }
 
-function normalizeEditCausality() {
-  if (!editVisible.value) return;
-  applyProductEditCausality(editForm);
-}
-
 function changeEditOwner(value) {
   applyOwnerRelation(editForm, editOptions.value, value);
 }
@@ -842,22 +837,9 @@ function changeEditStore(value) {
   applyStoreRelation(editForm, editOptions.value, value);
 }
 
-watch(
-  () => [
-    editForm.ai_listing,
-    editForm.upload_store,
-    editForm.restock_test,
-    editForm.sp_auto_fixed,
-    editForm.sp_auto_pick,
-    editForm.sp_manual_asin,
-    editForm.sp_manual_keyword,
-    editForm.sd_asin,
-    editForm.sd_audience,
-    editForm.sample_source,
-    editForm.product_type,
-  ],
-  normalizeEditCausality,
-);
+function changeEditField(field, value) {
+  editForm[field] = value;
+}
 
 function focusFirstEditError() {
   const firstField = Object.keys(editErrors.value)[0];
@@ -866,6 +848,7 @@ function focusFirstEditError() {
     item.fields.some((field) => field.field === firstField),
   );
   if (section) editActiveSection.value = section.key;
+  editViewMode.value = "details";
 }
 
 async function saveProductEdit() {
@@ -1499,7 +1482,7 @@ onBeforeUnmount(() => {
               编辑商品 · {{ editingRow?.msku || "" }} ·
               {{ editingRow?.store || "未设置店铺" }}
             </h3>
-            <p>严格按当前导入模板第三行 12 个合并区域维护字段；禁用项保存时自动清空。</p>
+            <p>导入详情按当前流程提示必填项；切换开关不会删除已有数据，额外填写的数据也会保留。</p>
           </div>
         </div>
       </template>
@@ -1510,13 +1493,21 @@ onBeforeUnmount(() => {
           class="rpa-product-edit-form"
           @submit.prevent
         >
-          <div class="rpa-edit-requirement-legend">
-            <span class="is-fixed-required">固定必填</span>
-            <span class="is-fixed-optional">固定选填</span>
-            <span class="is-fixed-disabled">固定禁用</span>
-            <span class="is-dynamic-disabled">动态禁用</span>
-            <span class="is-dynamic-required">动态必填</span>
-            <span class="is-dynamic-optional">动态选填</span>
+          <div class="rpa-edit-view-switch">
+            <button
+              type="button"
+              :class="{ 'is-active': editViewMode === 'details' }"
+              @click="editViewMode = 'details'"
+            >
+              导入详情
+            </button>
+            <button
+              type="button"
+              :class="{ 'is-active': editViewMode === 'all-data' }"
+              @click="editViewMode = 'all-data'"
+            >
+              总表数据
+            </button>
           </div>
 
           <div v-if="editWarnings.length" class="rpa-edit-global-warning">
@@ -1526,208 +1517,230 @@ onBeforeUnmount(() => {
             </p>
           </div>
 
-          <el-tabs
-            v-model="editActiveSection"
-            class="rpa-edit-tabs"
-          >
-            <el-tab-pane
-              v-for="(section, sectionIndex) in RPA_PRODUCT_EDIT_SECTIONS"
-              :key="section.key"
-              :name="section.key"
+          <template v-if="editViewMode === 'details'">
+            <div class="rpa-edit-requirement-legend">
+              <span class="is-fixed-required">固定必填</span>
+              <span class="is-fixed-optional">固定选填</span>
+              <span class="is-fixed-disabled">固定禁用</span>
+              <span class="is-dynamic-disabled">当前不需要，可保留</span>
+              <span class="is-dynamic-required">动态必填</span>
+              <span class="is-dynamic-optional">动态选填</span>
+            </div>
+
+            <el-tabs
+              v-model="editActiveSection"
+              class="rpa-edit-tabs"
             >
-              <template #label>
-                <span class="rpa-edit-tab-label">
-                  {{ section.title }}
-                  <small>{{ section.range }}</small>
-                </span>
-                <el-tooltip
-                  v-if="editSectionHasErrors(section)"
-                  :content="editSectionWarningText(section)"
-                  placement="top"
-                >
-                  <span
-                    class="rpa-edit-tab-warning"
-                    role="img"
-                    tabindex="0"
-                    :aria-label="editSectionWarningText(section)"
-                  >
-                    <el-icon><WarningFilled /></el-icon>
+              <el-tab-pane
+                v-for="(section, sectionIndex) in RPA_PRODUCT_EDIT_SECTIONS"
+                :key="section.key"
+                :name="section.key"
+              >
+                <template #label>
+                  <span class="rpa-edit-tab-label">
+                    {{ section.title }}
+                    <small>{{ section.range }}</small>
                   </span>
-                </el-tooltip>
-              </template>
-              <section class="rpa-edit-section">
-                <div class="rpa-edit-section-heading">
-                  <span class="rpa-edit-section-index">
-                    {{ String(sectionIndex + 1).padStart(2, "0") }}
-                  </span>
-                  <div>
-                    <h4>
-                      {{ section.title }}
-                      <small>{{ section.range }}</small>
-                    </h4>
-                    <p>{{ section.description }}</p>
-                  </div>
-                </div>
-
-                <div
-                  v-if="!section.readonly && editSectionErrors(section).length"
-                  class="rpa-edit-section-errors"
-                >
-                  <p
-                    v-for="message in editSectionErrors(section)"
-                    :key="message"
+                  <el-tooltip
+                    v-if="editSectionHasErrors(section)"
+                    :content="editSectionWarningText(section)"
+                    placement="top"
                   >
-                    <el-icon><WarningFilled /></el-icon>
-                    {{ message }}
-                  </p>
-                </div>
-
-                <div
-                  v-if="section.readonly"
-                  class="rpa-edit-validation-panel"
-                >
-                  <div class="rpa-edit-validation-grid">
-                    <article
-                      v-for="item in editValidationRows"
-                      :key="item.key"
-                      :class="`is-${item.state}`"
+                    <span
+                      class="rpa-edit-tab-warning"
+                      role="img"
+                      tabindex="0"
+                      :aria-label="editSectionWarningText(section)"
                     >
-                      <span>{{ item.label }}</span>
-                      <strong>{{ item.value }}</strong>
-                    </article>
+                      <el-icon><WarningFilled /></el-icon>
+                    </span>
+                  </el-tooltip>
+                </template>
+                <section class="rpa-edit-section">
+                  <div class="rpa-edit-section-heading">
+                    <span class="rpa-edit-section-index">
+                      {{ String(sectionIndex + 1).padStart(2, "0") }}
+                    </span>
+                    <div>
+                      <h4>
+                        {{ section.title }}
+                        <small>{{ section.range }}</small>
+                      </h4>
+                      <p>{{ section.description }}</p>
+                    </div>
                   </div>
-                  <div v-if="editErrorItems.length" class="rpa-edit-detail-errors">
-                    <article
-                      v-for="item in editErrorItems"
-                      :key="item.field"
-                    >
-                      <span>{{ item.label }}</span>
-                      <p>{{ item.message }}</p>
-                    </article>
-                  </div>
-                </div>
 
-                <div
-                  v-else
-                  class="rpa-edit-field-grid"
-                  :class="{
-                    'is-three-column':
-                      section.layout === 'three',
-                  }"
-                >
-                  <el-form-item
-                    v-for="field in section.fields"
-                    :key="field.field"
-                    :error="editFieldError(field.field)"
+                  <div
+                    v-if="!section.readonly && editSectionErrors(section).length"
+                    class="rpa-edit-section-errors"
+                  >
+                    <p
+                      v-for="message in editSectionErrors(section)"
+                      :key="message"
+                    >
+                      <el-icon><WarningFilled /></el-icon>
+                      {{ message }}
+                    </p>
+                  </div>
+
+                  <div
+                    v-if="section.readonly"
+                    class="rpa-edit-validation-panel"
+                  >
+                    <div class="rpa-edit-validation-grid">
+                      <article
+                        v-for="item in editValidationRows"
+                        :key="item.key"
+                        :class="`is-${item.state}`"
+                      >
+                        <span>{{ item.label }}</span>
+                        <strong>{{ item.value }}</strong>
+                      </article>
+                    </div>
+                    <div v-if="editErrorItems.length" class="rpa-edit-detail-errors">
+                      <article
+                        v-for="item in editErrorItems"
+                        :key="item.field"
+                      >
+                        <span>{{ item.label }}</span>
+                        <p>{{ item.message }}</p>
+                      </article>
+                    </div>
+                  </div>
+
+                  <div
+                    v-else
+                    class="rpa-edit-field-grid"
                     :class="{
-                      'is-wide-field': field.wide,
-                      'is-readonly-field': field.readonly,
-                      'is-disabled-field': editFieldDisabled(field.field),
+                      'is-three-column':
+                        section.layout === 'three',
                     }"
                   >
-                    <template #label>
-                      <span class="rpa-edit-field-label">
-                        {{ field.label }}
-                        <em
-                          :class="editFieldRequirement(field.field).className"
-                        >
-                          {{ editFieldRequirement(field.field).label }}
-                        </em>
-                      </span>
-                    </template>
-
-                    <el-select
-                      v-if="field.type === 'owner'"
-                      v-model="editForm.owner_name"
-                      filterable
-                      allow-create
-                      default-first-option
-                      clearable
-                      placeholder="选择归属人"
-                      :disabled="editFieldDisabled(field.field)"
-                      @change="changeEditOwner"
+                    <el-form-item
+                      v-for="field in section.fields"
+                      :key="field.field"
+                      :error="editFieldError(field.field)"
+                      :class="{
+                        'is-wide-field': field.wide,
+                        'is-readonly-field': field.readonly,
+                        'is-disabled-field': editFieldDisabled(field.field),
+                      }"
                     >
-                      <el-option
-                        v-for="owner in editOptions.owners"
-                        :key="owner"
-                        :label="owner"
-                        :value="owner"
-                      />
-                    </el-select>
-
-                    <el-select
-                      v-else-if="field.type === 'store'"
-                      v-model="editForm.store"
-                      filterable
-                      allow-create
-                      default-first-option
-                      clearable
-                      placeholder="选择店铺"
-                      :disabled="editFieldDisabled(field.field)"
-                      @change="changeEditStore"
-                    >
-                      <el-option
-                        v-for="store in editOptions.stores"
-                        :key="store"
-                        :label="store"
-                        :value="store"
-                      />
-                    </el-select>
-
-                    <el-select
-                      v-else-if="field.type === 'select'"
-                      v-model="editForm[field.field]"
-                      placeholder="请选择"
-                      :disabled="editFieldDisabled(field.field)"
-                    >
-                      <el-option
-                        v-for="option in field.options"
-                        :key="option"
-                        :label="option"
-                        :value="option"
-                      />
-                    </el-select>
-
-                    <el-input-number
-                      v-else-if="field.type === 'number'"
-                      v-model="editForm[field.field]"
-                      :min="field.min ?? 0"
-                      :precision="field.field === 'quantity' ? 0 : 2"
-                      :controls="false"
-                      placeholder="填写数字"
-                      :disabled="editFieldDisabled(field.field)"
-                    />
-
-                    <el-input
-                      v-else
-                      v-model="editForm[field.field]"
-                      :type="field.multiline ? 'textarea' : 'text'"
-                      :rows="field.multiline ? 4 : 1"
-                      :readonly="field.readonly"
-                      :disabled="editFieldDisabled(field.field)"
-                      :placeholder="
-                        field.readonly
-                          ? '自动带出'
-                          : field.placeholder || `填写${field.label}`
-                      "
-                      clearable
-                    >
-                      <template v-if="field.readonly" #suffix>
-                        <el-icon><Connection /></el-icon>
+                      <template #label>
+                        <span class="rpa-edit-field-label">
+                          {{ field.label }}
+                          <em
+                            :class="editFieldRequirement(field.field).className"
+                          >
+                            {{ editFieldRequirement(field.field).label }}
+                          </em>
+                        </span>
                       </template>
-                    </el-input>
 
-                    <div
-                      v-if="editFieldHint(field.field)"
-                      class="rpa-edit-field-hint"
-                    >
-                      {{ editFieldHint(field.field) }}
-                    </div>
-                  </el-form-item>
-                </div>
-              </section>
-            </el-tab-pane>
-          </el-tabs>
+                      <el-select
+                        v-if="field.type === 'owner'"
+                        v-model="editForm.owner_name"
+                        filterable
+                        allow-create
+                        default-first-option
+                        clearable
+                        placeholder="选择归属人"
+                        :disabled="editFieldDisabled(field.field)"
+                        @change="changeEditOwner"
+                      >
+                        <el-option
+                          v-for="owner in editOptions.owners"
+                          :key="owner"
+                          :label="owner"
+                          :value="owner"
+                        />
+                      </el-select>
+
+                      <el-select
+                        v-else-if="field.type === 'store'"
+                        v-model="editForm.store"
+                        filterable
+                        allow-create
+                        default-first-option
+                        clearable
+                        placeholder="选择店铺"
+                        :disabled="editFieldDisabled(field.field)"
+                        @change="changeEditStore"
+                      >
+                        <el-option
+                          v-for="store in editOptions.stores"
+                          :key="store"
+                          :label="store"
+                          :value="store"
+                        />
+                      </el-select>
+
+                      <el-select
+                        v-else-if="field.type === 'select'"
+                        v-model="editForm[field.field]"
+                        placeholder="请选择"
+                        :disabled="editFieldDisabled(field.field)"
+                      >
+                        <el-option
+                          v-for="option in field.options"
+                          :key="option"
+                          :label="option"
+                          :value="option"
+                        />
+                      </el-select>
+
+                      <el-input-number
+                        v-else-if="field.type === 'number'"
+                        v-model="editForm[field.field]"
+                        :min="field.min ?? 0"
+                        :precision="field.field === 'quantity' ? 0 : 2"
+                        :controls="false"
+                        placeholder="填写数字"
+                        :disabled="editFieldDisabled(field.field)"
+                      />
+
+                      <el-input
+                        v-else
+                        v-model="editForm[field.field]"
+                        :type="field.multiline ? 'textarea' : 'text'"
+                        :rows="field.multiline ? 4 : 1"
+                        :readonly="field.readonly"
+                        :disabled="editFieldDisabled(field.field)"
+                        :placeholder="
+                          field.readonly
+                            ? '自动带出'
+                            : field.placeholder || `填写${field.label}`
+                        "
+                        clearable
+                      >
+                        <template v-if="field.readonly" #suffix>
+                          <el-icon><Connection /></el-icon>
+                        </template>
+                      </el-input>
+
+                      <div
+                        v-if="editFieldHint(field.field)"
+                        class="rpa-edit-field-hint"
+                      >
+                        {{ editFieldHint(field.field) }}
+                      </div>
+                    </el-form-item>
+                  </div>
+                </section>
+              </el-tab-pane>
+            </el-tabs>
+          </template>
+
+          <RpaProductFullDataForm
+            v-else
+            :form="editForm"
+            :row="editingRow"
+            :options="editOptions"
+            :errors="editErrors"
+            @field-change="changeEditField"
+            @owner-change="changeEditOwner"
+            @store-change="changeEditStore"
+          />
         </el-form>
 
         <aside class="rpa-edit-side">
@@ -1775,7 +1788,7 @@ onBeforeUnmount(() => {
               </span>
             </div>
             <p class="rpa-edit-side-copy">
-              保存后会按当前流程同步样本、图片和广告条件，并清空所有动态禁用字段。
+              保存时只检查当前流程缺少的数据；当前不需要或额外保留的数据不会被清空。
             </p>
           </div>
         </aside>
@@ -2078,6 +2091,36 @@ onBeforeUnmount(() => {
   flex-direction: column;
   overflow: hidden;
   padding-right: 0;
+}
+
+.rpa-edit-view-switch {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-self: flex-start;
+  gap: 4px;
+  margin-bottom: 10px;
+  padding: 3px;
+  border: 1px solid var(--erp-color-border-soft);
+  border-radius: 8px;
+  background: var(--erp-color-surface-subtle);
+}
+
+.rpa-edit-view-switch button {
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--erp-color-text-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rpa-edit-view-switch button.is-active {
+  background: var(--erp-color-surface);
+  color: var(--erp-color-primary);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
 }
 
 .rpa-edit-requirement-legend {

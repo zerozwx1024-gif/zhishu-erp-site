@@ -322,6 +322,67 @@ class ImportTemplateTests(SimpleTestCase):
         row["chinese_keyword"] = "风扇"
         self.assertEqual(import_service.validate_row(row), [])
 
+    def test_summary_edit_keeps_extra_data_without_template_exclusivity(self):
+        row = self.base_row(
+            ai_listing="关",
+            upload_store="关",
+            restock_test="关",
+            product_type="老品",
+            sample_source="样本ASIN处抓取",
+            sample_brand="历史样本品牌",
+            manual_listing_title="历史 Listing 标题",
+            original_asin="B012345678",
+            original_country="沙特",
+            restock_test_asin="worker-note",
+            restock_test_fnsku="X001234567",
+            restock_test_storage_type="标准仓储",
+            sb_video="开",
+        )
+        row["image_links"] = ["https://example.com/worker-image.jpg"]
+
+        self.assertEqual(
+            import_service.validate_row(
+                row,
+                allow_external_restock_data=True,
+                summary_mode=True,
+            ),
+            [],
+        )
+
+    def test_summary_edit_accepts_worker_images_for_an_old_product(self):
+        row = self.base_row(
+            ai_listing="关",
+            upload_store="开",
+            restock_test="关",
+            product_type="老品",
+            brand="X spring",
+            category_node="Home",
+            price="10",
+            length_cm="1",
+            width_cm="1",
+            height_cm="1",
+            weight_g="100",
+            manual_listing_title="Manual title",
+            manual_listing_point_1="1",
+            manual_listing_point_2="2",
+            manual_listing_point_3="3",
+            manual_listing_point_4="4",
+            manual_listing_point_5="5",
+            manual_listing_keywords="keyword",
+            original_asin="B012345678",
+            original_country="沙特",
+        )
+        row["image_links"] = ["https://example.com/worker-image.jpg"]
+
+        self.assertIn(
+            "图片链接",
+            [field for field, _message in import_service.validate_row(row)],
+        )
+        self.assertEqual(
+            import_service.validate_row(row, summary_mode=True),
+            [],
+        )
+
     def test_ai_listing_asin_source_and_direct_source_rules(self):
         row = self.base_row(
             ai_listing="开",
