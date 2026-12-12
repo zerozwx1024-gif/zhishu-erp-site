@@ -66,6 +66,7 @@ import {
 import {
   RPA_FEEDBACK_STATES,
   RPA_SUMMARY_TASKS,
+  RPA_TASKS,
   rpaSummaryFeedbackClass,
   rpaSummaryFeedbackLabel,
   rpaSummaryImages,
@@ -92,6 +93,9 @@ const props = defineProps({
 const adSummaryTasks = RPA_SUMMARY_TASKS.filter(
   (task) => task.kind === "adOpen",
 );
+const adColumnTasks = RPA_TASKS.filter(
+  (task) => task.kind === "adOpen",
+);
 const videoSummaryTasks = RPA_SUMMARY_TASKS.filter(
   (task) => task.kind === "uploadVideo",
 );
@@ -105,6 +109,13 @@ function summaryTaskLabel(task) {
     return "SP-手动-捡-asin品类";
   }
   return task.label;
+}
+
+function summarySwitchColumnLabel(task) {
+  if (task.key === "sbVideo") {
+    return "SB-视频（暂不允许填写）";
+  }
+  return `${summaryTaskLabel(task)}-开关`;
 }
 
 const summaryBaseColumns = [
@@ -194,17 +205,17 @@ const rpaSummaryColumnOptions = [
   })),
   ...coreSummaryTasks.map((task) => ({
     key: `switch:${task.key}`,
-    label: `${summaryTaskLabel(task)}-开关`,
+    label: summarySwitchColumnLabel(task),
     group: "流程开关",
   })),
-  {
-    key: "switch:sb_video",
-    label: "SB-视频（暂不允许填写）",
+  ...adColumnTasks.map((task) => ({
+    key: `switch:${task.key}`,
+    label: summarySwitchColumnLabel(task),
     group: "流程开关",
-  },
+  })),
   ...videoSummaryTasks.map((task) => ({
     key: `switch:${task.key}`,
-    label: `${task.label}-开关`,
+    label: summarySwitchColumnLabel(task),
     group: "流程开关",
   })),
   { key: "overall_feedback", label: "综合反馈", group: "运行反馈" },
@@ -231,6 +242,16 @@ function buildFullDataColumn(option) {
   }
   if (option.key === "import_date") {
     return { ...option, readonly: true, readonlySource: "importDate" };
+  }
+  const baseColumn = summaryBaseColumns.find(
+    (column) => column.key === option.key,
+  );
+  if (baseColumn) {
+    return {
+      ...RPA_PRODUCT_EDIT_FIELD_META[baseColumn.key],
+      ...option,
+      field: baseColumn.key,
+    };
   }
   const dataColumn = summaryDataColumns.find(
     (column) => column.key === option.key,
@@ -342,7 +363,7 @@ const defaultSummaryColumnOrder = [
   "listing_keywords",
   ...Array.from({ length: 9 }, (_, index) => `image:${index + 1}`),
   ...coreSummaryTasks.map((task) => `switch:${task.key}`),
-  "switch:sb_video",
+  ...adColumnTasks.map((task) => `switch:${task.key}`),
   ...videoSummaryTasks.map((task) => `switch:${task.key}`),
   "overall_feedback",
   ...coreSummaryTasks.map((task) => `feedback:${task.key}`),
@@ -364,7 +385,7 @@ const {
   defaultColumnOrder: summaryDefaultColumnOrder,
   isVisible: isSummaryColumnVisible,
   fixedPosition: isSummaryColumnFixed,
-} = useOnlineTableColumns("rpa-summary-compact-v4", rpaSummaryColumnOptions, {
+} = useOnlineTableColumns("rpa-summary-compact-v5", rpaSummaryColumnOptions, {
   defaultPinnedKeys: ["id", "import_date", "msku", "owner_name"],
   defaultColumnOrder: defaultSummaryColumnOrder,
 });
@@ -389,6 +410,12 @@ const visibleSummaryImageIndexes = computed(() =>
 
 const visibleSummarySwitchTasks = computed(() =>
   coreSummaryTasks.filter((task) =>
+    isSummaryColumnVisible(`switch:${task.key}`),
+  ),
+);
+
+const visibleSummaryAdSwitchTasks = computed(() =>
+  adColumnTasks.filter((task) =>
     isSummaryColumnVisible(`switch:${task.key}`),
   ),
 );
@@ -1173,7 +1200,7 @@ onBeforeUnmount(() => {
           :total-rows="totalRows"
           :get-value="rpaSummaryExportValue"
           :load-rows="loadExportRows"
-          template-key="rpa-summary-compact-v4"
+          template-key="rpa-summary-compact-v5"
           file-name="全自动化总表"
           sheet-name="总表"
         />
@@ -1239,7 +1266,7 @@ onBeforeUnmount(() => {
       <el-table-column
         v-for="task in visibleSummarySwitchTasks"
         :key="`switch-${task.key}`"
-        :label="`${summaryTaskLabel(task)}-开关`"
+        :label="summarySwitchColumnLabel(task)"
         width="96"
         align="center"
         :fixed="isSummaryColumnFixed(`switch:${task.key}`)"
@@ -1258,13 +1285,31 @@ onBeforeUnmount(() => {
       </el-table-column>
 
       <el-table-column
-        v-if="isSummaryColumnVisible('switch:sb_video')"
-        label="SB-视频（暂不允许填写）"
+        v-for="task in visibleSummaryAdSwitchTasks"
+        :key="`switch-${task.key}`"
+        :label="summarySwitchColumnLabel(task)"
         width="150"
         align="center"
-        :fixed="isSummaryColumnFixed('switch:sb_video')"
+        :fixed="isSummaryColumnFixed(`switch:${task.key}`)"
       >
-        <span class="rpa-disabled-flow-value">暂不允许填写</span>
+        <template #default="{ row }">
+          <span
+            v-if="task.campaign?.disabled"
+            class="rpa-disabled-flow-value"
+          >
+            暂不允许填写
+          </span>
+          <el-switch
+            v-else
+            :model-value="taskSwitchValue(row, task) === '开'"
+            :loading="Boolean(switchLoading[switchKey(row, task)])"
+            :disabled="taskSwitchDisabled(task)"
+            size="small"
+            style="--el-switch-on-color: #3f9c5a"
+            :before-change="() => beforeTaskSwitchChange(row, task)"
+            @change="(value) => changeTaskSwitch(row, task, value)"
+          />
+        </template>
       </el-table-column>
 
       <el-table-column
@@ -1272,7 +1317,7 @@ onBeforeUnmount(() => {
           (item) => isSummaryColumnVisible(`switch:${item.key}`),
         )"
         :key="`switch-${task.key}`"
-        :label="`${task.label}-开关`"
+        :label="summarySwitchColumnLabel(task)"
         width="96"
         align="center"
         :fixed="isSummaryColumnFixed(`switch:${task.key}`)"
@@ -1983,6 +2028,11 @@ onBeforeUnmount(() => {
 
 .rpa-feedback-value.is-disabled {
   color: #98a2b3;
+}
+
+.rpa-disabled-flow-value {
+  color: var(--erp-color-text-muted);
+  font-size: 11px;
 }
 
 .rpa-ad-master-trigger,
