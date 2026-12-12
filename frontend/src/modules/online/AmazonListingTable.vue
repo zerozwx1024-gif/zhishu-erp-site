@@ -230,7 +230,7 @@ const productAttributeColumns = [
 const listingGroupRanks = {
   "商品基础": 0,
   "产品属性": 1,
-  "手动 Listing 数据": 2,
+  "流程开关": 2,
   "样本数据": 3,
   "其他信息": 4,
   "运行反馈": 5,
@@ -246,7 +246,7 @@ function listingColumnGroup(column) {
   if (["decision", "prompt_preview", "generation_status"].includes(key)) {
     return "其他信息";
   }
-  if (key === "ai_listing") return "手动 Listing 数据";
+  if (key === "ai_listing") return "流程开关";
   return "商品基础";
 }
 
@@ -290,9 +290,9 @@ const aiListingExportColumnOptions = Array.from(
   { length: 2 },
   (_, candidateIndex) =>
     [
-      ["title", "标题", "手动 Listing 数据"],
-      ["bullets", "五点", "手动 Listing 数据"],
-      ["keywords", "ST", "手动 Listing 数据"],
+      ["title", "标题", "流程开关"],
+      ["bullets", "五点", "流程开关"],
+      ["keywords", "ST", "流程开关"],
       ["validation", "校验结果", "运行反馈"],
     ].map(([field, label, group]) => ({
       key: `ai_result_${candidateIndex + 1}_${field}`,

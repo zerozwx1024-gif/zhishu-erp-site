@@ -747,7 +747,7 @@ function applyProductFilters(target, filters) {
     String(previous.batch_search || "") !==
       String(next.batch_search || "");
   importRequestSequence += 1;
-  loading.value = true;
+  loading.value = false;
   target.value = next;
   if (currentPage.value !== 1) currentPage.value = 1;
   else {

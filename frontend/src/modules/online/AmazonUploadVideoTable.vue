@@ -389,7 +389,6 @@ function handleSearchInput(value) {
 
 const uploadVideoGroupRanks = {
   "基础数据": 0,
-  "原链接数据": 1,
   "流程开关": 2,
   "运行反馈": 3,
 };
@@ -419,7 +418,7 @@ function uploadVideoColumnGroups(column) {
   const key = String(column.key || "");
   if (uploadVideoBaseKeys.has(key)) return ["基础数据"];
   if (uploadVideoSourceKeys.has(key)) {
-    return ["原链接数据", "运行反馈"];
+    return ["运行反馈"];
   }
   if (key === "upload_switch") return ["流程开关"];
   return ["运行反馈"];
