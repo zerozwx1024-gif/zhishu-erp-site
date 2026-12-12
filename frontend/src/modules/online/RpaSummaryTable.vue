@@ -65,7 +65,6 @@ import {
 } from "./rpa-product-edit";
 import {
   RPA_FEEDBACK_STATES,
-  RPA_IMPORT_DATA_COLUMNS,
   RPA_SUMMARY_TASKS,
   rpaSummaryFeedbackClass,
   rpaSummaryFeedbackLabel,
@@ -90,12 +89,6 @@ const props = defineProps({
     default: 0,
   },
 });
-const summaryDataColumns = RPA_IMPORT_DATA_COLUMNS.filter(
-  (column) =>
-    !["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"].includes(
-      column.letter,
-    ),
-);
 const adSummaryTasks = RPA_SUMMARY_TASKS.filter(
   (task) => task.kind === "adOpen",
 );
@@ -107,115 +100,195 @@ const coreSummaryTasks = RPA_SUMMARY_TASKS.filter(
     task.kind !== "adOpen" && task.kind !== "uploadVideo",
 );
 
+function summaryTaskLabel(task) {
+  if (task.key === "spManualAsin") {
+    return "SP-手动-捡-asin品类";
+  }
+  return task.label;
+}
+
+const summaryBaseColumns = [
+  { key: "id", label: "ID", group: "基础数据" },
+  { key: "import_date", label: "导入日期", group: "基础数据" },
+  { key: "msku", label: "MSKU", group: "基础数据" },
+  { key: "owner_name", label: "归属人", group: "基础数据" },
+  { key: "department", label: "部门", group: "基础数据" },
+  { key: "group_name", label: "组名", group: "基础数据" },
+  { key: "store", label: "店铺", group: "基础数据" },
+  { key: "country", label: "国家", group: "基础数据" },
+];
+
+const summaryDataColumns = [
+  {
+    key: "chinese_keyword",
+    prop: "chinese_keyword",
+    label: "中文核心关键词",
+    group: "基础数据",
+  },
+  {
+    key: "english_keyword",
+    prop: "english_keyword",
+    label: "英文核心关键词",
+    group: "基础数据",
+  },
+  { key: "brand", prop: "brand", label: "品牌", group: "基础数据" },
+  {
+    key: "category_node",
+    prop: "category_node",
+    label: "类目节点",
+    group: "上传数据",
+  },
+  { key: "price", prop: "price", label: "售价", group: "上传数据" },
+  {
+    key: "length_cm",
+    prop: "length_cm",
+    label: "长(cm)",
+    group: "上传数据",
+  },
+  {
+    key: "width_cm",
+    prop: "width_cm",
+    label: "宽(cm)",
+    group: "上传数据",
+  },
+  {
+    key: "height_cm",
+    prop: "height_cm",
+    label: "高(cm)",
+    group: "上传数据",
+  },
+  { key: "weight_g", prop: "weight_g", label: "重量(g)", group: "上传数据" },
+  {
+    key: "quantity",
+    prop: "quantity",
+    label: "数量",
+    group: "产品属性",
+  },
+  { key: "color", prop: "color", label: "颜色", group: "产品属性" },
+  { key: "capacity", prop: "capacity", label: "容量", group: "产品属性" },
+  { key: "size", prop: "size", label: "尺寸", group: "产品属性" },
+  {
+    key: "product_weight",
+    prop: "product_weight",
+    label: "产品重量",
+    group: "产品属性",
+  },
+  { key: "power", prop: "power", label: "功率", group: "产品属性" },
+  { key: "other", prop: "other", label: "其他", group: "产品属性" },
+];
+
 const rpaSummaryColumnOptions = [
-  { key: "id", label: "ID" },
-  { key: "import_date", label: "导入日期" },
-  { key: "msku", label: "MSKU" },
-  { key: "owner_name", label: "归属人" },
-  { key: "department", label: "部门" },
-  { key: "group_name", label: "组名" },
-  { key: "store", label: "店铺" },
-  { key: "country", label: "国家" },
-  ...summaryDataColumns.map((column) => ({
-    key: `data:${column.letter}`,
-    label: column.label,
-  })),
-  { key: "listing_title", label: "Listing标题" },
+  ...summaryBaseColumns,
+  ...summaryDataColumns,
+  { key: "listing_title", label: "Listing标题", group: "Listing数据" },
   ...Array.from({ length: 5 }, (_, index) => ({
     key: `listing_point:${index + 1}`,
-    label: `五点${index + 1}`,
+    label: `Listing五点${index + 1}`,
+    group: "Listing数据",
   })),
-  { key: "listing_keywords", label: "Listing ST词" },
+  { key: "listing_keywords", label: "Listing ST词", group: "Listing数据" },
   ...Array.from({ length: 9 }, (_, index) => ({
     key: `image:${index + 1}`,
     label: `图片${index + 1}`,
+    group: "图片链接",
   })),
   ...coreSummaryTasks.map((task) => ({
     key: `switch:${task.key}`,
-    label: `${task.label}-开关`,
+    label: `${summaryTaskLabel(task)}-开关`,
+    group: "流程开关",
   })),
-  { key: "ad_switch", label: "广告总开关" },
+  {
+    key: "switch:sb_video",
+    label: "SB-视频（暂不允许填写）",
+    group: "流程开关",
+  },
   ...videoSummaryTasks.map((task) => ({
     key: `switch:${task.key}`,
     label: `${task.label}-开关`,
+    group: "流程开关",
   })),
-  { key: "overall_feedback", label: "综合反馈" },
+  { key: "overall_feedback", label: "综合反馈", group: "运行反馈" },
   ...coreSummaryTasks.map((task) => ({
     key: `feedback:${task.key}`,
     label: `${task.label}-反馈`,
+    group: "运行反馈",
   })),
-  { key: "ad_feedback", label: "广告反馈" },
+  { key: "ad_feedback", label: "广告反馈", group: "运行反馈" },
   ...videoSummaryTasks.map((task) => ({
     key: `feedback:${task.key}`,
     label: `${task.label}-反馈`,
+    group: "运行反馈",
   })),
-  { key: "restock_asin", label: "ASIN" },
-  { key: "restock_fnsku", label: "FNSKU" },
-  { key: "restock_storage", label: "仓储类型" },
-  { key: "actions", label: "操作" },
+  { key: "restock_asin", label: "ASIN", group: "发补货测试数据" },
+  { key: "restock_fnsku", label: "FNSKU", group: "发补货测试数据" },
+  { key: "restock_storage", label: "仓储类型", group: "发补货测试数据" },
 ];
 
 function buildFullDataColumn(option) {
-  if (["actions", "ad_switch"].includes(option.key)) return null;
+  if (option.key === "actions") return null;
   if (option.key === "id") {
     return { ...option, readonly: true, readonlySource: "id" };
   }
   if (option.key === "import_date") {
     return { ...option, readonly: true, readonlySource: "importDate" };
   }
-  if (option.key.startsWith("data:")) {
-    const letter = option.key.split(":")[1];
-    const column = RPA_IMPORT_DATA_COLUMNS.find(
-      (item) => item.letter === letter,
-    );
-    if (!column) return null;
+  const dataColumn = summaryDataColumns.find(
+    (column) => column.key === option.key,
+  );
+  if (dataColumn) {
     return {
+      ...RPA_PRODUCT_EDIT_FIELD_META[dataColumn.prop],
       ...option,
-      label: column.label,
-      field: column.prop,
-      ...RPA_PRODUCT_EDIT_FIELD_META[column.prop],
+      field: dataColumn.prop,
     };
   }
   if (option.key === "listing_title") {
     return {
+      ...RPA_PRODUCT_EDIT_FIELD_META.manual_listing_title,
       ...option,
       field: "manual_listing_title",
-      ...RPA_PRODUCT_EDIT_FIELD_META.manual_listing_title,
     };
   }
   if (option.key.startsWith("listing_point:")) {
     const index = Number(option.key.split(":")[1]);
     const field = `manual_listing_point_${index}`;
     return {
+      ...RPA_PRODUCT_EDIT_FIELD_META[field],
       ...option,
       field,
-      ...RPA_PRODUCT_EDIT_FIELD_META[field],
     };
   }
   if (option.key === "listing_keywords") {
     return {
+      ...RPA_PRODUCT_EDIT_FIELD_META.manual_listing_keywords,
       ...option,
       field: "manual_listing_keywords",
-      ...RPA_PRODUCT_EDIT_FIELD_META.manual_listing_keywords,
     };
   }
   if (option.key.startsWith("image:")) {
     const index = Number(option.key.split(":")[1]);
     const field = `image_link_${index}`;
     return {
+      ...RPA_PRODUCT_EDIT_FIELD_META[field],
       ...option,
       field,
-      ...RPA_PRODUCT_EDIT_FIELD_META[field],
     };
   }
   if (option.key.startsWith("switch:")) {
     const taskKey = option.key.split(":")[1];
     const task = RPA_SUMMARY_TASKS.find((item) => item.key === taskKey);
+    if (taskKey === "sb_video") {
+      return {
+        ...option,
+        readonly: true,
+        literalValue: "暂不允许填写",
+      };
+    }
     return task
       ? {
+          ...RPA_PRODUCT_EDIT_FIELD_META[task.switchField],
           ...option,
           field: task.switchField,
-          ...RPA_PRODUCT_EDIT_FIELD_META[task.switchField],
         }
       : null;
   }
@@ -235,23 +308,23 @@ function buildFullDataColumn(option) {
   }
   if (option.key === "restock_asin") {
     return {
+      ...RPA_PRODUCT_EDIT_FIELD_META.restock_test_asin,
       ...option,
       field: "restock_test_asin",
-      ...RPA_PRODUCT_EDIT_FIELD_META.restock_test_asin,
     };
   }
   if (option.key === "restock_fnsku") {
     return {
+      ...RPA_PRODUCT_EDIT_FIELD_META.restock_test_fnsku,
       ...option,
       field: "restock_test_fnsku",
-      ...RPA_PRODUCT_EDIT_FIELD_META.restock_test_fnsku,
     };
   }
   if (option.key === "restock_storage") {
     return {
+      ...RPA_PRODUCT_EDIT_FIELD_META.restock_test_storage_type,
       ...option,
       field: "restock_test_storage_type",
-      ...RPA_PRODUCT_EDIT_FIELD_META.restock_test_storage_type,
     };
   }
   return null;
@@ -262,21 +335,14 @@ const rpaFullDataColumns = rpaSummaryColumnOptions
   .filter(Boolean);
 
 const defaultSummaryColumnOrder = [
-  "id",
-  "import_date",
-  "msku",
-  "owner_name",
-  "department",
-  "group_name",
-  "store",
-  "country",
-  ...summaryDataColumns.map((column) => `data:${column.letter}`),
+  ...summaryBaseColumns.map((column) => column.key),
+  ...summaryDataColumns.map((column) => column.key),
   "listing_title",
   ...Array.from({ length: 5 }, (_, index) => `listing_point:${index + 1}`),
   "listing_keywords",
   ...Array.from({ length: 9 }, (_, index) => `image:${index + 1}`),
   ...coreSummaryTasks.map((task) => `switch:${task.key}`),
-  "ad_switch",
+  "switch:sb_video",
   ...videoSummaryTasks.map((task) => `switch:${task.key}`),
   "overall_feedback",
   ...coreSummaryTasks.map((task) => `feedback:${task.key}`),
@@ -285,7 +351,6 @@ const defaultSummaryColumnOrder = [
   "restock_asin",
   "restock_fnsku",
   "restock_storage",
-  "actions",
 ];
 
 const {
@@ -299,15 +364,14 @@ const {
   defaultColumnOrder: summaryDefaultColumnOrder,
   isVisible: isSummaryColumnVisible,
   fixedPosition: isSummaryColumnFixed,
-} = useOnlineTableColumns("rpa-summary-compact-v3", rpaSummaryColumnOptions, {
+} = useOnlineTableColumns("rpa-summary-compact-v4", rpaSummaryColumnOptions, {
   defaultPinnedKeys: ["id", "import_date", "msku", "owner_name"],
-  defaultRightPinnedKeys: ["actions"],
   defaultColumnOrder: defaultSummaryColumnOrder,
 });
 
 const visibleSummaryDataColumns = computed(() =>
   summaryDataColumns.filter((column) =>
-    isSummaryColumnVisible(`data:${column.letter}`),
+    isSummaryColumnVisible(column.key),
   ),
 );
 
@@ -343,9 +407,6 @@ const visibleSummaryVideoTasks = computed(() =>
   ),
 );
 
-const adSwitchVisible = computed(() =>
-  isSummaryColumnVisible("ad_switch"),
-);
 const adFeedbackVisible = computed(() =>
   isSummaryColumnVisible("ad_feedback"),
 );
@@ -368,12 +429,6 @@ function summaryListingKeywords(row) {
 }
 
 function rpaSummaryExportValue(row, column) {
-  if (column.key.startsWith("data:")) {
-    const dataColumn = summaryDataColumns.find(
-      (item) => `data:${item.letter}` === column.key,
-    );
-    return dataColumn ? uploadedValue(row, dataColumn) : "";
-  }
   if (column.key.startsWith("listing_point:")) {
     return summaryListingPoints(row)[
       Number(column.key.split(":")[1]) - 1
@@ -381,6 +436,9 @@ function rpaSummaryExportValue(row, column) {
   }
   if (column.key.startsWith("image:")) {
     return imageLink(row, Number(column.key.split(":")[1]) - 1);
+  }
+  if (column.key === "switch:sb_video") {
+    return "暂不允许填写";
   }
   if (column.key.startsWith("switch:")) {
     const task = RPA_SUMMARY_TASKS.find(
@@ -393,9 +451,6 @@ function rpaSummaryExportValue(row, column) {
       (item) => `feedback:${item.key}` === column.key,
     );
     return task ? row.feedbackValues?.[task.key] || "" : "";
-  }
-  if (column.key === "ad_switch") {
-    return adSwitchSummary(row);
   }
   if (column.key === "ad_feedback") {
     return row.adOverallFeedback || "未开启";
@@ -571,22 +626,6 @@ function taskSwitchDisabled(task) {
           ? ONLINE_ACTIONS.uploadVideoUpdate
           : ONLINE_ACTIONS.adOpenUpdate;
   return !auth.hasPermission(permission);
-}
-
-function adEnabledCount(row) {
-  return adSummaryTasks.filter(
-    (task) => taskSwitchValue(row, task) === "开",
-  ).length;
-}
-
-function adMasterOn(row) {
-  return adEnabledCount(row) > 0;
-}
-
-function adSwitchSummary(row) {
-  return adMasterOn(row)
-    ? `开 ${adEnabledCount(row)}/${adSummaryTasks.length}`
-    : "关";
 }
 
 function adFeedbackLabel(row, task) {
@@ -1134,7 +1173,7 @@ onBeforeUnmount(() => {
           :total-rows="totalRows"
           :get-value="rpaSummaryExportValue"
           :load-rows="loadExportRows"
-          template-key="rpa-summary-compact-v2"
+          template-key="rpa-summary-compact-v4"
           file-name="全自动化总表"
           sheet-name="总表"
         />
@@ -1200,7 +1239,7 @@ onBeforeUnmount(() => {
       <el-table-column
         v-for="task in visibleSummarySwitchTasks"
         :key="`switch-${task.key}`"
-        :label="`${task.label}-开关`"
+        :label="`${summaryTaskLabel(task)}-开关`"
         width="96"
         align="center"
         :fixed="isSummaryColumnFixed(`switch:${task.key}`)"
@@ -1219,63 +1258,13 @@ onBeforeUnmount(() => {
       </el-table-column>
 
       <el-table-column
-        v-if="adSwitchVisible"
-        label="广告总开关"
-        width="108"
+        v-if="isSummaryColumnVisible('switch:sb_video')"
+        label="SB-视频（暂不允许填写）"
+        width="150"
         align="center"
-        :fixed="isSummaryColumnFixed('ad_switch')"
+        :fixed="isSummaryColumnFixed('switch:sb_video')"
       >
-        <template #default="{ row }">
-          <el-popover
-            placement="bottom"
-            :width="360"
-            trigger="click"
-            popper-class="rpa-ad-popover"
-          >
-            <template #reference>
-              <button
-                type="button"
-                class="rpa-ad-master-trigger"
-                :class="{ 'is-on': adMasterOn(row) }"
-                @click.stop
-              >
-                <span class="rpa-ad-master-track">
-                  <span class="rpa-ad-master-thumb"></span>
-                </span>
-                <span>{{ adSwitchSummary(row) }}</span>
-                <el-icon><ArrowDown /></el-icon>
-              </button>
-            </template>
-            <div class="rpa-ad-popover-panel" @click.stop>
-              <header>
-                <div>
-                  <strong>广告类型开关</strong>
-                  <span>
-                    {{ adEnabledCount(row) }} /
-                    {{ adSummaryTasks.length }} 项已开启
-                  </span>
-                </div>
-                <small>任意一项开启后，总开关显示为开</small>
-              </header>
-              <label
-                v-for="task in adSummaryTasks"
-                :key="`ad-switch-${task.key}`"
-                class="rpa-ad-switch-row"
-              >
-                <span>{{ task.label }}</span>
-                <el-switch
-                  :model-value="taskSwitchValue(row, task) === '开'"
-                  :loading="Boolean(switchLoading[switchKey(row, task)])"
-                  :disabled="taskSwitchDisabled(task)"
-                  size="small"
-                  style="--el-switch-on-color: #3f9c5a"
-                  :before-change="() => beforeTaskSwitchChange(row, task)"
-                  @change="(value) => changeTaskSwitch(row, task, value)"
-                />
-              </label>
-            </div>
-          </el-popover>
-        </template>
+        <span class="rpa-disabled-flow-value">暂不允许填写</span>
       </el-table-column>
 
       <el-table-column
@@ -1467,14 +1456,10 @@ onBeforeUnmount(() => {
       />
       <el-table-column
         v-for="column in visibleSummaryDataColumns"
-        :key="column.letter"
+        :key="column.key"
         :label="column.label"
-        :width="
-          ['I', 'J', 'K', 'L'].includes(column.letter) ? 128 : 96
-        "
-        :fixed="
-          isSummaryColumnFixed(`data:${column.letter}`)
-        "
+        :width="['chinese_keyword', 'english_keyword', 'brand'].includes(column.key) ? 128 : 96"
+        :fixed="isSummaryColumnFixed(column.key)"
       >
         <template #default="{ row }">
           {{ uploadedValue(row, column) }}
@@ -1492,7 +1477,7 @@ onBeforeUnmount(() => {
       <el-table-column
         v-for="index in visibleSummaryListingPointIndexes"
         :key="`point-${index}`"
-        :label="`五点${index}`"
+        :label="`Listing五点${index}`"
         width="240"
         :fixed="
           isSummaryColumnFixed(`listing_point:${index}`)

@@ -91,7 +91,23 @@ describe("online column groups", () => {
     ).toBeLessThan(
       onlineColumnGroupRank({ key: "actions", label: "操作" }),
     )
-    expect(ONLINE_COLUMN_GROUP_ORDER[0]).toBe("商品基础")
+    expect(ONLINE_COLUMN_GROUP_ORDER.slice(0, 8)).toEqual([
+      "基础数据",
+      "上传数据",
+      "产品属性",
+      "Listing数据",
+      "图片链接",
+      "流程开关",
+      "运行反馈",
+      "发补货测试数据",
+    ])
     expect(ONLINE_COLUMN_GROUP_ORDER.at(-1)).toBe("其他信息")
+    expect(
+      onlineColumnGroup({
+        key: "custom-column",
+        label: "自定义字段",
+        group: "上传数据",
+      }),
+    ).toBe("上传数据")
   })
 })

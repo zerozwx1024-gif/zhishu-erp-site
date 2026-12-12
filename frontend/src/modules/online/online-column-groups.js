@@ -1,16 +1,20 @@
 export const ONLINE_COLUMN_GROUP_ORDER = [
+  "基础数据",
+  "上传数据",
+  "产品属性",
+  "Listing数据",
+  "图片链接",
+  "流程开关",
+  "运行反馈",
+  "发补货测试数据",
   "商品基础",
   "物流尺寸",
-  "产品属性",
   "手动 Listing 数据",
   "样本数据",
   "手动上传店铺图片",
   "图片数据",
-  "发补货测试数据",
-  "流程开关",
   "创建条件",
   "创建反馈",
-  "运行反馈",
   "操作",
   "其他信息",
 ]
@@ -104,6 +108,7 @@ function importTemplateGroup(dataLetter) {
 }
 
 export function onlineColumnGroup(column) {
+  if (column?.group) return String(column.group).trim()
   const key = normalizedKey(column)
   const label = normalizedLabel(column)
   const dataLetter = /^data:([A-Z]+)$/.exec(key)?.[1] || ""
