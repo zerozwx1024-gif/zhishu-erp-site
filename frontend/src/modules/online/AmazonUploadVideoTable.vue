@@ -387,6 +387,44 @@ function handleSearchInput(value) {
   if (value) batchSearchApplied.value = "";
 }
 
+const uploadVideoGroupRanks = {
+  "基础数据": 0,
+  "原链接数据": 1,
+  "流程开关": 2,
+  "运行反馈": 3,
+};
+
+const uploadVideoBaseKeys = new Set([
+  "id",
+  "date_time",
+  "msku",
+  "owner_name",
+  "department",
+  "group_name",
+  "store",
+  "country",
+  "english_keyword",
+  "brand",
+  "product_type",
+  "asin",
+]);
+
+const uploadVideoSourceKeys = new Set([
+  "original_link",
+  "image_scrape",
+  "video_link",
+]);
+
+function uploadVideoColumnGroups(column) {
+  const key = String(column.key || "");
+  if (uploadVideoBaseKeys.has(key)) return ["基础数据"];
+  if (uploadVideoSourceKeys.has(key)) {
+    return ["原链接数据", "运行反馈"];
+  }
+  if (key === "upload_switch") return ["流程开关"];
+  return ["运行反馈"];
+}
+
 const uploadVideoColumnOptions = [
   { key: "id", label: "ID" },
   { key: "date_time", label: "导入日期" },
@@ -408,7 +446,16 @@ const uploadVideoColumnOptions = [
   { key: "upload_switch", label: "上传视频开关" },
   { key: "upload_result", label: "上传结果" },
   { key: "reupload", label: "重新上传" },
-];
+].map((column) => {
+  const groups = uploadVideoColumnGroups(column);
+  return {
+    ...column,
+    groups,
+    groupRanks: Object.fromEntries(
+      groups.map((group) => [group, uploadVideoGroupRanks[group]]),
+    ),
+  };
+});
 
 const {
   hiddenKeys: uploadVideoHiddenColumns,

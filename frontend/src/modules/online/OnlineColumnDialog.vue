@@ -15,7 +15,7 @@ import {
   writeOnlineColumnTemplates,
 } from "./online-column-templates"
 import {
-  onlineColumnGroup,
+  onlineColumnGroups,
   onlineColumnGroupRank,
 } from "./online-column-groups"
 import {
@@ -69,6 +69,10 @@ const props = defineProps({
     type: String,
     default: "",
   },
+  exportPresets: {
+    type: Array,
+    default: () => [],
+  },
   totalRows: {
     type: Number,
     default: 0,
@@ -106,9 +110,19 @@ const selectedUserTemplate = computed(() =>
     (template) => template.id === selectedTemplateId.value,
   ),
 )
+const selectedExportPreset = computed(() =>
+  props.mode === "export"
+    ? props.exportPresets.find(
+        (preset) => preset.id === selectedTemplateId.value,
+      )
+    : null,
+)
 const templateNote = computed(() => {
   if (selectedUserTemplate.value) {
     return `个人模板：${selectedUserTemplate.value.name}`
+  }
+  if (selectedExportPreset.value) {
+    return `初始导出模板：${selectedExportPreset.value.name}`
   }
   return props.mode === "export"
     ? "系统默认全选导出模板"
@@ -224,6 +238,21 @@ function matchingUserTemplate(config) {
 function handleTemplateChange(templateId) {
   if (templateId === "default") {
     restoreDefault()
+    return
+  }
+  const exportPreset = props.exportPresets.find(
+    (preset) => preset.id === templateId,
+  )
+  if (props.mode === "export" && exportPreset) {
+    const includedKeys = new Set(exportPreset.keys || [])
+    applyColumnConfig({
+      hiddenKeys: allColumnKeys().filter(
+        (key) => !includedKeys.has(key),
+      ),
+      pinnedKeys: [],
+      rightPinnedKeys: [],
+      columnOrder: props.defaultColumnOrder,
+    })
     return
   }
   const template = userTemplates.value.find(
@@ -402,15 +431,16 @@ const filteredGroups = computed(() => {
         .includes(query)
     })
     .forEach((column) => {
-      const group = onlineColumnGroup(column)
-      if (!groups.has(group)) groups.set(group, [])
-      groups.get(group).push(column)
+      for (const group of onlineColumnGroups(column)) {
+        if (!groups.has(group)) groups.set(group, [])
+        groups.get(group).push(column)
+      }
     })
   return [...groups.entries()]
     .map(([name, columns]) => ({
       name,
       columns,
-      rank: onlineColumnGroupRank(columns[0]),
+      rank: onlineColumnGroupRank(columns[0], name),
     }))
     .sort((left, right) => left.rank - right.rank)
 })
@@ -630,6 +660,12 @@ async function save() {
               </button>
             </span>
           </el-option>
+          <el-option
+            v-for="preset in mode === 'export' ? exportPresets : []"
+            :key="preset.id"
+            :label="preset.name"
+            :value="preset.id"
+          />
         </el-select>
         <span class="online-column-dialog__template-note">
           {{ templateNote }}

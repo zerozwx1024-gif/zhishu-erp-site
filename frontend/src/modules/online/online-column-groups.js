@@ -108,44 +108,54 @@ function importTemplateGroup(dataLetter) {
 }
 
 export function onlineColumnGroup(column) {
-  if (column?.group) return String(column.group).trim()
+  return onlineColumnGroups(column)[0] || "其他信息"
+}
+
+export function onlineColumnGroups(column) {
+  if (Array.isArray(column?.groups)) {
+    const groups = column.groups
+      .map((group) => String(group || "").trim())
+      .filter(Boolean)
+    if (groups.length) return [...new Set(groups)]
+  }
+  if (column?.group) return [String(column.group).trim()]
   const key = normalizedKey(column)
   const label = normalizedLabel(column)
   const dataLetter = /^data:([A-Z]+)$/.exec(key)?.[1] || ""
-  if (dataLetter) return importTemplateGroup(dataLetter)
-  if (PRODUCT_BASE_KEYS.has(key)) return "商品基础"
-  if (LOGISTICS_KEYS.has(key)) return "物流尺寸"
-  if (ATTRIBUTE_KEYS.has(key)) return "产品属性"
+  if (dataLetter) return [importTemplateGroup(dataLetter)]
+  if (PRODUCT_BASE_KEYS.has(key)) return ["商品基础"]
+  if (LOGISTICS_KEYS.has(key)) return ["物流尺寸"]
+  if (ATTRIBUTE_KEYS.has(key)) return ["产品属性"]
   if (
     key.startsWith("attribute:") ||
     /^(quantity|color|capacity|size|product_weight|power|other)$/.test(
       key,
     )
   ) {
-    return "产品属性"
+    return ["产品属性"]
   }
   if (
     key.startsWith("manual_image") ||
     /手动图片|手动上传店铺/.test(label)
   ) {
-    return "手动上传店铺图片"
+    return ["手动上传店铺图片"]
   }
   if (
     key.startsWith("sample_") ||
     /样本/.test(`${key} ${label}`)
   ) {
-    return "样本数据"
+    return ["样本数据"]
   }
-  if (RESTOCK_KEYS.has(key)) return "发补货测试数据"
+  if (RESTOCK_KEYS.has(key)) return ["发补货测试数据"]
   if (
     key === "ad_switch" ||
     key.endsWith("_switch") ||
     key.startsWith("switch:")
   ) {
-    return "流程开关"
+    return ["流程开关"]
   }
-  if (key.startsWith("condition:")) return "创建条件"
-  if (key.startsWith("result:")) return "创建反馈"
+  if (key.startsWith("condition:")) return ["创建条件"]
+  if (key.startsWith("result:")) return ["创建反馈"]
   if (
     key === "overall_feedback" ||
     key.startsWith("feedback:") ||
@@ -153,7 +163,7 @@ export function onlineColumnGroup(column) {
       `${key} ${label}`,
     )
   ) {
-    return "运行反馈"
+    return ["运行反馈"]
   }
   if (
     key === "actions" ||
@@ -162,13 +172,13 @@ export function onlineColumnGroup(column) {
     ) ||
     /操作|编辑|删除|重置|重新/.test(label)
   ) {
-    return "操作"
+    return ["操作"]
   }
   if (
     key.startsWith("image:") ||
     /image|图片/.test(`${key} ${label}`)
   ) {
-    return "图片数据"
+    return ["图片数据"]
   }
   if (
     key.startsWith("listing_") ||
@@ -177,11 +187,22 @@ export function onlineColumnGroup(column) {
     key === "ai_listing" ||
     /listing|标题|五点|关键词|卖点|描述/.test(`${key} ${label}`)
   ) {
-    return "手动 Listing 数据"
+    return ["手动 Listing 数据"]
   }
-  return "其他信息"
+  return ["其他信息"]
 }
 
-export function onlineColumnGroupRank(column) {
-  return ONLINE_COLUMN_GROUP_ORDER.indexOf(onlineColumnGroup(column))
+export function onlineColumnGroupRank(column, groupName = "") {
+  const group = groupName || onlineColumnGroup(column)
+  const configuredRank = column?.groupRanks?.[group]
+  if (configuredRank !== undefined && configuredRank !== null) {
+    const rank = Number(configuredRank)
+    if (Number.isFinite(rank)) return rank
+  }
+  const explicitRank = column?.groupRank
+  if (explicitRank !== undefined && explicitRank !== null) {
+    const rank = Number(explicitRank)
+    if (Number.isFinite(rank)) return rank
+  }
+  return ONLINE_COLUMN_GROUP_ORDER.indexOf(group)
 }

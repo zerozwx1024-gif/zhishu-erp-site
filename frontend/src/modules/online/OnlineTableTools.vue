@@ -11,6 +11,14 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  exportColumns: {
+    type: Array,
+    default: () => [],
+  },
+  exportPresets: {
+    type: Array,
+    default: () => [],
+  },
   rows: {
     type: Array,
     default: () => [],
@@ -260,7 +268,7 @@ async function exportExcel(hiddenKeys = props.exportHiddenKeys) {
     <OnlineColumnDialog
       v-model="exportDialogVisible"
       mode="export"
-      :columns="columns"
+      :columns="exportColumns.length ? exportColumns : columns"
       :hidden-keys="exportHiddenKeys"
       :pinned-keys="pinnedKeys"
       :right-pinned-keys="rightPinnedKeys"
@@ -269,6 +277,7 @@ async function exportExcel(hiddenKeys = props.exportHiddenKeys) {
       :default-right-pinned-keys="defaultRightPinnedKeys"
       :default-column-order="defaultColumnOrder"
       :template-key="templateKey"
+      :export-presets="exportPresets"
       :total-rows="totalRows"
       @save="saveExportSettings"
     />

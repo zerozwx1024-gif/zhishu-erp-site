@@ -447,6 +447,38 @@ function resetFilters() {
   batchSearchApplied.value = "";
 }
 
+const adOpenGroupRanks = {
+  "商品基础": 0,
+  "流程开关": 1,
+  "创建条件": 2,
+  "创建反馈": 3,
+  "操作": 4,
+};
+
+const adOpenBaseKeys = new Set([
+  "id",
+  "date_time",
+  "msku",
+  "owner_name",
+  "department",
+  "group_name",
+  "store",
+  "country",
+  "chinese_keyword",
+  "brand",
+  "keywords",
+  "asin",
+]);
+
+function adOpenColumnGroup(column) {
+  const key = String(column.key || "");
+  if (adOpenBaseKeys.has(key)) return "商品基础";
+  if (key.startsWith("switch:")) return "流程开关";
+  if (key.startsWith("condition:")) return "创建条件";
+  if (key.startsWith("result:")) return "创建反馈";
+  return "操作";
+}
+
 const adOpenColumnOptions = [
   { key: "id", label: "ID" },
   { key: "date_time", label: "导入日期" },
@@ -466,7 +498,37 @@ const adOpenColumnOptions = [
     { key: `result:${campaign.key}`, label: `${campaign.label}-广告创建结果` },
   ]),
   { key: "reset", label: "重新创建" },
+].map((column) => {
+  const group = adOpenColumnGroup(column);
+  return {
+    ...column,
+    groups: [group],
+    groupRanks: { [group]: adOpenGroupRanks[group] },
+  };
+});
+
+const adOpenDialogKeyOrder = [
+  "id",
+  "date_time",
+  "msku",
+  "owner_name",
+  "department",
+  "group_name",
+  "store",
+  "country",
+  "chinese_keyword",
+  "brand",
+  "keywords",
+  "asin",
+  ...adCampaigns.map((campaign) => `switch:${campaign.key}`),
+  ...adCampaigns.map((campaign) => `condition:${campaign.key}`),
+  ...adCampaigns.map((campaign) => `result:${campaign.key}`),
+  "reset",
 ];
+
+const adOpenDialogColumnOptions = adOpenDialogKeyOrder
+  .map((key) => adOpenColumnOptions.find((column) => column.key === key))
+  .filter(Boolean);
 const adOpenDefaultColumnOrderSeed = [
   "id",
   "date_time",
@@ -579,7 +641,7 @@ function loadExportRows(onProgress) {
           :default-pinned-keys="adOpenDefaultPinnedColumns"
           :default-right-pinned-keys="adOpenDefaultRightPinnedColumns"
           :default-column-order="adOpenDefaultColumnOrder"
-          :columns="adOpenColumnOptions"
+          :columns="adOpenDialogColumnOptions"
           :rows="products"
           :total-rows="totalRows"
           :get-value="adOpenExportValue"

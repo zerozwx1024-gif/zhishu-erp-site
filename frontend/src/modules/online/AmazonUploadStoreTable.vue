@@ -731,6 +731,56 @@ function resetFilters() {
 const pagedRows = computed(() => props.products);
 const tableRef = ref(null);
 
+const uploadStoreGroupRanks = {
+  "基础数据": 0,
+  "上传数据": 1,
+  "Listing数据": 2,
+  "图片链接": 3,
+  "流程开关": 4,
+  "运行反馈": 5,
+};
+
+const uploadStoreBaseKeys = new Set([
+  "id",
+  "date_time",
+  "msku",
+  "owner_name",
+  "department",
+  "group_name",
+  "store",
+  "country",
+  "product_type",
+  "brand",
+]);
+
+const uploadStoreUploadKeys = new Set([
+  "currency",
+  "category_node",
+  "price",
+  "length_cm",
+  "width_cm",
+  "height_cm",
+  "weight_g",
+]);
+
+const uploadStoreListingKeys = new Set([
+  "title",
+  "detail",
+  "st_words",
+]);
+
+function uploadStoreColumnGroup(column) {
+  const key = String(column.key || "");
+  if (uploadStoreBaseKeys.has(key)) return "基础数据";
+  if (uploadStoreUploadKeys.has(key)) return "上传数据";
+  if (uploadStoreListingKeys.has(key) || key.startsWith("bullet:")) {
+    return "Listing数据";
+  }
+  if (key.startsWith("image:")) return "图片链接";
+  if (key === "upload_switch") return "流程开关";
+  return "运行反馈";
+}
+
 const uploadStoreColumnOptions = [
   { key: "id", label: "ID" },
   { key: "date_time", label: "导入日期" },
@@ -768,7 +818,72 @@ const uploadStoreColumnOptions = [
   { key: "upload_file", label: "上传文件" },
   { key: "upload_result", label: "上传结果" },
   { key: "reupload", label: "重新上传" },
-];
+].map((column) => {
+  const group = uploadStoreColumnGroup(column);
+  return {
+    ...column,
+    groups: [group],
+    groupRanks: { [group]: uploadStoreGroupRanks[group] },
+  };
+});
+
+const uploadStoreDialogColumnOptions = [
+  "id",
+  "date_time",
+  "msku",
+  "owner_name",
+  "department",
+  "group_name",
+  "store",
+  "country",
+  "product_type",
+  "brand",
+  "currency",
+  "category_node",
+  "price",
+  "length_cm",
+  "width_cm",
+  "height_cm",
+  "weight_g",
+  "title",
+  ...Array.from({ length: 5 }, (_, index) => `bullet:${index + 1}`),
+  "detail",
+  "st_words",
+  ...Array.from({ length: 9 }, (_, index) => `image:${index + 1}`),
+  "upload_switch",
+  "data_adjust",
+  "image_scrape",
+  "image_error",
+  "upload_condition",
+  "upload_file",
+  "upload_result",
+  "reupload",
+]
+  .map((key) =>
+    uploadStoreColumnOptions.find((column) => column.key === key),
+  )
+  .filter(Boolean)
+  .map((column) => {
+    if (column.key === "title") {
+      return { ...column, label: "Listing标题" };
+    }
+    if (column.key.startsWith("bullet:")) {
+      return {
+        ...column,
+        label: `Listing五点${column.key.split(":")[1]}`,
+      };
+    }
+    if (column.key === "st_words") {
+      return { ...column, label: "Listing ST词" };
+    }
+    if (column.key.startsWith("image:")) {
+      return {
+        ...column,
+        label: `图片${column.key.split(":")[1]}`,
+      };
+    }
+    return column;
+  });
 
 const {
   hiddenKeys: uploadStoreHiddenColumns,
@@ -874,7 +989,7 @@ function loadExportRows(onProgress) {
             uploadStoreDefaultRightPinnedColumns
           "
           :default-column-order="uploadStoreDefaultColumnOrder"
-          :columns="uploadStoreColumnOptions"
+          :columns="uploadStoreDialogColumnOptions"
           :rows="pagedRows"
           :total-rows="totalRows"
           :get-value="uploadStoreExportValue"

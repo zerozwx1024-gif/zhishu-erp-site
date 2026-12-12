@@ -1,8 +1,5 @@
 <script setup>
-import {
-  MagicStick,
-  WarningFilled,
-} from "@element-plus/icons-vue";
+import { WarningFilled } from "@element-plus/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   computed,
@@ -26,7 +23,6 @@ import { onlineStatusMeta } from "./online.status";
 import { ONLINE_ACTIONS } from "./online.permissions";
 import { manualListingEnabled } from "./product-flow-rules";
 import {
-  downloadAmazonListingExport,
   fetchAiProviderBalance,
   fetchAllAmazonProductPages,
   fetchAmazonProductFilterOptions,
@@ -93,9 +89,6 @@ const canSelectListing = computed(() =>
 const canEditSampleSource = computed(() =>
   auth.hasPermission(ONLINE_ACTIONS.aiListingSampleSource),
 );
-const canExportListing = computed(() =>
-  auth.hasPermission(ONLINE_ACTIONS.aiListingExport),
-);
 const canGenerateAi = computed(() => auth.hasPermission("online.ai_generate"));
 const canViewSample = computed(() =>
   auth.hasPermission("online.field.sample"),
@@ -107,8 +100,6 @@ const validationConfig = ref(DEFAULT_LISTING_VALIDATION_CONFIG);
 const remoteFilterRows = shallowRef(null);
 const promptPreviewCache = reactive({});
 const promptPreviewLoading = reactive({});
-const exportingListing = ref(false);
-
 const localState = ref({});
 const samplePreview = ref({});
 const tableRef = ref(null);
@@ -236,6 +227,29 @@ const productAttributeColumns = [
   { prop: "other", label: "其他", width: 220 },
 ];
 
+const listingGroupRanks = {
+  "商品基础": 0,
+  "产品属性": 1,
+  "手动 Listing 数据": 2,
+  "样本数据": 3,
+  "其他信息": 4,
+  "运行反馈": 5,
+};
+
+function listingColumnGroup(column) {
+  const key = String(column.key || "");
+  if (key.startsWith("attribute:")) return "产品属性";
+  if (key.startsWith("sample_")) return "样本数据";
+  if (["result_selection", "result_preview", "confirmed"].includes(key)) {
+    return "运行反馈";
+  }
+  if (["decision", "prompt_preview", "generation_status"].includes(key)) {
+    return "其他信息";
+  }
+  if (key === "ai_listing") return "手动 Listing 数据";
+  return "商品基础";
+}
+
 const listingColumnOptions = [
   { key: "id", label: "ID" },
   { key: "date_time", label: "导入日期" },
@@ -263,6 +277,47 @@ const listingColumnOptions = [
   { key: "result_selection", label: "结果选择" },
   { key: "result_preview", label: "结果预览" },
   { key: "confirmed", label: "确认结果" },
+].map((column) => {
+  const group = listingColumnGroup(column);
+  return {
+    ...column,
+    groups: [group],
+    groupRanks: { [group]: listingGroupRanks[group] },
+  };
+});
+
+const aiListingExportColumnOptions = Array.from(
+  { length: 2 },
+  (_, candidateIndex) =>
+    [
+      ["title", "标题", "手动 Listing 数据"],
+      ["bullets", "五点", "手动 Listing 数据"],
+      ["keywords", "ST", "手动 Listing 数据"],
+      ["validation", "校验结果", "运行反馈"],
+    ].map(([field, label, group]) => ({
+      key: `ai_result_${candidateIndex + 1}_${field}`,
+      label: `结果选择${candidateIndex + 1}${label}`,
+      groups: [group],
+      groupRanks: { [group]: listingGroupRanks[group] },
+    })),
+).flat();
+
+const listingExportColumnOptions = [
+  ...listingColumnOptions,
+  ...aiListingExportColumnOptions,
+];
+
+const listingExportPresets = [
+  {
+    id: "all-ai-results",
+    name: "下载全部 AI 结果",
+    keys: [
+      "msku",
+      "owner_name",
+      "store",
+      ...aiListingExportColumnOptions.map((column) => column.key),
+    ],
+  },
 ];
 
 const {
@@ -276,7 +331,7 @@ const {
   defaultColumnOrder: listingDefaultColumnOrder,
   isVisible: isListingColumnVisible,
   fixedPosition: isListingColumnFixed,
-} = useOnlineTableColumns("temp-sheet", listingColumnOptions, {
+} = useOnlineTableColumns("temp-sheet", listingExportColumnOptions, {
   defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
 });
 
@@ -286,7 +341,69 @@ const visibleProductAttributeColumns = computed(() =>
   ),
 );
 
+function aiExportCandidate(row, candidateIndex) {
+  let candidates = row?.ai_listing_candidates;
+  if (typeof candidates === "string") {
+    try {
+      candidates = JSON.parse(candidates);
+    } catch {
+      candidates = [];
+    }
+  }
+  if (!Array.isArray(candidates)) {
+    try {
+      candidates = JSON.parse(row?.ai_listing_candidates_json || "[]");
+    } catch {
+      candidates = [];
+    }
+  }
+  if (!Array.isArray(candidates)) candidates = [];
+  return (
+    candidates.find(
+      (candidate, index) =>
+        Number(candidate?.index || index + 1) === candidateIndex,
+    ) || null
+  );
+}
+
+function aiResultExportValue(row, key) {
+  const match = /^ai_result_(\d+)_(title|bullets|keywords|validation)$/.exec(
+    key,
+  );
+  if (!match) return "";
+  const candidate = aiExportCandidate(row, Number(match[1]));
+  if (!candidate) return "";
+  const title = String(candidate.title || "").trim();
+  const bullets = Array.isArray(candidate.bullets)
+    ? candidate.bullets.map((item) => String(item || "").trim())
+    : [];
+  const keywords = Array.isArray(candidate.keywords)
+    ? candidate.keywords
+        .map((item) => String(item || "").trim())
+        .filter(Boolean)
+    : parseKeywordText(candidate.keywords);
+  if (!title && !bullets.filter(Boolean).length && !keywords.length) {
+    return "";
+  }
+  if (match[2] === "title") return title;
+  if (match[2] === "bullets") return bullets.filter(Boolean).join("\n");
+  if (match[2] === "keywords") return keywords.join("\n");
+  const validation = candidateValidation({
+    ...candidate,
+    bullets,
+    keywords,
+  });
+  return validation.valid
+    ? "通过"
+    : `不通过：${validation.issues
+        .map((issue) => issue.message)
+        .join("；")}`;
+}
+
 function listingExportValue(row, column) {
+  if (column.key.startsWith("ai_result_")) {
+    return aiResultExportValue(row, column.key);
+  }
   if (column.key.startsWith("attribute:")) {
     return row[column.key.slice("attribute:".length)];
   }
@@ -1350,58 +1467,6 @@ async function loadExportRows(onProgress) {
   };
 }
 
-function downloadFileName(headers) {
-  const disposition = String(headers?.["content-disposition"] || "");
-  const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i);
-  if (encoded?.[1]) {
-    try {
-      return decodeURIComponent(encoded[1]);
-    } catch {
-      // Fall through to the generic file name.
-    }
-  }
-  return "AI_Listing_导出.xlsx";
-}
-
-async function downloadListingSheet() {
-  if (!canExportListing.value) return;
-  if (exportingListing.value) return;
-  exportingListing.value = true;
-  try {
-    const response = await downloadAmazonListingExport(buildFilterQuery());
-    const fileName = downloadFileName(response.headers);
-    const blob = new Blob([response.data], {
-      type:
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    ElMessage.success("AI 生成结果已开始下载");
-  } catch (error) {
-    let message = "下载 AI 生成结果失败";
-    const payload = error.response?.data;
-    if (payload instanceof Blob && payload.type.includes("json")) {
-      try {
-        const detail = JSON.parse(await payload.text())?.detail;
-        if (detail) message = detail;
-      } catch {
-        // Keep the generic message.
-      }
-    } else if (error.response?.data?.detail) {
-      message = error.response.data.detail;
-    }
-    ElMessage.error(message);
-  } finally {
-    exportingListing.value = false;
-  }
-}
-
 watch(
   () => props.currentPage,
   () => tableRef.value?.setScrollTop?.(0),
@@ -1668,20 +1733,6 @@ async function applyListingSelection() {
     >
       <template #actions>
         <div class="listing-toolbar-actions">
-          <el-tooltip
-            v-if="canViewListing && canExportListing"
-            content="下载全部 AI 结果"
-            placement="top"
-          >
-            <el-button
-              circle
-              size="small"
-              :icon="MagicStick"
-              :loading="exportingListing"
-              aria-label="下载全部 AI 结果"
-              @click="downloadListingSheet"
-            />
-          </el-tooltip>
           <OnlineTableTools
             v-model:hidden-keys="listingHiddenColumns"
             v-model:export-hidden-keys="listingExportHiddenColumns"
@@ -1694,6 +1745,8 @@ async function applyListingSelection() {
             "
             :default-column-order="listingDefaultColumnOrder"
             :columns="listingColumnOptions"
+            :export-columns="listingExportColumnOptions"
+            :export-presets="listingExportPresets"
             :rows="tableRows"
             :total-rows="totalRows"
             :get-value="listingExportValue"

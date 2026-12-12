@@ -4,6 +4,7 @@ import {
   ONLINE_COLUMN_GROUP_ORDER,
   onlineColumnGroup,
   onlineColumnGroupRank,
+  onlineColumnGroups,
 } from "./online-column-groups"
 
 describe("online column groups", () => {
@@ -109,5 +110,27 @@ describe("online column groups", () => {
         group: "上传数据",
       }),
     ).toBe("上传数据")
+  })
+
+  it("supports route-specific group order and shared fields", () => {
+    const sharedColumn = {
+      key: "original_link",
+      label: "原链接网址",
+      groups: ["原链接数据", "运行反馈"],
+      groupRanks: {
+        原链接数据: 1,
+        运行反馈: 3,
+      },
+    }
+    expect(onlineColumnGroups(sharedColumn)).toEqual([
+      "原链接数据",
+      "运行反馈",
+    ])
+    expect(
+      onlineColumnGroupRank(sharedColumn, "原链接数据"),
+    ).toBe(1)
+    expect(
+      onlineColumnGroupRank(sharedColumn, "运行反馈"),
+    ).toBe(3)
   })
 })

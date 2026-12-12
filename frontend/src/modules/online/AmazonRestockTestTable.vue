@@ -289,6 +289,30 @@ function resetFilters() {
   batchSearchApplied.value = "";
 }
 
+const restockGroupRanks = {
+  "基础数据": 0,
+  "流程开关": 1,
+  "运行反馈": 2,
+};
+
+const restockBaseKeys = new Set([
+  "id",
+  "date_time",
+  "msku",
+  "owner_name",
+  "department",
+  "group_name",
+  "store",
+  "country",
+]);
+
+function restockColumnGroup(column) {
+  const key = String(column.key || "");
+  if (restockBaseKeys.has(key)) return "基础数据";
+  if (key === "restock_switch") return "流程开关";
+  return "运行反馈";
+}
+
 const restockColumnOptions = [
   { key: "id", label: "ID" },
   { key: "date_time", label: "导入日期" },
@@ -308,7 +332,14 @@ const restockColumnOptions = [
   { key: "failure_reason", label: "失败原因" },
   { key: "test_count", label: "测试次数" },
   { key: "retest", label: "重新测试" },
-];
+].map((column) => {
+  const group = restockColumnGroup(column);
+  return {
+    ...column,
+    groups: [group],
+    groupRanks: { [group]: restockGroupRanks[group] },
+  };
+});
 
 const {
   hiddenKeys: restockHiddenColumns,
