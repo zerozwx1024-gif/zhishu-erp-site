@@ -8,6 +8,7 @@ import {
   buildProductEditOptions,
   buildProductEditPayload,
   createProductEditForm,
+  isProductEditFieldVisible,
   productEditFieldState,
   productEditRelationWarnings,
   productEditRequirementKind,
@@ -364,6 +365,23 @@ describe("rpa product edit causality", () => {
     expect(form.weight_g).toBe(2)
     expect(form.original_asin).toBe("B012345678")
     expect(form.image_link_1).toBe("https://example.com/1.jpg")
+  })
+})
+
+describe("rpa product edit field visibility", () => {
+  it("hides fields that the current switches do not require", () => {
+    const base = baseForm()
+    expect(isProductEditFieldVisible("chinese_keyword", base)).toBe(false)
+    expect(isProductEditFieldVisible("english_keyword", base)).toBe(false)
+    expect(isProductEditFieldVisible("category_node", base)).toBe(false)
+    expect(isProductEditFieldVisible("manual_listing_title", base)).toBe(false)
+    expect(isProductEditFieldVisible("image_link_1", base)).toBe(false)
+    expect(isProductEditFieldVisible("sample_source", base)).toBe(false)
+    expect(isProductEditFieldVisible("sb_video", base)).toBe(false)
+
+    const oldUpload = uploadManualForm({ product_type: "老品" })
+    expect(isProductEditFieldVisible("original_asin", oldUpload)).toBe(true)
+    expect(isProductEditFieldVisible("image_link_1", oldUpload)).toBe(false)
   })
 })
 

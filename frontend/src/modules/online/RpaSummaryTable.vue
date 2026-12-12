@@ -55,6 +55,7 @@ import {
   buildProductEditOptions,
   buildProductEditPayload,
   createProductEditForm,
+  isProductEditFieldVisible,
   productEditFieldHint,
   productEditFieldState,
   productEditRequirementKind,
@@ -153,6 +154,112 @@ const rpaSummaryColumnOptions = [
   { key: "restock_storage", label: "仓储类型" },
   { key: "actions", label: "操作" },
 ];
+
+function buildFullDataColumn(option) {
+  if (["actions", "ad_switch"].includes(option.key)) return null;
+  if (option.key === "id") {
+    return { ...option, readonly: true, readonlySource: "id" };
+  }
+  if (option.key === "import_date") {
+    return { ...option, readonly: true, readonlySource: "importDate" };
+  }
+  if (option.key.startsWith("data:")) {
+    const letter = option.key.split(":")[1];
+    const column = RPA_IMPORT_DATA_COLUMNS.find(
+      (item) => item.letter === letter,
+    );
+    if (!column) return null;
+    return {
+      ...option,
+      label: column.label,
+      field: column.prop,
+      ...RPA_PRODUCT_EDIT_FIELD_META[column.prop],
+    };
+  }
+  if (option.key === "listing_title") {
+    return {
+      ...option,
+      field: "manual_listing_title",
+      ...RPA_PRODUCT_EDIT_FIELD_META.manual_listing_title,
+    };
+  }
+  if (option.key.startsWith("listing_point:")) {
+    const index = Number(option.key.split(":")[1]);
+    const field = `manual_listing_point_${index}`;
+    return {
+      ...option,
+      field,
+      ...RPA_PRODUCT_EDIT_FIELD_META[field],
+    };
+  }
+  if (option.key === "listing_keywords") {
+    return {
+      ...option,
+      field: "manual_listing_keywords",
+      ...RPA_PRODUCT_EDIT_FIELD_META.manual_listing_keywords,
+    };
+  }
+  if (option.key.startsWith("image:")) {
+    const index = Number(option.key.split(":")[1]);
+    const field = `image_link_${index}`;
+    return {
+      ...option,
+      field,
+      ...RPA_PRODUCT_EDIT_FIELD_META[field],
+    };
+  }
+  if (option.key.startsWith("switch:")) {
+    const taskKey = option.key.split(":")[1];
+    const task = RPA_SUMMARY_TASKS.find((item) => item.key === taskKey);
+    return task
+      ? {
+          ...option,
+          field: task.switchField,
+          ...RPA_PRODUCT_EDIT_FIELD_META[task.switchField],
+        }
+      : null;
+  }
+  if (option.key.startsWith("feedback:")) {
+    const taskKey = option.key.split(":")[1];
+    return {
+      ...option,
+      readonly: true,
+      readonlySource: `feedback:${taskKey}`,
+    };
+  }
+  if (option.key === "overall_feedback") {
+    return { ...option, readonly: true, readonlySource: "overallFeedback" };
+  }
+  if (option.key === "ad_feedback") {
+    return { ...option, readonly: true, readonlySource: "adOverallFeedback" };
+  }
+  if (option.key === "restock_asin") {
+    return {
+      ...option,
+      field: "restock_test_asin",
+      ...RPA_PRODUCT_EDIT_FIELD_META.restock_test_asin,
+    };
+  }
+  if (option.key === "restock_fnsku") {
+    return {
+      ...option,
+      field: "restock_test_fnsku",
+      ...RPA_PRODUCT_EDIT_FIELD_META.restock_test_fnsku,
+    };
+  }
+  if (option.key === "restock_storage") {
+    return {
+      ...option,
+      field: "restock_test_storage_type",
+      ...RPA_PRODUCT_EDIT_FIELD_META.restock_test_storage_type,
+    };
+  }
+  return null;
+}
+
+const rpaFullDataColumns = rpaSummaryColumnOptions
+  .map(buildFullDataColumn)
+  .filter(Boolean);
 
 const defaultSummaryColumnOrder = [
   "id",
@@ -694,6 +801,15 @@ const editOptions = computed(() =>
 );
 
 const editErrors = computed(() => validateProductEditForm(editForm));
+
+const visibleEditSections = computed(() =>
+  RPA_PRODUCT_EDIT_SECTIONS.map((section) => ({
+    ...section,
+    fields: section.fields.filter((field) =>
+      isProductEditFieldVisible(field.field, editForm),
+    ),
+  })).filter((section) => section.fields.length > 0),
+);
 
 const editWarnings = computed(() =>
   productEditRelationWarnings(editForm, editOptions.value),
@@ -1532,7 +1648,7 @@ onBeforeUnmount(() => {
               class="rpa-edit-tabs"
             >
               <el-tab-pane
-                v-for="(section, sectionIndex) in RPA_PRODUCT_EDIT_SECTIONS"
+                v-for="(section, sectionIndex) in visibleEditSections"
                 :key="section.key"
                 :name="section.key"
               >
@@ -1737,6 +1853,7 @@ onBeforeUnmount(() => {
             :row="editingRow"
             :options="editOptions"
             :errors="editErrors"
+            :columns="rpaFullDataColumns"
             @field-change="changeEditField"
             @owner-change="changeEditOwner"
             @store-change="changeEditStore"

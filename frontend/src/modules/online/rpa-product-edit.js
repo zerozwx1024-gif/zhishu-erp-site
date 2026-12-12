@@ -389,22 +389,6 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
   })),
 }))
 
-export const RPA_PRODUCT_FULL_DATA_SECTIONS = [
-  ...RPA_PRODUCT_EDIT_SECTIONS,
-  {
-    key: "summary-extra",
-    title: "总表扩展开关",
-    range: "总表",
-    description: "总表展示的额外流程开关。切换不会删除视频链接或其它已有数据。",
-    fields: [
-      {
-        field: "upload_video",
-        ...FIELD_META.upload_video,
-      },
-    ],
-  },
-]
-
 const BASE_FIELDS = [
   "msku",
   "owner_name",
@@ -749,6 +733,20 @@ export function productEditFieldState(field, form = {}) {
     }
   }
   return { disabled: false, reason: "" }
+}
+
+export function isProductEditFieldVisible(field, form = {}) {
+  if (["department", "group_name", "country"].includes(field)) return true
+  if (field === "chinese_keyword") return anyAdSwitchOpen(form)
+  if (field === "english_keyword") return text(form.ai_listing) === "开"
+  if (field === "brand") {
+    return text(form.ai_listing) === "开" || text(form.upload_store) === "开"
+  }
+  if (PRODUCT_ATTRIBUTE_FIELDS.includes(field)) {
+    return text(form.ai_listing) === "开"
+  }
+  if (field === "sb_video") return false
+  return !productEditFieldState(field, form).disabled
 }
 
 export function applyProductEditCausality(form = {}) {
