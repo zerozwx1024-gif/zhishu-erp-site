@@ -118,6 +118,10 @@ function summarySwitchColumnLabel(task) {
   return `${summaryTaskLabel(task)}-开关`;
 }
 
+function summaryAdTaskLabel(task) {
+  return task.key === "sbVideo" ? "SB-视频" : summaryTaskLabel(task);
+}
+
 const summaryBaseColumns = [
   { key: "id", label: "ID", group: "基础数据" },
   { key: "import_date", label: "导入日期", group: "基础数据" },
@@ -208,6 +212,11 @@ const rpaSummaryColumnOptions = [
     label: summarySwitchColumnLabel(task),
     group: "流程开关",
   })),
+  {
+    key: "ad_switch",
+    label: "广告总开关",
+    group: "流程开关",
+  },
   ...adColumnTasks.map((task) => ({
     key: `switch:${task.key}`,
     label: summarySwitchColumnLabel(task),
@@ -234,6 +243,10 @@ const rpaSummaryColumnOptions = [
   { key: "restock_fnsku", label: "FNSKU", group: "发补货测试数据" },
   { key: "restock_storage", label: "仓储类型", group: "发补货测试数据" },
 ];
+
+const rpaSummaryDialogColumns = rpaSummaryColumnOptions.filter(
+  (column) => column.key !== "ad_switch",
+);
 
 function buildFullDataColumn(option) {
   if (option.key === "actions") return null;
@@ -351,7 +364,7 @@ function buildFullDataColumn(option) {
   return null;
 }
 
-const rpaFullDataColumns = rpaSummaryColumnOptions
+const rpaFullDataColumns = rpaSummaryDialogColumns
   .map(buildFullDataColumn)
   .filter(Boolean);
 
@@ -363,6 +376,7 @@ const defaultSummaryColumnOrder = [
   "listing_keywords",
   ...Array.from({ length: 9 }, (_, index) => `image:${index + 1}`),
   ...coreSummaryTasks.map((task) => `switch:${task.key}`),
+  "ad_switch",
   ...adColumnTasks.map((task) => `switch:${task.key}`),
   ...videoSummaryTasks.map((task) => `switch:${task.key}`),
   "overall_feedback",
@@ -385,10 +399,35 @@ const {
   defaultColumnOrder: summaryDefaultColumnOrder,
   isVisible: isSummaryColumnVisible,
   fixedPosition: isSummaryColumnFixed,
-} = useOnlineTableColumns("rpa-summary-compact-v5", rpaSummaryColumnOptions, {
+} = useOnlineTableColumns("rpa-summary-compact-v6", rpaSummaryColumnOptions, {
   defaultPinnedKeys: ["id", "import_date", "msku", "owner_name"],
   defaultColumnOrder: defaultSummaryColumnOrder,
 });
+
+function keepGroupedAdColumnAfterCoreSwitches(keys = []) {
+  const normalized = keys.filter((key) => key !== "ad_switch");
+  const coreSwitchKeys = new Set(
+    coreSummaryTasks.map((task) => `switch:${task.key}`),
+  );
+  const insertAfter = normalized.reduce(
+    (lastIndex, key, index) =>
+      coreSwitchKeys.has(key) ? index : lastIndex,
+    -1,
+  );
+  normalized.splice(insertAfter + 1, 0, "ad_switch");
+  return normalized;
+}
+
+watch(
+  summaryColumnOrder,
+  (keys) => {
+    const nextKeys = keepGroupedAdColumnAfterCoreSwitches(keys);
+    if (JSON.stringify(nextKeys) !== JSON.stringify(keys)) {
+      summaryColumnOrder.value = nextKeys;
+    }
+  },
+  { deep: true },
+);
 
 const visibleSummaryDataColumns = computed(() =>
   summaryDataColumns.filter((column) =>
@@ -414,8 +453,8 @@ const visibleSummarySwitchTasks = computed(() =>
   ),
 );
 
-const visibleSummaryAdSwitchTasks = computed(() =>
-  adColumnTasks.filter((task) =>
+const adGroupedSwitchVisible = computed(() =>
+  adColumnTasks.some((task) =>
     isSummaryColumnVisible(`switch:${task.key}`),
   ),
 );
@@ -653,6 +692,21 @@ function taskSwitchDisabled(task) {
           ? ONLINE_ACTIONS.uploadVideoUpdate
           : ONLINE_ACTIONS.adOpenUpdate;
   return !auth.hasPermission(permission);
+}
+
+function adEnabledCount(row) {
+  return adColumnTasks.filter(
+    (task) =>
+      !task.campaign?.disabled &&
+      taskSwitchValue(row, task) === "开",
+  ).length;
+}
+
+function adSwitchSummary(row) {
+  const enabledCount = adEnabledCount(row);
+  return enabledCount
+    ? `开 ${enabledCount}/${adColumnTasks.length}`
+    : "关";
 }
 
 function adFeedbackLabel(row, task) {
@@ -1195,12 +1249,12 @@ onBeforeUnmount(() => {
           :default-pinned-keys="summaryDefaultPinnedColumns"
           :default-right-pinned-keys="summaryDefaultRightPinnedColumns"
           :default-column-order="summaryDefaultColumnOrder"
-          :columns="rpaSummaryColumnOptions"
+          :columns="rpaSummaryDialogColumns"
           :rows="rows"
           :total-rows="totalRows"
           :get-value="rpaSummaryExportValue"
           :load-rows="loadExportRows"
-          template-key="rpa-summary-compact-v5"
+          template-key="rpa-summary-compact-v6"
           file-name="全自动化总表"
           sheet-name="总表"
         />
@@ -1285,30 +1339,74 @@ onBeforeUnmount(() => {
       </el-table-column>
 
       <el-table-column
-        v-for="task in visibleSummaryAdSwitchTasks"
-        :key="`switch-${task.key}`"
-        :label="summarySwitchColumnLabel(task)"
-        width="150"
+        v-if="adGroupedSwitchVisible"
+        label="广告总开关"
+        width="108"
         align="center"
-        :fixed="isSummaryColumnFixed(`switch:${task.key}`)"
       >
         <template #default="{ row }">
-          <span
-            v-if="task.campaign?.disabled"
-            class="rpa-disabled-flow-value"
+          <el-popover
+            placement="bottom"
+            :width="360"
+            trigger="click"
+            popper-class="rpa-ad-popover"
           >
-            暂不允许填写
-          </span>
-          <el-switch
-            v-else
-            :model-value="taskSwitchValue(row, task) === '开'"
-            :loading="Boolean(switchLoading[switchKey(row, task)])"
-            :disabled="taskSwitchDisabled(task)"
-            size="small"
-            style="--el-switch-on-color: #3f9c5a"
-            :before-change="() => beforeTaskSwitchChange(row, task)"
-            @change="(value) => changeTaskSwitch(row, task, value)"
-          />
+            <template #reference>
+              <button
+                type="button"
+                class="rpa-ad-master-trigger"
+                :class="{ 'is-on': adEnabledCount(row) > 0 }"
+                @click.stop
+              >
+                <span class="rpa-ad-master-track">
+                  <span class="rpa-ad-master-thumb"></span>
+                </span>
+                <span>{{ adSwitchSummary(row) }}</span>
+                <el-icon><ArrowDown /></el-icon>
+              </button>
+            </template>
+            <div class="rpa-ad-popover-panel" @click.stop>
+              <header>
+                <div>
+                  <strong>广告类型开关</strong>
+                  <span>
+                    {{ adEnabledCount(row) }} /
+                    {{ adColumnTasks.length }} 项已开启
+                  </span>
+                </div>
+                <small>各广告类型独立控制</small>
+              </header>
+              <label
+                v-for="task in adColumnTasks"
+                :key="`ad-switch-${task.key}`"
+                class="rpa-ad-switch-row"
+              >
+                <span>{{ summaryAdTaskLabel(task) }}</span>
+                <span
+                  v-if="task.campaign?.disabled"
+                  class="rpa-disabled-flow-value"
+                >
+                  暂不允许填写
+                </span>
+                <el-switch
+                  v-else
+                  :model-value="taskSwitchValue(row, task) === '开'"
+                  :loading="
+                    Boolean(switchLoading[switchKey(row, task)])
+                  "
+                  :disabled="taskSwitchDisabled(task)"
+                  size="small"
+                  style="--el-switch-on-color: #3f9c5a"
+                  :before-change="
+                    () => beforeTaskSwitchChange(row, task)
+                  "
+                  @change="
+                    (value) => changeTaskSwitch(row, task, value)
+                  "
+                />
+              </label>
+            </div>
+          </el-popover>
         </template>
       </el-table-column>
 
