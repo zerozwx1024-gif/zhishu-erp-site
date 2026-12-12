@@ -33,15 +33,15 @@ HELPER_LAST_COL = "CG"
 HELPER_COLUMNS = ["CA", "CB", "CC", "CD", "CE", "CF", "CG"]
 
 COLUMNS = [
-    ("A", "msku", "MSKU *"),
-    ("B", "owner_name", "归属人 *"),
-    ("C", "department", "部门 *"),
-    ("D", "group_name", "组名 *"),
-    ("E", "store", "店铺 *"),
-    ("F", "country", "国家 *"),
-    ("G", "product_type", "新/老品 *"),
-    ("H", "_import_status", "导入状态"),
-    ("I", "_correction", "修改意见"),
+    ("A", "_import_status", "导入状态"),
+    ("B", "_correction", "修改意见"),
+    ("C", "msku", "MSKU *"),
+    ("D", "owner_name", "归属人 *"),
+    ("E", "department", "部门 *"),
+    ("F", "group_name", "组名 *"),
+    ("G", "store", "店铺 *"),
+    ("H", "country", "国家 *"),
+    ("I", "product_type", "新/老品 *"),
     ("J", "ai_listing", "AI写listing *"),
     ("K", "upload_store", "上传店铺 *"),
     ("L", "restock_test", "发补货测试 *"),
@@ -106,18 +106,18 @@ COLUMNS = [
 
 GROUPS = [
     (
-        "A3:G3",
-        "商品基础必填数据",
-        "5C3A64",
-        "填写商品的基础必填信息。MSKU、归属人、店铺和新/老品必须填写；"
-        "部门、组名、国家根据归属人与店铺配置自动带出，请勿手工修改。",
-    ),
-    (
-        "H3:I3",
+        "A3:B3",
         "辅助编写",
         "8A4A22",
         "系统根据当前填写内容自动判断导入状态，并汇总所有校验错误。"
         "请根据修改意见调整对应单元格。",
+    ),
+    (
+        "C3:I3",
+        "商品基础必填数据",
+        "5C3A64",
+        "填写商品的基础必填信息。MSKU、归属人、店铺和新/老品必须填写；"
+        "部门、组名、国家根据归属人与店铺配置自动带出，请勿手工修改。",
     ),
     (
         "J3:S3",
@@ -192,7 +192,7 @@ GROUPS = [
         "BQ3",
         "发补货测试完成数据",
         "6D4F19",
-        "填写测试完成后的ASIN，广告和视频流程使用；FNSKU与仓储由影刀回写。",
+        "填写测试完成后的ASIN，广告和视频流程使用。",
     ),
 ]
 HEADER_FILL = PatternFill(
@@ -501,7 +501,7 @@ def header_value(label):
 
 def build_formulas(row):
     row_active = (
-        f'LEN(TRIM($A{row}&$B{row}&$C{row}&$D{row}&$E{row}&$F{row}&$G{row}))>0'
+        f'LEN(TRIM($C{row}&$D{row}&$E{row}&$F{row}&$G{row}&$H{row}&$I{row}))>0'
     )
     switch_required = "&".join(
         f'IF(${column}{row}="","{field_ref(column, label)}不能为空 ","")'
@@ -520,13 +520,13 @@ def build_formulas(row):
     fixed_required = "&".join(
         f'IF(${column}{row}="","{field_ref(column, label)}不能为空 ","")'
         for column, label in [
-            ("A", "MSKU"),
-            ("B", "归属人"),
-            ("C", "部门"),
-            ("D", "组名"),
-            ("E", "店铺"),
-            ("F", "国家"),
-            ("G", "新/老品"),
+            ("C", "MSKU"),
+            ("D", "归属人"),
+            ("E", "部门"),
+            ("F", "组名"),
+            ("G", "店铺"),
+            ("H", "国家"),
+            ("I", "新/老品"),
         ]
     )
     upload_required = "&".join(
@@ -573,7 +573,7 @@ def build_formulas(row):
     )
 
     return {
-        "CA": f'=IF(OR($A{row}="",$E{row}=""),"",$A{row}&"|"&$E{row})',
+        "CA": f'=IF(OR($C{row}="",$G{row}=""),"",$C{row}&"|"&$G{row})',
         "CB": (
             f'=IF({row_active},TRIM('
             f'{fixed_required}&{switch_required}'
@@ -582,7 +582,7 @@ def build_formulas(row):
         "CC": (
             f'=IF($CA{row}="","",'
             f'IF(COUNTIF($CA$5:$CA${MAX_ROW},$CA{row})>1,'
-            f'"{field_ref("A", "MSKU")} + {field_ref("E", "店铺")}重复",""))'
+            f'"{field_ref("C", "MSKU")} + {field_ref("G", "店铺")}重复",""))'
         ),
         "CD": (
             f'=IF({row_active},TRIM('
@@ -601,9 +601,9 @@ def build_formulas(row):
             f'"{field_ref("W", "品牌")}不能为空 ","")&'
             f'IF(AND($J{row}="关",$K{row}="开"),{manual_required},"")&'
             f'IF($K{row}="开",TRIM({upload_required}&'
-            f'IF(AND($G{row}="老品",$BF{row}=""),"{field_ref("BF", "原链接ASIN")}不能为空 ","")&'
-            f'IF(AND($G{row}="老品",$BG{row}=""),"{field_ref("BG", "原链接国家")}不能为空 ","")&'
-            f'IF(AND($G{row}="新品",$BH{row}=""),"{field_ref("BH", "新品第1个图片链接")}不能为空 ","")'
+            f'IF(AND($I{row}="老品",$BF{row}=""),"{field_ref("BF", "原链接ASIN")}不能为空 ","")&'
+            f'IF(AND($I{row}="老品",$BG{row}=""),"{field_ref("BG", "原链接国家")}不能为空 ","")&'
+            f'IF(AND($I{row}="新品",$BH{row}=""),"{field_ref("BH", "新品第1个图片链接")}不能为空 ","")'
             f'),"")&'
             f'IF({restock_data_enabled},IF($BQ{row}="","{field_ref("BQ", "ASIN")}不能为空 ",""),"")'
             f'),"")'
@@ -629,9 +629,9 @@ def build_formulas(row):
             f'"{range_ref("AY", "BE", "样本内容")}必须留空 ","")&'
             f'IF(AND($J{row}="开",$T{row}="直接提供样本数据",COUNTA($AR{row}:$AX{row})>0),'
             f'"{range_ref("AR", "AX", "样本ASIN")}必须留空 ","")&'
-            f'IF(AND($K{row}="开",$G{row}="老品",COUNTA($BH{row}:$BP{row})>0),'
+            f'IF(AND($K{row}="开",$I{row}="老品",COUNTA($BH{row}:$BP{row})>0),'
             f'"{range_ref("BH", "BP", "新品图片")}必须留空 ","")&'
-            f'IF(AND($K{row}="开",$G{row}="新品",COUNTA($BF{row}:$BG{row})>0),'
+            f'IF(AND($K{row}="开",$I{row}="新品",COUNTA($BF{row}:$BG{row})>0),'
             f'"{range_ref("BF", "BG", "原链接")}必须留空 ","")'
             f'),"")'
         ),
@@ -639,11 +639,11 @@ def build_formulas(row):
             f'=IF({row_active},TRIM($CB{row}&" "&$CC{row}&" "&$CD{row}&" "&'
             f'$CE{row}&" "&$CF{row}),"")'
         ),
-        "H": (
+        "A": (
             f'=IF({row_active},IF(AND($CB{row}="",$CC{row}="",'
             f'$CD{row}="",$CE{row}="",$CF{row}=""),"可导入","需修正"),"")'
         ),
-        "I": f'=$CG{row}',
+        "B": f'=$CG{row}',
     }
 
 
@@ -660,9 +660,8 @@ def rebuild_data_sheet(workbook):
     sheet.row_dimensions[1].height = 44
 
     sheet["A2"] = (
-        "先填写A-G商品基础必填数据，再填写J-S流程开关；"
-        "黑色单元格表示当前禁用；红色边框表示需要修正；"
-        "第5行以后支持整行删除。"
+        "先填写C-I商品基础必填数据，再填写J-S流程开关；"
+        "黑色单元格表示当前禁用；红色边框表示需要修正。"
     )
     sheet["A2"].fill = NOTE_FILL
     sheet["A2"].font = Font(color="1F2937", size=10)
@@ -701,19 +700,27 @@ def rebuild_data_sheet(workbook):
         )
     sheet.row_dimensions[4].height = 54
     apply_group_widths(sheet)
+    for column, width in {
+        "A": 20,
+        "B": 20,
+        "T": 32,
+        "BQ": 26,
+    }.items():
+        sheet.column_dimensions[column].width = width
+    sheet.freeze_panes = "C5"
 
     for row in range(FIRST_ROW, MAX_ROW + 1):
-        sheet[f"C{row}"] = (
-            f'=IF($B{row}="","",IFERROR('
-            f'INDEX(OwnerDepartmentList,MATCH($B{row},OwnerNameList,0)),""))'
-        )
-        sheet[f"D{row}"] = (
-            f'=IF($B{row}="","",IFERROR('
-            f'INDEX(OwnerGroupList,MATCH($B{row},OwnerNameList,0)),""))'
+        sheet[f"E{row}"] = (
+            f'=IF($D{row}="","",IFERROR('
+            f'INDEX(OwnerDepartmentList,MATCH($D{row},OwnerNameList,0)),""))'
         )
         sheet[f"F{row}"] = (
-            f'=IF($E{row}="","",IFERROR('
-            f'INDEX(StoreCountryList,MATCH($E{row},StoreNameList,0)),""))'
+            f'=IF($D{row}="","",IFERROR('
+            f'INDEX(OwnerGroupList,MATCH($D{row},OwnerNameList,0)),""))'
+        )
+        sheet[f"H{row}"] = (
+            f'=IF($G{row}="","",IFERROR('
+            f'INDEX(StoreCountryList,MATCH($G{row},StoreNameList,0)),""))'
         )
         for column, value in build_formulas(row).items():
             sheet[f"{column}{row}"] = value
@@ -730,7 +737,7 @@ def rebuild_data_sheet(workbook):
             cell.protection = Protection(locked=False)
         sheet.row_dimensions[row[0].row].height = 24
 
-    for column in ["C", "D", "F"]:
+    for column in ["E", "F", "H"]:
         for cell in sheet[column][FIRST_ROW - 1 : MAX_ROW]:
             cell.fill = AUTO_FILL
             cell.protection = Protection(locked=True)
@@ -738,7 +745,7 @@ def rebuild_data_sheet(workbook):
         cell.fill = copy(DISABLED_FILL)
         cell.font = copy(WHITE_FONT)
         cell.protection = Protection(locked=True)
-    for column in ["H", "I", *HELPER_COLUMNS]:
+    for column in ["A", "B", *HELPER_COLUMNS]:
         for cell in sheet[column][FIRST_ROW - 1 : MAX_ROW]:
             cell.fill = HELPER_FILL
             cell.protection = Protection(locked=True)
@@ -779,7 +786,7 @@ def rebuild_data_sheet(workbook):
         sheet,
         "list",
         "OwnerList",
-        f"B{FIRST_ROW}:B{MAX_ROW}",
+        f"D{FIRST_ROW}:D{MAX_ROW}",
         "请从归属人下拉框选择",
         prompt="请从归属人下拉框选择；部门与组名会根据归属人自动带出。",
     )
@@ -787,7 +794,7 @@ def rebuild_data_sheet(workbook):
         sheet,
         "list",
         "StoreList",
-        f"E{FIRST_ROW}:E{MAX_ROW}",
+        f"G{FIRST_ROW}:G{MAX_ROW}",
         "请从店铺下拉框选择",
         prompt="请从店铺下拉框选择；国家会根据店铺自动带出。",
     )
@@ -795,7 +802,7 @@ def rebuild_data_sheet(workbook):
         sheet,
         "list",
         "NewOldList",
-        f"G{FIRST_ROW}:G{MAX_ROW}",
+        f"I{FIRST_ROW}:I{MAX_ROW}",
         "请选择“新品”或“老品”",
         prompt="请选择“新品”或“老品”。老品填写原链接，新品填写图片链接。",
     )
@@ -855,10 +862,10 @@ def rebuild_data_sheet(workbook):
         f'$T{FIRST_ROW}="直接提供样本数据")'
     )
     original_enabled = (
-        f'AND({upload_enabled},$G{FIRST_ROW}="老品")'
+        f'AND({upload_enabled},$I{FIRST_ROW}="老品")'
     )
     images_enabled = (
-        f'AND({upload_enabled},$G{FIRST_ROW}="新品")'
+        f'AND({upload_enabled},$I{FIRST_ROW}="新品")'
     )
 
     add_validation(
@@ -965,10 +972,10 @@ def rebuild_data_sheet(workbook):
     )
 
     row_started = (
-        f"LEN(TRIM($A{FIRST_ROW}&$B{FIRST_ROW}&$C{FIRST_ROW}&$D{FIRST_ROW}&"
-        f"$E{FIRST_ROW}&$F{FIRST_ROW}&$G{FIRST_ROW}))>0"
+        f"LEN(TRIM($C{FIRST_ROW}&$D{FIRST_ROW}&$E{FIRST_ROW}&$F{FIRST_ROW}&"
+        f"$G{FIRST_ROW}&$H{FIRST_ROW}&$I{FIRST_ROW}))>0"
     )
-    for column in ["A", "B", "C", "D", "E", "F", "G", "J", "K", "L", "M", "N", "O", "P", "Q", "R"]:
+    for column in ["C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R"]:
         add_conditional(
             sheet,
             f"{column}{FIRST_ROW}:{column}{MAX_ROW}",
@@ -1106,23 +1113,23 @@ def rebuild_data_sheet(workbook):
     )
     add_conditional(
         sheet,
-        f"I{FIRST_ROW}:I{MAX_ROW}",
-        f"LEN(I{FIRST_ROW})>0",
+        f"B{FIRST_ROW}:B{MAX_ROW}",
+        f"LEN(B{FIRST_ROW})>0",
         None,
         font=ERROR_FONT,
     )
     add_conditional(
         sheet,
-        f"H{FIRST_ROW}:H{MAX_ROW}",
-        f'H{FIRST_ROW}="可导入"',
+        f"A{FIRST_ROW}:A{MAX_ROW}",
+        f'A{FIRST_ROW}="可导入"',
         SUCCESS_FILL,
         font=SUCCESS_FONT,
         stop_if_true=True,
     )
     add_conditional(
         sheet,
-        f"H{FIRST_ROW}:H{MAX_ROW}",
-        f'H{FIRST_ROW}="需修正"',
+        f"A{FIRST_ROW}:A{MAX_ROW}",
+        f'A{FIRST_ROW}="需修正"',
         WARNING_FILL,
         font=ERROR_FONT,
         stop_if_true=True,
@@ -1142,19 +1149,19 @@ def rebuild_data_sheet(workbook):
         )
     add_conditional(
         sheet,
-        f"A{FIRST_ROW}:A{MAX_ROW}",
-        f'AND($A{FIRST_ROW}<>"",$E{FIRST_ROW}<>"",'
-        f'COUNTIFS($A$5:$A${MAX_ROW},$A{FIRST_ROW},'
-        f'$E$5:$E${MAX_ROW},$E{FIRST_ROW})>1)',
+        f"C{FIRST_ROW}:C{MAX_ROW}",
+        f'AND($C{FIRST_ROW}<>"",$G{FIRST_ROW}<>"",'
+        f'COUNTIFS($C$5:$C${MAX_ROW},$C{FIRST_ROW},'
+        f'$G$5:$G${MAX_ROW},$G{FIRST_ROW})>1)',
         None,
         border=ERROR_BORDER,
     )
     add_conditional(
         sheet,
-        f"E{FIRST_ROW}:E{MAX_ROW}",
-        f'AND($A{FIRST_ROW}<>"",$E{FIRST_ROW}<>"",'
-        f'COUNTIFS($A$5:$A${MAX_ROW},$A{FIRST_ROW},'
-        f'$E$5:$E${MAX_ROW},$E{FIRST_ROW})>1)',
+        f"G{FIRST_ROW}:G{MAX_ROW}",
+        f'AND($C{FIRST_ROW}<>"",$G{FIRST_ROW}<>"",'
+        f'COUNTIFS($C$5:$C${MAX_ROW},$C{FIRST_ROW},'
+        f'$G$5:$G${MAX_ROW},$G{FIRST_ROW})>1)',
         None,
         border=ERROR_BORDER,
     )
@@ -1169,9 +1176,9 @@ def rebuild_data_sheet(workbook):
         )
     add_conditional(
         sheet,
-        f"G{FIRST_ROW}:G{MAX_ROW}",
-        f'AND(LEN(TRIM(G{FIRST_ROW}))>0,'
-        f'G{FIRST_ROW}<>"新品",G{FIRST_ROW}<>"老品")',
+        f"I{FIRST_ROW}:I{MAX_ROW}",
+        f'AND(LEN(TRIM(I{FIRST_ROW}))>0,'
+        f'I{FIRST_ROW}<>"新品",I{FIRST_ROW}<>"老品")',
         None,
         border=ERROR_BORDER,
     )
@@ -1211,7 +1218,7 @@ def rebuild_data_sheet(workbook):
         )
     add_prompt_validation(
         sheet,
-        "A",
+        "C",
         "填写商品 MSKU。MSKU 与店铺组合不能重复，流程开关填写后本列必须完整。",
     )
 
@@ -1237,15 +1244,15 @@ def rebuild_check_sheet(workbook):
         sheet[cell].alignment = CENTER
         sheet[cell].border = BORDER
     metrics = [
-        ("总数据行", "=COUNTA('填写数据'!$A$5:$A$1004)", "已填写MSKU的行数"),
+        ("总数据行", "=COUNTA('填写数据'!$C$5:$C$1004)", "已填写MSKU的行数"),
         (
             "可导入",
-            "=COUNTIF('填写数据'!$H$5:$H$1004,\"可导入\")",
+            "=COUNTIF('填写数据'!$A$5:$A$1004,\"可导入\")",
             "通过全部校验",
         ),
         (
             "需修正",
-            "=COUNTIF('填写数据'!$H$5:$H$1004,\"需修正\")",
+            "=COUNTIF('填写数据'!$A$5:$A$1004,\"需修正\")",
             "至少一项校验未通过",
         ),
         ("数据完整率", "=IF(C5=0,0,C6/C5)", "可导入 / 总数据行"),

@@ -255,7 +255,7 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
   {
     key: "product-basic-required",
     title: "商品基础必填数据",
-    range: "A-G",
+    range: "C-I",
     description: "MSKU、归属人、店铺和新/老品固定必填；部门、组名、国家由配置自动带出。",
     fields: [
       "msku",

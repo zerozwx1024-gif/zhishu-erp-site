@@ -2220,8 +2220,8 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
         sheet.append(["刘琛", "运营一部", "1.1组", "lumix", "沙特"])
         config = read_workbook_config(workbook)
         values = [""] * 67
-        values[column_index_from_string("B") - 1] = "刘琛"
-        values[column_index_from_string("E") - 1] = "lumix"
+        values[column_index_from_string("D") - 1] = "刘琛"
+        values[column_index_from_string("G") - 1] = "lumix"
 
         row = build_row(5, values, config)
 

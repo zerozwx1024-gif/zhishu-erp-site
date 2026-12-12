@@ -178,7 +178,7 @@ describe("rpa product edit template groups", () => {
     expect(
       RPA_PRODUCT_EDIT_SECTIONS.map(({ title, range }) => [title, range]),
     ).toEqual([
-      ["商品基础必填数据", "A-G"],
+      ["商品基础必填数据", "C-I"],
       ["流程开关", "J-S"],
       ["样本来源", "T"],
       ["商品基础选填数据", "U-W"],

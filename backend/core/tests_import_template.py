@@ -31,17 +31,30 @@ class ImportTemplateTests(SimpleTestCase):
             self.assertTrue(
                 str(sheet[f"{letter}4"].value).startswith(parser_header)
             )
-        self.assertEqual(sheet["A4"].value, "MSKU *")
-        self.assertEqual(sheet["H4"].value, "导入状态")
-        self.assertEqual(sheet["I4"].value, "修改意见")
+        self.assertEqual(sheet["A4"].value, "导入状态")
+        self.assertEqual(sheet["B4"].value, "修改意见")
+        self.assertEqual(sheet["C4"].value, "MSKU *")
+        self.assertEqual(sheet["D4"].value, "归属人 *")
+        self.assertEqual(sheet["G4"].value, "店铺 *")
+        self.assertEqual(sheet["I4"].value, "新/老品 *")
         self.assertEqual(sheet["T4"].value, "样本来源")
         self.assertEqual(sheet["BQ4"].value, "ASIN")
         self.assertTrue(str(sheet["Q4"].value).startswith("SD-转化量-内容-asin品类"))
         self.assertTrue(str(sheet["R4"].value).startswith("SD-转化量-受众"))
         self.assertTrue(str(sheet["S4"].value).startswith("SB-视频"))
-        self.assertTrue(str(sheet["H3"].value).startswith("辅助编写"))
+        self.assertTrue(str(sheet["A3"].value).startswith("辅助编写"))
+        self.assertTrue(str(sheet["C3"].value).startswith("商品基础必填数据"))
         self.assertTrue(
             str(sheet["BQ3"].value).startswith("发补货测试完成数据")
+        )
+        self.assertEqual(
+            sheet["A2"].value,
+            "先填写C-I商品基础必填数据，再填写J-S流程开关；"
+            "黑色单元格表示当前禁用；红色边框表示需要修正。",
+        )
+        self.assertEqual(
+            sheet["BQ3"].value,
+            "发补货测试完成数据\n填写测试完成后的ASIN，广告和视频流程使用。",
         )
         self.assertNotIn("站点 *", [str(value) for value in headers])
         self.assertNotIn("FNSKU", [str(value) for value in headers])
@@ -80,18 +93,19 @@ class ImportTemplateTests(SimpleTestCase):
             for validation in sheet.data_validations.dataValidation
         }
 
-        self.assertIsNone(sheet.freeze_panes)
+        self.assertEqual(sheet.freeze_panes, "C5")
         self.assertEqual(sheet["A1"].fill.fgColor.rgb, "FF173B57")
         self.assertEqual(sheet["A2"].fill.fgColor.rgb, "FFDDEBF7")
-        self.assertEqual(sheet["A4"].fill.fgColor.rgb, "FF5C3A64")
+        self.assertEqual(sheet["C4"].fill.fgColor.rgb, "FF5C3A64")
         self.assertEqual(sheet.row_dimensions[1].height, 44)
         self.assertEqual(sheet.row_dimensions[2].height, 30)
         self.assertEqual(sheet.row_dimensions[3].height, 60)
         self.assertEqual(sheet.row_dimensions[4].height, 54)
         expected_widths = {
-            "A": 13,
-            "T": 30,
-            "BQ": 30,
+            "A": 20,
+            "B": 20,
+            "T": 32,
+            "BQ": 26,
             "CA": 22,
             "CG": 22,
         }
@@ -99,13 +113,13 @@ class ImportTemplateTests(SimpleTestCase):
             self.assertEqual(sheet.column_dimensions[column].width, width)
         self.assertTrue(
             all(
-                dimension.width is None or dimension.width <= 30
+                dimension.width is None or dimension.width <= 32
                 for dimension in sheet.column_dimensions.values()
             )
         )
         group_fills = {
             sheet[cell].fill.fgColor.rgb
-            for cell in ["A3", "H3", "J3", "T3", "U3", "X3", "AD3"]
+            for cell in ["A3", "C3", "J3", "T3", "U3", "X3", "AD3"]
         }
         self.assertGreaterEqual(len(group_fills), 7)
         for color in group_fills:
@@ -165,20 +179,26 @@ class ImportTemplateTests(SimpleTestCase):
         ]
         self.assertEqual(pink_rules, [])
 
-        self.assertIsInstance(sheet["A4"].value, CellRichText)
+        self.assertIsInstance(sheet["C4"].value, CellRichText)
         red_stars = [
             block
-            for block in sheet["A4"].value
+            for block in sheet["C4"].value
             if hasattr(block, "font")
             and block.font.color
             and block.font.color.rgb == "FFFF0000"
             and str(block) == " *"
         ]
         self.assertEqual(len(red_stars), 1)
-        self.assertIn("LEN(TRIM($A5&$B5&$C5&$D5&$E5&$F5&$G5))>0", sheet["H5"].value)
-        self.assertIn("LEN(TRIM($A9&$B9&$C9&$D9&$E9&$F9&$G9))>0", sheet["H9"].value)
+        self.assertIn(
+            "LEN(TRIM($C5&$D5&$E5&$F5&$G5&$H5&$I5))>0",
+            sheet["A5"].value,
+        )
+        self.assertIn(
+            "LEN(TRIM($C9&$D9&$E9&$F9&$G9&$H9&$I9))>0",
+            sheet["A9"].value,
+        )
         self.assertIn("U列 中文核心关键词", sheet["CD5"].value)
-        self.assertEqual(sheet["I5"].value, "=$CG5")
+        self.assertEqual(sheet["B5"].value, "=$CG5")
         self.assertNotIn("第20列", sheet["CD5"].value)
         self.assertNotIn(
             "(第",
@@ -190,7 +210,7 @@ class ImportTemplateTests(SimpleTestCase):
             self.assertEqual(sheet[f"{column}5"].font.name, "Arial")
             self.assertEqual(sheet[f"{column}5"].font.sz, 9)
             self.assertTrue(sheet.column_dimensions[column].hidden)
-        for column in ["C", "D", "F", "H", "I", "CA", "CB", "CC", "CD", "CE", "CF", "CG"]:
+        for column in ["A", "B", "E", "F", "H", "CA", "CB", "CC", "CD", "CE", "CF", "CG"]:
             self.assertEqual(
                 sheet[f"{column}5"].fill.fgColor.rgb,
                 "FFF3F4F6",
@@ -233,8 +253,8 @@ class ImportTemplateTests(SimpleTestCase):
             for rule in rules
             if rule.formula
             and any(
-                'H5="可导入"' in str(formula)
-                or 'H5="需修正"' in str(formula)
+                'A5="可导入"' in str(formula)
+                or 'A5="需修正"' in str(formula)
                 for formula in rule.formula
             )
         ]
@@ -418,10 +438,10 @@ class ImportTemplateTests(SimpleTestCase):
         workbook = load_workbook(self.template_path, keep_vba=True)
         sheet = workbook["填写数据"]
         values = {
-            "A": "MSKU-INTEGRATION",
-            "B": "刘琛",
-            "E": "lumix",
-            "G": "新品",
+            "C": "MSKU-INTEGRATION",
+            "D": "刘琛",
+            "G": "lumix",
+            "I": "新品",
             "J": "关",
             "K": "开",
             "L": "关",
