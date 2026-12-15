@@ -28,7 +28,12 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(["field-change", "owner-change", "store-change"])
+const emit = defineEmits([
+  "field-change",
+  "owner-change",
+  "store-change",
+  "clear",
+])
 
 const groupedColumns = computed(() => {
   const groups = []
@@ -78,6 +83,11 @@ function columnError(column) {
     .filter(Boolean)
     .join("；")
 }
+
+function clearGeneratedField(column) {
+  if (!column.clearable || column.cleared) return
+  emit("clear", column.clearGroup)
+}
 </script>
 
 <template>
@@ -112,7 +122,11 @@ function columnError(column) {
             </template>
 
             <div v-if="column.readonly" class="rpa-full-data-readonly">
-              {{ readonlyValue(column) }}
+              {{
+                column.cleared && column.readonly
+                  ? column.clearedText
+                  : readonlyValue(column)
+              }}
             </div>
 
             <el-select
@@ -190,6 +204,30 @@ function columnError(column) {
               :disabled="Boolean(column.disabled)"
               @update:model-value="setField(column.field, $event)"
             />
+
+            <div
+              v-if="
+                column.clearGroup &&
+                  ((column.cleared && !column.readonly) || column.clearable)
+              "
+              class="rpa-full-data-clear-row"
+            >
+              <span
+                v-if="column.cleared && !column.readonly"
+                class="is-cleared"
+              >
+                {{ column.clearedText }}
+              </span>
+              <el-button
+                v-else-if="column.clearable"
+                link
+                type="danger"
+                size="small"
+                @click="clearGeneratedField(column)"
+              >
+                {{ column.clearLabel }}
+              </el-button>
+            </div>
 
             <div v-if="column.hint" class="rpa-full-data-hint">
               {{ column.hint }}
@@ -289,6 +327,16 @@ function columnError(column) {
   color: #6b7280;
 }
 
+.rpa-full-data-label em.is-worker-generated {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.rpa-full-data-label em.is-rpa-uploaded {
+  background: #f5f3ff;
+  color: #6d28d9;
+}
+
 .rpa-full-data-readonly {
   min-height: 32px;
   padding: 7px 10px;
@@ -296,6 +344,18 @@ function columnError(column) {
   background: var(--erp-color-surface-subtle);
   color: var(--erp-color-text-secondary);
   font-size: 11px;
+}
+
+.rpa-full-data-clear-row {
+  display: flex;
+  align-items: center;
+  min-height: 20px;
+  margin-top: 3px;
+  font-size: 11px;
+}
+
+.rpa-full-data-clear-row .is-cleared {
+  color: var(--erp-color-text-muted);
 }
 
 .rpa-full-data-hint {

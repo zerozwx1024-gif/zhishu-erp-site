@@ -459,6 +459,11 @@ const LISTING_POINT_EDITOR_FIELDS = Array.from(
   { length: 5 },
   (_, index) => `manual_listing_point_${index + 1}`,
 )
+const RESTOCK_DATA_FIELDS = [
+  "restock_test_asin",
+  "restock_test_fnsku",
+  "restock_test_storage_type",
+]
 
 function text(value) {
   return value === null || value === undefined
@@ -629,6 +634,33 @@ export function createProductEditForm(row = {}) {
   return form
 }
 
+export function productEditFieldOrigin(field, form = {}, row = {}) {
+  if (MANUAL_LISTING_FIELDS.includes(field)) {
+    const hasWorkerListing = Boolean(row?.ai_listing_selected)
+    const hasManualListing = Boolean(row?.manual_listing_data)
+    if (
+      hasWorkerListing ||
+      (!hasManualListing && text(form.ai_listing) === "开")
+    ) {
+      return "worker-generated"
+    }
+  }
+  if (
+    IMAGE_FIELDS.includes(field) &&
+    text(row?.product_type || form.product_type) === "老品" &&
+    (text(row?.original_asin) || text(form.original_asin))
+  ) {
+    return "worker-generated"
+  }
+  if (
+    RESTOCK_DATA_FIELDS.includes(field) &&
+    text(form.restock_test) === "开"
+  ) {
+    return "rpa-uploaded"
+  }
+  return ""
+}
+
 export function buildProductEditOptions(rows = [], currentRow = null) {
   const ownerDepartments = new Map()
   const ownerGroups = new Map()
@@ -788,7 +820,7 @@ export function applyProductEditCausality(form = {}) {
   return form
 }
 
-export function buildProductEditPayload(form = {}) {
+export function buildProductEditPayload(form = {}, options = {}) {
   const normalized = applyProductEditCausality({ ...form })
   const payload = {}
   for (const field of RPA_PRODUCT_EDIT_FIELDS) {
@@ -823,6 +855,15 @@ export function buildProductEditPayload(form = {}) {
       ? [{ sample_index: slot.index, asin, marketplace: slot.marketplace }]
       : []
   })
+  if (options.regenerateWorkerImages === true) {
+    payload.regenerate_worker_images = true
+  }
+  if (options.resetRpaUpload === true) {
+    payload.reset_rpa_upload = true
+  }
+  if (options.resetRpaUploadVideo === true) {
+    payload.reset_rpa_upload_video = true
+  }
   return payload
 }
 

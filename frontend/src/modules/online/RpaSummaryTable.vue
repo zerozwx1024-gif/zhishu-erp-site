@@ -60,6 +60,7 @@ import {
   imageLinksEditorText,
   isProductEditFieldVisible,
   listingPointsEditorText,
+  productEditFieldOrigin,
   productEditFieldHint,
   productEditFieldState,
   productEditRequirementKind,
@@ -377,6 +378,11 @@ const imageLinkFieldNames = Array.from(
   { length: 9 },
   (_, index) => `image_link_${index + 1}`,
 );
+const MANUAL_LISTING_FIELD_NAMES = new Set([
+  "manual_listing_title",
+  ...listingPointFieldNames,
+  "manual_listing_keywords",
+]);
 const listingPointsEditorColumn = {
   key: "listing_points_editor",
   label: "Listing五点",
@@ -642,6 +648,7 @@ const editVisible = ref(false);
 const editSaving = ref(false);
 const editingRow = ref(null);
 const editForm = reactive({});
+const editClearedGroups = reactive({});
 const editActiveSection = ref("product-basic-required");
 const editViewMode = ref("details");
 const deletingId = ref(null);
@@ -995,6 +1002,9 @@ function openEditDialog(row) {
   if (!canManageRows.value) return;
   editingRow.value = row;
   Object.keys(editForm).forEach((key) => delete editForm[key]);
+  Object.keys(editClearedGroups).forEach(
+    (key) => delete editClearedGroups[key],
+  );
   Object.assign(editForm, createProductEditForm(row));
   syncListingPointsEditorField();
   syncImageLinksEditorField();
@@ -1092,24 +1102,130 @@ const editRequirementMeta = {
   "dynamic-required": { label: "动态必填", className: "is-dynamic-required" },
   "dynamic-optional": { label: "动态选填", className: "is-dynamic-optional" },
   "dynamic-disabled": { label: "当前不需要，可保留", className: "is-dynamic-disabled" },
+  "worker-generated": { label: "worker生成", className: "is-worker-generated" },
+  "rpa-uploaded": { label: "RPA上传", className: "is-rpa-uploaded" },
 };
 
-const rpaUnifiedEditColumns = computed(() =>
-  rpaUnifiedBaseColumns.map((column) => {
+const editGeneratedClearMeta = {
+  "worker-listing": {
+    clearLabel: "清空并重新生成",
+    clearedText: "已清空，保存后由 worker 重新生成",
+  },
+  "worker-images": {
+    clearLabel: "清空并重新生成",
+    clearedText: "已清空，保存后由 worker 重新抓取",
+  },
+  "rpa-restock": {
+    clearLabel: "清空并重新上传",
+    clearedText: "已清空，保存后由 RPA 重新上传",
+  },
+  "rpa-upload-store": {
+    clearLabel: "清空并重新上传",
+    clearedText: "已清空，保存后由 RPA 重新上传",
+  },
+  "rpa-upload-video": {
+    clearLabel: "清空并重新上传",
+    clearedText: "已清空，保存后由 RPA 重新上传视频",
+  },
+};
+
+function hasAnyEditValue(fields) {
+  return fields.some((field) => text(editForm[field]));
+}
+
+function hasResettableUploadResult(row, resultField) {
+  const result = text(row?.[resultField]);
+  if (!result) return false;
+  return !["未上传", "idle"].includes(result.toLowerCase());
+}
+
+function generatedClearGroup(column, stateField, origin) {
+  if (origin === "worker-generated") {
+    if (MANUAL_LISTING_FIELD_NAMES.has(stateField)) return "worker-listing";
+    if (imageLinkFieldNames.includes(stateField)) return "worker-images";
+  }
+  if (origin === "rpa-uploaded" && stateField?.startsWith("restock_test_")) {
+    return "rpa-restock";
+  }
+  if (column.key === "feedback:uploadStore") return "rpa-upload-store";
+  if (column.key === "feedback:uploadVideo") return "rpa-upload-video";
+  return "";
+}
+
+function canClearGeneratedGroup(group, row) {
+  if (!group || editClearedGroups[group]) return false;
+  if (group === "worker-listing") {
+    return hasAnyEditValue([...MANUAL_LISTING_FIELD_NAMES]);
+  }
+  if (group === "worker-images") {
+    return hasAnyEditValue(imageLinkFieldNames);
+  }
+  if (group === "rpa-restock") {
+    return hasAnyEditValue([
+      "restock_test_asin",
+      "restock_test_fnsku",
+      "restock_test_storage_type",
+    ]);
+  }
+  if (group === "rpa-upload-store") {
+    return hasResettableUploadResult(row, "upload_result");
+  }
+  if (group === "rpa-upload-video") {
+    return hasResettableUploadResult(row, "upload_video_result");
+  }
+  return false;
+}
+
+const rpaUnifiedEditColumns = computed(() => {
+  const row = editingRow.value || {};
+  return rpaUnifiedBaseColumns.map((column) => {
     const stateField = column.stateField || column.field;
-    if (!stateField) return column;
-    const kind = productEditRequirementKind(stateField, editForm);
+    let origin = stateField
+      ? productEditFieldOrigin(stateField, editForm, row)
+      : "";
+    if (column.key === "feedback:uploadStore") {
+      origin =
+        text(editForm.upload_store) === "开" ||
+        hasResettableUploadResult(row, "upload_result")
+          ? "rpa-uploaded"
+          : "";
+    } else if (column.key === "feedback:uploadVideo") {
+      origin =
+        text(editForm.upload_video) === "开" ||
+        hasResettableUploadResult(row, "upload_video_result")
+          ? "rpa-uploaded"
+          : "";
+    }
+    if (!stateField && !origin) return column;
+    const fieldState = stateField
+      ? productEditFieldState(stateField, editForm)
+      : { disabled: false };
+    const kind = origin || productEditRequirementKind(stateField, editForm);
+    const clearGroup = generatedClearGroup(
+      column,
+      stateField,
+      origin,
+    );
+    const clearMeta = editGeneratedClearMeta[clearGroup] || {};
     return {
       ...column,
-      disabled: productEditFieldState(stateField, editForm).disabled,
-      hint: productEditFieldHint(stateField, editForm),
+      disabled: Boolean(fieldState.disabled || origin),
+      hint: origin
+        ? origin === "worker-generated"
+          ? "该值由 worker 生成，不能直接修改；可清空后重新生成。"
+          : "该值由 RPA 上传流程回传，不能直接修改；可清空后重新上传。"
+        : productEditFieldHint(stateField, editForm),
       requirement: {
         kind,
         ...editRequirementMeta[kind],
       },
+      clearGroup,
+      clearable: canClearGeneratedGroup(clearGroup, row),
+      cleared: Boolean(editClearedGroups[clearGroup]),
+      ...clearMeta,
     };
-  }),
-);
+  });
+});
 
 const editProcessItems = computed(() =>
   RPA_SUMMARY_TASKS.filter((task) =>
@@ -1281,6 +1397,32 @@ function changeEditField(field, value) {
   }
 }
 
+function clearEditedGeneratedGroup(group) {
+  if (
+    !group ||
+    editClearedGroups[group] ||
+    !canClearGeneratedGroup(group, editingRow.value || {})
+  ) {
+    return;
+  }
+  if (group === "worker-listing") {
+    MANUAL_LISTING_FIELD_NAMES.forEach((field) => {
+      editForm[field] = "";
+    });
+    syncListingPointsEditorField();
+  } else if (group === "worker-images") {
+    imageLinkFieldNames.forEach((field) => {
+      editForm[field] = "";
+    });
+    syncImageLinksEditorField();
+  } else if (group === "rpa-restock") {
+    editForm.restock_test_asin = "";
+    editForm.restock_test_fnsku = "";
+    editForm.restock_test_storage_type = "";
+  }
+  editClearedGroups[group] = true;
+}
+
 function focusFirstEditError() {
   const firstField = Object.keys(editErrors.value)[0];
   if (!firstField) return;
@@ -1300,7 +1442,17 @@ async function saveProductEdit() {
   }
   editSaving.value = true;
   try {
-    const payload = buildProductEditPayload(editForm);
+    const payload = buildProductEditPayload(editForm, {
+      regenerateWorkerImages: Boolean(
+        editClearedGroups["worker-images"],
+      ),
+      resetRpaUpload: Boolean(
+        editClearedGroups["rpa-upload-store"],
+      ),
+      resetRpaUploadVideo: Boolean(
+        editClearedGroups["rpa-upload-video"],
+      ),
+    });
     await updateAmazonProductSummary(editingRow.value.id, payload);
     ElMessage.success("商品数据已更新");
     editVisible.value = false;
@@ -1955,6 +2107,8 @@ onBeforeUnmount(() => {
             <span class="is-dynamic-disabled">当前不需要，可保留</span>
             <span class="is-dynamic-required">动态必填</span>
             <span class="is-dynamic-optional">动态选填</span>
+            <span class="is-worker-generated">worker生成</span>
+            <span class="is-rpa-uploaded">RPA上传</span>
           </div>
 
           <template v-if="false">
@@ -2213,6 +2367,7 @@ onBeforeUnmount(() => {
             @field-change="changeEditField"
             @owner-change="changeEditOwner"
             @store-change="changeEditStore"
+            @clear="clearEditedGeneratedGroup"
           />
         </el-form>
 
@@ -2873,6 +3028,18 @@ onBeforeUnmount(() => {
 .rpa-edit-requirement-legend .is-dynamic-disabled {
   background: #f3f4f6;
   color: #6b7280;
+}
+
+.rpa-edit-field-label em.is-worker-generated,
+.rpa-edit-requirement-legend .is-worker-generated {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.rpa-edit-field-label em.is-rpa-uploaded,
+.rpa-edit-requirement-legend .is-rpa-uploaded {
+  background: #f5f3ff;
+  color: #6d28d9;
 }
 
 .rpa-edit-section-errors {

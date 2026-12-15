@@ -4478,7 +4478,14 @@ def upsert_manual_sample(cursor, product_id: int, row: dict, now: datetime) -> N
     )
 
 
-def sync_own_gallery_job(cursor, product_id: int, row: dict, existing, now: datetime) -> int:
+def sync_own_gallery_job(
+    cursor,
+    product_id: int,
+    row: dict,
+    existing,
+    now: datetime,
+    force_refresh: bool = False,
+) -> int:
     asin = row["original_asin"]
     marketplace = COUNTRY_MARKETPLACE.get(row["original_country"], "")
     if (
@@ -4516,6 +4523,7 @@ def sync_own_gallery_job(cursor, product_id: int, row: dict, existing, now: date
     )
     if (
         same_source
+        and not force_refresh
         and existing["image_scrape_status"] == "success"
         and existing["image_scraped_at"]
         and now - existing["image_scraped_at"] < timedelta(hours=24)
@@ -4533,7 +4541,7 @@ def sync_own_gallery_job(cursor, product_id: int, row: dict, existing, now: date
     created = ensure_listing_job(
         cursor, product_id, "own_gallery", asin, marketplace,
         None, now, priority=80,
-        refresh_after_hours=24,
+        refresh_after_hours=0 if force_refresh else 24,
     )
     cursor.execute(
         """
@@ -4568,7 +4576,14 @@ def sync_own_gallery_job(cursor, product_id: int, row: dict, existing, now: date
     return created
 
 
-def sync_product_scrape_jobs(cursor, product_id: int, row: dict, existing, now: datetime) -> dict:
+def sync_product_scrape_jobs(
+    cursor,
+    product_id: int,
+    row: dict,
+    existing,
+    now: datetime,
+    force_image_refresh: bool = False,
+) -> dict:
     jobs_created = 0
     has_manual_data = bool(
         row["sample_brand"] or row["sample_title"] or row["sample_points"]
@@ -4620,7 +4635,14 @@ def sync_product_scrape_jobs(cursor, product_id: int, row: dict, existing, now: 
         )
 
     refresh_product_sample_stats(cursor, product_id, now)
-    jobs_created += sync_own_gallery_job(cursor, product_id, row, existing, now)
+    jobs_created += sync_own_gallery_job(
+        cursor,
+        product_id,
+        row,
+        existing,
+        now,
+        force_refresh=force_image_refresh,
+    )
     return {"jobs_created": jobs_created}
 
 
@@ -8540,6 +8562,13 @@ def save_product_summary_data(
 ) -> dict:
     if not isinstance(payload, dict):
         raise ImportValidationError("商品编辑数据格式错误")
+    regenerate_worker_images = (
+        payload.get("regenerate_worker_images") is True
+    )
+    reset_rpa_upload = payload.get("reset_rpa_upload") is True
+    reset_rpa_upload_video = (
+        payload.get("reset_rpa_upload_video") is True
+    )
     now = datetime.now()
     connection = connect_db()
     try:
@@ -8724,6 +8753,22 @@ def save_product_summary_data(
                         "upload_time": None,
                     }
                 )
+            if reset_rpa_upload:
+                assignments.update(
+                    {
+                        "upload_result": "未上传",
+                        "upload_file_name": "",
+                        "upload_time": None,
+                    }
+                )
+            if reset_rpa_upload_video:
+                assignments.update(
+                    {
+                        "upload_video_result": "未上传",
+                        "upload_video_file_name": "",
+                        "upload_video_time": None,
+                    }
+                )
             if restock_changed:
                 assignments.update(
                     {
@@ -8772,6 +8817,7 @@ def save_product_summary_data(
                 row,
                 product,
                 now,
+                force_image_refresh=regenerate_worker_images,
             )
             sync_upload_video_switch(cursor, product_id, now)
             if audit_callback:
@@ -8798,6 +8844,9 @@ def save_product_summary_data(
         "ai_listing": row.get("ai_listing", ""),
         "listing_invalidated": invalidate_ai,
         "upload_result_reset": upload_result_reset,
+        "worker_images_requeued": regenerate_worker_images,
+        "rpa_upload_reset": reset_rpa_upload,
+        "rpa_upload_video_reset": reset_rpa_upload_video,
         "scrape_jobs_created": sync_result["jobs_created"],
         "updated_at": now.strftime("%Y-%m-%d %H:%M:%S"),
     }

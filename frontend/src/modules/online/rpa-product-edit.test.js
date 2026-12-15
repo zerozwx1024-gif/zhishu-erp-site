@@ -14,6 +14,7 @@ import {
   isProductEditFieldVisible,
   listingBasicRequired,
   listingPointsEditorText,
+  productEditFieldOrigin,
   productEditFieldState,
   productEditRelationWarnings,
   productEditRequirementKind,
@@ -316,6 +317,63 @@ describe("rpa product edit template groups", () => {
     expect(
       productEditRequirementKind("restock_test_fnsku", restockOn),
     ).toBe("dynamic-disabled")
+  })
+
+  it("marks generated fields by their actual data source", () => {
+    const form = baseForm({
+      ai_listing: "开",
+      upload_store: "开",
+      restock_test: "开",
+      product_type: "老品",
+      original_asin: "B012345678",
+      manual_listing_title: "AI title",
+      image_link_1: "https://example.com/worker.jpg",
+      restock_test_asin: "B012345678",
+    })
+
+    expect(
+      productEditFieldOrigin("manual_listing_title", form, {
+        ai_listing_selected: { title: "AI title" },
+      }),
+    ).toBe("worker-generated")
+    expect(
+      productEditFieldOrigin("manual_listing_title", form, {
+        manual_listing_data: { title: "Manual title" },
+      }),
+    ).toBe("")
+    expect(
+      productEditFieldOrigin("image_link_1", form, {
+        product_type: "老品",
+        original_asin: "B012345678",
+      }),
+    ).toBe("worker-generated")
+    expect(
+      productEditFieldOrigin("image_link_1", form, {
+        product_type: "新品",
+      }),
+    ).toBe("")
+    expect(
+      productEditFieldOrigin("restock_test_asin", form, {}),
+    ).toBe("rpa-uploaded")
+    expect(
+      productEditFieldOrigin(
+        "restock_test_asin",
+        { ...form, restock_test: "关" },
+        {},
+      ),
+    ).toBe("")
+  })
+
+  it("adds explicit reset intents to the summary edit payload", () => {
+    const payload = buildProductEditPayload(baseForm(), {
+      regenerateWorkerImages: true,
+      resetRpaUpload: true,
+      resetRpaUploadVideo: true,
+    })
+
+    expect(payload.regenerate_worker_images).toBe(true)
+    expect(payload.reset_rpa_upload).toBe(true)
+    expect(payload.reset_rpa_upload_video).toBe(true)
   })
 
   it("requires Chinese keyword only when an ad flow is enabled", () => {

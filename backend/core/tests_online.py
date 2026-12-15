@@ -2311,6 +2311,88 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
         self.assertEqual(upload_listing, manual_listing)
         self.assertEqual(manual_images, [])
 
+    @patch(
+        "services.amazon.amazon_import_service.sync_upload_video_switch"
+    )
+    @patch("services.amazon.amazon_import_service.sync_product_scrape_jobs")
+    @patch("services.amazon.amazon_import_service.validate_row")
+    @patch("services.amazon.amazon_import_service.build_product_edit_row")
+    @patch("services.amazon.amazon_import_service.connect_db")
+    def test_summary_edit_resets_generated_data_and_requeues_worker_images(
+        self,
+        connect_db,
+        build_product_edit_row,
+        validate_row,
+        sync_product_scrape_jobs,
+        sync_upload_video_switch,
+    ):
+        row = self.build_row(
+            ai_listing="关",
+            upload_store="开",
+            restock_test="关",
+            product_type="老品",
+            original_asin="B012345678",
+            original_country="沙特",
+        )
+        row.update(
+            {
+                "manual_image_links": [],
+                "manual_listing_data": None,
+                "raw_data": {},
+            }
+        )
+        product = {
+            **row,
+            "id": 101,
+            "sample_data_json": "[]",
+            "sample_asins_json": "[]",
+            "manual_listing_json": None,
+            "manual_image_links_json": "[]",
+            "image_links_json": "[]",
+            "raw_data_json": "{}",
+            "upload_result": "已上传",
+            "upload_file_name": "upload.xlsx",
+            "upload_time": datetime(2026, 12, 15, 9, 0, 0),
+            "upload_video_result": "已上传",
+            "upload_video_file_name": "video.xlsx",
+            "upload_video_time": datetime(2026, 12, 15, 9, 0, 0),
+        }
+        cursor = MagicMock()
+        cursor.fetchone.return_value = product
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        connect_db.return_value = connection
+        build_product_edit_row.return_value = row
+        validate_row.return_value = []
+        sync_product_scrape_jobs.return_value = {"jobs_created": 1}
+
+        result = save_product_summary_data(
+            101,
+            {
+                "regenerate_worker_images": True,
+                "reset_rpa_upload": True,
+                "reset_rpa_upload_video": True,
+            },
+        )
+
+        self.assertTrue(result["worker_images_requeued"])
+        self.assertTrue(result["rpa_upload_reset"])
+        self.assertTrue(result["rpa_upload_video_reset"])
+        self.assertFalse(result["upload_result_reset"])
+        self.assertTrue(
+            sync_product_scrape_jobs.call_args.kwargs[
+                "force_image_refresh"
+            ]
+        )
+        update_sql = next(
+            call.args[0]
+            for call in cursor.execute.call_args_list
+            if "UPDATE erp_amazon_product" in call.args[0]
+        )
+        self.assertIn("upload_result=%s", update_sql)
+        self.assertIn("upload_video_result=%s", update_sql)
+        self.assertIn("upload_video_file_name=%s", update_sql)
+
 
 class AmazonScraperParserTests(SimpleTestCase):
     def test_listing_url_is_limited_to_supported_marketplaces(self):
