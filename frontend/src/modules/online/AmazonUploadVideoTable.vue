@@ -421,7 +421,6 @@ const uploadVideoColumnOptions = [
   { key: "condition", label: "自动开启条件" },
   { key: "upload_switch", label: "上传视频开关" },
   { key: "upload_result", label: "上传结果" },
-  { key: "generation_count", label: "生成次数" },
   { key: "reupload", label: "重新上传" },
 ].map((column) => {
   const groups = uploadVideoColumnGroups(column);
@@ -481,7 +480,6 @@ function uploadVideoExportValue(row, column) {
       : videoCondition(row).reason,
     upload_switch: row.upload_video,
     upload_result: uploadVideoRecordMeta(row).label,
-    generation_count: row.upload_video_count || 0,
   }[column.key] ?? row[column.key];
 }
 
@@ -868,17 +866,6 @@ onMounted(async () => {
               {{ formatDateTimeSeconds(row.upload_video_time) }}
             </time>
           </div>
-        </template>
-      </el-table-column>
-      <el-table-column
-        v-if="isUploadVideoColumnVisible('generation_count')"
-        label="生成次数"
-        width="96"
-        align="center"
-        :fixed="isUploadVideoColumnFixed('generation_count')"
-      >
-        <template #default="{ row }">
-          {{ row.upload_video_count || 0 }}
         </template>
       </el-table-column>
       <el-table-column

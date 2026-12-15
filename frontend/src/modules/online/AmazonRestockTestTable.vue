@@ -320,7 +320,6 @@ const restockColumnOptions = [
   { key: "link_status", label: "链接状态" },
   { key: "restock_result", label: "发补货结果" },
   { key: "failure_reason", label: "失败原因" },
-  { key: "test_count", label: "生成次数" },
   { key: "retest", label: "重新生成" },
 ].map((column) => {
   const group = restockColumnGroup(column);
@@ -376,7 +375,6 @@ function restockExportValue(row, column) {
     link_status: restockLinkStatusText(row.restock_test_link_status),
     restock_result: restockTestMeta(row).label,
     failure_reason: row.restock_test_error,
-    test_count: row.restock_test_count || 0,
   }[column.key] ?? row[column.key];
 }
 
@@ -691,17 +689,6 @@ onBeforeUnmount(() => {
         </template>
       </el-table-column>
       <el-table-column
-        v-if="isRestockColumnVisible('test_count')"
-        label="生成次数"
-        width="100"
-        align="center"
-        :fixed="isRestockColumnFixed('test_count')"
-      >
-        <template #default="{ row }">
-          {{ row.restock_test_count || 0 }}
-        </template>
-      </el-table-column>
-      <el-table-column
         v-if="isRestockColumnVisible('retest')"
         label="重新生成"
         width="110"
@@ -712,7 +699,7 @@ onBeforeUnmount(() => {
           <el-tooltip
             :content="
               restockRetestBlockedReason(row) ||
-                '立即清空本次测试结果并保留生成次数'
+                '立即清空本次测试结果'
             "
             placement="top"
           >

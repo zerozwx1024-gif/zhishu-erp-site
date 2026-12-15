@@ -453,44 +453,19 @@ function productEditColumn(field, group) {
   };
 }
 
-const productTypeEditColumn = productEditColumn(
-  "product_type",
-  "基础数据",
-);
-const sampleEditColumns = [
-  productEditColumn("sample_source", "样本数据"),
-  ...Array.from({ length: 7 }, (_, index) =>
-    productEditColumn(`sample_asin_${index + 1}`, "样本数据"),
-  ),
-  productEditColumn("sample_brand", "样本数据"),
-  productEditColumn("sample_title", "样本数据"),
-  samplePointsEditorColumn,
-];
-const originalLinkEditColumns = [
-  productEditColumn("original_asin", "原链接数据"),
-  productEditColumn("original_country", "原链接数据"),
-];
 const uploadStoreResultColumns = [
   {
     key: "upload_store_result",
     label: "上传店铺结果",
-    group: "上传店铺结果",
+    group: "上传店铺",
     readonly: true,
     readonlySource: "upload_result",
     requirementKind: "rpa-uploaded",
   },
   {
-    key: "upload_store_count",
-    label: "生成次数",
-    group: "上传店铺结果",
-    readonly: true,
-    readonlySource: "upload_store_count",
-    requirementKind: "rpa-uploaded",
-  },
-  {
     key: "upload_store_action",
     label: "操作",
-    group: "上传店铺结果",
+    group: "上传店铺",
     type: "action",
     actionKey: "rpa-upload-store",
     actionLabel: "重新上传",
@@ -500,17 +475,9 @@ const uploadStoreResultColumns = [
 ];
 const adOpenActionColumns = [
   {
-    key: "ad_open_count",
-    label: "生成次数",
-    group: "广告生成",
-    readonly: true,
-    readonlySource: "ad_open_count",
-    requirementKind: "rpa-uploaded",
-  },
-  {
     key: "ad_open_action",
     label: "操作",
-    group: "广告生成",
+    group: "开广告",
     type: "action",
     actionKey: "ad-open",
     actionLabel: "重新生成",
@@ -522,23 +489,15 @@ const uploadVideoResultColumns = [
   {
     key: "upload_video_result",
     label: "上传视频结果",
-    group: "上传视频结果",
+    group: "上传视频",
     readonly: true,
     readonlySource: "upload_video_result",
     requirementKind: "rpa-uploaded",
   },
   {
-    key: "upload_video_count",
-    label: "生成次数",
-    group: "上传视频结果",
-    readonly: true,
-    readonlySource: "upload_video_count",
-    requirementKind: "rpa-uploaded",
-  },
-  {
     key: "upload_video_action",
     label: "操作",
-    group: "上传视频结果",
+    group: "上传视频",
     type: "action",
     actionKey: "rpa-upload-video",
     actionLabel: "重新上传",
@@ -548,17 +507,9 @@ const uploadVideoResultColumns = [
 ];
 const restockActionColumns = [
   {
-    key: "restock_test_count",
-    label: "生成次数",
-    group: "发补货测试数据",
-    readonly: true,
-    readonlySource: "restock_test_count",
-    requirementKind: "rpa-uploaded",
-  },
-  {
     key: "restock_test_action",
     label: "操作",
-    group: "发补货测试数据",
+    group: "发补货测试",
     type: "action",
     actionKey: "rpa-restock",
     actionLabel: "重新生成",
@@ -566,27 +517,102 @@ const restockActionColumns = [
     actionHint: "立即清空发补货测试结果，等待 RPA 重新生成",
   },
 ];
-const rpaUnifiedBaseColumns = rpaFullDataColumns.flatMap((column) => {
-  const leading = [];
-  const additions = [];
-  if (column.key === "overall_feedback") {
-    leading.push(...adOpenActionColumns, ...uploadVideoResultColumns);
-  }
-  if (column.key === "country") {
-    additions.push(productTypeEditColumn);
-  }
-  if (column.key === "weight_g") {
-    additions.push(...uploadStoreResultColumns);
-  }
-  if (column.key === "image_links_editor") {
-    additions.push(...sampleEditColumns);
-    additions.push(...originalLinkEditColumns);
-  }
-  if (column.key === "restock_storage") {
-    additions.push(...restockActionColumns);
-  }
-  return [...leading, column, ...additions];
-});
+
+function summaryColumn(key, group, label = "") {
+  const column = rpaFullDataColumns.find((item) => item.key === key);
+  if (!column) return null;
+  return {
+    ...column,
+    group,
+    ...(label ? { label } : {}),
+  };
+}
+
+function columnsForGroup(group, fields) {
+  return fields.map((field) => productEditColumn(field, group));
+}
+
+const rpaUnifiedBaseColumns = [
+  ...columnsForGroup("商品基础必填数据", [
+    "msku",
+    "owner_name",
+    "department",
+    "group_name",
+    "store",
+    "country",
+    "product_type",
+  ]),
+  ...columnsForGroup("流程开关", [
+    "ai_listing",
+    "upload_store",
+    "restock_test",
+    "sp_auto_fixed",
+    "sp_auto_pick",
+    "sp_manual_asin",
+    "sp_manual_keyword",
+    "sd_asin",
+    "sd_audience",
+    "sb_video",
+  ]),
+  ...columnsForGroup("样本来源", ["sample_source"]),
+  ...columnsForGroup("商品基础选填数据", [
+    "chinese_keyword",
+    "english_keyword",
+    "brand",
+  ]),
+  ...columnsForGroup("上传店铺资料", [
+    "category_node",
+    "price",
+    "length_cm",
+    "width_cm",
+    "height_cm",
+    "weight_g",
+  ]),
+  ...columnsForGroup("产品属性", [
+    "quantity",
+    "color",
+    "capacity",
+    "size",
+    "product_weight",
+    "power",
+    "other",
+  ]),
+  productEditColumn("manual_listing_title", "Listing数据"),
+  listingPointsEditorColumn,
+  productEditColumn("manual_listing_keywords", "Listing数据"),
+  ...columnsForGroup(
+    "样本ASIN",
+    Array.from(
+      { length: 7 },
+      (_, index) => `sample_asin_${index + 1}`,
+    ),
+  ),
+  ...columnsForGroup("样本内容", ["sample_brand", "sample_title"]),
+  { ...samplePointsEditorColumn, group: "样本内容" },
+  ...columnsForGroup("原链接数据", [
+    "original_asin",
+    "original_country",
+  ]),
+  { ...imageLinksEditorColumn, group: "新品图片" },
+  ...columnsForGroup("发补货测试完成数据", ["restock_test_asin"]),
+  summaryColumn("id", "总表补充数据"),
+  summaryColumn("import_date", "总表补充数据"),
+  productEditColumn("upload_video", "总表补充数据"),
+  ...columnsForGroup("总表补充数据", [
+    "restock_test_fnsku",
+    "restock_test_storage_type",
+  ]),
+  summaryColumn("overall_feedback", "总表补充数据"),
+  summaryColumn("feedback:aiListing", "总表补充数据"),
+  ...uploadStoreResultColumns,
+  summaryColumn("feedback:uploadStore", "上传店铺"),
+  summaryColumn("feedback:restockTest", "发补货测试"),
+  ...restockActionColumns,
+  summaryColumn("ad_feedback", "开广告"),
+  ...adOpenActionColumns,
+  ...uploadVideoResultColumns,
+  summaryColumn("feedback:uploadVideo", "上传视频"),
+].filter(Boolean);
 
 const defaultSummaryColumnOrder = [
   ...summaryBaseColumns.map((column) => column.key),

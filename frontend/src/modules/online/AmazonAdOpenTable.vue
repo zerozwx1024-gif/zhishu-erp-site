@@ -497,7 +497,6 @@ const adOpenColumnOptions = [
     { key: `condition:${campaign.key}`, label: `${campaign.label}-广告创建条件` },
     { key: `result:${campaign.key}`, label: `${campaign.label}-广告创建结果` },
   ]),
-  { key: "generation_count", label: "生成次数" },
   { key: "reset", label: "重新生成" },
 ].map((column) => {
   const group = adOpenColumnGroup(column);
@@ -524,7 +523,6 @@ const adOpenDialogKeyOrder = [
   ...adCampaigns.map((campaign) => `switch:${campaign.key}`),
   ...adCampaigns.map((campaign) => `condition:${campaign.key}`),
   ...adCampaigns.map((campaign) => `result:${campaign.key}`),
-  "generation_count",
   "reset",
 ];
 
@@ -547,7 +545,6 @@ const adOpenDefaultColumnOrderSeed = [
   ...adCampaigns.map((campaign) => `switch:${campaign.key}`),
   ...adCampaigns.map((campaign) => `condition:${campaign.key}`),
   ...adCampaigns.map((campaign) => `result:${campaign.key}`),
-  "generation_count",
   "reset",
 ];
 
@@ -605,7 +602,6 @@ function adOpenExportValue(row, column) {
     date_time: formatDateOnly(row.date_time),
     asin: resolveAdOpenAsin(row),
     keywords: adOpenKeywordsText(row),
-    generation_count: row.ad_open_count || 0,
   }[column.key] ?? row[column.key];
 }
 
@@ -949,17 +945,6 @@ function loadExportRows(onProgress) {
         </template>
       </el-table-column>
 
-      <el-table-column
-        v-if="isAdOpenColumnVisible('generation_count')"
-        label="生成次数"
-        width="96"
-        align="center"
-        :fixed="isAdOpenColumnFixed('generation_count')"
-      >
-        <template #default="{ row }">
-          {{ row.ad_open_count || 0 }}
-        </template>
-      </el-table-column>
       <el-table-column
         v-if="isAdOpenColumnVisible('reset')"
         label="重新生成"
