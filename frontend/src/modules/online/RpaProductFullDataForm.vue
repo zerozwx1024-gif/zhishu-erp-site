@@ -1,4 +1,7 @@
 <script setup>
+import BusinessResultCell from "./BusinessResultCell.vue"
+import { restockLinkStatusText } from "./restock-test"
+
 const props = defineProps({
   form: {
     type: Object,
@@ -71,6 +74,13 @@ function isDerivedColumn(column) {
 
 function derivedValue(column) {
   return props.form[column.field] || "待自动带出"
+}
+
+function linkStatusValue() {
+  return (
+    restockLinkStatusText(props.row?.restock_test_link_status) ||
+    "未获取"
+  )
 }
 
 function requirementBadge(column) {
@@ -221,6 +231,7 @@ function runColumnAction(column) {
               :error="columnError(column)"
               :class="{
                 'is-wide': column.wide,
+                'is-row-start': column.rowStart,
                 'is-disabled-field': column.disabled,
               }"
             >
@@ -259,6 +270,20 @@ function runColumnAction(column) {
                     </el-button>
                   </span>
                 </el-tooltip>
+              </div>
+
+              <BusinessResultCell
+                v-else-if="column.type === 'business-result'"
+                :row="row"
+                :kind="column.resultKind"
+                mode="detail"
+              />
+
+              <div
+                v-else-if="column.type === 'link-status'"
+                class="rpa-full-data-readonly"
+              >
+                {{ linkStatusValue() }}
               </div>
 
               <div
@@ -441,6 +466,10 @@ function runColumnAction(column) {
 
 .rpa-full-data-grid :deep(.is-wide) {
   grid-column: span 2;
+}
+
+.rpa-full-data-grid :deep(.is-row-start) {
+  grid-column-start: 1;
 }
 
 .rpa-full-data-grid :deep(.el-form-item__label) {

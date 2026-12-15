@@ -15,9 +15,11 @@ import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
 import OnlineTableTools from "./OnlineTableTools.vue";
 import { productFilterConfig } from "./filter-config";
 import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
+import BusinessResultCell from "./BusinessResultCell.vue";
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
-import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
+import { formatDateOnly } from "./online.date";
+import { businessResultMeta } from "./online-business-result";
 import { onlineStatusMeta } from "./online.status";
 import {
   applyTableColumnOrder,
@@ -514,21 +516,7 @@ function uploadCheck(row) {
 }
 
 function uploadRecordMeta(row) {
-  const result = text(row.upload_result);
-  const normalized = result.toLowerCase();
-  if (!result || result === "未上传" || normalized === "idle") {
-    return { label: "未上传", type: "info" };
-  }
-  if (["已上传", "上传成功", "success"].includes(normalized)) {
-    return { label: "已上传", type: "success" };
-  }
-  if (normalized === "partial") {
-    return { label: "部分成功", type: "warning" };
-  }
-  if (result.includes("失败") || normalized === "failed") {
-    return { label: normalized === "failed" ? "上传失败" : result, type: "danger" };
-  }
-  return { label: result, type: "info" };
+  return businessResultMeta(row, "uploadStore");
 }
 
 function uploadFilterLabel(value) {
@@ -537,11 +525,7 @@ function uploadFilterLabel(value) {
 }
 
 function uploadFilterResult(value) {
-  const result = text(value).replace(
-    /\s+\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$/,
-    "",
-  );
-  return uploadRecordMeta({ upload_result: result }).label;
+  return uploadRecordMeta({ upload_result: value }).label;
 }
 
 const uploadFilterGetters = {
@@ -625,6 +609,12 @@ function imageScrapeCode(label) {
   return legacyCodes[label] || String(label || "").trim();
 }
 
+function uploadResultFilterCode(label) {
+  if (label === "上传成功") return "已上传";
+  if (label.startsWith("上传失败")) return "上传失败";
+  return label || "";
+}
+
 function buildFilterQuery() {
   return {
     import_date: filterState.importDate || undefined,
@@ -638,7 +628,8 @@ function buildFilterQuery() {
     upload_store: filterState.uploadStore || undefined,
     image_scrape: imageScrapeCode(filterState.imageScrape) || undefined,
     can_upload: filterState.canUpload || undefined,
-    upload_result: filterState.uploadResult || undefined,
+    upload_result:
+      uploadResultFilterCode(filterState.uploadResult) || undefined,
     search_field: searchType.value,
     search: searchText.value.trim() || undefined,
     batch_search: batchSearchApplied.value.trim() || undefined,
@@ -749,9 +740,9 @@ const uploadStoreColumnOptions = [
   { key: "image_scrape", label: "图片抓取" },
   { key: "image_error", label: "图片抓取失败原因" },
   { key: "upload_condition", label: "上传条件" },
-  { key: "upload_file", label: "上传文件" },
+  { key: "upload_file", label: "上传文件名" },
   { key: "upload_result", label: "上传结果" },
-  { key: "reupload", label: "重新上传" },
+  { key: "reupload", label: "重试" },
 ].map((column) => {
   const group = uploadStoreColumnGroup(column);
   return {
@@ -1303,7 +1294,7 @@ function loadExportRows(onProgress) {
       </el-table-column>
       <el-table-column
         v-if="isUploadStoreColumnVisible('upload_file')"
-        label="上传文件"
+        label="上传文件名"
         width="240"
         :fixed="isUploadStoreColumnFixed('upload_file')"
       >
@@ -1318,27 +1309,16 @@ function loadExportRows(onProgress) {
       <el-table-column
         v-if="isUploadStoreColumnVisible('upload_result')"
         label="上传结果"
-        width="140"
+        width="220"
         :fixed="isUploadStoreColumnFixed('upload_result')"
       >
         <template #default="{ row }">
-          <div class="upload-store-record-cell">
-            <el-tag :type="uploadRecordMeta(row).type" effect="plain">
-              {{ uploadRecordMeta(row).label }}
-            </el-tag>
-            <time
-              v-if="row.upload_time"
-              class="upload-store-record-time"
-              :datetime="row.upload_time"
-            >
-              {{ formatDateTimeSeconds(row.upload_time) }}
-            </time>
-          </div>
+          <BusinessResultCell :row="row" kind="uploadStore" />
         </template>
       </el-table-column>
       <el-table-column
         v-if="isUploadStoreColumnVisible('reupload')"
-        label="重新上传"
+        label="重试"
         width="110"
         align="center"
         :fixed="isUploadStoreColumnFixed('reupload')"

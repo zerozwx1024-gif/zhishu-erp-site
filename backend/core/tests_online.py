@@ -2228,6 +2228,7 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
             "restock_test_asin": "B012345678",
             "restock_test_fnsku": "X001234567",
             "restock_test_storage_type": "标准仓储",
+            "upload_file_name": "old-upload.xlsx",
         }
 
         row = build_product_edit_row(product, {})
@@ -2239,6 +2240,13 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
         self.assertEqual(row["restock_test_asin"], "B012345678")
         self.assertEqual(row["restock_test_fnsku"], "X001234567")
         self.assertEqual(row["restock_test_storage_type"], "标准仓储")
+        self.assertEqual(row["upload_file_name"], "old-upload.xlsx")
+
+        updated = build_product_edit_row(
+            product,
+            {"upload_file_name": "new-upload.xlsx"},
+        )
+        self.assertEqual(updated["upload_file_name"], "new-upload.xlsx")
 
     def test_edit_preserves_data_that_the_current_flow_does_not_use(self):
         product = {

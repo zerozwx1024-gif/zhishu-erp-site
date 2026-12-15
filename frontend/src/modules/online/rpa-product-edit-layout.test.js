@@ -7,11 +7,18 @@ import {
 } from "./rpa-product-edit-layout"
 
 describe("rpa product edit layout", () => {
-  it("keeps three focused sections in a stable order", () => {
+  it("keeps the merged sections in business order", () => {
     expect(RPA_EDIT_SECTIONS.map((section) => section.key)).toEqual([
-      "product",
-      "workflow",
-      "results",
+      "required-basic",
+      "flows",
+      "optional-basic",
+      "setup",
+      "attributes",
+      "samples",
+      "listing",
+      "images",
+      "feedback",
+      "business",
     ])
   })
 

@@ -454,71 +454,6 @@ function productEditColumn(field, group) {
   };
 }
 
-const uploadStoreResultColumns = [
-  {
-    key: "upload_store_result",
-    label: "上传店铺结果",
-    group: "上传店铺",
-    readonly: true,
-    readonlySource: "upload_result",
-    requirementKind: "rpa-uploaded",
-  },
-  {
-    key: "upload_store_action",
-    label: "操作",
-    group: "上传店铺",
-    type: "action",
-    actionKey: "rpa-upload-store",
-    actionLabel: "重新上传",
-    actionPermission: ONLINE_ACTIONS.uploadStoreReset,
-    actionHint: "立即清空当前上传结果，等待 RPA 重新上传",
-  },
-];
-const adOpenActionColumns = [
-  {
-    key: "ad_open_action",
-    label: "操作",
-    group: "开广告",
-    type: "action",
-    actionKey: "ad-open",
-    actionLabel: "重新生成",
-    actionPermission: ONLINE_ACTIONS.adOpenReset,
-    actionHint: "立即清空全部广告创建结果，等待 RPA 重新生成",
-  },
-];
-const uploadVideoResultColumns = [
-  {
-    key: "upload_video_result",
-    label: "上传视频结果",
-    group: "上传视频",
-    readonly: true,
-    readonlySource: "upload_video_result",
-    requirementKind: "rpa-uploaded",
-  },
-  {
-    key: "upload_video_action",
-    label: "操作",
-    group: "上传视频",
-    type: "action",
-    actionKey: "rpa-upload-video",
-    actionLabel: "重新上传",
-    actionPermission: ONLINE_ACTIONS.uploadVideoReset,
-    actionHint: "立即清空当前上传视频结果，等待 RPA 重新上传",
-  },
-];
-const restockActionColumns = [
-  {
-    key: "restock_test_action",
-    label: "操作",
-    group: "发补货测试",
-    type: "action",
-    actionKey: "rpa-restock",
-    actionLabel: "重新生成",
-    actionPermission: ONLINE_ACTIONS.restockTestReset,
-    actionHint: "立即清空发补货测试结果，等待 RPA 重新生成",
-  },
-];
-
 function summaryColumn(key, group, label = "") {
   const column = rpaFullDataColumns.find((item) => item.key === key);
   if (!column) return null;
@@ -532,6 +467,101 @@ function summaryColumn(key, group, label = "") {
 function columnsForGroup(group, fields) {
   return fields.map((field) => productEditColumn(field, group));
 }
+
+function businessResultColumn(kind, label) {
+  return {
+    key: `business:${kind}:result`,
+    label,
+    group: "业务执行与重试",
+    type: "business-result",
+    resultKind: kind,
+    requirementKind: "rpa-uploaded",
+  };
+}
+
+function businessRetryColumn(
+  key,
+  label,
+  actionKey,
+  actionLabel,
+  actionHint,
+) {
+  return {
+    key: `business:${key}:retry`,
+    label,
+    group: "业务执行与重试",
+    type: "action",
+    actionKey,
+    actionLabel,
+    actionHint,
+  };
+}
+
+const businessEditColumns = [
+  businessResultColumn("uploadStore", "上传店铺结果"),
+  businessRetryColumn(
+    "uploadStore",
+    "上传店铺重试",
+    "rpa-upload-store",
+    "重新上传",
+    "立即清空当前上传结果，等待 RPA 重新上传",
+  ),
+  productEditColumn("upload_file_name", "业务执行与重试"),
+  businessResultColumn("restockTest", "发补货测试结果"),
+  businessRetryColumn(
+    "restockTest",
+    "发补货测试重试",
+    "rpa-restock",
+    "重新测试",
+    "立即清空当前发补货测试结果，等待 RPA 重新测试",
+  ),
+  {
+    key: "business:restock_link_status",
+    label: "链接状态",
+    group: "业务执行与重试",
+    type: "link-status",
+    requirementKind: "rpa-uploaded",
+  },
+  {
+    ...productEditColumn("restock_test_asin", "业务执行与重试"),
+    key: "business:restock_test_asin",
+    label: "ASIN",
+    hint: "对应导入模板 BQ 列；开启广告前必须填写",
+  },
+  {
+    ...productEditColumn(
+      "restock_test_fnsku",
+      "业务执行与重试",
+    ),
+    key: "business:restock_test_fnsku",
+  },
+  {
+    ...productEditColumn(
+      "restock_test_storage_type",
+      "业务执行与重试",
+    ),
+    key: "business:restock_test_storage_type",
+  },
+  businessResultColumn("adOpen", "开广告结果"),
+  businessRetryColumn(
+    "adOpen",
+    "开广告重试",
+    "ad-open",
+    "重新创建",
+    "立即清空全部广告创建结果，等待 RPA 重新创建",
+  ),
+  {
+    ...businessResultColumn("uploadVideo", "上传视频结果"),
+    rowStart: true,
+  },
+  businessRetryColumn(
+    "uploadVideo",
+    "上传视频重试",
+    "rpa-upload-video",
+    "重新上传",
+    "立即清空当前上传视频结果，等待 RPA 重新上传",
+  ),
+];
 
 const rpaUnifiedBaseColumns = [
   ...columnsForGroup("商品基础必填数据", [
@@ -556,13 +586,12 @@ const rpaUnifiedBaseColumns = [
     "upload_video",
     "sb_video",
   ]),
-  ...columnsForGroup("样本来源", ["sample_source"]),
   ...columnsForGroup("商品基础选填数据", [
     "chinese_keyword",
     "english_keyword",
     "brand",
   ]),
-  ...columnsForGroup("上传店铺资料", [
+  ...columnsForGroup("上架数据", [
     "category_node",
     "price",
     "length_cm",
@@ -579,40 +608,34 @@ const rpaUnifiedBaseColumns = [
     "power",
     "other",
   ]),
-  productEditColumn("manual_listing_title", "Listing数据"),
-  listingPointsEditorColumn,
-  productEditColumn("manual_listing_keywords", "Listing数据"),
+  ...columnsForGroup("样本与采集", ["sample_source"]),
   ...columnsForGroup(
-    "样本ASIN",
+    "样本与采集",
     Array.from(
       { length: 7 },
       (_, index) => `sample_asin_${index + 1}`,
     ),
   ),
-  ...columnsForGroup("样本内容", ["sample_brand", "sample_title"]),
-  { ...samplePointsEditorColumn, group: "样本内容" },
-  ...columnsForGroup("原链接数据", [
+  ...columnsForGroup("样本与采集", ["sample_brand", "sample_title"]),
+  { ...samplePointsEditorColumn, group: "样本与采集" },
+  productEditColumn("manual_listing_title", "Listing 文案"),
+  { ...listingPointsEditorColumn, group: "Listing 文案" },
+  productEditColumn(
+    "manual_listing_keywords",
+    "Listing 文案",
+  ),
+  ...columnsForGroup("图片与链接", [
     "original_asin",
     "original_country",
   ]),
-  { ...imageLinksEditorColumn, group: "新品图片" },
-  ...columnsForGroup("发补货测试完成数据", ["restock_test_asin"]),
-  summaryColumn("id", "总表补充数据"),
-  summaryColumn("import_date", "总表补充数据"),
-  ...columnsForGroup("总表补充数据", [
-    "restock_test_fnsku",
-    "restock_test_storage_type",
-  ]),
-  summaryColumn("overall_feedback", "总表补充数据"),
-  summaryColumn("feedback:aiListing", "总表补充数据"),
-  ...uploadStoreResultColumns,
-  summaryColumn("feedback:uploadStore", "上传店铺"),
-  summaryColumn("feedback:restockTest", "发补货测试"),
-  ...restockActionColumns,
-  summaryColumn("ad_feedback", "开广告"),
-  ...adOpenActionColumns,
-  ...uploadVideoResultColumns,
-  summaryColumn("feedback:uploadVideo", "上传视频"),
+  { ...imageLinksEditorColumn, group: "图片与链接" },
+  summaryColumn("overall_feedback", "总表反馈结果"),
+  summaryColumn("feedback:aiListing", "总表反馈结果"),
+  summaryColumn("feedback:uploadStore", "总表反馈结果"),
+  summaryColumn("feedback:restockTest", "总表反馈结果"),
+  summaryColumn("ad_feedback", "总表反馈结果"),
+  summaryColumn("feedback:uploadVideo", "总表反馈结果"),
+  ...businessEditColumns,
 ].filter(Boolean);
 
 const defaultSummaryColumnOrder = [
@@ -1230,9 +1253,10 @@ function canResetGeneratedGroup(group, row) {
   if (group === "ad-open") {
     return (
       auth.hasPermission(ONLINE_ACTIONS.adOpenReset) &&
-      adColumnTasks.some(
-        (task) => text(row?.[task.campaign.feedbackField]),
-      )
+      (Boolean(text(row?.ad_open_feedback)) ||
+        adColumnTasks.some(
+          (task) => text(row?.[task.campaign.feedbackField]),
+        ))
     );
   }
   if (group === "rpa-restock") {
@@ -1310,7 +1334,9 @@ const rpaUnifiedEditColumns = computed(() => {
         ? origin === "worker-generated"
           ? "该值由 worker 生成，不能直接修改；可清空后重新生成。"
           : "该值由 RPA 上传流程回传，不能直接修改；可清空后重新上传。"
-        : productEditFieldHint(stateField, editForm),
+        : productEditFieldHint(stateField, editForm) ||
+          column.hint ||
+          "",
       requirement: {
         kind,
         ...editRequirementMeta[kind],
@@ -1464,6 +1490,7 @@ async function performEditGeneratedReset(group) {
       MANUAL_LISTING_FIELD_NAMES.forEach((field) => {
         editForm[field] = "";
       });
+      editForm.upload_file_name = "";
       syncListingPointsEditorField();
       patch = {
         ai_listing_selected: null,
@@ -1496,6 +1523,7 @@ async function performEditGeneratedReset(group) {
       successMessage = "图片链接已清空，等待 worker 重新抓取";
     } else if (group === "rpa-upload-store") {
       await resetAmazonProductUpload(row.id);
+      editForm.upload_file_name = "";
       patch = {
         upload_result: "未上传",
         upload_file_name: "",
@@ -1525,7 +1553,7 @@ async function performEditGeneratedReset(group) {
         restock_test_time: null,
         restock_test_updated_at: null,
       };
-      successMessage = "发补货测试结果已清空，等待 RPA 重新生成";
+      successMessage = "发补货测试结果已清空，等待 RPA 重新测试";
     } else if (group === "ad-open") {
       await resetAmazonProductAdOpenFeedback(row.id, []);
       patch = {
@@ -1536,7 +1564,7 @@ async function performEditGeneratedReset(group) {
         patch[campaign.feedbackField] = "";
         patch[campaign.feedbackTimeField] = null;
       });
-      successMessage = "广告创建结果已清空，等待 RPA 重新生成";
+      successMessage = "广告创建结果已清空，等待 RPA 重新创建";
     }
     applyEditingRowReset(patch);
     ElMessage.success(successMessage);
@@ -2205,7 +2233,7 @@ onBeforeUnmount(() => {
               </span>
             </div>
             <p>
-              单页连续编辑；字段已合并为 3 组，默认只显示当前流程需要填写的内容，关闭流程的历史数据仍会保留。
+              单页连续编辑；字段按业务关系合并为 {{ editWorkspaceSections.length }} 组，默认只显示当前流程需要填写的内容，关闭流程的历史数据仍会保留。
             </p>
           </div>
           <div

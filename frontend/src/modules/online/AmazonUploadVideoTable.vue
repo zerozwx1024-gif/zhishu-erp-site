@@ -13,9 +13,11 @@ import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
 import OnlineTableTools from "./OnlineTableTools.vue";
 import { productFilterConfig } from "./filter-config";
 import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
+import BusinessResultCell from "./BusinessResultCell.vue";
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
-import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
+import { formatDateOnly } from "./online.date";
+import { businessResultMeta } from "./online-business-result";
 import { onlineStatusMeta } from "./online.status";
 import { ONLINE_ACTIONS } from "./online.permissions";
 import { adOpenPrerequisite } from "./ad-open";
@@ -174,27 +176,7 @@ function restockResultFilterCode(label) {
 }
 
 function uploadVideoRecordMeta(row) {
-  const result = text(row.upload_video_result);
-  const normalized = result.toLowerCase();
-  if (!result || result === "未上传" || normalized === "idle") {
-    return { label: "未上传", type: "info" };
-  }
-  if (
-    ["已上传", "上传成功", "success"].includes(normalized) ||
-    result.includes("成功")
-  ) {
-    return { label: "已上传", type: "success" };
-  }
-  if (normalized === "partial") {
-    return { label: "部分成功", type: "warning" };
-  }
-  if (result.includes("失败") || normalized === "failed") {
-    return {
-      label: normalized === "failed" ? "上传失败" : result,
-      type: "danger",
-    };
-  }
-  return { label: result, type: "info" };
+  return businessResultMeta(row, "uploadVideo");
 }
 
 function imageScrapeLabel(value) {
@@ -420,8 +402,8 @@ const uploadVideoColumnOptions = [
   { key: "restock_result", label: "发补货结果" },
   { key: "condition", label: "自动开启条件" },
   { key: "upload_switch", label: "上传视频开关" },
-  { key: "upload_result", label: "上传结果" },
-  { key: "reupload", label: "重新上传" },
+  { key: "upload_result", label: "上传视频结果" },
+  { key: "reupload", label: "重试" },
 ].map((column) => {
   const groups = uploadVideoColumnGroups(column);
   return {
@@ -846,31 +828,17 @@ onMounted(async () => {
       </el-table-column>
       <el-table-column
         v-if="isUploadVideoColumnVisible('upload_result')"
-        label="上传结果"
-        width="140"
+        label="上传视频结果"
+        width="200"
         :fixed="isUploadVideoColumnFixed('upload_result')"
       >
         <template #default="{ row }">
-          <div class="upload-video-record-cell">
-            <el-tag
-              :type="uploadVideoRecordMeta(row).type"
-              effect="plain"
-            >
-              {{ uploadVideoRecordMeta(row).label }}
-            </el-tag>
-            <time
-              v-if="row.upload_video_time"
-              class="upload-video-record-time"
-              :datetime="row.upload_video_time"
-            >
-              {{ formatDateTimeSeconds(row.upload_video_time) }}
-            </time>
-          </div>
+          <BusinessResultCell :row="row" kind="uploadVideo" />
         </template>
       </el-table-column>
       <el-table-column
         v-if="isUploadVideoColumnVisible('reupload')"
-        label="重新上传"
+        label="重试"
         width="110"
         align="center"
         :fixed="isUploadVideoColumnFixed('reupload')"

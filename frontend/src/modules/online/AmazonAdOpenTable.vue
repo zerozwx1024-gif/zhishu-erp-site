@@ -11,13 +11,13 @@ import {
 
 import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
 import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
+import BusinessResultCell from "./BusinessResultCell.vue";
 import OnlineTableTools from "./OnlineTableTools.vue";
 import { productFilterConfig } from "./filter-config";
 import {
   AD_OPEN_CAMPAIGNS,
   adCampaignId,
   adOpenFeedbackMeta,
-  adOpenFeedbackTime,
   adOpenKeywordsText,
   buildAdConfigLookup,
   buildAdOpenCondition,
@@ -26,7 +26,8 @@ import {
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { useAuthStore } from "@/modules/auth/auth.store";
-import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
+import { formatDateOnly } from "./online.date";
+import { businessResultMeta } from "./online-business-result";
 import { ONLINE_ACTIONS } from "./online.permissions";
 import {
   applyTableColumnOrder,
@@ -83,12 +84,7 @@ const resetProduct = ref(null);
 const resetCampaignTypes = ref([]);
 const resetSaving = ref(false);
 
-const filterConfig = productFilterConfig(
-  adCampaigns.map((campaign) => ({
-    key: adResultFilterKey(campaign),
-    label: `${campaign.label}-创建结果`,
-  })),
-);
+const filterConfig = productFilterConfig();
 const searchOptions = [
   { label: "MSKU", value: "msku" },
   { label: "产品中文名", value: "chinese_keyword" },
@@ -102,10 +98,6 @@ const filterGetters = {
   store: (row) => row.store,
   country: (row) => row.country,
 };
-adCampaigns.forEach((campaign) => {
-  filterGetters[adResultFilterKey(campaign)] = (row) =>
-    adOpenResultFilterLabel(row, campaign);
-});
 const filterOptionCache = reactive(
   Object.fromEntries(
     Object.keys(filterGetters).map((key) => [key, new Set()]),
@@ -138,18 +130,6 @@ const filterOptions = computed(() => {
       groupName: row.groupName,
       store: row.store,
       country: row.country,
-      ...Object.fromEntries(
-        adCampaigns.map((campaign) => [
-          adResultFilterKey(campaign),
-          adOpenResultFilterLabel(
-            {
-              [campaign.feedbackField]:
-                row.adFeedback?.[campaign.switchField] || "",
-            },
-            campaign,
-          ),
-        ]),
-      ),
     })),
     filterState,
     Object.keys(filterGetters),
@@ -189,12 +169,6 @@ function buildFilterQuery() {
     group_name: filterState.groupName || undefined,
     store: filterState.store || undefined,
     country: filterState.country || undefined,
-    ...Object.fromEntries(
-      adCampaigns.map((campaign) => [
-        `ad_result_${campaign.switchField}`,
-        filterState[adResultFilterKey(campaign)] || undefined,
-      ]),
-    ),
     search_field: searchType.value,
     search: searchText.value.trim() || undefined,
     batch_search: batchSearchApplied.value.trim() || undefined,
@@ -221,23 +195,7 @@ function emptyFilters() {
     groupName: "",
     store: "",
     country: "",
-    ...Object.fromEntries(
-      adCampaigns.map((campaign) => [
-        adResultFilterKey(campaign),
-        "",
-      ]),
-    ),
   };
-}
-
-function adResultFilterKey(campaign) {
-  return `adResult_${campaign.key}`;
-}
-
-function adOpenResultFilterLabel(row, campaign) {
-  if (campaign.disabled) return "禁用";
-  const meta = adOpenFeedbackMeta(row, campaign);
-  return meta.hasValue ? meta.label : "未创建";
 }
 
 function campaignIdFor(row, campaign) {
@@ -256,14 +214,6 @@ function createdCondition(row, campaign) {
     campaign,
     campaignIdFor(row, campaign),
   );
-}
-
-function feedbackRecord(row, campaign) {
-  return adOpenFeedbackMeta(row, campaign);
-}
-
-function feedbackTime(row, campaign) {
-  return adOpenFeedbackTime(row, campaign);
 }
 
 function adKeywordValues(row) {
@@ -370,10 +320,10 @@ const resetCampaignOptions = computed(() => {
       status = "禁用";
       type = "info";
     } else if (meta.type === "success") {
-      status = "创建成功，可重新生成";
+      status = "创建成功，可重新创建";
       type = "success";
     } else if (meta.type === "warning") {
-      status = "创建中，可重新生成";
+      status = "创建中，可重新创建";
       type = "warning";
     } else if (meta.hasValue) {
       status = meta.label || "创建失败";
@@ -475,7 +425,7 @@ function adOpenColumnGroup(column) {
   if (adOpenBaseKeys.has(key)) return "商品基础";
   if (key.startsWith("switch:")) return "流程开关";
   if (key.startsWith("condition:")) return "创建条件";
-  if (key.startsWith("result:")) return "创建反馈";
+  if (key === "result") return "创建反馈";
   return "操作";
 }
 
@@ -495,9 +445,9 @@ const adOpenColumnOptions = [
   ...adCampaigns.flatMap((campaign) => [
     { key: `switch:${campaign.key}`, label: `${campaign.label}-广告开关` },
     { key: `condition:${campaign.key}`, label: `${campaign.label}-广告创建条件` },
-    { key: `result:${campaign.key}`, label: `${campaign.label}-广告创建结果` },
   ]),
-  { key: "reset", label: "重新生成" },
+  { key: "result", label: "广告创建结果" },
+  { key: "reset", label: "重试" },
 ].map((column) => {
   const group = adOpenColumnGroup(column);
   return {
@@ -522,7 +472,7 @@ const adOpenDialogKeyOrder = [
   "asin",
   ...adCampaigns.map((campaign) => `switch:${campaign.key}`),
   ...adCampaigns.map((campaign) => `condition:${campaign.key}`),
-  ...adCampaigns.map((campaign) => `result:${campaign.key}`),
+  "result",
   "reset",
 ];
 
@@ -544,7 +494,7 @@ const adOpenDefaultColumnOrderSeed = [
   "keywords",
   ...adCampaigns.map((campaign) => `switch:${campaign.key}`),
   ...adCampaigns.map((campaign) => `condition:${campaign.key}`),
-  ...adCampaigns.map((campaign) => `result:${campaign.key}`),
+  "result",
   "reset",
 ];
 
@@ -590,13 +540,15 @@ function visibleAdCampaigns(kind) {
 }
 
 function adOpenExportValue(row, column) {
+  if (column.key === "result") {
+    return businessResultMeta(row, "adOpen").label
+  }
   if (column.key.includes(":")) {
     const [kind, campaignKey] = column.key.split(":")
     const campaign = adCampaigns.find((item) => item.key === campaignKey)
     if (!campaign) return ""
     if (kind === "switch") return row[campaign.switchField]
     if (kind === "condition") return createdCondition(row, campaign).label
-    if (kind === "result") return feedbackRecord(row, campaign).label
   }
   return {
     date_time: formatDateOnly(row.date_time),
@@ -898,56 +850,19 @@ function loadExportRows(onProgress) {
       </el-table-column>
 
       <el-table-column
-        v-for="campaign in visibleAdCampaigns('result')"
-        :key="`${campaign.key}-record-column`"
-        :label="`${campaign.label}-广告创建结果`"
-        width="190"
-        :fixed="
-          isAdOpenColumnFixed(`result:${campaign.key}`)
-        "
+        v-if="isAdOpenColumnVisible('result')"
+        label="广告创建结果"
+        width="230"
+        :fixed="isAdOpenColumnFixed('result')"
       >
-        <template #header>
-          <span class="ad-open-column-header">
-            <span>{{ campaign.label }}</span>
-            <span class="ad-open-column-field">广告创建结果</span>
-            <span
-              v-if="campaign.disabled"
-              class="ad-open-column-header-note"
-            >
-              禁用
-            </span>
-          </span>
-        </template>
         <template #default="{ row }">
-          <div class="ad-open-record-cell">
-            <span
-              v-if="campaign.disabled"
-              class="ad-open-record-result is-disabled"
-            >
-              禁用
-            </span>
-            <span
-              v-else-if="feedbackRecord(row, campaign).hasValue"
-              class="ad-open-record-result upload-store-cell-text"
-              :class="`is-${feedbackRecord(row, campaign).type}`"
-            >
-              {{ feedbackRecord(row, campaign).label }}
-            </span>
-            <span v-else class="ad-open-empty">-</span>
-            <time
-              v-if="!campaign.disabled && feedbackTime(row, campaign)"
-              class="ad-open-record-time"
-              :datetime="feedbackTime(row, campaign)"
-            >
-              {{ formatDateTimeSeconds(feedbackTime(row, campaign)) }}
-            </time>
-          </div>
+          <BusinessResultCell :row="row" kind="adOpen" />
         </template>
       </el-table-column>
 
       <el-table-column
         v-if="isAdOpenColumnVisible('reset')"
-        label="重新生成"
+        label="重试"
         width="96"
         align="center"
         fixed="right"
@@ -965,7 +880,7 @@ function loadExportRows(onProgress) {
                 :disabled="!canResetRow(row)"
                 @click="openResetDialog(row)"
               >
-                重新生成
+                重新创建
               </el-button>
             </span>
           </el-tooltip>
@@ -979,14 +894,14 @@ function loadExportRows(onProgress) {
     </el-table>
     <el-dialog
       v-model="resetDialogVisible"
-      title="重新生成广告"
+      title="重新创建广告"
       width="560px"
       class="ad-open-reset-dialog"
       align-center
       :close-on-click-modal="false"
     >
       <el-alert
-        title="只清理勾选广告的结果；重新生成后由 RPA 重新创建，未勾选的广告保持不变。"
+        title="只清理勾选广告的结果；重新创建后由 RPA 再次创建，未勾选的广告保持不变。"
         type="warning"
         :closable="false"
         show-icon
@@ -1033,7 +948,7 @@ function loadExportRows(onProgress) {
           :disabled="!resetCampaignTypes.length"
           @click="submitAdOpenReset"
         >
-          确定重新生成
+          确定重新创建
         </el-button>
       </template>
     </el-dialog>

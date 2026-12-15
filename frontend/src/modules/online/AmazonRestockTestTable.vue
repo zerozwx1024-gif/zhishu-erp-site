@@ -2,9 +2,6 @@
 import { ElMessage } from "element-plus";
 import {
   computed,
-  onActivated,
-  onBeforeUnmount,
-  onDeactivated,
   onMounted,
   reactive,
   ref,
@@ -15,18 +12,19 @@ import {
 import { useAuthStore } from "@/modules/auth/auth.store";
 import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
 import OnlineTableTools from "./OnlineTableTools.vue";
+import BusinessResultCell from "./BusinessResultCell.vue";
 import { productFilterConfig } from "./filter-config";
 import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
-import { formatDateOnly, formatDateTimeSeconds } from "./online.date";
+import { formatDateOnly } from "./online.date";
+import { businessResultMeta } from "./online-business-result";
 import { ONLINE_ACTIONS } from "./online.permissions";
 import {
   applyTableColumnOrder,
   useOnlineTableColumns,
 } from "./online-table-columns";
 import {
-  buildRestockCondition,
   canRestockRetest,
   restockLinkStatusText,
   restockResultFilterCode,
@@ -76,7 +74,6 @@ const remoteFilterRows = shallowRef(null);
 const loadingFilterRows = ref(false);
 const toggleLoadingIds = reactive({});
 const resetLoadingIds = reactive({});
-const now = ref(Date.now());
 const filterState = reactive(emptyFilters());
 const searchType = ref("msku");
 const searchText = ref("");
@@ -86,7 +83,7 @@ const filterConfig = productFilterConfig([
   { key: "storageType", label: "仓储类型", width: "104px" },
   { key: "testSwitch", label: "发补货开关", width: "104px" },
   { key: "linkStatus", label: "链接状态", width: "94px" },
-  { key: "testResult", label: "发补货结果", width: "108px" },
+  { key: "testResult", label: "测试结果", width: "108px" },
 ]);
 const searchOptions = [
   { label: "MSKU", value: "msku" },
@@ -211,20 +208,12 @@ function emptyFilters() {
 }
 
 function restockTestMeta(row) {
-  return restockResultMeta(row.restock_test_result);
-}
-
-function restockCondition(row) {
-  return buildRestockCondition(row, now.value);
+  return businessResultMeta(row, "restockTest");
 }
 
 function restockFilterResult(value) {
   const meta = restockResultMeta(value);
   return meta.hasValue ? meta.label : "";
-}
-
-function cellText(value) {
-  return value === null || value === undefined ? "" : String(value).trim();
 }
 
 async function changeRestockTest(row, enabled) {
@@ -316,11 +305,9 @@ const restockColumnOptions = [
   { key: "fnsku", label: "FNSKU" },
   { key: "storage_type", label: "仓储类型" },
   { key: "restock_switch", label: "发补货开关" },
-  { key: "restock_progress", label: "发补货进度" },
   { key: "link_status", label: "链接状态" },
-  { key: "restock_result", label: "发补货结果" },
-  { key: "failure_reason", label: "失败原因" },
-  { key: "retest", label: "重新生成" },
+  { key: "restock_result", label: "测试结果" },
+  { key: "retest", label: "重试" },
 ].map((column) => {
   const group = restockColumnGroup(column);
   return {
@@ -371,10 +358,8 @@ function restockExportValue(row, column) {
     fnsku: row.restock_test_fnsku,
     storage_type: row.restock_test_storage_type,
     restock_switch: row.restock_test,
-    restock_progress: restockCondition(row).label,
     link_status: restockLinkStatusText(row.restock_test_link_status),
     restock_result: restockTestMeta(row).label,
-    failure_reason: row.restock_test_error,
   }[column.key] ?? row[column.key];
 }
 
@@ -398,32 +383,8 @@ async function loadFilterRows() {
   }
 }
 
-let clockTimer = null;
-
 onMounted(() => {
   void loadFilterRows();
-  clockTimer = window.setInterval(() => {
-    now.value = Date.now();
-  }, 60000);
-});
-
-onActivated(() => {
-  if (!clockTimer) {
-    clockTimer = window.setInterval(() => {
-      now.value = Date.now();
-    }, 60000);
-  }
-});
-
-onDeactivated(() => {
-  if (clockTimer) {
-    window.clearInterval(clockTimer);
-    clockTimer = null;
-  }
-});
-
-onBeforeUnmount(() => {
-  if (clockTimer) window.clearInterval(clockTimer);
 });
 </script>
 
@@ -621,21 +582,6 @@ onBeforeUnmount(() => {
         </template>
       </el-table-column>
       <el-table-column
-        v-if="isRestockColumnVisible('restock_progress')"
-        label="发补货进度"
-        width="180"
-        align="center"
-        :fixed="isRestockColumnFixed('restock_progress')"
-      >
-        <template #default="{ row }">
-          <span class="table-status-cell">
-            <el-tag :type="restockCondition(row).type" effect="plain">
-              {{ restockCondition(row).label }}
-            </el-tag>
-          </span>
-        </template>
-      </el-table-column>
-      <el-table-column
         v-if="isRestockColumnVisible('link_status')"
         label="链接状态"
         width="110"
@@ -648,49 +594,17 @@ onBeforeUnmount(() => {
       </el-table-column>
       <el-table-column
         v-if="isRestockColumnVisible('restock_result')"
-        label="发补货结果"
-        width="130"
+        label="测试结果"
+        width="210"
         :fixed="isRestockColumnFixed('restock_result')"
       >
         <template #default="{ row }">
-          <div class="restock-test-record-cell">
-            <el-tag
-              v-if="restockTestMeta(row).hasValue"
-              :type="restockTestMeta(row).type"
-              effect="plain"
-            >
-              {{ restockTestMeta(row).label }}
-            </el-tag>
-            <span v-else class="restock-test-empty">-</span>
-            <time
-              v-if="row.restock_test_time"
-              class="restock-test-record-time"
-              :datetime="row.restock_test_time"
-            >
-              {{ formatDateTimeSeconds(row.restock_test_time) }}
-            </time>
-          </div>
-        </template>
-      </el-table-column>
-      <el-table-column
-        v-if="isRestockColumnVisible('failure_reason')"
-        label="失败原因"
-        width="320"
-        :fixed="isRestockColumnFixed('failure_reason')"
-      >
-        <template #default="{ row }">
-          <span
-            v-if="cellText(row.restock_test_error)"
-            class="restock-test-error-text"
-          >
-            {{ row.restock_test_error }}
-          </span>
-          <span v-else class="restock-test-empty">-</span>
+          <BusinessResultCell :row="row" kind="restockTest" />
         </template>
       </el-table-column>
       <el-table-column
         v-if="isRestockColumnVisible('retest')"
-        label="重新生成"
+        label="重试"
         width="110"
         align="center"
         :fixed="isRestockColumnFixed('retest')"
@@ -720,7 +634,7 @@ onBeforeUnmount(() => {
                 "
                 @click="resetRestockTest(row)"
               >
-                重新生成
+                重新测试
               </el-button>
             </span>
           </el-tooltip>
