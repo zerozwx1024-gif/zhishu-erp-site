@@ -66,6 +66,18 @@ function readonlyValue(column) {
   }
   return props.row?.[source] ?? "-"
 }
+
+function columnError(column) {
+  const fields = column.errorFields?.length
+    ? column.errorFields
+    : column.field
+      ? [column.field]
+      : []
+  return fields
+    .map((field) => props.errors?.[field])
+    .filter(Boolean)
+    .join("；")
+}
 </script>
 
 <template>
@@ -81,7 +93,7 @@ function readonlyValue(column) {
           <el-form-item
             v-for="column in group.columns"
             :key="column.key"
-            :error="column.field ? errors[column.field] : ''"
+            :error="columnError(column)"
             :class="{ 'is-wide': column.wide }"
           >
             <template #label>
@@ -157,7 +169,7 @@ function readonlyValue(column) {
               v-else
               :model-value="form[column.field]"
               :type="column.multiline ? 'textarea' : 'text'"
-              :rows="column.multiline ? 3 : 1"
+              :rows="column.rows || (column.multiline ? 3 : 1)"
               :placeholder="column.placeholder || `填写${column.label}`"
               clearable
               @update:model-value="setField(column.field, $event)"

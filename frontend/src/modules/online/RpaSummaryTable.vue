@@ -50,12 +50,16 @@ import { ONLINE_ACTIONS } from "./online.permissions";
 import {
   RPA_PRODUCT_EDIT_FIELD_META,
   RPA_PRODUCT_EDIT_SECTIONS,
+  applyImageLinksEditorText,
+  applyListingPointsEditorText,
   applyOwnerRelation,
   applyStoreRelation,
   buildProductEditOptions,
   buildProductEditPayload,
   createProductEditForm,
+  imageLinksEditorText,
   isProductEditFieldVisible,
+  listingPointsEditorText,
   productEditFieldHint,
   productEditFieldState,
   productEditRequirementKind,
@@ -364,9 +368,49 @@ function buildFullDataColumn(option) {
   return null;
 }
 
-const rpaFullDataColumns = rpaSummaryDialogColumns
-  .map(buildFullDataColumn)
-  .filter(Boolean);
+const listingPointsEditorField = "__listing_points_editor";
+const imageLinksEditorField = "__image_links_editor";
+const listingPointsEditorColumn = {
+  key: "listing_points_editor",
+  label: "Listing五点",
+  group: "Listing数据",
+  field: listingPointsEditorField,
+  multiline: true,
+  rows: 5,
+  wide: true,
+  placeholder: "每行填写一条五点，共5行",
+  errorFields: Array.from(
+    { length: 5 },
+    (_, index) => `manual_listing_point_${index + 1}`,
+  ),
+};
+const imageLinksEditorColumn = {
+  key: "image_links_editor",
+  label: "图片链接",
+  group: "图片链接",
+  field: imageLinksEditorField,
+  multiline: true,
+  rows: 9,
+  wide: true,
+  placeholder: "每行填写一个图片链接，共9行",
+  errorFields: Array.from(
+    { length: 9 },
+    (_, index) => `image_link_${index + 1}`,
+  ),
+};
+
+const rpaFullDataColumns = rpaSummaryDialogColumns.flatMap((option) => {
+  if (option.key.startsWith("listing_point:")) {
+    return option.key === "listing_point:1"
+      ? [listingPointsEditorColumn]
+      : [];
+  }
+  if (option.key.startsWith("image:")) {
+    return option.key === "image:1" ? [imageLinksEditorColumn] : [];
+  }
+  const column = buildFullDataColumn(option);
+  return column ? [column] : [];
+});
 
 const defaultSummaryColumnOrder = [
   ...summaryBaseColumns.map((column) => column.key),
@@ -903,11 +947,23 @@ function imageLink(row, index) {
   return row.imageLinks[index] || "-";
 }
 
+function syncListingPointsEditorField() {
+  editForm[listingPointsEditorField] =
+    listingPointsEditorText(editForm);
+}
+
+function syncImageLinksEditorField() {
+  editForm[imageLinksEditorField] =
+    imageLinksEditorText(editForm);
+}
+
 function openEditDialog(row) {
   if (!canManageRows.value) return;
   editingRow.value = row;
   Object.keys(editForm).forEach((key) => delete editForm[key]);
   Object.assign(editForm, createProductEditForm(row));
+  syncListingPointsEditorField();
+  syncImageLinksEditorField();
   editActiveSection.value = "product-basic-required";
   editViewMode.value = "details";
   editVisible.value = true;
@@ -1074,7 +1130,22 @@ function changeEditStore(value) {
 }
 
 function changeEditField(field, value) {
+  if (field === listingPointsEditorField) {
+    applyListingPointsEditorText(editForm, value);
+    editForm[field] = value;
+    return;
+  }
+  if (field === imageLinksEditorField) {
+    applyImageLinksEditorText(editForm, value);
+    editForm[field] = value;
+    return;
+  }
   editForm[field] = value;
+  if (/^manual_listing_point_[1-5]$/.test(field)) {
+    syncListingPointsEditorField();
+  } else if (/^image_link_[1-9]$/.test(field)) {
+    syncImageLinksEditorField();
+  }
 }
 
 function focusFirstEditError() {

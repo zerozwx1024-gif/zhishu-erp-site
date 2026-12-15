@@ -2,14 +2,18 @@ import { describe, expect, it } from "vitest"
 
 import {
   RPA_PRODUCT_EDIT_SECTIONS,
+  applyImageLinksEditorText,
+  applyListingPointsEditorText,
   applyOwnerRelation,
   applyProductEditCausality,
   applyStoreRelation,
   buildProductEditOptions,
   buildProductEditPayload,
   createProductEditForm,
+  imageLinksEditorText,
   isProductEditFieldVisible,
   listingBasicRequired,
+  listingPointsEditorText,
   productEditFieldState,
   productEditRelationWarnings,
   productEditRequirementKind,
@@ -329,6 +333,36 @@ describe("rpa product edit template groups", () => {
 })
 
 describe("rpa product edit causality", () => {
+  it("serializes listing points and image links as line-based text", () => {
+    const form = baseForm({
+      manual_listing_point_1: "one",
+      manual_listing_point_3: "three",
+      image_link_1: "https://example.com/1.jpg",
+      image_link_9: "https://example.com/9.jpg",
+    });
+
+    expect(listingPointsEditorText(form)).toBe(
+      "one\n\nthree\n\n",
+    );
+    expect(imageLinksEditorText(form)).toBe(
+      "https://example.com/1.jpg\n\n\n\n\n\n\n\nhttps://example.com/9.jpg",
+    );
+
+    applyListingPointsEditorText(
+      form,
+      " first \nsecond\nthird\nfourth\nfifth",
+    );
+    expect(form.manual_listing_point_1).toBe("first");
+    expect(form.manual_listing_point_5).toBe("fifth");
+
+    applyImageLinksEditorText(
+      form,
+      "u1\nu2\nu3\nu4\nu5\nu6\nu7\nu8\nu9",
+    );
+    expect(form.image_link_1).toBe("u1");
+    expect(form.image_link_9).toBe("u9");
+  })
+
   it("preserves every sample value when switches change", () => {
     const asinForm = aiAsinForm({
       sample_brand: "应清空",

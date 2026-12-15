@@ -455,6 +455,10 @@ const SAMPLE_POINT_FIELDS = Array.from(
   { length: 5 },
   (_, index) => `sample_point_${index + 1}`,
 )
+const LISTING_POINT_EDITOR_FIELDS = Array.from(
+  { length: 5 },
+  (_, index) => `manual_listing_point_${index + 1}`,
+)
 
 function text(value) {
   return value === null || value === undefined
@@ -475,6 +479,36 @@ export function listingBasicRequired(form = {}) {
     english_keyword: aiEnabled,
     brand: aiEnabled || uploadEnabled,
   }
+}
+
+function lineEditorText(fields, form) {
+  return fields.map((field) => text(form[field])).join("\n")
+}
+
+function applyLineEditorText(fields, form, value) {
+  const lines = String(value ?? "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+  fields.forEach((field, index) => {
+    form[field] = text(lines[index])
+  })
+  return form
+}
+
+export function listingPointsEditorText(form = {}) {
+  return lineEditorText(LISTING_POINT_EDITOR_FIELDS, form)
+}
+
+export function applyListingPointsEditorText(form = {}, value = "") {
+  return applyLineEditorText(LISTING_POINT_EDITOR_FIELDS, form, value)
+}
+
+export function imageLinksEditorText(form = {}) {
+  return lineEditorText(IMAGE_FIELDS, form)
+}
+
+export function applyImageLinksEditorText(form = {}, value = "") {
+  return applyLineEditorText(IMAGE_FIELDS, form, value)
 }
 
 function normalizedList(value, length) {
