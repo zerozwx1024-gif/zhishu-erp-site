@@ -94,10 +94,21 @@ function columnError(column) {
             v-for="column in group.columns"
             :key="column.key"
             :error="columnError(column)"
-            :class="{ 'is-wide': column.wide }"
+            :class="{
+              'is-wide': column.wide,
+              'is-disabled-field': column.disabled,
+            }"
           >
             <template #label>
-              <span class="rpa-full-data-label">{{ column.label }}</span>
+              <span class="rpa-full-data-label">
+                {{ column.label }}
+                <em
+                  v-if="column.requirement"
+                  :class="column.requirement.className"
+                >
+                  {{ column.requirement.label }}
+                </em>
+              </span>
             </template>
 
             <div v-if="column.readonly" class="rpa-full-data-readonly">
@@ -112,6 +123,7 @@ function columnError(column) {
               default-first-option
               clearable
               placeholder="选择归属人"
+              :disabled="Boolean(column.disabled)"
               @update:model-value="changeOwner"
             >
               <el-option
@@ -130,6 +142,7 @@ function columnError(column) {
               default-first-option
               clearable
               placeholder="选择店铺"
+              :disabled="Boolean(column.disabled)"
               @update:model-value="changeStore"
             >
               <el-option
@@ -145,6 +158,7 @@ function columnError(column) {
               :model-value="form[column.field]"
               clearable
               placeholder="请选择"
+              :disabled="Boolean(column.disabled)"
               @update:model-value="setField(column.field, $event)"
             >
               <el-option
@@ -162,6 +176,7 @@ function columnError(column) {
               :precision="column.field === 'quantity' ? 0 : 2"
               :controls="false"
               placeholder="填写数字"
+              :disabled="Boolean(column.disabled)"
               @update:model-value="setField(column.field, $event)"
             />
 
@@ -172,8 +187,13 @@ function columnError(column) {
               :rows="column.rows || (column.multiline ? 3 : 1)"
               :placeholder="column.placeholder || `填写${column.label}`"
               clearable
+              :disabled="Boolean(column.disabled)"
               @update:model-value="setField(column.field, $event)"
             />
+
+            <div v-if="column.hint" class="rpa-full-data-hint">
+              {{ column.hint }}
+            </div>
           </el-form-item>
         </div>
       </section>
@@ -231,6 +251,44 @@ function columnError(column) {
   font-weight: 600;
 }
 
+.rpa-full-data-label em {
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 500;
+}
+
+.rpa-full-data-label em.is-fixed-required {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.rpa-full-data-label em.is-fixed-optional {
+  background: #eef2f7;
+  color: #475569;
+}
+
+.rpa-full-data-label em.is-fixed-disabled {
+  background: #e5e7eb;
+  color: #4b5563;
+}
+
+.rpa-full-data-label em.is-dynamic-required {
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+.rpa-full-data-label em.is-dynamic-optional {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.rpa-full-data-label em.is-dynamic-disabled {
+  background: #f3f4f6;
+  color: #6b7280;
+}
+
 .rpa-full-data-readonly {
   min-height: 32px;
   padding: 7px 10px;
@@ -238,6 +296,19 @@ function columnError(column) {
   background: var(--erp-color-surface-subtle);
   color: var(--erp-color-text-secondary);
   font-size: 11px;
+}
+
+.rpa-full-data-hint {
+  margin-top: 5px;
+  color: var(--erp-color-text-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.rpa-full-data-grid :deep(.is-disabled-field .el-input__wrapper),
+.rpa-full-data-grid :deep(.is-disabled-field .el-select__wrapper),
+.rpa-full-data-grid :deep(.is-disabled-field .el-input-number) {
+  background: var(--erp-color-surface-subtle);
 }
 
 @media (max-width: 1100px) {

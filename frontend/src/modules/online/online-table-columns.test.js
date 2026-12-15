@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
   appendOrderKey,
   applyTableColumnOrder,
+  expandExportColumns,
   readOnlineTableColumnPreferences,
   removeOrderKey,
   tableExportCellValue,
@@ -52,6 +53,31 @@ describe("online table column preferences", () => {
       'A\n{"value":1}',
     )
     expect(tableExportCellValue(null)).toBe("")
+  })
+
+  it("expands one export option into multiple Excel columns", () => {
+    const columns = expandExportColumns(
+      [
+        { key: "msku", label: "MSKU" },
+        { key: "result_preview", label: "结果预览" },
+      ],
+      {
+        result_preview: Array.from({ length: 7 }, (_, index) => ({
+          key: `part_${index + 1}`,
+          label: `字段${index + 1}`,
+        })),
+      },
+    )
+    expect(columns.map((column) => column.key)).toEqual([
+      "msku",
+      "result_preview:part_1",
+      "result_preview:part_2",
+      "result_preview:part_3",
+      "result_preview:part_4",
+      "result_preview:part_5",
+      "result_preview:part_6",
+      "result_preview:part_7",
+    ])
   })
 
   it("removes hidden columns and appends reselected columns to the end", () => {

@@ -4,7 +4,10 @@ import { ElMessage } from "element-plus"
 import { ref } from "vue"
 
 import OnlineColumnDialog from "./OnlineColumnDialog.vue"
-import { tableExportCellValue } from "./online-table-columns"
+import {
+  expandExportColumns,
+  tableExportCellValue,
+} from "./online-table-columns"
 
 const props = defineProps({
   columns: {
@@ -18,6 +21,10 @@ const props = defineProps({
   exportPresets: {
     type: Array,
     default: () => [],
+  },
+  exportExpansions: {
+    type: Object,
+    default: () => ({}),
   },
   rows: {
     type: Array,
@@ -107,6 +114,9 @@ function safeFileName() {
 }
 
 function excelValue(row, column) {
+  if (typeof column?.getValue === "function") {
+    return tableExportCellValue(column.getValue(row))
+  }
   const value = props.getValue
     ? props.getValue(row, column)
     : row?.[column.key]
@@ -134,8 +144,12 @@ function saveExportSettings({ hiddenKeys }) {
 
 async function exportExcel(hiddenKeys = props.exportHiddenKeys) {
   if (exporting.value) return
-  const columns = props.columns.filter(
+  const selectedColumns = props.columns.filter(
     (column) => !hiddenKeys.includes(column.key),
+  )
+  const columns = expandExportColumns(
+    selectedColumns,
+    props.exportExpansions,
   )
   if (!columns.length) {
     ElMessage.warning("请至少选择一个导出列")

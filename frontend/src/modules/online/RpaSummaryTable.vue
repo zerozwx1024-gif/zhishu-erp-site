@@ -383,6 +383,7 @@ const listingPointsEditorColumn = {
   label: "Listing五点",
   group: "Listing数据",
   field: listingPointsEditorField,
+  stateField: "manual_listing_point_1",
   multiline: true,
   rows: 5,
   wide: true,
@@ -394,6 +395,7 @@ const imageLinksEditorColumn = {
   label: "图片链接",
   group: "图片链接",
   field: imageLinksEditorField,
+  stateField: "image_link_1",
   multiline: true,
   rows: 9,
   wide: true,
@@ -412,6 +414,46 @@ const rpaFullDataColumns = rpaSummaryDialogColumns.flatMap((option) => {
   }
   const column = buildFullDataColumn(option);
   return column ? [column] : [];
+});
+
+function productEditColumn(field, group) {
+  return {
+    ...RPA_PRODUCT_EDIT_FIELD_META[field],
+    key: `edit:${field}`,
+    field,
+    group,
+  };
+}
+
+const productTypeEditColumn = productEditColumn(
+  "product_type",
+  "基础数据",
+);
+const sampleEditColumns = [
+  productEditColumn("sample_source", "样本数据"),
+  ...Array.from({ length: 7 }, (_, index) =>
+    productEditColumn(`sample_asin_${index + 1}`, "样本数据"),
+  ),
+  productEditColumn("sample_brand", "样本数据"),
+  productEditColumn("sample_title", "样本数据"),
+  ...Array.from({ length: 5 }, (_, index) =>
+    productEditColumn(`sample_point_${index + 1}`, "样本数据"),
+  ),
+];
+const originalLinkEditColumns = [
+  productEditColumn("original_asin", "原链接数据"),
+  productEditColumn("original_country", "原链接数据"),
+];
+const rpaUnifiedBaseColumns = rpaFullDataColumns.flatMap((column) => {
+  const additions = [];
+  if (column.key === "country") {
+    additions.push(productTypeEditColumn);
+  }
+  if (column.key === "image_links_editor") {
+    additions.push(...sampleEditColumns);
+    additions.push(...originalLinkEditColumns);
+  }
+  return [column, ...additions];
 });
 
 const defaultSummaryColumnOrder = [
@@ -1062,6 +1104,23 @@ const editRequirementMeta = {
   "dynamic-disabled": { label: "当前不需要，可保留", className: "is-dynamic-disabled" },
 };
 
+const rpaUnifiedEditColumns = computed(() =>
+  rpaUnifiedBaseColumns.map((column) => {
+    const stateField = column.stateField || column.field;
+    if (!stateField) return column;
+    const kind = productEditRequirementKind(stateField, editForm);
+    return {
+      ...column,
+      disabled: productEditFieldState(stateField, editForm).disabled,
+      hint: productEditFieldHint(stateField, editForm),
+      requirement: {
+        kind,
+        ...editRequirementMeta[kind],
+      },
+    };
+  }),
+);
+
 const editProcessItems = computed(() =>
   RPA_SUMMARY_TASKS.filter((task) =>
     Object.prototype.hasOwnProperty.call(editForm, task.switchField),
@@ -1205,13 +1264,23 @@ function changeEditStore(value) {
 
 function changeEditField(field, value) {
   if (field === listingPointsEditorField) {
-    applyListingPointsEditorText(editForm, value);
-    editForm[field] = value;
+    const limited = String(value ?? "")
+      .replace(/\r\n?/g, "\n")
+      .split("\n")
+      .slice(0, 5)
+      .join("\n");
+    applyListingPointsEditorText(editForm, limited);
+    editForm[field] = limited;
     return;
   }
   if (field === imageLinksEditorField) {
-    applyImageLinksEditorText(editForm, value);
-    editForm[field] = value;
+    const limited = String(value ?? "")
+      .replace(/\r\n?/g, "\n")
+      .split("\n")
+      .slice(0, 9)
+      .join("\n");
+    applyImageLinksEditorText(editForm, limited);
+    editForm[field] = limited;
     return;
   }
   editForm[field] = value;
@@ -1871,7 +1940,7 @@ onBeforeUnmount(() => {
               编辑商品 · {{ editingRow?.msku || "" }} ·
               {{ editingRow?.store || "未设置店铺" }}
             </h3>
-            <p>导入详情按当前流程提示必填项；切换开关不会删除已有数据，额外填写的数据也会保留。</p>
+            <p>统一编辑商品资料；当前流程不需要的已有数据会保留并显示，所有流程开关可直接调整。</p>
           </div>
         </div>
       </template>
@@ -1882,7 +1951,7 @@ onBeforeUnmount(() => {
           class="rpa-product-edit-form"
           @submit.prevent
         >
-          <div class="rpa-edit-view-switch">
+          <div v-if="false" class="rpa-edit-view-switch">
             <button
               type="button"
               :class="{ 'is-active': editViewMode === 'details' }"
@@ -1906,7 +1975,16 @@ onBeforeUnmount(() => {
             </p>
           </div>
 
-          <template v-if="editViewMode === 'details'">
+          <div class="rpa-edit-requirement-legend">
+            <span class="is-fixed-required">固定必填</span>
+            <span class="is-fixed-optional">固定选填</span>
+            <span class="is-fixed-disabled">固定禁用</span>
+            <span class="is-dynamic-disabled">当前不需要，可保留</span>
+            <span class="is-dynamic-required">动态必填</span>
+            <span class="is-dynamic-optional">动态选填</span>
+          </div>
+
+          <template v-if="false">
             <div class="rpa-edit-requirement-legend">
               <span class="is-fixed-required">固定必填</span>
               <span class="is-fixed-optional">固定选填</span>
@@ -2158,7 +2236,7 @@ onBeforeUnmount(() => {
             :row="editingRow"
             :options="editOptions"
             :errors="editErrors"
-            :columns="rpaFullDataColumns"
+            :columns="rpaUnifiedEditColumns"
             @field-change="changeEditField"
             @owner-change="changeEditOwner"
             @store-change="changeEditStore"

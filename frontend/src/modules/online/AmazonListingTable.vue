@@ -135,6 +135,19 @@ const sampleForm = reactive({
   title: "",
   points: ["", "", "", "", ""],
 });
+const samplePointsText = computed({
+  get: () => sampleForm.points.join("\n"),
+  set: (value) => {
+    const lines = String(value ?? "")
+      .replace(/\r\n?/g, "\n")
+      .split("\n")
+      .slice(0, 5);
+    sampleForm.points = Array.from(
+      { length: 5 },
+      (_, index) => lines[index] || "",
+    );
+  },
+});
 let pollTimer = null;
 let balanceTimer = null;
 let filterRowsLoadTimer = null;
@@ -1153,6 +1166,42 @@ function listingPoints(listing) {
   return [];
 }
 
+function previewKeywordsText(listing) {
+  const keywords = listing?.keywords;
+  if (Array.isArray(keywords)) {
+    return keywords
+      .map((keyword) => String(keyword || "").trim())
+      .filter(Boolean)
+      .join("\n");
+  }
+  return String(keywords || "")
+    .split(/\r?\n|、|，|,/)
+    .map((keyword) => keyword.trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
+const listingExportExpansions = {
+  result_preview: [
+    {
+      key: "title",
+      label: "标题",
+      getValue: (row) => displayListing(row)?.title || "",
+    },
+    ...Array.from({ length: 5 }, (_, index) => ({
+      key: `point_${index + 1}`,
+      label: `五点${index + 1}`,
+      getValue: (row) =>
+        listingPoints(displayListing(row))[index] || "",
+    })),
+    {
+      key: "keywords",
+      label: "ST",
+      getValue: (row) => previewKeywordsText(displayListing(row)),
+    },
+  ],
+};
+
 function rowSamples(row) {
   const samples = Array.isArray(row.sample_data) ? row.sample_data : [];
   return samples
@@ -1753,6 +1802,7 @@ async function applyListingSelection() {
             :columns="listingColumnOptions"
             :export-columns="listingExportColumnOptions"
             :export-presets="listingExportPresets"
+            :export-expansions="listingExportExpansions"
             :rows="tableRows"
             :total-rows="totalRows"
             :get-value="listingExportValue"
@@ -2259,9 +2309,6 @@ async function applyListingSelection() {
                 data-rich-preview
                 @mouseenter="updateListingPopoverPlacement"
               >
-                <span class="listing-preview-brand">
-                  {{ displayListing(row).brand || row.brand || "未填写品牌" }}
-                </span>
                 <span class="listing-preview-title">
                   {{ displayListing(row).title || "暂无标题" }}
                 </span>
@@ -2271,10 +2318,6 @@ async function applyListingSelection() {
             <div class="listing-popover-content">
               <div class="listing-popover-heading">
                 AI 生成结果
-              </div>
-              <div class="listing-popover-line">
-                <span>当前产品品牌：</span>
-                {{ displayListing(row).brand || row.brand || "-" }}
               </div>
               <div class="listing-popover-line">
                 <span>当前产品标题：</span>
@@ -2822,16 +2865,12 @@ async function applyListingSelection() {
               placeholder="填写竞品或参考 Listing 标题"
             />
           </el-form-item>
-          <el-form-item
-            v-for="(_, index) in sampleForm.points"
-            :key="index"
-            :label="`样本五点${index + 1}`"
-          >
+          <el-form-item label="样本五点">
             <el-input
-              v-model="sampleForm.points[index]"
+              v-model="samplePointsText"
               type="textarea"
-              :rows="2"
-              placeholder="填写样本五点描述"
+              :rows="5"
+              placeholder="每行填写一条样本五点，最多5行"
             />
           </el-form-item>
         </template>

@@ -301,6 +301,19 @@ export function tableExportCellValue(value) {
   return String(value)
 }
 
+export function expandExportColumns(columns = [], expansions = {}) {
+  return columns.flatMap((column) => {
+    const expansion = expansions?.[column.key]
+    if (!Array.isArray(expansion) || !expansion.length) {
+      return [column]
+    }
+    return expansion.map((item) => ({
+      ...item,
+      key: `${column.key}:${item.key}`,
+    }))
+  })
+}
+
 export function appendOrderKey(columnOrder, key) {
   return [
     ...normalizeKeys(columnOrder).filter((item) => item !== key),
