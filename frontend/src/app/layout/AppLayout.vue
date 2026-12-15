@@ -1,6 +1,7 @@
 <script setup>
 import {
   Avatar,
+  ArrowRight,
   Close,
   DataAnalysis,
   Document,
@@ -12,16 +13,12 @@ import {
   Tickets,
   User,
 } from "@element-plus/icons-vue";
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import companyLogoUrl from "@/assets/company-logo-transparent.png";
 import { useAuthStore } from "@/modules/auth/auth.store";
 import { onlineTables } from "@/modules/online/online.config";
-import {
-  ONLINE_SECTIONS,
-  onlineSectionForSheet,
-} from "@/modules/online/online.sections";
 import TableTextPopover from "@/shared/components/TableTextPopover.vue";
 import AppTabBar from "./AppTabBar.vue";
 
@@ -29,7 +26,7 @@ const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
 const activeDrawer = ref("");
-const lastOnlineRouteBySection = reactive({});
+const expandedOnlineTable = ref("");
 
 const activeMenuIndex = computed(() => {
   if (
@@ -97,29 +94,16 @@ const organizationItems = computed(() =>
 );
 const visibleOnlineTables = computed(() =>
   onlineTables
-    .map((table) => {
-      const sheets = table.sheets.filter(
+    .map((table) => ({
+      ...table,
+      sheets: table.sheets.filter(
         (sheet) =>
-          sheet.placement !== "dialog" &&
-          (!sheet.permission ||
-            auth.hasPermission(sheet.permission)),
-      );
-      const sections = ONLINE_SECTIONS.map((section) => ({
-        ...section,
-        sheets: section.sheets
-          .map((sheetKey) =>
-            sheets.find((sheet) => sheet.key === sheetKey),
-          )
-          .filter(Boolean),
-      })).filter((section) => section.sheets.length > 0);
-      return {
-        ...table,
-        sheets,
-        sections,
-      };
-    })
+          !sheet.permission ||
+          auth.hasPermission(sheet.permission),
+      ),
+    }))
     .filter((table) =>
-      table.sections.length > 0,
+      table.sheets.some((sheet) => sheet.placement !== "dialog"),
     ),
 );
 const hasOnlineMenu = computed(
@@ -164,6 +148,13 @@ const drawerTitle = computed(
 
 function toggleRailDrawer(key) {
   activeDrawer.value = activeDrawer.value === key ? "" : key;
+  if (key === "online") {
+    expandedOnlineTable.value =
+      route.meta.onlineTableKey ||
+      expandedOnlineTable.value ||
+      visibleOnlineTables.value[0]?.key ||
+      "";
+  }
 }
 
 function closeDrawer() {
@@ -175,45 +166,15 @@ function navigateTo(path) {
   router.push(path);
 }
 
-function isOnlineSectionActive(table, section) {
-  return (
-    route.meta.onlineTableKey === table.key &&
-    section.sheets.some(
-      (sheet) => sheet.key === route.meta.onlineSheetKey,
-    )
-  );
-}
-
-function navigateOnlineSection(table, section) {
-  const cacheKey = `${table.key}:${section.key}`;
-  const lastRoute = lastOnlineRouteBySection[cacheKey];
-  const rememberedSheet = section.sheets.find(
-    (sheet) =>
-      `/online/${table.key}/${sheet.key}` === lastRoute,
-  );
-  const targetSheet =
-    rememberedSheet ||
-    section.sheets.find(
-      (sheet) => sheet.key === section.defaultSheet,
-    ) ||
-    section.sheets[0];
-  if (targetSheet) {
-    navigateTo(`/online/${table.key}/${targetSheet.key}`);
-  }
+function toggleOnlineTable(tableKey) {
+  expandedOnlineTable.value =
+    expandedOnlineTable.value === tableKey ? "" : tableKey;
 }
 
 watch(
-  () => [
-    route.meta.onlineTableKey,
-    route.meta.onlineSheetKey,
-  ],
-  ([tableKey, sheetKey]) => {
-    if (!tableKey || !sheetKey) return;
-    const section = onlineSectionForSheet(sheetKey);
-    if (!section) return;
-    lastOnlineRouteBySection[
-      `${tableKey}:${section.key}`
-    ] = `/online/${tableKey}/${sheetKey}`;
+  () => route.meta.onlineTableKey,
+  (tableKey) => {
+    if (tableKey) expandedOnlineTable.value = tableKey;
   },
   { immediate: true },
 );
@@ -335,32 +296,54 @@ onMounted(() => {
               :key="table.key"
               class="nav-drawer__group"
             >
-              <div class="nav-drawer__group-label">
+              <button
+                type="button"
+                class="nav-drawer__group-button"
+                :class="{
+                  'is-current':
+                    route.meta.onlineTableKey === table.key,
+                }"
+                @click="toggleOnlineTable(table.key)"
+              >
                 <el-icon><Tickets /></el-icon>
                 <span :title="table.title">{{ table.title }}</span>
-              </div>
-              <button
-                v-for="section in table.sections"
-                :key="section.key"
-                type="button"
-                class="nav-drawer__sheet nav-drawer__section"
-                :class="{
-                  'is-active': isOnlineSectionActive(
-                    table,
-                    section,
-                  ),
-                }"
-                @click="navigateOnlineSection(table, section)"
-              >
-                <span
-                  class="nav-drawer__sheet-dot"
-                  aria-hidden="true"
-                ></span>
-                <span class="nav-drawer__section-copy">
-                  <strong>{{ section.label }}</strong>
-                  <small>{{ section.description }}</small>
-                </span>
+                <el-icon
+                  class="nav-drawer__chevron"
+                  :class="{
+                    'is-open':
+                      expandedOnlineTable === table.key,
+                  }"
+                >
+                  <ArrowRight />
+                </el-icon>
               </button>
+              <div
+                v-show="expandedOnlineTable === table.key"
+                class="nav-drawer__submenu"
+              >
+                <button
+                  v-for="sheet in table.sheets.filter(
+                    (item) => item.placement !== 'dialog',
+                  )"
+                  :key="sheet.key"
+                  type="button"
+                  class="nav-drawer__sheet"
+                  :class="{
+                    'is-active':
+                      activeMenuIndex ===
+                      `/online/${table.key}/${sheet.key}`,
+                  }"
+                  @click="
+                    navigateTo(`/online/${table.key}/${sheet.key}`)
+                  "
+                >
+                  <span
+                    class="nav-drawer__sheet-dot"
+                    aria-hidden="true"
+                  ></span>
+                  <span :title="sheet.name">{{ sheet.name }}</span>
+                </button>
+              </div>
             </section>
           </div>
 
@@ -602,7 +585,7 @@ onMounted(() => {
 .nav-drawer__group {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .nav-drawer__group + .nav-drawer__group {
@@ -617,22 +600,6 @@ onMounted(() => {
   padding: 0 9px;
   font-size: 13px;
   font-weight: 500;
-}
-
-.nav-drawer__group-label {
-  display: flex;
-  height: 32px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 9px;
-  color: var(--erp-color-text);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.nav-drawer__group-label .el-icon {
-  color: var(--erp-color-primary);
-  font-size: 15px;
 }
 
 .nav-drawer__group-button:hover,
@@ -702,51 +669,6 @@ onMounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.nav-drawer__section {
-  min-height: 58px;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 9px 10px;
-  border: 1px solid transparent;
-}
-
-.nav-drawer__section .nav-drawer__sheet-dot {
-  margin-top: 6px;
-}
-
-.nav-drawer__section-copy {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 3px;
-  overflow: visible !important;
-  white-space: normal !important;
-}
-
-.nav-drawer__section-copy strong {
-  color: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-.nav-drawer__section-copy small {
-  color: var(--erp-color-text-muted);
-  font-size: 10px;
-  line-height: 1.45;
-  white-space: normal;
-}
-
-.nav-drawer__section.is-active {
-  border-color: #bfdbfe;
-  background: var(--erp-color-primary-soft);
-}
-
-.nav-drawer__section.is-active .nav-drawer__section-copy small {
-  color: #5b7ca6;
 }
 
 .nav-drawer-enter-active,

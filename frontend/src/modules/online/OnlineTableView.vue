@@ -24,7 +24,6 @@ import {
   shouldRefreshParentSheet,
 } from "./online-auto-refresh";
 import { onlineTables } from "./online.config";
-import { ONLINE_SECTIONS } from "./online.sections";
 import { ONLINE_PERMISSIONS } from "./online.permissions";
 import {
   fetchAmazonBatches,
@@ -218,49 +217,6 @@ const activeSheet = computed(() => {
     null
   );
 });
-const accessibleOnlineSections = computed(() => {
-  if (!table.value) return [];
-  return ONLINE_SECTIONS.map((section) => ({
-    ...section,
-    sheets: section.sheets
-      .map((sheetKey) =>
-        table.value.sheets.find(
-          (sheet) =>
-            sheet.key === sheetKey &&
-            sheet.placement !== "dialog" &&
-            (!sheet.permission ||
-              auth.hasPermission(sheet.permission)),
-        ),
-      )
-      .filter(Boolean),
-  })).filter((section) => section.sheets.length > 0);
-});
-const activeOnlineSection = computed(
-  () =>
-    accessibleOnlineSections.value.find((section) =>
-      section.sheets.some(
-        (sheet) => sheet.key === activeSheetKey.value,
-      ),
-    ) ||
-    accessibleOnlineSections.value[0] ||
-    null,
-);
-
-function navigateOnlineSection(section) {
-  if (!table.value) return;
-  const target =
-    section.sheets.find(
-      (sheet) => sheet.key === section.defaultSheet,
-    ) || section.sheets[0];
-  if (target && target.key !== activeSheetKey.value) {
-    router.push(`/online/${table.value.key}/${target.key}`);
-  }
-}
-
-function navigateOnlineSheet(sheet) {
-  if (!table.value || sheet.key === activeSheetKey.value) return;
-  router.push(`/online/${table.value.key}/${sheet.key}`);
-}
 const displayColumns = computed(() => {
   if (!activeSheet.value) return [];
   if (activeSheet.value.key !== "product-data") {
@@ -791,76 +747,9 @@ function handleRpaSummaryFilterChange(filters) {
 </script>
 
 <template>
-  <section class="page online-page">
-    <header v-if="table" class="online-shell-header">
-      <div class="online-shell-title">
-        <span class="online-shell-mark" aria-hidden="true">AZ</span>
-        <div>
-          <span>ONLINE OPERATIONS</span>
-          <h1>{{ table.title }}</h1>
-          <p>
-            {{ activeOnlineSection?.description || table.description }}
-          </p>
-        </div>
-      </div>
-      <nav
-        v-if="accessibleOnlineSections.length > 1"
-        class="online-section-tabs"
-        aria-label="在线表模块"
-      >
-        <button
-          v-for="section in accessibleOnlineSections"
-          :key="section.key"
-          type="button"
-          class="online-section-tab"
-          :class="{
-            'is-active': activeOnlineSection?.key === section.key,
-          }"
-          :aria-current="
-            activeOnlineSection?.key === section.key
-              ? 'page'
-              : undefined
-          "
-          @click="navigateOnlineSection(section)"
-        >
-          {{ section.label }}
-        </button>
-      </nav>
-    </header>
-
-    <el-card shadow="never" class="table-card online-workspace-card">
+  <section class="page">
+    <el-card shadow="never" class="table-card">
       <template v-if="table">
-        <div
-          v-if="activeOnlineSection?.sheets.length > 1"
-          class="online-view-bar"
-        >
-          <div class="online-view-summary">
-            <span>当前视图</span>
-            <strong>{{ activeSheet?.name }}</strong>
-            <p>{{ activeSheet?.description }}</p>
-          </div>
-          <div
-            class="online-view-tabs"
-            role="tablist"
-            aria-label="工作视图"
-          >
-            <button
-              v-for="sheet in activeOnlineSection.sheets"
-              :key="sheet.key"
-              type="button"
-              role="tab"
-              class="online-view-tab"
-              :class="{
-                'is-active': activeSheet?.key === sheet.key,
-              }"
-              :aria-selected="activeSheet?.key === sheet.key"
-              @click="navigateOnlineSheet(sheet)"
-            >
-              {{ sheet.name }}
-            </button>
-          </div>
-        </div>
-
         <div
           v-if="activeSheet?.showImportToolbar"
           class="online-toolbar"
@@ -1150,179 +1039,6 @@ function handleRpaSummaryFilterChange(filters) {
 </template>
 
 <style scoped>
-.online-page {
-  gap: 8px;
-}
-
-.online-shell-header {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  min-height: 62px;
-  padding: 9px 14px 9px 12px;
-  border: 1px solid var(--erp-color-border);
-  border-radius: 12px;
-  background:
-    linear-gradient(115deg, #f7fbff 0%, #ffffff 58%),
-    #fff;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-}
-
-.online-shell-title {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 11px;
-}
-
-.online-shell-mark {
-  display: inline-grid;
-  width: 36px;
-  height: 36px;
-  flex: 0 0 36px;
-  place-items: center;
-  border-radius: 10px;
-  background: linear-gradient(145deg, #2563eb, #1d4ed8);
-  color: #fff;
-  box-shadow: 0 5px 12px rgba(37, 99, 235, 0.22);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-}
-
-.online-shell-title > div {
-  min-width: 0;
-}
-
-.online-shell-title > div > span {
-  display: block;
-  color: #6b8fc7;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  line-height: 1.2;
-}
-
-.online-shell-title h1 {
-  margin: 1px 0 2px;
-  color: #172033;
-  font-size: 17px;
-  font-weight: 700;
-  line-height: 1.25;
-}
-
-.online-shell-title p {
-  max-width: 620px;
-  margin: 0;
-  overflow: hidden;
-  color: var(--erp-color-text-secondary);
-  font-size: 11px;
-  line-height: 1.45;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.online-section-tabs,
-.online-view-tabs {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 3px;
-  padding: 3px;
-  border-radius: 9px;
-  background: #edf2f8;
-}
-
-.online-section-tab,
-.online-view-tab {
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--erp-color-text-secondary);
-  font: inherit;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    color 0.15s ease,
-    background-color 0.15s ease,
-    box-shadow 0.15s ease;
-}
-
-.online-section-tab {
-  height: 34px;
-  padding: 0 15px;
-  font-size: 12px;
-}
-
-.online-section-tab:hover,
-.online-view-tab:hover {
-  color: var(--erp-color-text);
-}
-
-.online-section-tab.is-active,
-.online-view-tab.is-active {
-  background: #fff;
-  color: var(--erp-color-primary);
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
-}
-
-.online-workspace-card {
-  --el-card-padding: 0;
-}
-
-.online-view-bar {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 50px;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--erp-color-border-soft);
-  background: #fbfcff;
-}
-
-.online-view-summary {
-  display: flex;
-  min-width: 0;
-  align-items: baseline;
-  gap: 7px;
-}
-
-.online-view-summary > span {
-  flex: 0 0 auto;
-  color: #6b8fc7;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-}
-
-.online-view-summary strong {
-  flex: 0 0 auto;
-  color: var(--erp-color-text);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.online-view-summary p {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  color: var(--erp-color-text-muted);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.online-view-tab {
-  height: 28px;
-  padding: 0 11px;
-  font-size: 11px;
-}
-
 .online-toolbar {
   display: flex;
   flex: 0 0 auto;
@@ -1331,11 +1047,7 @@ function handleRpaSummaryFilterChange(filters) {
   justify-content: space-between;
   gap: 10px;
   min-height: 32px;
-  min-height: 50px;
-  margin-bottom: 0;
-  padding: 9px 14px;
-  border-bottom: 1px solid var(--erp-color-border-soft);
-  background: #fbfcff;
+  margin-bottom: 12px;
 }
 
 .online-actions {
@@ -1429,9 +1141,9 @@ function handleRpaSummaryFilterChange(filters) {
   align-items: center;
   justify-content: flex-end;
   min-width: 0;
-  margin-top: 0;
-  padding: 10px 14px;
-  border-top: 1px solid var(--erp-color-border-soft);
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #eef2f7;
 }
 
 .online-custom-stage {
@@ -1441,7 +1153,7 @@ function handleRpaSummaryFilterChange(filters) {
   align-items: stretch;
   min-width: 0;
   min-height: 0;
-  padding: 0;
+  padding: 0 10px;
 }
 
 .online-custom-stage
@@ -1451,22 +1163,9 @@ function handleRpaSummaryFilterChange(filters) {
   width: 100%;
 }
 
-.online-workspace-card :deep(.online-filter-bar) {
-  margin-bottom: 0;
-  padding: 10px 14px 11px;
-  border-bottom: 1px solid var(--erp-color-border-soft);
-  background: #fbfcff;
-}
-
-.online-workspace-card :deep(.feedback-table-page) {
-  gap: 10px;
-  padding: 12px 14px 0;
-}
-
-.online-workspace-card :deep(.feedback-filter-bar) {
-  padding: 9px 10px;
-  border-color: var(--erp-color-border-soft);
-  background: #fbfcff;
+.online-custom-stage :deep(.online-filter-bar) {
+  padding-right: 0;
+  padding-left: 0;
 }
 
 .online-custom-stage :deep(.el-table) {
@@ -1487,7 +1186,7 @@ function handleRpaSummaryFilterChange(filters) {
 .ai-listing-sheet + .online-table-footer,
 .upload-store-sheet + .online-table-footer,
 .rpa-charts-sheet + .online-table-footer {
-  margin-top: 0;
+  margin-top: 8px;
 }
 
 .online-pagination {
@@ -1504,40 +1203,6 @@ function handleRpaSummaryFilterChange(filters) {
 }
 
 @media (max-width: 960px) {
-  .online-shell-header {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 8px;
-    padding: 10px 12px;
-  }
-
-  .online-shell-title p {
-    display: none;
-  }
-
-  .online-section-tabs {
-    width: 100%;
-  }
-
-  .online-section-tab {
-    flex: 1 1 0;
-  }
-
-  .online-view-bar {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 7px;
-  }
-
-  .online-view-summary p {
-    display: none;
-  }
-
-  .online-view-tabs {
-    max-width: 100%;
-    overflow-x: auto;
-  }
-
   .online-table-footer {
     flex-wrap: wrap;
   }

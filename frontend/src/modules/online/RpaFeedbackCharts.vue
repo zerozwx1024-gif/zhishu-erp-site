@@ -404,6 +404,26 @@ onBeforeUnmount(() => {
 
 <template>
   <div v-loading="loading" class="feedback-table-page">
+    <header class="feedback-table-heading">
+      <div>
+        <span>RPA FEEDBACK</span>
+        <h2>自动化反馈数据</h2>
+        <p>
+          每行汇总一个归属人，跨导入日期合并
+          <template v-if="latestCapturedAt">
+            · 最新快照 {{ latestCapturedAt }}
+          </template>
+        </p>
+      </div>
+      <el-button
+        :icon="Refresh"
+        :loading="loading"
+        circle
+        title="刷新数据"
+        @click="loadHistory"
+      />
+    </header>
+
     <section class="feedback-filter-bar">
       <div class="feedback-filter-group">
         <span>时间范围</span>
@@ -475,20 +495,6 @@ onBeforeUnmount(() => {
       <el-button size="small" @click="resetFilters">
         重置
       </el-button>
-      <div class="feedback-filter-meta">
-        <span v-if="latestCapturedAt">
-          最新快照 {{ latestCapturedAt }}
-        </span>
-        <el-button
-          :icon="Refresh"
-          :loading="loading"
-          size="small"
-          circle
-          title="刷新数据"
-          aria-label="刷新反馈数据"
-          @click="loadHistory"
-        />
-      </div>
     </section>
 
     <section class="feedback-result-panel">
@@ -589,6 +595,35 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
+.feedback-table-heading {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 2px 2px 0;
+}
+
+.feedback-table-heading > div > span {
+  color: #667085;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.feedback-table-heading h2 {
+  margin: 2px 0 3px;
+  color: #101828;
+  font-size: 21px;
+  font-weight: 650;
+}
+
+.feedback-table-heading p {
+  margin: 0;
+  color: #98a2b3;
+  font-size: 12px;
+}
+
 .feedback-filter-bar {
   display: flex;
   flex: 0 0 auto;
@@ -599,17 +634,6 @@ onBeforeUnmount(() => {
   border: 1px solid #eaecf0;
   border-radius: 9px;
   background: #ffffff;
-}
-
-.feedback-filter-meta {
-  display: flex;
-  flex: 1 0 auto;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 9px;
-  color: #98a2b3;
-  font-size: 10px;
-  white-space: nowrap;
 }
 
 .feedback-filter-group {
@@ -744,4 +768,10 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
+@media (max-width: 720px) {
+  .feedback-table-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
 </style>
