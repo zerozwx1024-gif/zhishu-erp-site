@@ -3,9 +3,6 @@ import { WarningFilled } from "@element-plus/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   computed,
-  onActivated,
-  onBeforeUnmount,
-  onDeactivated,
   onMounted,
   reactive,
   ref,
@@ -116,7 +113,6 @@ onMounted(() => {
 function replaceFilterState(nextFilters) {
   mergeFilterState(filterState, nextFilters);
 }
-let refreshTimer = null;
 const adjustDialogVisible = ref(false);
 const adjustProduct = ref(null);
 const adjustSaving = ref(false);
@@ -143,52 +139,6 @@ const adjustListing = computed(() => uploadListing(adjustProduct.value));
 const adjustHasListing = computed(() =>
   Boolean(adjustListing.value),
 );
-const hasWaitingImages = computed(() =>
-  props.products.some((row) =>
-    ["pending", "running"].includes(row.image_scrape_status),
-  ),
-);
-const hasWaitingUploads = computed(() =>
-  props.products.some(
-    (row) =>
-      row.upload_store === "开" &&
-      uploadRecordMeta(row).label === "未上传" &&
-      uploadCheck(row).allowed,
-  ),
-);
-const componentActive = ref(true);
-
-watch(
-  [hasWaitingImages, hasWaitingUploads, componentActive],
-  ([waitingImages, waitingUploads, isActive]) => {
-    if (refreshTimer) {
-      clearInterval(refreshTimer);
-      refreshTimer = null;
-    }
-    if (isActive && (waitingImages || waitingUploads)) {
-      refreshTimer = setInterval(
-        () => {
-          if (document.visibilityState !== "hidden") emit("refresh");
-        },
-        waitingImages ? 5000 : 10000,
-      );
-    }
-  },
-  { immediate: true },
-);
-
-onActivated(() => {
-  componentActive.value = true;
-});
-
-onDeactivated(() => {
-  componentActive.value = false;
-});
-
-onBeforeUnmount(() => {
-  if (refreshTimer) clearInterval(refreshTimer);
-});
-
 function text(value) {
   return value === null || value === undefined ? "" : String(value).trim();
 }

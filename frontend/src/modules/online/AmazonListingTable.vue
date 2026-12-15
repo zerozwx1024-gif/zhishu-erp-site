@@ -69,10 +69,6 @@ const props = defineProps({
     type: Number,
     default: 0,
   },
-  autoRefresh: {
-    type: Boolean,
-    default: true,
-  },
 });
 
 const emit = defineEmits(["refresh", "update:currentPage", "filterChange"]);
@@ -148,7 +144,6 @@ const samplePointsText = computed({
     );
   },
 });
-let pollTimer = null;
 let balanceTimer = null;
 let filterRowsLoadTimer = null;
 let filterOptionsTimer = null;
@@ -475,18 +470,6 @@ watch(
   { deep: true },
 );
 
-const hasWaitingGeneration = computed(() =>
-  tableRows.value.some((row) =>
-    ["pending", "running"].includes(row.ai_listing_task_status),
-  ),
-);
-
-const hasWaitingSample = computed(() =>
-  tableRows.value.some((row) =>
-    ["pending", "running"].includes(row.sample_scrape_status),
-  ),
-);
-
 const dialogEmptyText = computed(() => {
   if (dialogLoading.value) return "正在创建生成任务";
   if (dialogError.value) return "暂无可用结果";
@@ -524,31 +507,6 @@ const dialogSelectionCandidates = computed(() => ({
     (candidate) => candidate.index === dialogSelection.keywordsIndex,
   ),
 }));
-
-watch(
-  [
-    hasWaitingSample,
-    hasWaitingGeneration,
-    componentActive,
-    () => props.autoRefresh,
-  ],
-  ([sampleWaiting, generationWaiting, isActive, autoRefresh]) => {
-    if (pollTimer) {
-      clearInterval(pollTimer);
-      pollTimer = null;
-    }
-    if (
-      autoRefresh &&
-      isActive &&
-      (sampleWaiting || generationWaiting)
-    ) {
-      pollTimer = setInterval(() => {
-        if (document.visibilityState !== "hidden") emit("refresh");
-      }, sampleWaiting ? 5000 : 10000);
-    }
-  },
-  { immediate: true },
-);
 
 watch(componentActive, (isActive) => {
   if (!isActive) {
@@ -593,7 +551,6 @@ watch(
 );
 
 onBeforeUnmount(() => {
-  if (pollTimer) clearInterval(pollTimer);
   if (balanceTimer) clearInterval(balanceTimer);
   if (filterRowsLoadTimer) clearTimeout(filterRowsLoadTimer);
   if (filterOptionsTimer) clearTimeout(filterOptionsTimer);

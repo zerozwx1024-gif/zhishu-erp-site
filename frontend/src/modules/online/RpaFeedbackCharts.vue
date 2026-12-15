@@ -12,10 +12,7 @@ import {
 } from "vue";
 
 import EChart from "@/shared/components/EChart.vue";
-import {
-  canRunOnlineAutoRefresh,
-  ONLINE_AUTO_REFRESH_INTERVAL_MS,
-} from "./online-auto-refresh";
+import { canRunOnlineAutoRefresh } from "./online-auto-refresh";
 import { fetchRpaFeedbackHistory } from "./online.api";
 import {
   RPA_SUMMARY_CHART_STATUSES,
@@ -46,7 +43,6 @@ const refreshing = ref(false);
 const snapshots = ref([]);
 const componentActive = ref(true);
 let requestSequence = 0;
-let autoRefreshTimer = null;
 
 const metricColumns = [
   { prop: "aiListingWaiting", label: "AI生成Listing", tone: "waiting" },
@@ -361,12 +357,6 @@ async function loadHistory({ silent = false } = {}) {
   }
 }
 
-function stopAutoRefresh() {
-  if (!autoRefreshTimer) return;
-  window.clearInterval(autoRefreshTimer);
-  autoRefreshTimer = null;
-}
-
 function canAutoRefresh() {
   return canRunOnlineAutoRefresh({
     componentActive: componentActive.value,
@@ -375,21 +365,6 @@ function canAutoRefresh() {
     refreshing: refreshing.value,
     sheetKey: "rpa-charts",
   });
-}
-
-function runAutoRefresh() {
-  if (canAutoRefresh()) {
-    void loadHistory({ silent: true });
-  }
-}
-
-function startAutoRefresh() {
-  stopAutoRefresh();
-  if (!componentActive.value) return;
-  autoRefreshTimer = window.setInterval(
-    runAutoRefresh,
-    ONLINE_AUTO_REFRESH_INTERVAL_MS,
-  );
 }
 
 function handleVisibilityChange() {
@@ -411,22 +386,18 @@ watch([scopeMode, importDate], () => {
 onMounted(() => {
   document.addEventListener("visibilitychange", handleVisibilityChange);
   void loadHistory();
-  startAutoRefresh();
 });
 onActivated(() => {
   const wasActive = componentActive.value;
   componentActive.value = true;
-  startAutoRefresh();
   if (!wasActive) {
     void loadHistory({ silent: true });
   }
 });
 onDeactivated(() => {
   componentActive.value = false;
-  stopAutoRefresh();
 });
 onBeforeUnmount(() => {
-  stopAutoRefresh();
   document.removeEventListener("visibilitychange", handleVisibilityChange);
 });
 </script>

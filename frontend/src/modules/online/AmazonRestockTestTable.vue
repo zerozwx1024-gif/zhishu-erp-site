@@ -77,7 +77,6 @@ const loadingFilterRows = ref(false);
 const toggleLoadingIds = reactive({});
 const resetLoadingIds = reactive({});
 const now = ref(Date.now());
-const componentActive = ref(true);
 const filterState = reactive(emptyFilters());
 const searchType = ref("msku");
 const searchText = ref("");
@@ -158,15 +157,6 @@ const filterSignature = computed(() =>
     searchText: searchText.value,
     batchSearchApplied: batchSearchApplied.value,
   }),
-);
-
-const hasPendingRestockUpdates = computed(() =>
-  props.products.some(
-    (row) =>
-      row.restock_test === "开" &&
-      !restockResultMeta(row.restock_test_result).hasValue &&
-      buildRestockCondition(row).type === "success",
-  ),
 );
 
 watch(
@@ -411,23 +401,6 @@ async function loadFilterRows() {
 }
 
 let clockTimer = null;
-let refreshTimer = null;
-
-watch(
-  [hasPendingRestockUpdates, componentActive],
-  ([pending, isActive]) => {
-    if (refreshTimer) {
-      window.clearInterval(refreshTimer);
-      refreshTimer = null;
-    }
-    if (isActive && pending) {
-      refreshTimer = window.setInterval(() => {
-        if (document.visibilityState !== "hidden") emit("refresh");
-      }, 10000);
-    }
-  },
-  { immediate: true },
-);
 
 onMounted(() => {
   void loadFilterRows();
@@ -437,7 +410,6 @@ onMounted(() => {
 });
 
 onActivated(() => {
-  componentActive.value = true;
   if (!clockTimer) {
     clockTimer = window.setInterval(() => {
       now.value = Date.now();
@@ -446,7 +418,6 @@ onActivated(() => {
 });
 
 onDeactivated(() => {
-  componentActive.value = false;
   if (clockTimer) {
     window.clearInterval(clockTimer);
     clockTimer = null;
@@ -455,7 +426,6 @@ onDeactivated(() => {
 
 onBeforeUnmount(() => {
   if (clockTimer) window.clearInterval(clockTimer);
-  if (refreshTimer) window.clearInterval(refreshTimer);
 });
 </script>
 

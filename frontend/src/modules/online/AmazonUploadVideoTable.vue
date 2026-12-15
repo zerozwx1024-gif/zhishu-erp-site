@@ -2,9 +2,6 @@
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   computed,
-  onActivated,
-  onBeforeUnmount,
-  onDeactivated,
   onMounted,
   reactive,
   ref,
@@ -60,8 +57,6 @@ const searchText = ref("");
 const batchSearchApplied = ref("");
 const switchLoading = reactive({});
 const resetLoading = reactive({});
-const componentActive = ref(true);
-let refreshTimer = null;
 
 const filterConfig = productFilterConfig([
   { key: "productType", label: "新/老品", width: "90px" },
@@ -550,36 +545,6 @@ watch(filterSignature, () => {
   emit("filterChange", buildFilterQuery());
 });
 
-watch(
-  [() => props.products, componentActive],
-  ([rows, isActive]) => {
-    if (refreshTimer) {
-      clearInterval(refreshTimer);
-      refreshTimer = null;
-    }
-    const waiting = rows.some(
-      (row) =>
-        ["pending", "running"].includes(row.image_scrape_status) ||
-        (row.restock_test === "开" &&
-          restockResultLabel(row) === "未测试"),
-    );
-    if (isActive && waiting) {
-      refreshTimer = setInterval(() => {
-        if (document.visibilityState !== "hidden") emit("refresh");
-      }, 10000);
-    }
-  },
-  { immediate: true },
-);
-
-onActivated(() => {
-  componentActive.value = true;
-});
-
-onDeactivated(() => {
-  componentActive.value = false;
-});
-
 onMounted(async () => {
   try {
     remoteFilterRows.value = await fetchAmazonProductFilterOptions();
@@ -588,9 +553,6 @@ onMounted(async () => {
   }
 });
 
-onBeforeUnmount(() => {
-  if (refreshTimer) clearInterval(refreshTimer);
-});
 </script>
 
 <template>

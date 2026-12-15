@@ -1,5 +1,3 @@
-export const ONLINE_AUTO_REFRESH_INTERVAL_MS = 10_000
-
 export function shouldRefreshParentSheet(sheetKey = "") {
   return Boolean(sheetKey && sheetKey !== "rpa-charts")
 }

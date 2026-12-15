@@ -2,15 +2,10 @@ import { describe, expect, it } from "vitest"
 
 import {
   canRunOnlineAutoRefresh,
-  ONLINE_AUTO_REFRESH_INTERVAL_MS,
   shouldRefreshParentSheet,
 } from "./online-auto-refresh"
 
 describe("online auto refresh", () => {
-  it("uses a short visible-page refresh interval", () => {
-    expect(ONLINE_AUTO_REFRESH_INTERVAL_MS).toBe(10_000)
-  })
-
   it("refreshes an active visible data sheet", () => {
     expect(
       canRunOnlineAutoRefresh({

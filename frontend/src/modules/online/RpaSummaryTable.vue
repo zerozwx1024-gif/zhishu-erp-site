@@ -68,7 +68,6 @@ import {
   validateProductEditForm,
 } from "./rpa-product-edit";
 import {
-  RPA_FEEDBACK_STATES,
   RPA_SUMMARY_TASKS,
   RPA_TASKS,
   rpaSummaryFeedbackClass,
@@ -647,7 +646,6 @@ const editActiveSection = ref("product-basic-required");
 const editViewMode = ref("details");
 const deletingId = ref(null);
 let clockTimer = null;
-let refreshTimer = null;
 
 const filterGetters = {
   importDate: (row) => formatDateOnly(row.date_time),
@@ -963,14 +961,6 @@ async function loadExportRows(onProgress) {
     rows: result.rows.map((row) => buildSummaryRow(row)),
   };
 }
-
-const hasRunningTask = computed(() =>
-  rows.value.some((row) =>
-    Object.values(row.feedbacks).some(
-      (feedback) => feedback.state === RPA_FEEDBACK_STATES.RUNNING,
-    ),
-  ),
-);
 
 const canManageRows = computed(() =>
   auth.hasPermission(ONLINE_ACTIONS.summaryUpdate),
@@ -1388,22 +1378,6 @@ clockTimer = window.setInterval(() => {
 }, 60_000);
 
 watch(
-  [hasRunningTask, componentActive],
-  ([running, isActive]) => {
-    if (refreshTimer) {
-      window.clearInterval(refreshTimer);
-      refreshTimer = null;
-    }
-    if (isActive && running) {
-      refreshTimer = window.setInterval(() => {
-        if (document.visibilityState !== "hidden") emit("refresh");
-      }, 10_000);
-    }
-  },
-  { immediate: true },
-);
-
-watch(
   rows,
   async () => {
     await nextTick();
@@ -1432,7 +1406,6 @@ onDeactivated(() => {
 
 onBeforeUnmount(() => {
   if (clockTimer) window.clearInterval(clockTimer);
-  if (refreshTimer) window.clearInterval(refreshTimer);
 });
 </script>
 

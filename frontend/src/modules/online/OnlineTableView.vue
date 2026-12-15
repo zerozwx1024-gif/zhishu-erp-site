@@ -21,7 +21,6 @@ import AmazonImportBatchDetail from "./AmazonImportBatchDetail.vue";
 import { normalizeAmazonImportRecord } from "./import-record";
 import {
   canRunOnlineAutoRefresh,
-  ONLINE_AUTO_REFRESH_INTERVAL_MS,
   shouldRefreshParentSheet,
 } from "./online-auto-refresh";
 import { onlineTables } from "./online.config";
@@ -170,7 +169,6 @@ let lastImportResponseSignature = "";
 let adConfigsPromise = null;
 let restoringSheetPagination = false;
 let paginationRestoreVersion = 0;
-let autoRefreshTimer = null;
 const componentActive = ref(true);
 
 function persistSheetPagination() {
@@ -355,7 +353,6 @@ watch([currentPage, pageSize], () => {
 
 onMounted(() => {
   document.addEventListener("visibilitychange", handleVisibilityChange);
-  startAutoRefresh();
   if (activeSheet.value?.key !== "rpa-charts") {
     loadImportData({ silent: true, refreshLayout: true });
   }
@@ -364,7 +361,6 @@ onMounted(() => {
 onActivated(() => {
   const wasActive = componentActive.value;
   componentActive.value = true;
-  startAutoRefresh();
   if (!wasActive && activeSheet.value?.key !== "rpa-charts") {
     loadImportData({ silent: true, refreshLayout: false });
   }
@@ -372,12 +368,10 @@ onActivated(() => {
 
 onDeactivated(() => {
   componentActive.value = false;
-  stopAutoRefresh();
 });
 
 onBeforeUnmount(() => {
   cancelScheduledImport();
-  stopAutoRefresh();
   document.removeEventListener("visibilitychange", handleVisibilityChange);
 });
 
@@ -681,38 +675,6 @@ function cancelScheduledImport() {
   }
 }
 
-function stopAutoRefresh() {
-  if (!autoRefreshTimer) return;
-  window.clearInterval(autoRefreshTimer);
-  autoRefreshTimer = null;
-}
-
-function startAutoRefresh() {
-  stopAutoRefresh();
-  if (!componentActive.value) return;
-  autoRefreshTimer = window.setInterval(
-    runAutoRefresh,
-    ONLINE_AUTO_REFRESH_INTERVAL_MS,
-  );
-}
-
-function runAutoRefresh() {
-  if (!shouldRefreshParentSheet(activeSheet.value?.key)) return;
-  if (
-    !canRunOnlineAutoRefresh({
-      componentActive: componentActive.value,
-      visibilityState: document.visibilityState,
-      loading: loading.value,
-      refreshing: silentRefreshing.value,
-      uploading: uploading.value,
-      sheetKey: activeSheet.value?.key,
-    })
-  ) {
-    return;
-  }
-  void loadImportData({ silent: true, refreshLayout: false });
-}
-
 function handleVisibilityChange() {
   if (!shouldRefreshParentSheet(activeSheet.value?.key)) return;
   if (
@@ -892,7 +854,6 @@ function handleRpaSummaryFilterChange(filters) {
               v-model:current-page="currentPage"
               :page-size="pageSize"
               :total-rows="totalRows"
-              :auto-refresh="false"
               :products="rowsBySheet['product-data'] || []"
               @refresh="loadImportData({ silent: true })"
               @filter-change="handleListingFilterChange"
