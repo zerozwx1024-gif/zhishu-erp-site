@@ -1,6 +1,4 @@
 <script setup>
-import { computed } from "vue"
-
 const props = defineProps({
   form: {
     type: Object,
@@ -21,7 +19,7 @@ const props = defineProps({
     type: Object,
     default: () => ({}),
   },
-  groups: {
+  sections: {
     type: Array,
     default: () => [],
   },
@@ -35,20 +33,6 @@ const emit = defineEmits([
 ])
 
 const derivedFields = new Set(["department", "group_name", "country"])
-
-const filledSummary = computed(() => {
-  const columns = props.groups.flatMap((group) => group.columns)
-  const editable = columns.filter(
-    (column) =>
-      !column.readonly &&
-      column.type !== "action" &&
-      !derivedFields.has(column.field),
-  )
-  return {
-    total: columns.length,
-    editable: editable.length,
-  }
-})
 
 function setField(field, value) {
   emit("field-change", field, value)
@@ -172,28 +156,28 @@ function runColumnAction(column) {
   <div class="rpa-full-data-form">
     <div class="rpa-full-data-scroll">
       <section
-        v-for="group in groups"
-        :key="group.key"
-        class="rpa-data-group"
-        :class="{ 'is-switch-group': group.switchGroup }"
+        v-for="section in sections"
+        :key="section.key"
+        class="rpa-data-section"
+        :data-edit-section="section.key"
       >
         <header class="rpa-data-group-head">
           <div>
-            <h4>{{ group.title }}</h4>
-            <p v-if="group.description">
-              {{ group.description }}
+            <h4>{{ section.label }}</h4>
+            <p v-if="section.description">
+              {{ section.description }}
             </p>
           </div>
           <span class="rpa-data-group-count">
-            {{ group.columns.length }} 项
+            {{ section.columns.length }} 项字段
           </span>
         </header>
 
         <div
           class="rpa-full-data-grid"
-          :class="{ 'is-switch-grid': group.switchGroup }"
+          :class="{ 'is-switch-grid': section.switchGroup }"
         >
-          <template v-for="column in group.columns" :key="column.key">
+          <template v-for="column in section.columns" :key="column.key">
             <el-form-item
               v-if="isSwitchColumn(column)"
               class="rpa-switch-item"
@@ -380,11 +364,6 @@ function runColumnAction(column) {
           </template>
         </div>
       </section>
-
-      <p class="rpa-full-data-summary">
-        当前分区共 {{ filledSummary.total }} 个字段，其中
-        {{ filledSummary.editable }} 个可编辑字段。
-      </p>
     </div>
   </div>
 </template>
@@ -406,11 +385,11 @@ function runColumnAction(column) {
   scrollbar-gutter: stable;
 }
 
-.rpa-data-group {
+.rpa-data-section {
   padding: 16px 0 19px;
 }
 
-.rpa-data-group + .rpa-data-group {
+.rpa-data-section + .rpa-data-section {
   border-top: 1px solid var(--erp-color-border-soft);
 }
 
@@ -731,7 +710,7 @@ function runColumnAction(column) {
 }
 
 @media (max-width: 720px) {
-  .rpa-data-group {
+  .rpa-data-section {
     padding: 14px 0 16px;
   }
 

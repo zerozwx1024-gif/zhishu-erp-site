@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest"
 import {
   RPA_EDIT_SECTIONS,
   rpaEditSectionKey,
-  rpaEditSubsectionMeta,
   rpaIsArchivedEditColumn,
 } from "./rpa-product-edit-layout"
 
@@ -20,7 +19,6 @@ describe("rpa product edit layout", () => {
     for (const section of RPA_EDIT_SECTIONS) {
       for (const group of section.groups) {
         expect(rpaEditSectionKey({ group })).toBe(section.key)
-        expect(rpaEditSubsectionMeta(group).title).not.toBe("")
       }
     }
   })

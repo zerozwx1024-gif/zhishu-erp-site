@@ -73,7 +73,6 @@ import {
 import {
   RPA_EDIT_SECTIONS,
   rpaEditSectionKey,
-  rpaEditSubsectionMeta,
   rpaIsArchivedEditColumn,
 } from "./rpa-product-edit-layout";
 import {
@@ -804,7 +803,6 @@ const editSaving = ref(false);
 const editingRow = ref(null);
 const editForm = reactive({});
 const editResetLoading = reactive({});
-const editActiveSection = ref("product");
 const showDisabledEditFields = ref(false);
 const deletingId = ref(null);
 let clockTimer = null;
@@ -1169,7 +1167,6 @@ function openEditDialog(row) {
   syncListingPointsEditorField();
   syncImageLinksEditorField();
   syncSamplePointsEditorField();
-  editActiveSection.value = "product";
   showDisabledEditFields.value = false;
   editVisible.value = true;
 }
@@ -1359,19 +1356,6 @@ const editWorkspaceSections = computed(() => {
     const columns = availableColumns.filter(
       (column) => rpaEditSectionKey(column) === section.key,
     );
-    const grouped = new Map();
-    for (const column of columns) {
-      const group = column.group || "其他信息";
-      if (!grouped.has(group)) grouped.set(group, []);
-      grouped.get(group).push(column);
-    }
-    const groups = Array.from(grouped.entries()).map(
-      ([group, groupColumns]) => ({
-        ...rpaEditSubsectionMeta(group),
-        columns: groupColumns,
-        switchGroup: groupColumns.every(isSwitchEditColumn),
-      }),
-    );
     const fieldNames = new Set(
       columns.flatMap(editColumnErrorFields),
     );
@@ -1381,32 +1365,24 @@ const editWorkspaceSections = computed(() => {
     return {
       ...section,
       columns,
-      groups,
+      switchGroup:
+        columns.some(isSwitchEditColumn) &&
+        columns.filter(isSwitchEditColumn).length >=
+          columns.length / 2,
       errorCount,
     };
-  }).filter((section) => section.groups.length > 0);
+  }).filter((section) => section.columns.length > 0);
 });
 
-const activeEditWorkspace = computed(
-  () =>
-    editWorkspaceSections.value.find(
-      (section) => section.key === editActiveSection.value,
-    ) ||
-    editWorkspaceSections.value[0] ||
-    null,
-);
-
-watch(
-  editWorkspaceSections,
-  (sections) => {
-    if (
-      sections.length &&
-      !sections.some((section) => section.key === editActiveSection.value)
-    ) {
-      editActiveSection.value = sections[0].key;
-    }
-  },
-  { immediate: true },
+const enabledEditProcesses = computed(() =>
+  RPA_SUMMARY_TASKS.filter(
+    (task) =>
+      Object.prototype.hasOwnProperty.call(editForm, task.switchField) &&
+      editForm[task.switchField] === "开",
+  ).map((task) => ({
+    key: task.key,
+    label: task.label,
+  })),
 );
 
 const editErrorItems = computed(() =>
@@ -1588,7 +1564,14 @@ function focusFirstEditError() {
   if (rpaIsArchivedEditColumn(column)) {
     showDisabledEditFields.value = true;
   }
-  editActiveSection.value = rpaEditSectionKey(column);
+  const sectionKey = rpaEditSectionKey(column);
+  void nextTick(() => {
+    document
+      .querySelector(
+        `.rpa-product-edit-dialog [data-edit-section="${sectionKey}"]`,
+      )
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
 }
 
 async function saveProductEdit() {
@@ -2222,7 +2205,7 @@ onBeforeUnmount(() => {
               </span>
             </div>
             <p>
-              按分区集中编辑；默认只显示当前流程需要填写的字段，关闭流程的历史数据仍会保留。
+              单页连续编辑；字段已合并为 3 组，默认只显示当前流程需要填写的内容，关闭流程的历史数据仍会保留。
             </p>
           </div>
           <div
@@ -2250,63 +2233,19 @@ onBeforeUnmount(() => {
         </div>
       </template>
 
-      <div class="rpa-edit-workspace">
-        <nav class="rpa-edit-nav" aria-label="商品资料分区">
-          <div class="rpa-edit-nav-heading">
-            <span>资料分区</span>
-            <small>{{ editWorkspaceSections.length }}</small>
-          </div>
-          <button
-            v-for="section in editWorkspaceSections"
-            :key="section.key"
-            type="button"
-            class="rpa-edit-nav-item"
-            :class="{
-              'is-active': activeEditWorkspace?.key === section.key,
-              'has-error': section.errorCount > 0,
-            }"
-            :aria-current="
-              activeEditWorkspace?.key === section.key ? 'page' : undefined
-            "
-            @click="editActiveSection = section.key"
-          >
-            <span
-              class="rpa-edit-nav-index"
-              aria-hidden="true"
-            ></span>
-            <span class="rpa-edit-nav-copy">
-              <strong>{{ section.label }}</strong>
-              <small>
-                {{
-                  section.errorCount
-                    ? `${section.errorCount} 项待修正`
-                    : `${section.columns.length} 项资料`
-                }}
-              </small>
-            </span>
-            <span
-              v-if="section.errorCount"
-              class="rpa-edit-nav-badge"
-              aria-hidden="true"
-            >
-              {{ section.errorCount }}
-            </span>
-          </button>
-          <div class="rpa-edit-nav-note">
-            关闭流程不会清空已有数据。
-          </div>
-        </nav>
-
-        <section
-          v-if="activeEditWorkspace"
-          class="rpa-edit-stage"
-          :aria-label="activeEditWorkspace.label"
+      <div class="rpa-edit-layout">
+        <el-form
+          label-position="top"
+          class="rpa-edit-main-panel"
+          @submit.prevent
         >
-          <header class="rpa-edit-stage-header">
+          <header class="rpa-edit-panel-header">
             <div>
-              <span class="rpa-edit-stage-eyebrow">当前分区</span>
-              <h4>{{ activeEditWorkspace.label }}</h4>
-              <p>{{ activeEditWorkspace.description }}</p>
+              <span class="rpa-edit-stage-eyebrow">单页编辑</span>
+              <h4>{{ editWorkspaceSections.length }} 组资料</h4>
+              <p>
+                已合并基础资料、上架内容、流程和结果，直接向下滚动即可完成编辑。
+              </p>
             </div>
             <el-button
               v-if="archivedEditColumnCount > 0"
@@ -2339,24 +2278,69 @@ onBeforeUnmount(() => {
             <span><i class="is-worker"></i>Worker 生成或 RPA 回传字段不可直接修改</span>
           </div>
 
-          <el-form
-            label-position="top"
-            class="rpa-product-edit-form"
-            @submit.prevent
-          >
-            <RpaProductFullDataForm
-              :form="editForm"
-              :row="editingRow"
-              :options="editOptions"
-              :errors="editErrors"
-              :groups="activeEditWorkspace.groups"
-              @field-change="changeEditField"
-              @owner-change="changeEditOwner"
-              @store-change="changeEditStore"
-              @action="performEditGeneratedReset"
-            />
-          </el-form>
-        </section>
+          <RpaProductFullDataForm
+            :form="editForm"
+            :row="editingRow"
+            :options="editOptions"
+            :errors="editErrors"
+            :sections="editWorkspaceSections"
+            @field-change="changeEditField"
+            @owner-change="changeEditOwner"
+            @store-change="changeEditStore"
+            @action="performEditGeneratedReset"
+          />
+        </el-form>
+
+        <aside class="rpa-edit-side">
+          <div class="rpa-edit-side-card">
+            <div class="rpa-edit-side-title">
+              资料关系
+            </div>
+            <div class="rpa-relation-row">
+              <span>归属</span>
+              <strong>{{ editForm.owner_name || "未设置" }}</strong>
+              <small>
+                {{ editForm.department || "部门缺失" }} ·
+                {{ editForm.group_name || "组名缺失" }}
+              </small>
+            </div>
+            <div class="rpa-relation-row">
+              <span>店铺</span>
+              <strong>{{ editForm.store || "未设置" }}</strong>
+              <small>{{ editForm.country || "国家缺失" }}</small>
+            </div>
+            <p
+              v-if="editWarnings.length"
+              class="rpa-side-warning"
+            >
+              归属或店铺配置未唯一匹配，请查看左侧提示。
+            </p>
+          </div>
+
+          <div class="rpa-edit-side-card">
+            <div class="rpa-edit-side-title">
+              已开启流程
+              <span>{{ enabledEditProcesses.length }}</span>
+            </div>
+            <div
+              v-if="enabledEditProcesses.length"
+              class="rpa-flow-chips"
+            >
+              <span
+                v-for="item in enabledEditProcesses"
+                :key="item.key"
+              >
+                {{ item.label }}
+              </span>
+            </div>
+            <p v-else class="rpa-side-empty">
+              当前没有开启流程
+            </p>
+            <p class="rpa-side-note">
+              关闭流程只影响校验，不会清空已有数据。
+            </p>
+          </div>
+        </aside>
       </div>
 
       <template #footer>
@@ -2745,9 +2729,9 @@ onBeforeUnmount(() => {
   line-height: 1.4;
 }
 
-.rpa-edit-workspace {
+.rpa-edit-layout {
   display: grid;
-  grid-template-columns: 184px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 236px;
   height: min(720px, calc(100vh - 238px));
   min-height: 480px;
   overflow: hidden;
@@ -2893,7 +2877,7 @@ onBeforeUnmount(() => {
   line-height: 1.5;
 }
 
-.rpa-edit-stage {
+.rpa-edit-main-panel {
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -2903,7 +2887,7 @@ onBeforeUnmount(() => {
   background: #fff;
 }
 
-.rpa-edit-stage-header {
+.rpa-edit-panel-header {
   display: flex;
   flex: 0 0 auto;
   align-items: flex-start;
@@ -2912,7 +2896,7 @@ onBeforeUnmount(() => {
   margin-bottom: 11px;
 }
 
-.rpa-edit-stage-header h4 {
+.rpa-edit-panel-header h4 {
   margin: 3px 0 3px;
   color: var(--erp-color-text);
   font-size: 18px;
@@ -2920,11 +2904,135 @@ onBeforeUnmount(() => {
   line-height: 1.3;
 }
 
-.rpa-edit-stage-header p {
+.rpa-edit-panel-header p {
   margin: 0;
   color: var(--erp-color-text-secondary);
   font-size: 12px;
   line-height: 1.5;
+}
+
+.rpa-edit-side {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  overflow-y: auto;
+  border-left: 1px solid var(--erp-color-border);
+  background: #f8fafc;
+}
+
+.rpa-edit-side-card {
+  padding: 12px;
+  border: 1px solid var(--erp-color-border);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.rpa-edit-side-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--erp-color-text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.rpa-edit-side-title > span {
+  display: inline-grid;
+  min-width: 19px;
+  height: 19px;
+  place-items: center;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--erp-color-primary-soft);
+  color: var(--erp-color-primary);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.rpa-relation-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 2px 8px;
+  padding: 8px 9px;
+  border-radius: 8px;
+  background: var(--erp-color-surface-subtle);
+}
+
+.rpa-relation-row + .rpa-relation-row {
+  margin-top: 7px;
+}
+
+.rpa-relation-row > span {
+  grid-row: span 2;
+  align-self: center;
+  color: var(--erp-color-text-muted);
+  font-size: 10px;
+}
+
+.rpa-relation-row strong {
+  overflow: hidden;
+  color: var(--erp-color-text);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rpa-relation-row small {
+  overflow: hidden;
+  color: var(--erp-color-text-secondary);
+  font-size: 10px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rpa-side-warning {
+  margin: 8px 0 0;
+  padding: 7px 8px;
+  border-radius: 7px;
+  background: #fff7ed;
+  color: #c2410c;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.rpa-flow-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.rpa-flow-chips span {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 7px;
+  border: 1px solid #bbf7d0;
+  border-radius: 999px;
+  background: #f0fdf4;
+  color: #15803d;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.rpa-side-empty,
+.rpa-side-note {
+  margin: 0;
+  color: var(--erp-color-text-secondary);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.rpa-side-note {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--erp-color-border-soft);
+  color: var(--erp-color-text-muted);
 }
 
 .rpa-edit-archive-toggle {
@@ -3048,42 +3156,17 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 900px) {
-  .rpa-edit-workspace {
+  .rpa-edit-layout {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
   }
 
-  .rpa-edit-nav {
-    flex-direction: row;
-    gap: 6px;
-    overflow-x: auto;
-    padding: 10px;
-    border-right: 0;
-    border-bottom: 1px solid var(--erp-color-border);
-    scrollbar-width: none;
-  }
-
-  .rpa-edit-nav::-webkit-scrollbar {
-    display: none;
-  }
-
-  .rpa-edit-nav-heading,
-  .rpa-edit-nav-note {
-    display: none;
-  }
-
-  .rpa-edit-nav-item {
-    width: auto;
-    min-width: 142px;
-    flex: 0 0 auto;
-    grid-template-columns: 8px minmax(0, 1fr) auto;
-    margin: 0;
-    padding: 8px;
-  }
-
-  .rpa-edit-nav-index {
-    width: 8px;
-    height: 8px;
+  .rpa-edit-side {
+    display: grid;
+    max-height: 170px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-top: 1px solid var(--erp-color-border);
+    border-left: 0;
   }
 }
 
@@ -3097,18 +3180,22 @@ onBeforeUnmount(() => {
     width: 100%;
   }
 
-  .rpa-edit-workspace {
+  .rpa-edit-layout {
     height: calc(100vh - 270px);
     min-height: 390px;
   }
 
-  .rpa-edit-stage {
+  .rpa-edit-main-panel {
     padding: 14px 12px 0;
   }
 
-  .rpa-edit-stage-header {
+  .rpa-edit-panel-header {
     flex-direction: column;
     gap: 10px;
+  }
+
+  .rpa-edit-side {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .rpa-edit-footer {
