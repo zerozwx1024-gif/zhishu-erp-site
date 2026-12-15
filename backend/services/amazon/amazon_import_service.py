@@ -8256,7 +8256,6 @@ def build_product_edit_row(product: dict, payload: dict) -> dict:
     for field in (
         "restock_test_fnsku",
         "restock_test_storage_type",
-        "upload_file_name",
     ):
         row[field] = normalize_cell(
             payload[field] if field in payload else product.get(field)
@@ -8596,7 +8595,6 @@ def save_product_summary_data(
             ] + DERIVED_DATABASE_FIELDS + [
                 "restock_test_fnsku",
                 "restock_test_storage_type",
-                "upload_file_name",
                 "upload_video",
             ]
             values: dict[str, object] = {}

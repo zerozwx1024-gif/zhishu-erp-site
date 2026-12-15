@@ -506,7 +506,14 @@ const businessEditColumns = [
     "重新上传",
     "立即清空当前上传结果，等待 RPA 重新上传",
   ),
-  productEditColumn("upload_file_name", "业务执行与重试"),
+  {
+    key: "business:upload_file_name",
+    label: "上传文件名",
+    group: "业务执行与重试",
+    readonly: true,
+    readonlySource: "upload_file_name",
+    requirementKind: "rpa-uploaded",
+  },
   businessResultColumn("restockTest", "发补货测试结果"),
   businessRetryColumn(
     "restockTest",
@@ -1490,7 +1497,6 @@ async function performEditGeneratedReset(group) {
       MANUAL_LISTING_FIELD_NAMES.forEach((field) => {
         editForm[field] = "";
       });
-      editForm.upload_file_name = "";
       syncListingPointsEditorField();
       patch = {
         ai_listing_selected: null,
@@ -1523,7 +1529,6 @@ async function performEditGeneratedReset(group) {
       successMessage = "图片链接已清空，等待 worker 重新抓取";
     } else if (group === "rpa-upload-store") {
       await resetAmazonProductUpload(row.id);
-      editForm.upload_file_name = "";
       patch = {
         upload_result: "未上传",
         upload_file_name: "",
@@ -2267,13 +2272,26 @@ onBeforeUnmount(() => {
           class="rpa-edit-main-panel"
           @submit.prevent
         >
-          <header class="rpa-edit-panel-header">
-            <div>
-              <span class="rpa-edit-stage-eyebrow">单页编辑</span>
-              <h4>{{ editWorkspaceSections.length }} 组资料</h4>
-              <p>
-                已合并基础资料、上架内容、流程和结果，直接向下滚动即可完成编辑。
-              </p>
+          <div
+            v-if="editWarnings.length"
+            class="rpa-edit-global-warning"
+          >
+            <p v-for="warning in editWarnings" :key="warning">
+              <el-icon><WarningFilled /></el-icon>
+              {{ warning }}
+            </p>
+          </div>
+
+          <div class="rpa-edit-field-guide">
+            <div class="rpa-edit-requirement-legend">
+              <span class="is-fixed-required">固定必填</span>
+              <span class="is-fixed-optional">固定选填</span>
+              <span class="is-fixed-disabled">固定禁用</span>
+              <span class="is-dynamic-disabled">当前不需要，可保留</span>
+              <span class="is-dynamic-required">动态必填</span>
+              <span class="is-dynamic-optional">动态选填</span>
+              <span class="is-worker-generated">worker生成</span>
+              <span class="is-rpa-uploaded">RPA上传</span>
             </div>
             <el-button
               v-if="archivedEditColumnCount > 0"
@@ -2289,21 +2307,6 @@ onBeforeUnmount(() => {
               }}
               <span>{{ archivedEditColumnCount }}</span>
             </el-button>
-          </header>
-
-          <div
-            v-if="editWarnings.length"
-            class="rpa-edit-global-warning"
-          >
-            <p v-for="warning in editWarnings" :key="warning">
-              <el-icon><WarningFilled /></el-icon>
-              {{ warning }}
-            </p>
-          </div>
-
-          <div class="rpa-edit-field-guide">
-            <span><i class="is-required"></i>红色标记为当前必填</span>
-            <span><i class="is-worker"></i>Worker 生成或 RPA 回传字段不可直接修改</span>
           </div>
 
           <RpaProductFullDataForm
@@ -2759,13 +2762,10 @@ onBeforeUnmount(() => {
 
 .rpa-edit-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 236px;
-  height: min(720px, calc(100vh - 238px));
-  min-height: 480px;
-  overflow: hidden;
-  border: 1px solid var(--erp-color-border);
-  border-radius: 14px;
-  background: #f6f8fb;
+  grid-template-columns: minmax(0, 1fr) 290px;
+  gap: 18px;
+  height: min(650px, calc(100vh - 250px));
+  min-height: 460px;
 }
 
 .rpa-edit-nav {
@@ -2907,36 +2907,11 @@ onBeforeUnmount(() => {
 
 .rpa-edit-main-panel {
   display: flex;
+  height: 100%;
   min-width: 0;
   min-height: 0;
   flex-direction: column;
-  padding: 18px 20px 0;
   overflow: hidden;
-  background: #fff;
-}
-
-.rpa-edit-panel-header {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 18px;
-  margin-bottom: 11px;
-}
-
-.rpa-edit-panel-header h4 {
-  margin: 3px 0 3px;
-  color: var(--erp-color-text);
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-.rpa-edit-panel-header p {
-  margin: 0;
-  color: var(--erp-color-text-secondary);
-  font-size: 12px;
-  line-height: 1.5;
 }
 
 .rpa-edit-side {
@@ -2944,17 +2919,16 @@ onBeforeUnmount(() => {
   min-height: 0;
   flex-direction: column;
   gap: 10px;
-  padding: 14px;
   overflow-y: auto;
-  border-left: 1px solid var(--erp-color-border);
-  background: #f8fafc;
+  padding-right: 4px;
+  scrollbar-gutter: stable;
 }
 
 .rpa-edit-side-card {
-  padding: 12px;
+  padding: 14px;
   border: 1px solid var(--erp-color-border);
-  border-radius: 10px;
-  background: #fff;
+  border-radius: var(--erp-radius-md);
+  background: var(--erp-color-surface-subtle);
 }
 
 .rpa-edit-side-title {
@@ -2987,7 +2961,7 @@ onBeforeUnmount(() => {
   gap: 2px 8px;
   padding: 8px 9px;
   border-radius: 8px;
-  background: var(--erp-color-surface-subtle);
+  background: #fff;
 }
 
 .rpa-relation-row + .rpa-relation-row {
@@ -3114,36 +3088,68 @@ onBeforeUnmount(() => {
 .rpa-edit-field-guide {
   display: flex;
   flex: 0 0 auto;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.rpa-edit-requirement-legend {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
-  gap: 7px 18px;
-  margin-bottom: 11px;
-  padding: 8px 11px;
-  border: 1px solid var(--erp-color-border-soft);
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.72);
-  color: var(--erp-color-text-secondary);
+  gap: 7px;
+}
+
+.rpa-edit-requirement-legend span {
+  padding: 3px 8px;
+  border-radius: 999px;
   font-size: 11px;
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
 }
 
-.rpa-edit-field-guide span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.rpa-edit-requirement-legend .is-fixed-required {
+  background: #fef2f2;
+  color: #dc2626;
 }
 
-.rpa-edit-field-guide i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+.rpa-edit-requirement-legend .is-fixed-optional {
+  background: #eef2f7;
+  color: #475569;
 }
 
-.rpa-edit-field-guide i.is-required {
-  background: #ef4444;
+.rpa-edit-requirement-legend .is-fixed-disabled {
+  background: #e5e7eb;
+  color: #4b5563;
 }
 
-.rpa-edit-field-guide i.is-worker {
-  background: #3b82f6;
+.rpa-edit-requirement-legend .is-dynamic-disabled {
+  background: #f3f4f6;
+  color: #6b7280;
+}
+
+.rpa-edit-requirement-legend .is-dynamic-required {
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+.rpa-edit-requirement-legend .is-dynamic-optional {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.rpa-edit-requirement-legend .is-worker-generated {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.rpa-edit-requirement-legend .is-rpa-uploaded {
+  background: #f5f3ff;
+  color: #6d28d9;
 }
 
 .rpa-product-edit-form {
@@ -3211,15 +3217,6 @@ onBeforeUnmount(() => {
   .rpa-edit-layout {
     height: calc(100vh - 270px);
     min-height: 390px;
-  }
-
-  .rpa-edit-main-panel {
-    padding: 14px 12px 0;
-  }
-
-  .rpa-edit-panel-header {
-    flex-direction: column;
-    gap: 10px;
   }
 
   .rpa-edit-side {

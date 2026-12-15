@@ -180,10 +180,6 @@ const FIELD_META = {
     type: "select",
     options: ["沙特", "阿联酋", "美国"],
   },
-  upload_file_name: {
-    label: "上传文件名",
-    placeholder: "填写上传文件名",
-  },
   restock_test_asin: { label: "发补货测试 ASIN" },
   restock_test_fnsku: { label: "FNSKU" },
   restock_test_storage_type: { label: "仓储类型" },
@@ -422,7 +418,6 @@ const BASE_FIELDS = [
   "sample_title",
   "original_asin",
   "original_country",
-  "upload_file_name",
   "restock_test_asin",
   "restock_test_fnsku",
   "restock_test_storage_type",

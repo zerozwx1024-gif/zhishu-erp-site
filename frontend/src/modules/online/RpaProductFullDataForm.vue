@@ -84,26 +84,12 @@ function linkStatusValue() {
 }
 
 function requirementBadge(column) {
-  if (isDerivedColumn(column)) {
-    return { text: "自动", tone: "derived" }
+  const requirement = column.requirement
+  if (!requirement?.kind || !requirement?.label) return null
+  return {
+    text: requirement.label,
+    className: requirement.className,
   }
-  const kind = column.requirement?.kind
-  if (["fixed-required", "dynamic-required"].includes(kind)) {
-    return { text: "必填", tone: "required" }
-  }
-  if (kind === "worker-generated") {
-    return { text: "worker", tone: "worker" }
-  }
-  if (kind === "rpa-uploaded") {
-    return { text: "RPA", tone: "rpa" }
-  }
-  if (kind === "dynamic-disabled") {
-    return { text: "保留", tone: "archived" }
-  }
-  if (kind === "fixed-disabled") {
-    return { text: "不可用", tone: "disabled" }
-  }
-  return null
 }
 
 function requirementTitle(column) {
@@ -243,7 +229,7 @@ function runColumnAction(column) {
                   <span>{{ column.label }}</span>
                   <em
                     v-if="requirementBadge(column)"
-                    :class="`is-${requirementBadge(column).tone}`"
+                    :class="requirementBadge(column).className"
                   >
                     {{ requirementBadge(column).text }}
                   </em>
@@ -494,43 +480,53 @@ function runColumnAction(column) {
 }
 
 .rpa-full-data-label em {
-  padding: 1px 6px;
-  border-radius: 999px;
+  padding: 1px 5px;
+  border-radius: 4px;
   font-size: 10px;
   font-style: normal;
-  font-weight: 600;
-  line-height: 1.55;
+  font-weight: 500;
+  line-height: 1.45;
   white-space: nowrap;
 }
 
-.rpa-full-data-label em.is-required {
+.rpa-full-data-label em.is-fixed-required {
   background: #fef2f2;
   color: #dc2626;
 }
 
-.rpa-full-data-label em.is-worker {
-  background: #eff6ff;
-  color: #1d4ed8;
+.rpa-full-data-label em.is-fixed-optional {
+  background: #eef2f7;
+  color: #475569;
 }
 
-.rpa-full-data-label em.is-rpa {
-  background: #f5f3ff;
-  color: #6d28d9;
-}
-
-.rpa-full-data-label em.is-archived {
-  background: #f1f5f9;
-  color: #64748b;
-}
-
-.rpa-full-data-label em.is-disabled {
+.rpa-full-data-label em.is-fixed-disabled {
   background: #e5e7eb;
   color: #4b5563;
 }
 
-.rpa-full-data-label em.is-derived {
-  background: #eef2f7;
-  color: #475569;
+.rpa-full-data-label em.is-dynamic-required {
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+.rpa-full-data-label em.is-dynamic-optional {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.rpa-full-data-label em.is-dynamic-disabled {
+  background: #f3f4f6;
+  color: #6b7280;
+}
+
+.rpa-full-data-label em.is-worker-generated {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.rpa-full-data-label em.is-rpa-uploaded {
+  background: #f5f3ff;
+  color: #6d28d9;
 }
 
 .rpa-switch-item {

@@ -635,18 +635,6 @@ describe("rpa product edit form mapping", () => {
     expect(payload.image_links).toHaveLength(9)
   })
 
-  it("keeps the upload file name editable in the summary payload", () => {
-    const form = createProductEditForm({
-      upload_file_name: "old-upload.xlsx",
-    })
-    expect(form.upload_file_name).toBe("old-upload.xlsx")
-
-    form.upload_file_name = "new-upload.xlsx"
-    expect(buildProductEditPayload(form).upload_file_name).toBe(
-      "new-upload.xlsx",
-    )
-  })
-
   it("shows and preserves listing data even when the current flow does not use it", () => {
     const form = createProductEditForm({
       ...baseForm({ ai_listing: "关", upload_store: "关" }),
