@@ -804,7 +804,7 @@ const editSaving = ref(false);
 const editingRow = ref(null);
 const editForm = reactive({});
 const editResetLoading = reactive({});
-const editActiveSection = ref("basic");
+const editActiveSection = ref("product");
 const showDisabledEditFields = ref(false);
 const deletingId = ref(null);
 let clockTimer = null;
@@ -1169,7 +1169,7 @@ function openEditDialog(row) {
   syncListingPointsEditorField();
   syncImageLinksEditorField();
   syncSamplePointsEditorField();
-  editActiveSection.value = "basic";
+  editActiveSection.value = "product";
   showDisabledEditFields.value = false;
   editVisible.value = true;
 }
@@ -2257,7 +2257,7 @@ onBeforeUnmount(() => {
             <small>{{ editWorkspaceSections.length }}</small>
           </div>
           <button
-            v-for="(section, sectionIndex) in editWorkspaceSections"
+            v-for="section in editWorkspaceSections"
             :key="section.key"
             type="button"
             class="rpa-edit-nav-item"
@@ -2270,9 +2270,10 @@ onBeforeUnmount(() => {
             "
             @click="editActiveSection = section.key"
           >
-            <span class="rpa-edit-nav-index">
-              {{ String(sectionIndex + 1).padStart(2, "0") }}
-            </span>
+            <span
+              class="rpa-edit-nav-index"
+              aria-hidden="true"
+            ></span>
             <span class="rpa-edit-nav-copy">
               <strong>{{ section.label }}</strong>
               <small>
@@ -2746,7 +2747,7 @@ onBeforeUnmount(() => {
 
 .rpa-edit-workspace {
   display: grid;
-  grid-template-columns: 204px minmax(0, 1fr);
+  grid-template-columns: 184px minmax(0, 1fr);
   height: min(720px, calc(100vh - 238px));
   min-height: 480px;
   overflow: hidden;
@@ -2761,7 +2762,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   padding: 16px 12px 14px;
   border-right: 1px solid var(--erp-color-border);
-  background: #fff;
+  background: #f8fafc;
 }
 
 .rpa-edit-nav-heading {
@@ -2791,7 +2792,7 @@ onBeforeUnmount(() => {
   position: relative;
   display: grid;
   width: 100%;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
   align-items: center;
   gap: 9px;
   margin: 0 0 5px;
@@ -2830,25 +2831,18 @@ onBeforeUnmount(() => {
 }
 
 .rpa-edit-nav-index {
-  display: inline-grid;
-  width: 28px;
-  height: 28px;
-  place-items: center;
-  border-radius: 8px;
-  background: var(--erp-color-surface-subtle);
-  color: var(--erp-color-text-muted);
-  font-size: 10px;
-  font-weight: 700;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #cbd5e1;
 }
 
 .rpa-edit-nav-item.is-active .rpa-edit-nav-index {
   background: var(--erp-color-primary);
-  color: #fff;
 }
 
 .rpa-edit-nav-item.has-error:not(.is-active) .rpa-edit-nav-index {
-  background: #ffedd5;
-  color: #c2410c;
+  background: #f97316;
 }
 
 .rpa-edit-nav-copy {
@@ -2906,6 +2900,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   padding: 18px 20px 0;
   overflow: hidden;
+  background: #fff;
 }
 
 .rpa-edit-stage-header {
@@ -3081,14 +3076,14 @@ onBeforeUnmount(() => {
     width: auto;
     min-width: 142px;
     flex: 0 0 auto;
-    grid-template-columns: 26px minmax(0, 1fr) auto;
+    grid-template-columns: 8px minmax(0, 1fr) auto;
     margin: 0;
     padding: 8px;
   }
 
   .rpa-edit-nav-index {
-    width: 26px;
-    height: 26px;
+    width: 8px;
+    height: 8px;
   }
 }
 

@@ -172,24 +172,19 @@ function runColumnAction(column) {
   <div class="rpa-full-data-form">
     <div class="rpa-full-data-scroll">
       <section
-        v-for="(group, groupIndex) in groups"
+        v-for="group in groups"
         :key="group.key"
-        class="rpa-data-card"
+        class="rpa-data-group"
         :class="{ 'is-switch-group': group.switchGroup }"
       >
-        <header class="rpa-data-card-head">
-          <div class="rpa-data-card-heading">
-            <span class="rpa-data-card-index">
-              {{ String(groupIndex + 1).padStart(2, "0") }}
-            </span>
-            <div>
-              <h4>{{ group.title }}</h4>
-              <p v-if="group.description">
-                {{ group.description }}
-              </p>
-            </div>
+        <header class="rpa-data-group-head">
+          <div>
+            <h4>{{ group.title }}</h4>
+            <p v-if="group.description">
+              {{ group.description }}
+            </p>
           </div>
-          <span class="rpa-data-card-count">
+          <span class="rpa-data-group-count">
             {{ group.columns.length }} 项
           </span>
         </header>
@@ -407,75 +402,46 @@ function runColumnAction(column) {
   min-height: 0;
   flex: 1 1 auto;
   overflow-y: auto;
-  padding: 2px 6px 20px 2px;
+  padding: 0 7px 18px 0;
   scrollbar-gutter: stable;
 }
 
-.rpa-data-card {
-  padding: 18px;
-  border: 1px solid var(--erp-color-border);
-  border-radius: 12px;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+.rpa-data-group {
+  padding: 16px 0 19px;
 }
 
-.rpa-data-card + .rpa-data-card {
-  margin-top: 14px;
+.rpa-data-group + .rpa-data-group {
+  border-top: 1px solid var(--erp-color-border-soft);
 }
 
-.rpa-data-card-head {
+.rpa-data-group-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 16px;
-  padding-bottom: 13px;
-  border-bottom: 1px solid var(--erp-color-border-soft);
+  margin-bottom: 14px;
 }
 
-.rpa-data-card-heading {
-  display: flex;
-  align-items: flex-start;
-  gap: 11px;
-  min-width: 0;
-}
-
-.rpa-data-card-index {
-  display: inline-grid;
-  width: 28px;
-  height: 28px;
-  flex: 0 0 28px;
-  place-items: center;
-  border-radius: 8px;
-  background: var(--erp-color-primary-soft);
-  color: var(--erp-color-primary);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
-.rpa-data-card-heading h4 {
-  margin: 1px 0 3px;
+.rpa-data-group-head h4 {
+  margin: 0 0 3px;
   color: var(--erp-color-text);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
 }
 
-.rpa-data-card-heading p {
+.rpa-data-group-head p {
   margin: 0;
   color: var(--erp-color-text-secondary);
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1.5;
 }
 
-.rpa-data-card-count {
+.rpa-data-group-count {
   flex: 0 0 auto;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: var(--erp-color-surface-subtle);
-  color: var(--erp-color-text-secondary);
+  padding-top: 1px;
+  color: var(--erp-color-text-muted);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .rpa-full-data-grid {
@@ -765,8 +731,8 @@ function runColumnAction(column) {
 }
 
 @media (max-width: 720px) {
-  .rpa-data-card {
-    padding: 14px;
+  .rpa-data-group {
+    padding: 14px 0 16px;
   }
 
   .rpa-full-data-grid,
