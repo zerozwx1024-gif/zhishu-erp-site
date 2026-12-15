@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest"
 import {
   RPA_EDIT_SECTIONS,
   rpaEditSectionKey,
-  rpaIsArchivedEditColumn,
 } from "./rpa-product-edit-layout"
 
 describe("rpa product edit layout", () => {
@@ -28,28 +27,5 @@ describe("rpa product edit layout", () => {
         expect(rpaEditSectionKey({ group })).toBe(section.key)
       }
     }
-  })
-
-  it("only archives fields that are currently not needed", () => {
-    expect(
-      rpaIsArchivedEditColumn({
-        requirement: { kind: "dynamic-disabled" },
-      }),
-    ).toBe(true)
-    expect(
-      rpaIsArchivedEditColumn({
-        requirement: { kind: "fixed-disabled" },
-      }),
-    ).toBe(false)
-    expect(
-      rpaIsArchivedEditColumn({
-        requirement: { kind: "worker-generated" },
-      }),
-    ).toBe(false)
-    expect(
-      rpaIsArchivedEditColumn({
-        requirement: { kind: "dynamic-required" },
-      }),
-    ).toBe(false)
   })
 })

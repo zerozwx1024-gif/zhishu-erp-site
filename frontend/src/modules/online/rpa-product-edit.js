@@ -146,7 +146,7 @@ const FIELD_META = {
   size: { label: "尺寸" },
   product_weight: { label: "产品重量" },
   power: { label: "功率" },
-  other: { label: "其他", multiline: true, wide: true },
+  other: { label: "其他" },
   manual_listing_title: {
     label: "Listing数据标题",
     multiline: true,

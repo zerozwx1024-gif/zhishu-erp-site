@@ -51,23 +51,6 @@ function changeStore(value) {
   emit("store-change", value)
 }
 
-function isSwitchColumn(column) {
-  if (column.field === "sb_video") return true
-  if (column.type !== "select" || !Array.isArray(column.options)) {
-    return false
-  }
-  return column.options.includes("开") && column.options.includes("关")
-}
-
-function switchOn(column) {
-  return props.form[column.field] === "开"
-}
-
-function toggleSwitch(column) {
-  if (column.disabled) return
-  setField(column.field, switchOn(column) ? "关" : "开")
-}
-
 function isDerivedColumn(column) {
   return derivedFields.has(column.field)
 }
@@ -135,10 +118,8 @@ function textareaRows(column) {
   return column.rows || (column.multiline ? 3 : 1)
 }
 
-function textareaAutosize(column) {
-  if (!column.multiline) return false
-  const minRows = textareaRows(column)
-  return { minRows, maxRows: minRows + 3 }
+function textareaAutosize() {
+  return false
 }
 
 function runColumnAction(column) {
@@ -175,45 +156,6 @@ function runColumnAction(column) {
         >
           <template v-for="column in section.columns" :key="column.key">
             <el-form-item
-              v-if="isSwitchColumn(column)"
-              class="rpa-switch-item"
-              :error="columnError(column)"
-            >
-              <button
-                type="button"
-                class="rpa-switch-card"
-                :class="{
-                  'is-on': switchOn(column),
-                  'is-disabled': column.disabled,
-                }"
-                role="switch"
-                :aria-checked="switchOn(column)"
-                :aria-label="`${column.label}，当前${switchOn(column) ? '已开启' : '已关闭'}`"
-                :disabled="Boolean(column.disabled)"
-                @click="toggleSwitch(column)"
-              >
-                <span class="rpa-switch-copy">
-                  <strong>{{ column.label }}</strong>
-                  <small>
-                    {{
-                      column.disabled
-                        ? column.hint || "当前不可填写"
-                        : switchOn(column)
-                          ? "已开启"
-                          : "已关闭"
-                    }}
-                  </small>
-                </span>
-                <span class="rpa-switch-side" aria-hidden="true">
-                  <span class="rpa-switch-track">
-                    <span class="rpa-switch-thumb"></span>
-                  </span>
-                </span>
-              </button>
-            </el-form-item>
-
-            <el-form-item
-              v-else
               :error="columnError(column)"
               :class="{
                 'is-wide': column.wide,
@@ -326,7 +268,7 @@ function runColumnAction(column) {
               </el-select>
 
               <el-select
-                v-else-if="column.type === 'select' && column.options?.length"
+                v-else-if="column.type === 'select'"
                 :model-value="form[column.field]"
                 clearable
                 placeholder="请选择"
@@ -414,9 +356,10 @@ function runColumnAction(column) {
 
 .rpa-data-group-head h4 {
   margin: 0 0 3px;
-  color: var(--erp-color-text);
-  font-size: 13px;
+  color: #111827;
+  font-size: 15px;
   font-weight: 700;
+  letter-spacing: 0.01em;
 }
 
 .rpa-data-group-head p {
@@ -474,9 +417,9 @@ function runColumnAction(column) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--erp-color-text);
+  color: #475569;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .rpa-full-data-label em {
@@ -718,6 +661,13 @@ function runColumnAction(column) {
 .rpa-full-data-grid :deep(.el-textarea__inner) {
   padding: 8px 10px;
   line-height: 1.55;
+  overflow-y: hidden !important;
+  resize: none;
+  scrollbar-width: none;
+}
+
+.rpa-full-data-grid :deep(.el-textarea__inner::-webkit-scrollbar) {
+  display: none;
 }
 
 .rpa-full-data-summary {

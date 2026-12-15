@@ -73,7 +73,6 @@ import {
 import {
   RPA_EDIT_SECTIONS,
   rpaEditSectionKey,
-  rpaIsArchivedEditColumn,
 } from "./rpa-product-edit-layout";
 import {
   RPA_SUMMARY_TASKS,
@@ -631,11 +630,11 @@ const rpaUnifiedBaseColumns = [
     "manual_listing_keywords",
     "Listing 文案",
   ),
-  ...columnsForGroup("图片与链接", [
+  ...columnsForGroup("图片链接数据", [
     "original_asin",
     "original_country",
   ]),
-  { ...imageLinksEditorColumn, group: "图片与链接" },
+  { ...imageLinksEditorColumn, group: "图片链接数据" },
   summaryColumn("overall_feedback", "总表反馈结果"),
   summaryColumn("feedback:aiListing", "总表反馈结果"),
   summaryColumn("feedback:uploadStore", "总表反馈结果"),
@@ -833,7 +832,6 @@ const editSaving = ref(false);
 const editingRow = ref(null);
 const editForm = reactive({});
 const editResetLoading = reactive({});
-const showDisabledEditFields = ref(false);
 const deletingId = ref(null);
 let clockTimer = null;
 
@@ -1197,7 +1195,6 @@ function openEditDialog(row) {
   syncListingPointsEditorField();
   syncImageLinksEditorField();
   syncSamplePointsEditorField();
-  showDisabledEditFields.value = false;
   editVisible.value = true;
 }
 
@@ -1374,16 +1371,8 @@ function editColumnErrorFields(column) {
   return column.field ? [column.field] : [];
 }
 
-const archivedEditColumnCount = computed(() =>
-  rpaUnifiedEditColumns.value.filter(rpaIsArchivedEditColumn).length,
-);
-
 const editWorkspaceSections = computed(() => {
-  const availableColumns = rpaUnifiedEditColumns.value.filter(
-    (column) =>
-      showDisabledEditFields.value ||
-      !rpaIsArchivedEditColumn(column),
-  );
+  const availableColumns = rpaUnifiedEditColumns.value;
 
   return RPA_EDIT_SECTIONS.map((section) => {
     const columns = availableColumns.filter(
@@ -1594,9 +1583,6 @@ function focusFirstEditError() {
       item.errorFields?.includes(firstField),
   );
   if (!column) return;
-  if (rpaIsArchivedEditColumn(column)) {
-    showDisabledEditFields.value = true;
-  }
   const sectionKey = rpaEditSectionKey(column);
   void nextTick(() => {
     document
@@ -2293,20 +2279,6 @@ onBeforeUnmount(() => {
               <span class="is-worker-generated">worker生成</span>
               <span class="is-rpa-uploaded">RPA上传</span>
             </div>
-            <el-button
-              v-if="archivedEditColumnCount > 0"
-              class="rpa-edit-archive-toggle"
-              :class="{ 'is-active': showDisabledEditFields }"
-              plain
-              @click="showDisabledEditFields = !showDisabledEditFields"
-            >
-              {{
-                showDisabledEditFields
-                  ? "收起未启用字段"
-                  : "显示未启用字段"
-              }}
-              <span>{{ archivedEditColumnCount }}</span>
-            </el-button>
           </div>
 
           <RpaProductFullDataForm

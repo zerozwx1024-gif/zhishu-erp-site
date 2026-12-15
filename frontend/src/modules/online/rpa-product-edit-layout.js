@@ -43,9 +43,9 @@ export const RPA_EDIT_SECTIONS = Object.freeze([
   },
   {
     key: "images",
-    label: "图片与链接",
+    label: "图片链接数据",
     description: "新品填写图片链接；老品填写原链接，由 Worker 或 RPA 抓取。",
-    groups: ["图片与链接"],
+    groups: ["图片链接数据"],
   },
   {
     key: "feedback",
@@ -69,8 +69,4 @@ const GROUP_TO_SECTION = new Map(
 
 export function rpaEditSectionKey(column = {}) {
   return GROUP_TO_SECTION.get(column.group) || "results"
-}
-
-export function rpaIsArchivedEditColumn(column = {}) {
-  return column.requirement?.kind === "dynamic-disabled"
 }
