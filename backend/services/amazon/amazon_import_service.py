@@ -1507,6 +1507,7 @@ def init_db(database_name: str | None = None) -> None:
             id BIGINT AUTO_INCREMENT PRIMARY KEY,
             product_id BIGINT NOT NULL,
             source_type VARCHAR(20) NOT NULL DEFAULT 'asin',
+            capture_source VARCHAR(20) NOT NULL DEFAULT '',
             sample_index INT NOT NULL DEFAULT 0,
             marketplace VARCHAR(10) NOT NULL DEFAULT '',
             asin VARCHAR(20) NOT NULL DEFAULT '',
@@ -1640,6 +1641,36 @@ def init_db(database_name: str | None = None) -> None:
                 ("sd_audience_feedback_time", "DATETIME(6) NULL"),
             ]:
                 ensure_column(cursor, "erp_amazon_product", column_name, definition)
+            ensure_column(
+                cursor,
+                "erp_amazon_sample_listing",
+                "capture_source",
+                "VARCHAR(20) NOT NULL DEFAULT ''",
+            )
+            cursor.execute(
+                """
+                UPDATE erp_amazon_sample_listing s
+                JOIN erp_amazon_listing_job j
+                  ON j.product_id = s.product_id
+                 AND j.job_type = 'sample_content'
+                 AND j.marketplace = s.marketplace
+                 AND j.asin = s.asin
+                SET s.capture_source = CASE
+                    WHEN j.result_json LIKE '%shadowbot-rpa%' THEN 'rpa'
+                    ELSE 'worker'
+                END
+                WHERE s.source_type = 'asin'
+                  AND COALESCE(s.capture_source, '') = ''
+                """
+            )
+            cursor.execute(
+                """
+                UPDATE erp_amazon_sample_listing
+                SET capture_source='manual'
+                WHERE source_type='manual'
+                  AND COALESCE(capture_source, '') = ''
+                """
+            )
             cursor.execute(
                 "UPDATE erp_amazon_product SET sample_data_json='[]' WHERE sample_data_json IS NULL"
             )
@@ -4266,7 +4297,7 @@ def refresh_product_sample_stats(cursor, product_id: int, now: datetime) -> None
 
     cursor.execute(
         """
-        SELECT sample_index, source_type, marketplace, asin,
+        SELECT sample_index, source_type, capture_source, marketplace, asin,
                brand, title, bullets_json, status, error_message
         FROM erp_amazon_sample_listing
         WHERE product_id=%s AND is_active=1
@@ -4288,6 +4319,14 @@ def refresh_product_sample_stats(cursor, product_id: int, now: datetime) -> None
             {
                 "sample_index": int(sample["sample_index"] or 0),
                 "source_type": sample["source_type"],
+                "capture_source": (
+                    sample.get("capture_source")
+                    or (
+                        "worker"
+                        if sample["source_type"] == "asin"
+                        else sample["source_type"] or ""
+                    )
+                ),
                 "asin": sample["asin"],
                 "marketplace": sample["marketplace"],
                 "brand": sample["brand"] or "",
@@ -4389,31 +4428,41 @@ def upsert_sample_row(
     if existing:
         next_status = existing["status"]
         next_error = existing["error_message"]
+        next_capture_source = existing.get("capture_source") or "worker"
         if existing["status"] not in {"success", "partial"}:
             next_status = "pending"
             next_error = ""
+            next_capture_source = "worker"
         cursor.execute(
             """
             UPDATE erp_amazon_sample_listing
             SET sample_index=%s, is_active=1, status=%s,
-                error_message=%s, updated_at=%s
+                error_message=%s, capture_source=%s, updated_at=%s
             WHERE id=%s
             """,
-            (sample_index, next_status, next_error, now, existing["id"]),
+            (
+                sample_index,
+                next_status,
+                next_error,
+                next_capture_source,
+                now,
+                existing["id"],
+            ),
         )
         existing["sample_index"] = sample_index
         existing["is_active"] = 1
         existing["status"] = next_status
         existing["error_message"] = next_error
+        existing["capture_source"] = next_capture_source
         return existing
 
     cursor.execute(
         """
         INSERT INTO erp_amazon_sample_listing
-            (product_id, source_type, sample_index, marketplace, asin,
+            (product_id, source_type, capture_source, sample_index, marketplace, asin,
              brand, title, bullets_json, status, is_active, error_message,
              content_hash, language_mismatch, captured_at, created_at, updated_at)
-        VALUES (%s, 'asin', %s, %s, %s, '', '', '[]', 'pending', 1, '',
+        VALUES (%s, 'asin', 'worker', %s, %s, %s, '', '', '[]', 'pending', 1, '',
                 '', 0, NULL, %s, %s)
         """,
         (product_id, sample_index, marketplace, asin, now, now),
@@ -4448,7 +4497,8 @@ def upsert_manual_sample(cursor, product_id: int, row: dict, now: datetime) -> N
             UPDATE erp_amazon_sample_listing
             SET sample_index=0, brand=%s, title=%s, bullets_json=%s,
                 status='success', is_active=1, error_message='',
-                content_hash=%s, language_mismatch=0, captured_at=%s, updated_at=%s
+                content_hash=%s, language_mismatch=0,
+                capture_source='manual', captured_at=%s, updated_at=%s
             WHERE id=%s
             """,
             (
@@ -4461,10 +4511,10 @@ def upsert_manual_sample(cursor, product_id: int, row: dict, now: datetime) -> N
     cursor.execute(
         """
         INSERT INTO erp_amazon_sample_listing
-            (product_id, source_type, sample_index, marketplace, asin,
+            (product_id, source_type, capture_source, sample_index, marketplace, asin,
              brand, title, bullets_json, status, is_active, error_message,
              content_hash, language_mismatch, captured_at, created_at, updated_at)
-        VALUES (%s, 'manual', 0, 'manual', '', %s, %s, %s, 'success', 1, '',
+        VALUES (%s, 'manual', 'manual', 0, 'manual', '', %s, %s, %s, 'success', 1, '',
                 %s, 0, %s, %s, %s)
         """,
         (
@@ -9353,7 +9403,7 @@ def get_preview_product(product_id=None) -> dict:
             if product:
                 cursor.execute(
                     """
-                    SELECT sample_index, source_type, marketplace, asin,
+                    SELECT sample_index, source_type, capture_source, marketplace, asin,
                            brand, title, bullets_json, status, error_message
                     FROM erp_amazon_sample_listing
                     WHERE product_id=%s AND is_active=1
@@ -9379,6 +9429,14 @@ def get_preview_product(product_id=None) -> dict:
                         {
                             "sample_index": int(sample["sample_index"] or 0),
                             "source_type": sample["source_type"],
+                            "capture_source": (
+                                sample.get("capture_source")
+                                or (
+                                    "worker"
+                                    if sample["source_type"] == "asin"
+                                    else sample["source_type"] or ""
+                                )
+                            ),
                             "marketplace": sample["marketplace"],
                             "asin": sample["asin"],
                             "brand": sample.get("brand") or "",

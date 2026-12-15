@@ -366,6 +366,60 @@ describe("rpa product edit template groups", () => {
     ).toBe("")
   })
 
+  it("marks ASIN-captured sample fields as worker or RPA results", () => {
+    const form = aiAsinForm()
+    const workerRow = {
+      sample_data: [
+        { source_type: "asin", capture_source: "worker" },
+      ],
+    }
+    const rpaRow = {
+      sample_data: [
+        { source_type: "asin", capture_source: "rpa" },
+      ],
+    }
+
+    for (const field of [
+      "sample_brand",
+      "sample_title",
+      "sample_point_1",
+    ]) {
+      expect(productEditFieldOrigin(field, form, workerRow)).toBe(
+        "worker-generated",
+      )
+      expect(productEditFieldOrigin(field, form, rpaRow)).toBe(
+        "rpa-uploaded",
+      )
+    }
+
+    expect(
+      productEditFieldOrigin("sample_point_1", form, {
+        sample_data: [
+          { source_type: "asin", capture_source: "worker" },
+          { source_type: "asin", capture_source: "rpa" },
+        ],
+      }),
+    ).toBe("rpa-uploaded")
+    expect(
+      productEditFieldOrigin("sample_brand", form, {
+        sample_data: [{ source_type: "manual", capture_source: "manual" }],
+      }),
+    ).toBe("worker-generated")
+    expect(
+      productEditFieldOrigin("sample_brand", aiDirectForm(), {}),
+    ).toBe("")
+    expect(
+      productEditFieldOrigin(
+        "sample_brand",
+        baseForm({
+          ai_listing: "关",
+          sample_source: "样本ASIN处抓取",
+        }),
+        {},
+      ),
+    ).toBe("")
+  })
+
   it("combines sample points into a five-line editor", () => {
     const form = baseForm()
     applySamplePointsEditorText(form, "一\n二\n三\n四\n五\n六")

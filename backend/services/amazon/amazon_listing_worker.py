@@ -428,7 +428,7 @@ def save_sample_result(job: dict, parsed: dict, status: str, error: str = "") ->
                 UPDATE erp_amazon_sample_listing
                 SET brand=%s, title=%s, bullets_json=%s, status=%s,
                     error_message=%s, content_hash=%s, language_mismatch=%s,
-                    captured_at=%s, updated_at=%s
+                    capture_source='worker', captured_at=%s, updated_at=%s
                 WHERE id=%s
                 """,
                 (

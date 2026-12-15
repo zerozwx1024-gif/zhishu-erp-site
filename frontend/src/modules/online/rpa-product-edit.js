@@ -455,6 +455,11 @@ const SAMPLE_POINT_FIELDS = Array.from(
   { length: 5 },
   (_, index) => `sample_point_${index + 1}`,
 )
+const SAMPLE_CONTENT_FIELDS = [
+  "sample_brand",
+  "sample_title",
+  ...SAMPLE_POINT_FIELDS,
+]
 const LISTING_POINT_EDITOR_FIELDS = Array.from(
   { length: 5 },
   (_, index) => `manual_listing_point_${index + 1}`,
@@ -556,6 +561,17 @@ function manualSample(row) {
   )
 }
 
+function hasRpaSampleCapture(row = {}) {
+  const samples = Array.isArray(row?.sample_data) ? row.sample_data : []
+  return samples.some((sample) => {
+    if (sample?.source_type !== "asin") return false
+    const source = text(
+      sample.capture_source || sample.origin,
+    ).toLowerCase()
+    return source === "rpa" || source === "shadowbot-rpa"
+  })
+}
+
 function addMappedValue(map, key, value) {
   const normalizedKey = text(key)
   const normalizedValue = text(value)
@@ -643,6 +659,15 @@ export function createProductEditForm(row = {}) {
 }
 
 export function productEditFieldOrigin(field, form = {}, row = {}) {
+  if (
+    text(form.ai_listing) === "开" &&
+    text(form.sample_source) === "样本ASIN处抓取" &&
+    SAMPLE_CONTENT_FIELDS.includes(field)
+  ) {
+    return hasRpaSampleCapture(row)
+      ? "rpa-uploaded"
+      : "worker-generated"
+  }
   if (MANUAL_LISTING_FIELDS.includes(field)) {
     const hasWorkerListing = Boolean(row?.ai_listing_selected)
     const hasManualListing = Boolean(row?.manual_listing_data)
@@ -742,9 +767,24 @@ export function productEditFieldState(field, form = {}) {
       }
     }
   }
+  if (SAMPLE_CONTENT_FIELDS.includes(field) && !aiEnabled) {
+    return {
+      disabled: true,
+      reason: "当前流程不需要；已有值会保留",
+    }
+  }
   if (
-    ["sample_brand", "sample_title", ...SAMPLE_POINT_FIELDS].includes(field) &&
-    (!aiEnabled || sampleSource !== "直接提供样本数据")
+    SAMPLE_CONTENT_FIELDS.includes(field) &&
+    sampleSource === "样本ASIN处抓取"
+  ) {
+    return {
+      disabled: true,
+      reason: "由样本抓取流程回传；已有值会保留",
+    }
+  }
+  if (
+    SAMPLE_CONTENT_FIELDS.includes(field) &&
+    sampleSource !== "直接提供样本数据"
   ) {
     return {
       disabled: true,
@@ -1048,7 +1088,7 @@ export function isProductEditFieldRequired(field, form = {}) {
   if (
     aiEnabled &&
     normalized.sample_source === "直接提供样本数据" &&
-    ["sample_brand", "sample_title", ...SAMPLE_POINT_FIELDS].includes(field)
+    SAMPLE_CONTENT_FIELDS.includes(field)
   ) {
     return true
   }
