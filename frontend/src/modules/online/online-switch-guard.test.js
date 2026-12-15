@@ -160,7 +160,7 @@ describe("online switch guards", () => {
       task,
     );
     expect(placeholderAsin.allowed).toBe(false);
-    expect(placeholderAsin.message).toContain("流程回写");
+    expect(placeholderAsin.message).toContain("发补货测试失败");
 
     expect(
       validateRpaSwitchChange(

@@ -261,7 +261,7 @@ describe("RPA summary", () => {
     expect(feedback.detail).toContain("流程回写");
   });
 
-  it("keeps restock-managed ASIN blocked until a valid ASIN is returned", () => {
+  it("asks for manual handling when restock fails without an ASIN", () => {
     const task = RPA_TASKS.find((item) => item.key === "spAutoPick");
     const row = {
       ai_listing: "关",
@@ -285,15 +285,63 @@ describe("RPA summary", () => {
     );
 
     row.restock_test_result = "failed";
+    row.restock_test_error = "搜索不到MSKU";
     row.restock_test_asin = "-";
-    expect(rpaTaskFeedback(row, task).state).toBe(
-      RPA_FEEDBACK_STATES.BLOCKED,
+    const failedFeedback = rpaTaskFeedback(row, task);
+    expect(failedFeedback.state).toBe(
+      RPA_FEEDBACK_STATES.MANUAL,
     );
+    expect(failedFeedback.detail).toContain("搜索不到MSKU");
+    expect(
+      rpaSummaryFeedbackLabel(failedFeedback),
+    ).toBe("人工介入");
 
     row.restock_test_asin = "B012345678";
     expect(rpaTaskFeedback(row, task).state).toBe(
       RPA_FEEDBACK_STATES.WAITING,
     );
+  });
+
+  it("reports manual intervention for all enabled ads after failed restock", () => {
+    const row = {
+      ai_listing: "开",
+      upload_store: "开",
+      restock_test: "开",
+      restock_test_result: "failed",
+      restock_test_error: "搜索不到MSKU",
+      restock_test_asin: "",
+      sp_auto_fixed: "开",
+      sp_auto_pick: "开",
+      sp_manual_asin: "开",
+      sp_manual_keyword: "开",
+      sd_asin: "开",
+      sd_audience: "开",
+    };
+    const enabledAdTasks = RPA_SUMMARY_TASKS.filter(
+      (task) => task.kind === "adOpen",
+    );
+    const feedbacks = Object.fromEntries(
+      enabledAdTasks.map((task) => [
+        task.key,
+        rpaTaskFeedback(row, task),
+      ]),
+    );
+
+    expect(
+      Object.values(feedbacks).every(
+        (feedback) => feedback.state === RPA_FEEDBACK_STATES.MANUAL,
+      ),
+    ).toBe(true);
+
+    const summaryValues = Object.fromEntries(
+      enabledAdTasks.map((task) => [
+        task.key,
+        rpaSummaryFeedbackLabel(feedbacks[task.key], true),
+      ]),
+    );
+    expect(
+      rpaSummaryOverallFeedback(summaryValues, enabledAdTasks),
+    ).toBe("人工介入(1/6)");
   });
 
   it("does not require restock in the independent-ad flow", () => {

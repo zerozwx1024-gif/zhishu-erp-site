@@ -236,10 +236,18 @@ describe("ad-open helpers", () => {
     expect(missingAsin.detail).toContain("流程回写");
 
     row.restock_test_result = "failed";
+    row.restock_test_error = "搜索不到MSKU";
     row.restock_test_asin = "-";
-    expect(
-      buildAdOpenCondition(row, autoPick, "campaign-id").label,
-    ).toBe("等待发补货测试回写 ASIN");
+    const failed = buildAdOpenCondition(
+      row,
+      autoPick,
+      "campaign-id",
+    );
+    expect(failed).toMatchObject({
+      label: "发补货测试失败",
+      type: "danger",
+    });
+    expect(failed.detail).toContain("搜索不到MSKU");
 
     row.restock_test_asin = "B0TESTASIN";
     const waiting = buildAdOpenCondition(row, autoPick, "campaign-id");

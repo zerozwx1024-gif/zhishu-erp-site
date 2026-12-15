@@ -1,4 +1,7 @@
-import { normalizeRestockAsin } from "./restock-test";
+import {
+  normalizeRestockAsin,
+  restockResultMeta,
+} from "./restock-test";
 import { productFlowMode } from "./product-flow-rules";
 
 const AD_OPEN_CAMPAIGNS_BASE = [
@@ -144,6 +147,19 @@ export function adOpenPrerequisite(row) {
   const asin = resolveAdOpenAsin(row);
   if (asin) return null;
   if (String(row?.restock_test || "").trim() === "开") {
+    const restockResult = restockResultMeta(
+      row?.restock_test_result,
+    );
+    if (restockResult.type === "danger" && restockResult.hasValue) {
+      const reason = String(row?.restock_test_error || "").trim();
+      return {
+        label: "发补货测试失败",
+        type: "danger",
+        detail: reason
+          ? `发补货测试失败，未获取 ASIN：${reason}`
+          : "发补货测试失败，未获取 ASIN",
+      };
+    }
     return {
       label: "等待发补货测试回写 ASIN",
       type: "info",
