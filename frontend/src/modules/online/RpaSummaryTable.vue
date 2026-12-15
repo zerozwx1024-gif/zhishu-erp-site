@@ -370,6 +370,14 @@ function buildFullDataColumn(option) {
 
 const listingPointsEditorField = "__listing_points_editor";
 const imageLinksEditorField = "__image_links_editor";
+const listingPointFieldNames = Array.from(
+  { length: 5 },
+  (_, index) => `manual_listing_point_${index + 1}`,
+);
+const imageLinkFieldNames = Array.from(
+  { length: 9 },
+  (_, index) => `image_link_${index + 1}`,
+);
 const listingPointsEditorColumn = {
   key: "listing_points_editor",
   label: "Listing五点",
@@ -379,10 +387,7 @@ const listingPointsEditorColumn = {
   rows: 5,
   wide: true,
   placeholder: "每行填写一条五点，共5行",
-  errorFields: Array.from(
-    { length: 5 },
-    (_, index) => `manual_listing_point_${index + 1}`,
-  ),
+  errorFields: listingPointFieldNames,
 };
 const imageLinksEditorColumn = {
   key: "image_links_editor",
@@ -393,10 +398,7 @@ const imageLinksEditorColumn = {
   rows: 9,
   wide: true,
   placeholder: "每行填写一个图片链接，共9行",
-  errorFields: Array.from(
-    { length: 9 },
-    (_, index) => `image_link_${index + 1}`,
-  ),
+  errorFields: imageLinkFieldNames,
 };
 
 const rpaFullDataColumns = rpaSummaryDialogColumns.flatMap((option) => {
@@ -979,12 +981,72 @@ const editOptions = computed(() =>
 const editErrors = computed(() => validateProductEditForm(editForm));
 
 const visibleEditSections = computed(() =>
-  RPA_PRODUCT_EDIT_SECTIONS.map((section) => ({
-    ...section,
-    fields: section.fields.filter((field) =>
+  RPA_PRODUCT_EDIT_SECTIONS.map((section) => {
+    let fields = section.fields.filter((field) =>
       isProductEditFieldVisible(field.field, editForm),
-    ),
-  })).filter((section) => section.fields.length > 0),
+    );
+    if (
+      section.key === "manual-listing" &&
+      fields.some((field) =>
+        listingPointFieldNames.includes(field.field),
+      )
+    ) {
+      const pointField = fields.find(
+        (field) => field.field === listingPointFieldNames[0],
+      );
+      fields = fields.flatMap((field) => {
+        if (field.field === listingPointFieldNames[0]) {
+          return [
+            {
+              ...field,
+              label: "Listing五点",
+              multiline: true,
+              rows: 5,
+              wide: true,
+              editor: "listing-points",
+              errorFields: listingPointFieldNames,
+            },
+          ];
+        }
+        return listingPointFieldNames.includes(field.field) ? [] : [field];
+      });
+      if (!pointField) {
+        fields = section.fields.filter((field) =>
+          isProductEditFieldVisible(field.field, editForm),
+        );
+      }
+    }
+    if (
+      section.key === "new-images" &&
+      fields.some((field) => imageLinkFieldNames.includes(field.field))
+    ) {
+      const imageField = fields.find(
+        (field) => field.field === imageLinkFieldNames[0],
+      );
+      fields = fields.flatMap((field) => {
+        if (field.field === imageLinkFieldNames[0]) {
+          return [
+            {
+              ...field,
+              label: "图片链接",
+              multiline: true,
+              rows: 9,
+              wide: true,
+              editor: "image-links",
+              errorFields: imageLinkFieldNames,
+            },
+          ];
+        }
+        return imageLinkFieldNames.includes(field.field) ? [] : [field];
+      });
+      if (!imageField) {
+        fields = section.fields.filter((field) =>
+          isProductEditFieldVisible(field.field, editForm),
+        );
+      }
+    }
+    return { ...section, fields };
+  }).filter((section) => section.fields.length > 0),
 );
 
 const editWarnings = computed(() =>
@@ -1095,6 +1157,18 @@ function editFieldRequirement(field) {
 }
 
 function editFieldError(field) {
+  if (field === listingPointFieldNames[0]) {
+    return listingPointFieldNames
+      .map((name) => editErrors.value[name])
+      .filter(Boolean)
+      .join("；");
+  }
+  if (field === imageLinkFieldNames[0]) {
+    return imageLinkFieldNames
+      .map((name) => editErrors.value[name])
+      .filter(Boolean)
+      .join("；");
+  }
   return editErrors.value[field] || "";
 }
 
@@ -2012,6 +2086,38 @@ onBeforeUnmount(() => {
                         :controls="false"
                         placeholder="填写数字"
                         :disabled="editFieldDisabled(field.field)"
+                      />
+
+                      <el-input
+                        v-else-if="field.editor === 'listing-points'"
+                        :model-value="editForm[listingPointsEditorField]"
+                        type="textarea"
+                        :rows="field.rows || 5"
+                        :disabled="editFieldDisabled(field.field)"
+                        placeholder="每行填写一条五点，共5行"
+                        clearable
+                        @update:model-value="
+                          changeEditField(
+                            listingPointsEditorField,
+                            $event,
+                          )
+                        "
+                      />
+
+                      <el-input
+                        v-else-if="field.editor === 'image-links'"
+                        :model-value="editForm[imageLinksEditorField]"
+                        type="textarea"
+                        :rows="field.rows || 9"
+                        :disabled="editFieldDisabled(field.field)"
+                        placeholder="每行填写一个图片链接，共9行"
+                        clearable
+                        @update:model-value="
+                          changeEditField(
+                            imageLinksEditorField,
+                            $event,
+                          )
+                        "
                       />
 
                       <el-input
