@@ -4532,6 +4532,7 @@ def sync_own_gallery_job(
     existing,
     now: datetime,
     force_refresh: bool = False,
+    preserve_inactive_data: bool = False,
 ) -> int:
     asin = row["original_asin"]
     marketplace = COUNTRY_MARKETPLACE.get(row["original_country"], "")
@@ -4539,6 +4540,10 @@ def sync_own_gallery_job(
         row["product_type"] != "老品"
         or not is_valid_asin(asin)
         or not marketplace
+        or (
+            preserve_inactive_data
+            and row.get("upload_store") != "开"
+        )
     ):
         cursor.execute(
             """
@@ -4549,18 +4554,19 @@ def sync_own_gallery_job(
             """,
             (now, now, product_id),
         )
-        cursor.execute(
-            """
-            UPDATE erp_amazon_product
-            SET image_scrape_status='idle', image_scrape_error='',
-                m3u8_url='', upload_video='关',
-                upload_video_result='未上传',
-                upload_video_file_name='',
-                upload_video_time=NULL
-            WHERE id=%s
-            """,
-            (product_id,),
-        )
+        if not preserve_inactive_data:
+            cursor.execute(
+                """
+                UPDATE erp_amazon_product
+                SET image_scrape_status='idle', image_scrape_error='',
+                    m3u8_url='', upload_video='关',
+                    upload_video_result='未上传',
+                    upload_video_file_name='',
+                    upload_video_time=NULL
+                WHERE id=%s
+                """,
+                (product_id,),
+            )
         return 0
 
     same_source = bool(
@@ -4630,6 +4636,7 @@ def sync_product_scrape_jobs(
     existing,
     now: datetime,
     force_image_refresh: bool = False,
+    preserve_inactive_data: bool = False,
 ) -> dict:
     jobs_created = 0
     has_manual_data = bool(
@@ -4676,10 +4683,11 @@ def sync_product_scrape_jobs(
             )
     else:
         cancel_stale_sample_jobs(cursor, product_id, [], now)
-        cursor.execute(
-            "UPDATE erp_amazon_sample_listing SET is_active=0, updated_at=%s WHERE product_id=%s AND is_active=1",
-            (now, product_id),
-        )
+        if not preserve_inactive_data:
+            cursor.execute(
+                "UPDATE erp_amazon_sample_listing SET is_active=0, updated_at=%s WHERE product_id=%s AND is_active=1",
+                (now, product_id),
+            )
 
     refresh_product_sample_stats(cursor, product_id, now)
     jobs_created += sync_own_gallery_job(
@@ -4689,6 +4697,7 @@ def sync_product_scrape_jobs(
         existing,
         now,
         force_refresh=force_image_refresh,
+        preserve_inactive_data=preserve_inactive_data,
     )
     return {"jobs_created": jobs_created}
 
@@ -8362,27 +8371,37 @@ def build_product_edit_row(product: dict, payload: dict) -> dict:
         ),
         {},
     )
-    if "sample_brand" not in payload:
-        row["sample_brand"] = normalize_cell(manual_sample.get("brand"))
-    if "sample_title" not in payload:
-        row["sample_title"] = normalize_cell(manual_sample.get("title"))
     existing_sample_points = manual_sample.get("points")
     if not isinstance(existing_sample_points, list):
         existing_sample_points = []
-    if "sample_points" in payload:
-        if not isinstance(payload.get("sample_points"), list):
-            raise ImportValidationError("样本五点格式错误")
-        sample_points = [
-            normalize_cell(item)
-            for item in payload["sample_points"]
-            if normalize_cell(item)
-        ][:5]
-    else:
+    if normalize_cell(row.get("sample_source")) != "直接提供样本数据":
+        # ASIN 抓取的样本展示值只读，不能覆盖历史手工样本。
+        row["sample_brand"] = normalize_cell(manual_sample.get("brand"))
+        row["sample_title"] = normalize_cell(manual_sample.get("title"))
         sample_points = [
             normalize_cell(item)
             for item in existing_sample_points
             if normalize_cell(item)
         ][:5]
+    else:
+        if "sample_brand" not in payload:
+            row["sample_brand"] = normalize_cell(manual_sample.get("brand"))
+        if "sample_title" not in payload:
+            row["sample_title"] = normalize_cell(manual_sample.get("title"))
+        if "sample_points" in payload:
+            if not isinstance(payload.get("sample_points"), list):
+                raise ImportValidationError("样本五点格式错误")
+            sample_points = [
+                normalize_cell(item)
+                for item in payload["sample_points"]
+                if normalize_cell(item)
+            ][:5]
+        else:
+            sample_points = [
+                normalize_cell(item)
+                for item in existing_sample_points
+                if normalize_cell(item)
+            ][:5]
     row["sample_points"] = sample_points
 
     for payload_key, product_key in (
@@ -8550,49 +8569,29 @@ def upload_inputs_changed(product: dict, row: dict) -> bool:
         for field in scalar_fields
     ):
         return True
-    existing_sample_data = decode_edit_json(
-        product.get("sample_data_json"), []
-    )
-    if not isinstance(existing_sample_data, list):
-        existing_sample_data = []
-    existing_manual_sample = next(
-        (
-            sample
-            for sample in existing_sample_data
-            if isinstance(sample, dict)
-            and sample.get("source_type") == "manual"
-        ),
-        {},
-    )
+
+    def image_inputs(value) -> list[str]:
+        items = value if isinstance(value, list) else []
+        normalized = [normalize_cell(item) for item in items[:9]]
+        normalized.extend([""] * (9 - len(normalized)))
+        return normalized
+
     existing = {
-        "image_links": decode_edit_json(
-            product.get("image_links_json"), []
+        "image_links": image_inputs(
+            decode_edit_json(product.get("image_links_json"), [])
         ),
-        "manual_image_links": decode_edit_json(
-            product.get("manual_image_links_json"), []
+        "manual_image_links": image_inputs(
+            decode_edit_json(
+                product.get("manual_image_links_json"),
+                [],
+            )
         ),
-                    "manual_listing_data": decode_edit_json(
-            product.get("manual_listing_json"), None
-        ),
-        "manual_sample": {
-            "brand": normalize_cell(existing_manual_sample.get("brand")),
-            "title": normalize_cell(existing_manual_sample.get("title")),
-            "points": (
-                existing_manual_sample.get("points")
-                if isinstance(existing_manual_sample.get("points"), list)
-                else []
-            ),
-        },
     }
     current = {
-        "image_links": row.get("image_links", []),
-        "manual_image_links": row.get("manual_image_links", []),
-                    "manual_listing_data": row.get("manual_listing_data"),
-        "manual_sample": {
-            "brand": row.get("sample_brand", ""),
-            "title": row.get("sample_title", ""),
-            "points": row.get("sample_points", []),
-        },
+        "image_links": image_inputs(row.get("image_links", [])),
+        "manual_image_links": image_inputs(
+            row.get("manual_image_links", [])
+        ),
     }
     return canonical_json_value(existing) != canonical_json_value(current)
 
@@ -8657,12 +8656,17 @@ def save_product_summary_data(
                 else:
                     values[field] = normalize_cell(value)
 
+            manual_listing_active = (
+                normalize_cell(row.get("ai_listing")) == "关"
+                and normalize_cell(row.get("upload_store")) == "开"
+            )
             manual_listing_json = (
                 json.dumps(
                     row["manual_listing_data"],
                     ensure_ascii=False,
                 )
-                if row.get("manual_listing_data")
+                if manual_listing_active
+                and row.get("manual_listing_data")
                 else None
             )
             existing_sample_data = decode_edit_json(
@@ -8680,60 +8684,90 @@ def save_product_summary_data(
                 ),
                 {},
             )
-            existing_listing_fingerprint = canonical_json_value(
+            existing_sample_source = normalize_cell(
+                product.get("sample_source")
+            )
+            next_sample_source = normalize_cell(
+                row.get("sample_source")
+            )
+            existing_manual_sample_fp = (
                 {
-                    "manual_listing_json": decode_edit_json(
-                        product.get("manual_listing_json"),
-                        None,
+                    "brand": normalize_cell(
+                        existing_manual_sample.get("brand")
                     ),
-                    "sample_source": normalize_cell(
-                        product.get("sample_source")
+                    "title": normalize_cell(
+                        existing_manual_sample.get("title")
                     ),
+                    "points": (
+                        existing_manual_sample.get("points")
+                        if isinstance(
+                            existing_manual_sample.get("points"),
+                            list,
+                        )
+                        else []
+                    ),
+                }
+                if existing_sample_source == "直接提供样本数据"
+                else {}
+            )
+            next_manual_sample_fp = (
+                {
+                    "brand": row.get("sample_brand", ""),
+                    "title": row.get("sample_title", ""),
+                    "points": row.get("sample_points", []),
+                }
+                if next_sample_source == "直接提供样本数据"
+                else {}
+            )
+            existing_sample_fingerprint = canonical_json_value(
+                {
+                    "sample_source": existing_sample_source,
                     "sample_asins": decode_edit_json(
                         product.get("sample_asins_json"),
                         [],
                     ),
-                    "manual_sample": {
-                        "brand": normalize_cell(
-                            existing_manual_sample.get("brand")
-                        ),
-                        "title": normalize_cell(
-                            existing_manual_sample.get("title")
-                        ),
-                        "points": (
-                            existing_manual_sample.get("points")
-                            if isinstance(
-                                existing_manual_sample.get("points"),
-                                list,
-                            )
-                            else []
-                        ),
-                    },
+                    "manual_sample": existing_manual_sample_fp,
                 }
             )
-            next_listing_fingerprint = canonical_json_value(
+            next_sample_fingerprint = canonical_json_value(
                 {
-                    "manual_listing_json": decode_edit_json(
-                        manual_listing_json,
-                        None,
-                    ),
-                    "sample_source": row.get("sample_source", ""),
+                    "sample_source": next_sample_source,
                     "sample_asins": row.get("sample_asins", []),
-                    "manual_sample": {
-                        "brand": row.get("sample_brand", ""),
-                        "title": row.get("sample_title", ""),
-                        "points": row.get("sample_points", []),
-                    },
+                    "manual_sample": next_manual_sample_fp,
                 }
+            )
+            sample_context_changed = (
+                existing_sample_fingerprint
+                != next_sample_fingerprint
+            )
+            existing_manual_listing = decode_edit_json(
+                product.get("manual_listing_json"),
+                None,
+            )
+            existing_upload_listing = decode_edit_json(
+                product.get("upload_listing_json"),
+                None,
+            )
+            baseline_manual_listing = (
+                existing_manual_listing
+                if existing_manual_listing
+                else existing_upload_listing
+            )
+            manual_listing_changed = (
+                manual_listing_active
+                and canonical_json_value(baseline_manual_listing)
+                != canonical_json_value(
+                    row.get("manual_listing_data")
+                )
             )
             listing_changed = (
-                existing_listing_fingerprint
-                != next_listing_fingerprint
+                sample_context_changed
+                or manual_listing_changed
             )
             ai_was_enabled = str(product.get("ai_listing") or "") == "开"
             ai_enabled = str(row.get("ai_listing") or "") == "开"
             ai_disabled = ai_was_enabled and not ai_enabled
-            invalidate_ai = listing_changed
+            invalidate_ai = sample_context_changed
 
             restock_changed = any(
                 normalize_cell(product.get(field))
@@ -8751,7 +8785,6 @@ def save_product_summary_data(
 
             assignments = {
                 **values,
-                "manual_listing_json": manual_listing_json,
                 "image_links_json": json.dumps(
                     row["image_links"],
                     ensure_ascii=False,
@@ -8772,12 +8805,11 @@ def save_product_summary_data(
                 "import_status": "可导入",
                 "updated_at": now,
             }
-            if listing_changed:
+            if manual_listing_active:
+                assignments["manual_listing_json"] = manual_listing_json
+            if sample_context_changed:
                 assignments["sample_data_json"] = "[]"
-            if (
-                row.get("ai_listing") == "关"
-                and row.get("upload_store") == "开"
-            ) or manual_listing_json:
+            if manual_listing_active:
                 assignments["upload_listing_json"] = manual_listing_json
             if invalidate_ai:
                 assignments.update(
@@ -8874,6 +8906,7 @@ def save_product_summary_data(
                 product,
                 now,
                 force_image_refresh=regenerate_worker_images,
+                preserve_inactive_data=True,
             )
             sync_upload_video_switch(cursor, product_id, now)
             if audit_callback:

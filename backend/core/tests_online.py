@@ -48,6 +48,8 @@ from services.amazon.amazon_import_service import (
     save_product_ad_open_keywords,
     save_product_ad_open_switch,
     sync_auto_upload_video_switches,
+    sync_own_gallery_job,
+    sync_product_scrape_jobs,
     amazon_product_list_columns,
     UPLOAD_ELIGIBLE_SQL,
     serialize_product,
@@ -2278,6 +2280,236 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
         self.assertEqual(row["restock_test_fnsku"], "X001234567")
         self.assertEqual(row["restock_test_storage_type"], "标准仓储")
         self.assertEqual(row["sb_video"], "开")
+
+    def test_edit_ignores_readonly_asin_sample_display_values(self):
+        product = {
+            **self.build_row(
+                ai_listing="开",
+                upload_store="关",
+                sample_source="样本ASIN处抓取",
+                chinese_keyword="风扇",
+                english_keyword="fan",
+                brand="Aputue",
+            ),
+            "id": 91,
+            "excel_row": 8,
+            "sample_asins_json": json.dumps(
+                [
+                    {
+                        "sample_index": 1,
+                        "asin": "B012345678",
+                        "marketplace": "com",
+                    }
+                ],
+                ensure_ascii=False,
+            ),
+            "sample_data_json": json.dumps(
+                [
+                    {
+                        "sample_index": 1,
+                        "source_type": "asin",
+                        "asin": "B012345678",
+                        "marketplace": "com",
+                        "brand": "ASIN Brand",
+                        "title": "ASIN Title",
+                        "points": ["1", "2", "3", "4", "5"],
+                        "status": "success",
+                    }
+                ],
+                ensure_ascii=False,
+            ),
+            "manual_listing_json": None,
+            "image_links_json": "[]",
+            "manual_image_links_json": "[]",
+            "raw_data_json": "{}",
+        }
+
+        row = build_product_edit_row(
+            product,
+            {
+                "sample_source": "样本ASIN处抓取",
+                "sample_brand": "ASIN Brand",
+                "sample_title": "ASIN Title",
+                "sample_points": ["1", "2", "3", "4", "5"],
+            },
+        )
+
+        self.assertEqual(row["sample_brand"], "")
+        self.assertEqual(row["sample_title"], "")
+        self.assertEqual(row["sample_points"], [])
+
+    @patch(
+        "services.amazon.amazon_import_service.sync_upload_video_switch"
+    )
+    @patch("services.amazon.amazon_import_service.sync_product_scrape_jobs")
+    @patch("services.amazon.amazon_import_service.validate_row")
+    @patch("services.amazon.amazon_import_service.connect_db")
+    def test_summary_edit_switch_off_preserves_generated_data(
+        self,
+        connect_db,
+        validate_row,
+        sync_product_scrape_jobs,
+        sync_upload_video_switch,
+    ):
+        ai_listing = {
+            "title": "AI 标题",
+            "bullets": ["1", "2", "3", "4", "5"],
+            "keywords": ["fan"],
+        }
+        sample = {
+            "sample_index": 1,
+            "source_type": "asin",
+            "asin": "B012345678",
+            "marketplace": "com",
+            "brand": "ASIN Brand",
+            "title": "ASIN Title",
+            "points": ["A", "B", "C", "D", "E"],
+            "status": "success",
+            "capture_source": "rpa",
+        }
+        product = {
+            **self.build_row(
+                ai_listing="开",
+                upload_store="关",
+                sample_source="样本ASIN处抓取",
+                chinese_keyword="风扇",
+                english_keyword="fan",
+                brand="Aputue",
+            ),
+            "id": 92,
+            "excel_row": 9,
+            "sample_asins_json": json.dumps(
+                [
+                    {
+                        "sample_index": 1,
+                        "asin": "B012345678",
+                        "marketplace": "com",
+                    }
+                ],
+                ensure_ascii=False,
+            ),
+            "sample_data_json": json.dumps([sample], ensure_ascii=False),
+            "manual_listing_json": None,
+            "upload_listing_json": json.dumps(ai_listing, ensure_ascii=False),
+            "ai_listing_candidates_json": json.dumps(
+                [ai_listing],
+                ensure_ascii=False,
+            ),
+            "ai_listing_selected_json": json.dumps(
+                ai_listing,
+                ensure_ascii=False,
+            ),
+            "ai_listing_selected_variant": 1,
+            "image_links_json": "[]",
+            "manual_image_links_json": "[]",
+            "raw_data_json": "{}",
+            "upload_result": "已上传",
+            "upload_file_name": "upload.xlsx",
+            "upload_time": datetime(2026, 12, 15, 9, 0, 0),
+        }
+        payload = {
+            "ai_listing": "关",
+            "upload_store": "关",
+            "sample_source": "样本ASIN处抓取",
+            "sample_asins": [
+                {
+                    "sample_index": 1,
+                    "asin": "B012345678",
+                    "marketplace": "com",
+                }
+            ],
+            "sample_brand": sample["brand"],
+            "sample_title": sample["title"],
+            "sample_points": sample["points"],
+            "manual_listing_title": ai_listing["title"],
+            "manual_listing_point_1": "1",
+            "manual_listing_point_2": "2",
+            "manual_listing_point_3": "3",
+            "manual_listing_point_4": "4",
+            "manual_listing_point_5": "5",
+            "manual_listing_keywords": "fan",
+        }
+        cursor = MagicMock()
+        cursor.fetchone.return_value = product
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        connect_db.return_value = connection
+        validate_row.return_value = []
+        sync_product_scrape_jobs.return_value = {"jobs_created": 0}
+
+        result = save_product_summary_data(92, payload)
+
+        update_sql = next(
+            call.args[0]
+            for call in cursor.execute.call_args_list
+            if "UPDATE erp_amazon_product" in call.args[0]
+        )
+        self.assertNotIn("sample_data_json", update_sql)
+        self.assertNotIn("manual_listing_json", update_sql)
+        self.assertNotIn("upload_listing_json", update_sql)
+        self.assertNotIn("ai_listing_candidates_json", update_sql)
+        self.assertNotIn("ai_listing_selected_json", update_sql)
+        self.assertNotIn("upload_result=%s", update_sql)
+        self.assertFalse(result["upload_result_reset"])
+
+    @patch("services.amazon.amazon_import_service.refresh_product_sample_stats")
+    @patch("services.amazon.amazon_import_service.sync_own_gallery_job")
+    def test_summary_sync_keeps_inactive_sample_rows(
+        self,
+        sync_own_gallery_job_mock,
+        refresh_sample_stats,
+    ):
+        cursor = MagicMock()
+        row = self.build_row(
+            ai_listing="关",
+            upload_store="关",
+            sample_source="样本ASIN处抓取",
+        )
+
+        sync_product_scrape_jobs(
+            cursor,
+            93,
+            row,
+            {},
+            datetime(2026, 12, 15, 9, 0, 0),
+            preserve_inactive_data=True,
+        )
+
+        executed_sql = [
+            call.args[0] for call in cursor.execute.call_args_list
+        ]
+        self.assertFalse(
+            any(
+                "erp_amazon_sample_listing SET is_active=0" in sql
+                for sql in executed_sql
+            )
+        )
+        sync_own_gallery_job_mock.assert_called_once()
+        refresh_sample_stats.assert_called_once()
+
+    def test_inactive_gallery_sync_keeps_existing_media_data(self):
+        cursor = MagicMock()
+
+        sync_own_gallery_job(
+            cursor,
+            94,
+            {
+                "product_type": "老品",
+                "original_asin": "B012345678",
+                "original_country": "美国",
+                "upload_store": "关",
+            },
+            {},
+            datetime(2026, 12, 15, 9, 0, 0),
+            preserve_inactive_data=True,
+        )
+
+        executed_sql = [
+            call.args[0] for call in cursor.execute.call_args_list
+        ]
+        self.assertFalse(
+            any("UPDATE erp_amazon_product" in sql for sql in executed_sql)
+        )
 
     def test_config_mapping_fills_department_group_and_country(self):
         workbook = Workbook()

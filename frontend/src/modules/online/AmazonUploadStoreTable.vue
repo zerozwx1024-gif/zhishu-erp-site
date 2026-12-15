@@ -141,6 +141,32 @@ const adjustListing = computed(() => uploadListing(adjustProduct.value));
 const adjustHasListing = computed(() =>
   Boolean(adjustListing.value),
 );
+const adjustImageLinksText = computed({
+  get: () => adjustForm.imageLinks.join("\n"),
+  set: (value) => {
+    const lines = String(value ?? "")
+      .replace(/\r\n?/g, "\n")
+      .split("\n")
+      .slice(0, 9);
+    adjustForm.imageLinks = Array.from(
+      { length: 9 },
+      (_, index) => lines[index] || "",
+    );
+  },
+});
+const adjustListingBulletsText = computed({
+  get: () => adjustForm.listingBullets.join("\n"),
+  set: (value) => {
+    const lines = String(value ?? "")
+      .replace(/\r\n?/g, "\n")
+      .split("\n")
+      .slice(0, 5);
+    adjustForm.listingBullets = Array.from(
+      { length: 5 },
+      (_, index) => lines[index] || "",
+    );
+  },
+});
 function text(value) {
   return value === null || value === undefined ? "" : String(value).trim();
 }
@@ -1415,19 +1441,15 @@ function loadExportRows(onProgress) {
                 show-icon
                 class="upload-store-image-alert"
               />
-              <div class="upload-store-image-grid">
-                <el-form-item
-                  v-for="(_, index) in adjustForm.imageLinks"
-                  :key="`adjust-image-${index}`"
-                  :label="`图片${index + 1}`"
-                >
-                  <el-input
-                    v-model="adjustForm.imageLinks[index]"
-                    clearable
-                    placeholder="https://..."
-                  />
-                </el-form-item>
-              </div>
+              <el-form-item label="图片链接">
+                <el-input
+                  v-model="adjustImageLinksText"
+                  type="textarea"
+                  :autosize="{ minRows: 9 }"
+                  resize="none"
+                  placeholder="每行填写一个图片链接，最多9行"
+                />
+              </el-form-item>
             </template>
           </el-tab-pane>
 
@@ -1451,25 +1473,25 @@ function loadExportRows(onProgress) {
               <el-input
                 v-model="adjustForm.listingTitle"
                 type="textarea"
-                :rows="2"
+                :autosize="{ minRows: 2 }"
+                resize="none"
               />
             </el-form-item>
-            <el-form-item
-              v-for="(_, index) in adjustForm.listingBullets"
-              :key="`adjust-bullet-${index}`"
-              :label="`五点${index + 1}`"
-            >
+            <el-form-item label="Listing 五点">
               <el-input
-                v-model="adjustForm.listingBullets[index]"
+                v-model="adjustListingBulletsText"
                 type="textarea"
-                :rows="2"
+                :autosize="{ minRows: 5 }"
+                resize="none"
+                placeholder="每行填写一条五点，最多5行"
               />
             </el-form-item>
             <el-form-item label="ST 词">
               <el-input
                 v-model="adjustForm.listingKeywords"
                 type="textarea"
-                :rows="3"
+                :autosize="{ minRows: 3 }"
+                resize="none"
                 placeholder="多个关键词可用顿号、逗号或换行分隔"
               />
             </el-form-item>
@@ -1534,15 +1556,20 @@ function loadExportRows(onProgress) {
   margin-bottom: 8px;
 }
 
-.upload-store-adjust-grid,
-.upload-store-image-grid {
+.upload-store-adjust-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 20px;
 }
 
-.upload-store-image-grid {
-  grid-template-columns: 1fr;
+.upload-store-adjust-form :deep(.el-textarea__inner) {
+  overflow-y: hidden !important;
+  resize: none;
+  scrollbar-width: none;
+}
+
+.upload-store-adjust-form :deep(.el-textarea__inner::-webkit-scrollbar) {
+  display: none;
 }
 
 .upload-store-image-alert {

@@ -342,6 +342,13 @@ describe("rpa product edit template groups", () => {
       productEditFieldOrigin("manual_listing_title", form, {
         manual_listing_data: { title: "Manual title" },
       }),
+    ).toBe("worker-generated")
+    expect(
+      productEditFieldOrigin(
+        "manual_listing_title",
+        { ...form, ai_listing: "关", upload_store: "开" },
+        { ai_listing_selected: { title: "AI title" } },
+      ),
     ).toBe("")
     expect(
       productEditFieldOrigin("image_link_1", form, {
@@ -350,9 +357,18 @@ describe("rpa product edit template groups", () => {
       }),
     ).toBe("worker-generated")
     expect(
-      productEditFieldOrigin("image_link_1", form, {
-        product_type: "新品",
-      }),
+      productEditFieldOrigin(
+        "image_link_1",
+        { ...form, product_type: "新品" },
+        {},
+      ),
+    ).toBe("")
+    expect(
+      productEditFieldOrigin(
+        "image_link_1",
+        { ...form, upload_store: "关" },
+        {},
+      ),
     ).toBe("")
     expect(
       productEditFieldOrigin("restock_test_asin", form, {}),
@@ -364,6 +380,72 @@ describe("rpa product edit template groups", () => {
         {},
       ),
     ).toBe("")
+  })
+
+  it("switches field editability with the current flow rules", () => {
+    const uploadManual = baseForm({
+      ai_listing: "关",
+      upload_store: "开",
+      chinese_keyword: "杯子",
+      english_keyword: "cup",
+      brand: "Demo",
+      category_node: "家居",
+      price: 10,
+      length_cm: 10,
+      width_cm: 10,
+      height_cm: 10,
+      weight_g: 200,
+      manual_listing_title: "保留标题",
+      manual_listing_point_1: "1",
+      manual_listing_point_2: "2",
+      manual_listing_point_3: "3",
+      manual_listing_point_4: "4",
+      manual_listing_point_5: "5",
+      manual_listing_keywords: "cup",
+      image_link_1: "https://example.com/1.jpg",
+    })
+    expect(
+      productEditFieldOrigin(
+        "manual_listing_title",
+        uploadManual,
+        { ai_listing_selected: { title: "历史 AI 标题" } },
+      ),
+    ).toBe("")
+    expect(
+      productEditFieldState("manual_listing_title", uploadManual).disabled,
+    ).toBe(false)
+
+    const uploadOff = {
+      ...uploadManual,
+      upload_store: "关",
+    }
+    expect(productEditFieldState("category_node", uploadOff).disabled).toBe(
+      true,
+    )
+    expect(productEditFieldState("image_link_1", uploadOff).disabled).toBe(
+      true,
+    )
+    expect(uploadOff.manual_listing_title).toBe("保留标题")
+    expect(uploadOff.image_link_1).toBe("https://example.com/1.jpg")
+
+    const aiOff = {
+      ...aiAsinForm(),
+      ai_listing: "关",
+      sample_source: "样本ASIN处抓取",
+      sample_brand: "保留品牌",
+      sample_title: "保留标题",
+      sample_point_1: "保留五点",
+    }
+    expect(
+      productEditFieldOrigin("sample_brand", aiOff, {
+        sample_data: [
+          { source_type: "asin", capture_source: "rpa" },
+        ],
+      }),
+    ).toBe("")
+    expect(productEditFieldState("sample_brand", aiOff).disabled).toBe(true)
+    expect(aiOff.sample_brand).toBe("保留品牌")
+    expect(aiOff.sample_point_1).toBe("保留五点")
   })
 
   it("marks ASIN-captured sample fields as worker or RPA results", () => {
@@ -766,6 +848,54 @@ describe("rpa product edit form mapping", () => {
     expect(payload.manual_listing_title).toBe("Worker selected listing")
     expect(payload.manual_listing_point_1).toBe("1")
     expect(payload.manual_listing_keywords).toBe("worker\nkeyword")
+  })
+
+  it("shows the listing source that belongs to the current flow", () => {
+    const aiForm = createProductEditForm({
+      ...baseForm({
+        ai_listing: "开",
+        upload_store: "开",
+        chinese_keyword: "杯子",
+        english_keyword: "cup",
+        brand: "Demo",
+      }),
+      ai_listing_selected: {
+        title: "当前 AI 标题",
+        bullets: ["A1", "A2", "A3", "A4", "A5"],
+        keywords: ["ai", "keyword"],
+      },
+      manual_listing_data: {
+        title: "历史手动标题",
+        bullets: ["M1", "M2", "M3", "M4", "M5"],
+        keywords: ["manual"],
+      },
+    })
+    expect(aiForm.manual_listing_title).toBe("当前 AI 标题")
+    expect(aiForm.manual_listing_point_1).toBe("A1")
+    expect(aiForm.manual_listing_keywords).toBe("ai\nkeyword")
+
+    const manualForm = createProductEditForm({
+      ...baseForm({
+        ai_listing: "关",
+        upload_store: "开",
+        chinese_keyword: "杯子",
+        english_keyword: "cup",
+        brand: "Demo",
+      }),
+      ai_listing_selected: {
+        title: "历史 AI 标题",
+        bullets: ["A1", "A2", "A3", "A4", "A5"],
+        keywords: ["ai"],
+      },
+      manual_listing_data: {
+        title: "当前手动标题",
+        bullets: ["M1", "M2", "M3", "M4", "M5"],
+        keywords: ["manual"],
+      },
+    })
+    expect(manualForm.manual_listing_title).toBe("当前手动标题")
+    expect(manualForm.manual_listing_point_1).toBe("M1")
+    expect(manualForm.manual_listing_keywords).toBe("manual")
   })
 
   it("routes errors to the owning template tab", () => {

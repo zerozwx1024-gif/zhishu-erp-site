@@ -1499,10 +1499,20 @@ function normalizeCandidates(candidates) {
     const keywords = Array.isArray(candidate.keywords)
       ? candidate.keywords.map((keyword) => String(keyword).trim()).filter(Boolean)
       : [];
+    const bullets = Array.isArray(candidate.bullets)
+      ? candidate.bullets
+          .slice(0, 5)
+          .map((bullet) => String(bullet ?? "").trim())
+      : [];
+    const bulletsText = Array.from(
+      { length: 5 },
+      (_, bulletIndex) => bullets[bulletIndex] ?? "",
+    ).join("\n");
     return {
       index: Number(candidate.index) || index + 1,
       title: candidate.title || "",
-      bullets: Array.isArray(candidate.bullets) ? candidate.bullets : [],
+      bullets,
+      bulletsText,
       keywords,
       keywordText: keywords.join("\n"),
       chineseTitle: "",
@@ -1537,6 +1547,18 @@ function syncCandidateKeywords(candidate) {
   const keywords = parseKeywordText(candidate.keywordText);
   candidate.keywords = keywords;
   candidate.keywordText = keywords.join("\n");
+}
+
+function syncCandidateBullets(candidate, value = candidate?.bulletsText) {
+  if (!candidate) return;
+  const lines = String(value ?? "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .slice(0, 5);
+  candidate.bullets = Array.from({ length: 5 }, (_, index) =>
+    String(lines[index] ?? "").trim(),
+  );
+  candidate.bulletsText = lines.join("\n");
 }
 
 function setLocalListing(productId, patch) {
@@ -1630,9 +1652,11 @@ function requestDialogTranslations() {
 function toggleCandidateEdit(index) {
   const currentIndex = editingCandidate.value;
   if (currentIndex !== null) {
-    syncCandidateKeywords(
-      dialogCandidates.value.find((candidate) => candidate.index === currentIndex),
+    const currentCandidate = dialogCandidates.value.find(
+      (candidate) => candidate.index === currentIndex,
     );
+    syncCandidateKeywords(currentCandidate);
+    syncCandidateBullets(currentCandidate);
   }
   editingCandidate.value = editingCandidate.value === index ? null : index;
 }
@@ -1663,7 +1687,10 @@ async function applyListingSelection() {
   if (!canSelectListing.value) return;
   const row = dialogProduct.value;
   if (!row) return;
-  dialogCandidates.value.forEach(syncCandidateKeywords);
+  dialogCandidates.value.forEach((candidate) => {
+    syncCandidateKeywords(candidate);
+    syncCandidateBullets(candidate);
+  });
   const selection = composeListingMix(
     dialogCandidates.value,
     dialogSelection,
@@ -2539,7 +2566,8 @@ async function applyListingSelection() {
                 v-if="editingCandidate === candidate.index"
                 v-model="candidate.title"
                 type="textarea"
-                :autosize="{ minRows: 2, maxRows: 4 }"
+                :autosize="{ minRows: 2 }"
+                resize="none"
               />
               <p v-else>
                 {{ candidate.title || "未生成标题" }}
@@ -2573,7 +2601,16 @@ async function applyListingSelection() {
                   }}
                 </el-button>
               </div>
-              <div class="ai-candidate-bullets">
+              <el-input
+                v-if="editingCandidate === candidate.index"
+                v-model="candidate.bulletsText"
+                type="textarea"
+                :autosize="{ minRows: 5 }"
+                resize="none"
+                placeholder="每行填写一条五点，最多5行"
+                @input="syncCandidateBullets(candidate, $event)"
+              />
+              <div v-else class="ai-candidate-bullets">
                 <div
                   v-for="(point, pointIndex) in candidate.bullets"
                   :key="pointIndex"
@@ -2585,13 +2622,7 @@ async function applyListingSelection() {
                     {{ pointIndex + 1 }}
                     <em>{{ characterCount(point) }}字</em>
                   </span>
-                  <el-input
-                    v-if="editingCandidate === candidate.index"
-                    v-model="candidate.bullets[pointIndex]"
-                    type="textarea"
-                    :autosize="{ minRows: 2, maxRows: 4 }"
-                  />
-                  <div v-else class="ai-candidate-bullet-copy">
+                  <div class="ai-candidate-bullet-copy">
                     <p>{{ point }}</p>
                     <p
                       v-if="candidate.chineseBullets?.[pointIndex]"
@@ -2629,7 +2660,8 @@ async function applyListingSelection() {
                 v-if="editingCandidate === candidate.index"
                 v-model="candidate.keywordText"
                 type="textarea"
-                :autosize="{ minRows: 5, maxRows: 10 }"
+                :autosize="{ minRows: 5 }"
+                resize="none"
                 placeholder="每行填写一个 ST 词"
                 @input="syncCandidateKeywords(candidate)"
               />
@@ -2816,7 +2848,8 @@ async function applyListingSelection() {
             <el-input
               v-model="sampleForm.title"
               type="textarea"
-              :rows="2"
+              :autosize="{ minRows: 2 }"
+              resize="none"
               maxlength="500"
               show-word-limit
               placeholder="填写竞品或参考 Listing 标题"
@@ -2826,7 +2859,8 @@ async function applyListingSelection() {
             <el-input
               v-model="samplePointsText"
               type="textarea"
-              :rows="5"
+              :autosize="{ minRows: 5 }"
+              resize="none"
               placeholder="每行填写一条样本五点，最多5行"
             />
           </el-form-item>
@@ -3268,6 +3302,18 @@ async function applyListingSelection() {
 .ai-candidate-bullet > .el-textarea {
   flex: 1;
   min-width: 0;
+}
+
+.ai-listing-dialog-body :deep(.el-textarea__inner),
+.sample-source-form :deep(.el-textarea__inner) {
+  overflow-y: hidden !important;
+  resize: none;
+  scrollbar-width: none;
+}
+
+.ai-listing-dialog-body :deep(.el-textarea__inner::-webkit-scrollbar),
+.sample-source-form :deep(.el-textarea__inner::-webkit-scrollbar) {
+  display: none;
 }
 
 .ai-candidate-card .ai-candidate-translation,

@@ -572,6 +572,27 @@ function displaySample(row) {
   )
 }
 
+function displayListing(row = {}) {
+  const aiSelected =
+    row?.ai_listing_selected &&
+    typeof row.ai_listing_selected === "object"
+      ? row.ai_listing_selected
+      : null
+  const manual =
+    row?.manual_listing_data &&
+    typeof row.manual_listing_data === "object"
+      ? row.manual_listing_data
+      : null
+  const upload =
+    row?.upload_listing && typeof row.upload_listing === "object"
+      ? row.upload_listing
+      : null
+  if (text(row?.ai_listing) === "开") {
+    return aiSelected || upload || manual || {}
+  }
+  return manual || upload || aiSelected || {}
+}
+
 function hasRpaSampleCapture(row = {}) {
   const samples = Array.isArray(row?.sample_data) ? row.sample_data : []
   return samples.some((sample) => {
@@ -601,12 +622,8 @@ function selectValue(value, fallback = "") {
 }
 
 export function createProductEditForm(row = {}) {
-  const manualListing =
-    row.manual_listing_data ||
-    (row.upload_listing && typeof row.upload_listing === "object"
-      ? row.upload_listing
-      : {})
-  const manualListingPoints = listingPoints(manualListing)
+  const listingForDisplay = displayListing(row)
+  const manualListingPoints = listingPoints(listingForDisplay)
   const sampleForDisplay = displaySample(row)
   const samplePoints = Array.isArray(sampleForDisplay?.points)
     ? sampleForDisplay.points
@@ -641,9 +658,10 @@ export function createProductEditForm(row = {}) {
 
   MANUAL_LISTING_FIELDS.forEach((field, index) => {
     if (field === "manual_listing_title") {
-      form[field] = text(row[field]) || text(manualListing.title)
+      form[field] = text(row[field]) || text(listingForDisplay.title)
     } else if (field === "manual_listing_keywords") {
-      form[field] = text(row[field]) || listingKeywords(manualListing)
+      form[field] =
+        text(row[field]) || listingKeywords(listingForDisplay)
     } else {
       form[field] =
         text(row[field]) || text(manualListingPoints[index - 1])
@@ -674,29 +692,27 @@ export function createProductEditForm(row = {}) {
 }
 
 export function productEditFieldOrigin(field, form = {}, row = {}) {
+  const aiEnabled = text(form.ai_listing) === "开"
+  const uploadEnabled = text(form.upload_store) === "开"
+  const sampleSource = text(form.sample_source)
+  const productType = text(form.product_type || row?.product_type)
+
   if (
-    text(form.ai_listing) === "开" &&
-    text(form.sample_source) === "样本ASIN处抓取" &&
+    aiEnabled &&
+    sampleSource === "样本ASIN处抓取" &&
     SAMPLE_CONTENT_FIELDS.includes(field)
   ) {
     return hasRpaSampleCapture(row)
       ? "rpa-uploaded"
       : "worker-generated"
   }
-  if (MANUAL_LISTING_FIELDS.includes(field)) {
-    const hasWorkerListing = Boolean(row?.ai_listing_selected)
-    const hasManualListing = Boolean(row?.manual_listing_data)
-    if (
-      hasWorkerListing ||
-      (!hasManualListing && text(form.ai_listing) === "开")
-    ) {
-      return "worker-generated"
-    }
+  if (MANUAL_LISTING_FIELDS.includes(field) && aiEnabled) {
+    return "worker-generated"
   }
   if (
     IMAGE_FIELDS.includes(field) &&
-    text(row?.product_type || form.product_type) === "老品" &&
-    (text(row?.original_asin) || text(form.original_asin))
+    uploadEnabled &&
+    productType === "老品"
   ) {
     return "worker-generated"
   }
