@@ -22,6 +22,7 @@ import { mergeFilterState } from "./filter-state";
 import { onlineStatusMeta } from "./online.status";
 import { ONLINE_ACTIONS } from "./online.permissions";
 import { manualListingEnabled } from "./product-flow-rules";
+import { listingBasicRequired } from "./rpa-product-edit";
 import {
   fetchAiProviderBalance,
   fetchAllAmazonProductPages,
@@ -641,12 +642,17 @@ function computeDecision(row) {
     };
   }
 
+  const listingRequirements = listingBasicRequired(row);
   const missingGenerationFields = [
     ["chinese_keyword", "中文核心关键词"],
     ["english_keyword", "英文核心关键词"],
     ["brand", "品牌"],
   ]
-    .filter(([field]) => !String(row[field] || "").trim())
+    .filter(
+      ([field]) =>
+        listingRequirements[field] &&
+        !String(row[field] || "").trim(),
+    )
     .map(([, label]) => label);
   if (missingGenerationFields.length) {
     return {

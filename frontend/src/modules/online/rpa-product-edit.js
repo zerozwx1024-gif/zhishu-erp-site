@@ -466,7 +466,7 @@ function anyAdSwitchOpen(form = {}) {
   return AD_SWITCH_FIELDS.some((field) => text(form[field]) === "开")
 }
 
-function listingBasicRequired(form = {}) {
+export function listingBasicRequired(form = {}) {
   const aiEnabled = text(form.ai_listing) === "开"
   const uploadEnabled = text(form.upload_store) === "开"
   const adOpen = anyAdSwitchOpen(form)

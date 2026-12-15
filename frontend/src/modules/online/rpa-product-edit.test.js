@@ -9,6 +9,7 @@ import {
   buildProductEditPayload,
   createProductEditForm,
   isProductEditFieldVisible,
+  listingBasicRequired,
   productEditFieldState,
   productEditRelationWarnings,
   productEditRequirementKind,
@@ -311,6 +312,19 @@ describe("rpa product edit template groups", () => {
     expect(
       productEditRequirementKind("restock_test_fnsku", restockOn),
     ).toBe("dynamic-disabled")
+  })
+
+  it("requires Chinese keyword only when an ad flow is enabled", () => {
+    expect(listingBasicRequired(aiAsinForm())).toEqual({
+      chinese_keyword: false,
+      english_keyword: true,
+      brand: true,
+    });
+    expect(listingBasicRequired(adOnlyForm())).toEqual({
+      chinese_keyword: true,
+      english_keyword: false,
+      brand: false,
+    });
   })
 })
 
