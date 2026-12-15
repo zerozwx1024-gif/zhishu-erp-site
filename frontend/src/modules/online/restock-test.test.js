@@ -144,24 +144,24 @@ describe('restock retest eligibility', () => {
         restock_test_result: 'idle',
         restock_test_link_status: 'idle',
       }),
-    ).toContain('已经进行测试')
+    ).toContain('没有可清除')
   })
 
-  it('blocks successful tests', () => {
+  it('allows clearing successful tests for regeneration', () => {
     expect(
-      restockRetestBlockedReason({
+      canRestockRetest({
         restock_test_result: 'success',
         restock_test_link_status: 'success',
       }),
-    ).toContain('成功')
+    ).toBe(true)
   })
 
-  it('blocks forbidden search-result link states', () => {
+  it('allows clearing failed results with any link state', () => {
     expect(
-      restockRetestBlockedReason({
+      canRestockRetest({
         restock_test_result: 'failed',
         restock_test_link_status: '已禁止显示搜索结果',
       }),
-    ).toContain('已禁止显示搜索结果')
+    ).toBe(true)
   })
 })

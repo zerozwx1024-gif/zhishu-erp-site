@@ -6,6 +6,7 @@ import {
   applyListingPointsEditorText,
   applyOwnerRelation,
   applyProductEditCausality,
+  applySamplePointsEditorText,
   applyStoreRelation,
   buildProductEditOptions,
   buildProductEditPayload,
@@ -19,6 +20,7 @@ import {
   productEditRelationWarnings,
   productEditRequirementKind,
   productEditSectionErrors,
+  samplePointsEditorText,
   validateProductEditForm,
 } from "./rpa-product-edit"
 
@@ -364,16 +366,12 @@ describe("rpa product edit template groups", () => {
     ).toBe("")
   })
 
-  it("adds explicit reset intents to the summary edit payload", () => {
-    const payload = buildProductEditPayload(baseForm(), {
-      regenerateWorkerImages: true,
-      resetRpaUpload: true,
-      resetRpaUploadVideo: true,
-    })
+  it("combines sample points into a five-line editor", () => {
+    const form = baseForm()
+    applySamplePointsEditorText(form, "一\n二\n三\n四\n五\n六")
 
-    expect(payload.regenerate_worker_images).toBe(true)
-    expect(payload.reset_rpa_upload).toBe(true)
-    expect(payload.reset_rpa_upload_video).toBe(true)
+    expect(samplePointsEditorText(form)).toBe("一\n二\n三\n四\n五")
+    expect(form.sample_point_5).toBe("五")
   })
 
   it("requires Chinese keyword only when an ad flow is enabled", () => {

@@ -1,5 +1,5 @@
 <script setup>
-import { ElMessage, ElMessageBox } from "element-plus";
+import { ElMessage } from "element-plus";
 import {
   computed,
   onMounted,
@@ -319,8 +319,7 @@ async function changeUploadVideo(row, value) {
 function canResetUploadVideo(row) {
   return (
     canResetUploadVideoPermission.value &&
-    uploadVideoRecordMeta(row).label !== "未上传" &&
-    videoCondition(row).allowed
+    uploadVideoRecordMeta(row).label !== "未上传"
   );
 }
 
@@ -331,32 +330,15 @@ function resetUploadVideoBlockedReason(row) {
   if (uploadVideoRecordMeta(row).label === "未上传") {
     return "当前商品尚未上传视频，无需重新上传";
   }
-  const check = videoCondition(row);
-  if (!check.allowed) {
-    return `当前数据不可上传视频：${check.reason}`;
-  }
-  return "清空本次上传视频记录并重新进入待上传状态";
+  return "立即清空本次上传视频结果，重新进入待上传状态";
 }
 
 async function resetUploadVideo(row) {
   if (!canResetUploadVideo(row) || resetLoading[row.id]) return;
-  try {
-    await ElMessageBox.confirm(
-      "将清空该商品当前的上传视频结果、上传时间和文件名。确认后商品会重新进入待上传状态，是否继续？",
-      "重新上传视频",
-      {
-        type: "warning",
-        confirmButtonText: "确认重新上传",
-        cancelButtonText: "取消",
-      },
-    );
-  } catch {
-    return;
-  }
   resetLoading[row.id] = true;
   try {
     await resetAmazonProductUploadVideo(row.id);
-    ElMessage.success("已重置为待上传视频");
+    ElMessage.success("上传视频结果已清空，等待 RPA 重新上传");
     emit("refresh");
   } catch (error) {
     ElMessage.error(
@@ -439,6 +421,7 @@ const uploadVideoColumnOptions = [
   { key: "condition", label: "自动开启条件" },
   { key: "upload_switch", label: "上传视频开关" },
   { key: "upload_result", label: "上传结果" },
+  { key: "generation_count", label: "生成次数" },
   { key: "reupload", label: "重新上传" },
 ].map((column) => {
   const groups = uploadVideoColumnGroups(column);
@@ -498,6 +481,7 @@ function uploadVideoExportValue(row, column) {
       : videoCondition(row).reason,
     upload_switch: row.upload_video,
     upload_result: uploadVideoRecordMeta(row).label,
+    generation_count: row.upload_video_count || 0,
   }[column.key] ?? row[column.key];
 }
 
@@ -884,6 +868,17 @@ onMounted(async () => {
               {{ formatDateTimeSeconds(row.upload_video_time) }}
             </time>
           </div>
+        </template>
+      </el-table-column>
+      <el-table-column
+        v-if="isUploadVideoColumnVisible('generation_count')"
+        label="生成次数"
+        width="96"
+        align="center"
+        :fixed="isUploadVideoColumnFixed('generation_count')"
+      >
+        <template #default="{ row }">
+          {{ row.upload_video_count || 0 }}
         </template>
       </el-table-column>
       <el-table-column

@@ -79,14 +79,7 @@ function formatDuration(milliseconds) {
 export function restockRetestBlockedReason(row) {
   const result = text(row?.restock_test_result)
   if (!result || result.toLocaleLowerCase() === 'idle') {
-    return '测试条件必须为已经进行测试'
-  }
-  if (RESTOCK_TEST_SUCCESS_RESULTS.has(result.toLocaleLowerCase())) {
-    return '测试成功时不能重新测试'
-  }
-  const linkStatus = text(row?.restock_test_link_status)
-  if (RESTOCK_TEST_BLOCKED_LINK_STATUSES.has(linkStatus)) {
-    return `链接状态为“${linkStatus}”时不能重新测试`
+    return '当前没有可清除的测试结果'
   }
   return ''
 }

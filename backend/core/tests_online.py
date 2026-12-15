@@ -40,6 +40,7 @@ from services.amazon.amazon_import_service import (
     repair_listing_validation_sections,
     read_workbook_config,
     reset_product_ad_open_feedback,
+    reset_product_restock_test,
     restock_test_can_reset,
     save_ai_listing_selection,
     save_product_upload_data,
@@ -111,6 +112,33 @@ class RestockTestRuleTests(SimpleTestCase):
 
 
 class OnlineProductUpdateRuleTests(SimpleTestCase):
+    @patch(
+        "services.amazon.amazon_import_service.sync_upload_video_switch"
+    )
+    @patch("services.amazon.amazon_import_service.connect_db")
+    def test_manual_restock_reset_clears_successful_result(
+        self,
+        connect_db,
+        sync_upload_video_switch,
+    ):
+        cursor = MagicMock()
+        cursor.fetchone.return_value = {
+            "id": 201,
+            "restock_test_result": "success",
+            "restock_test_link_status": "success",
+        }
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        connect_db.return_value = connection
+
+        result = reset_product_restock_test(201)
+
+        self.assertTrue(result["reset"])
+        update_sql = cursor.execute.call_args_list[1].args[0]
+        self.assertIn("restock_test_asin=''", update_sql)
+        self.assertIn("restock_test_result=''", update_sql)
+        connection.commit.assert_called_once()
+
     @patch("services.amazon.amazon_import_service.connect_db")
     def test_auto_enables_upload_video_after_failed_restock_with_asin(
         self,
@@ -2369,6 +2397,7 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
         result = save_product_summary_data(
             101,
             {
+                "reset_worker_listing": True,
                 "regenerate_worker_images": True,
                 "reset_rpa_upload": True,
                 "reset_rpa_upload_video": True,
@@ -2376,9 +2405,10 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
         )
 
         self.assertTrue(result["worker_images_requeued"])
+        self.assertTrue(result["worker_listing_reset"])
         self.assertTrue(result["rpa_upload_reset"])
         self.assertTrue(result["rpa_upload_video_reset"])
-        self.assertFalse(result["upload_result_reset"])
+        self.assertTrue(result["upload_result_reset"])
         self.assertTrue(
             sync_product_scrape_jobs.call_args.kwargs[
                 "force_image_refresh"

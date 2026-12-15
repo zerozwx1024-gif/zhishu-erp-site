@@ -324,9 +324,9 @@ function canResetRow(row) {
 }
 
 function resetBlockedReason(row) {
-  if (!canResetAdOpen.value) return "当前账号没有重新创建广告的权限";
+  if (!canResetAdOpen.value) return "当前账号没有重新生成广告的权限";
   if (resetLoading[row.id]) return "正在清空当前行的创建结果";
-  return "选择需要重新创建的广告，可清空创建成功或失败的反馈";
+  return "选择需要重新生成的广告，可立即清空对应结果";
 }
 
 async function changeAdOpenSwitch(row, campaign, enabled) {
@@ -370,10 +370,10 @@ const resetCampaignOptions = computed(() => {
       status = "禁用";
       type = "info";
     } else if (meta.type === "success") {
-      status = "创建成功，可重新创建";
+      status = "创建成功，可重新生成";
       type = "success";
     } else if (meta.type === "warning") {
-      status = "创建中，可重新创建";
+      status = "创建中，可重新生成";
       type = "warning";
     } else if (meta.hasValue) {
       status = meta.label || "创建失败";
@@ -420,11 +420,11 @@ async function submitAdOpenReset() {
       row[campaign.feedbackTimeField] = "";
     });
     resetDialogVisible.value = false;
-    ElMessage.success(`已重新创建 ${selectedTypes.length} 项广告`);
+    ElMessage.success(`已清空 ${selectedTypes.length} 项广告结果`);
     emit("refresh");
   } catch (error) {
     ElMessage.error(
-      error?.response?.data?.detail || "重新创建操作失败",
+      error?.response?.data?.detail || "重新生成操作失败",
     );
   } finally {
     delete resetLoading[row.id];
@@ -497,7 +497,8 @@ const adOpenColumnOptions = [
     { key: `condition:${campaign.key}`, label: `${campaign.label}-广告创建条件` },
     { key: `result:${campaign.key}`, label: `${campaign.label}-广告创建结果` },
   ]),
-  { key: "reset", label: "重新创建" },
+  { key: "generation_count", label: "生成次数" },
+  { key: "reset", label: "重新生成" },
 ].map((column) => {
   const group = adOpenColumnGroup(column);
   return {
@@ -523,6 +524,7 @@ const adOpenDialogKeyOrder = [
   ...adCampaigns.map((campaign) => `switch:${campaign.key}`),
   ...adCampaigns.map((campaign) => `condition:${campaign.key}`),
   ...adCampaigns.map((campaign) => `result:${campaign.key}`),
+  "generation_count",
   "reset",
 ];
 
@@ -545,6 +547,7 @@ const adOpenDefaultColumnOrderSeed = [
   ...adCampaigns.map((campaign) => `switch:${campaign.key}`),
   ...adCampaigns.map((campaign) => `condition:${campaign.key}`),
   ...adCampaigns.map((campaign) => `result:${campaign.key}`),
+  "generation_count",
   "reset",
 ];
 
@@ -602,6 +605,7 @@ function adOpenExportValue(row, column) {
     date_time: formatDateOnly(row.date_time),
     asin: resolveAdOpenAsin(row),
     keywords: adOpenKeywordsText(row),
+    generation_count: row.ad_open_count || 0,
   }[column.key] ?? row[column.key];
 }
 
@@ -946,8 +950,19 @@ function loadExportRows(onProgress) {
       </el-table-column>
 
       <el-table-column
+        v-if="isAdOpenColumnVisible('generation_count')"
+        label="生成次数"
+        width="96"
+        align="center"
+        :fixed="isAdOpenColumnFixed('generation_count')"
+      >
+        <template #default="{ row }">
+          {{ row.ad_open_count || 0 }}
+        </template>
+      </el-table-column>
+      <el-table-column
         v-if="isAdOpenColumnVisible('reset')"
-        label="重新创建"
+        label="重新生成"
         width="96"
         align="center"
         fixed="right"
@@ -965,7 +980,7 @@ function loadExportRows(onProgress) {
                 :disabled="!canResetRow(row)"
                 @click="openResetDialog(row)"
               >
-                重新创建
+                重新生成
               </el-button>
             </span>
           </el-tooltip>
@@ -979,14 +994,14 @@ function loadExportRows(onProgress) {
     </el-table>
     <el-dialog
       v-model="resetDialogVisible"
-      title="重新创建广告"
+      title="重新生成广告"
       width="560px"
       class="ad-open-reset-dialog"
       align-center
       :close-on-click-modal="false"
     >
       <el-alert
-        title="只清理勾选广告的反馈；创建成功的广告也可勾选重新创建，未勾选的广告保持不变。"
+        title="只清理勾选广告的结果；重新生成后由 RPA 重新创建，未勾选的广告保持不变。"
         type="warning"
         :closable="false"
         show-icon
@@ -1033,7 +1048,7 @@ function loadExportRows(onProgress) {
           :disabled="!resetCampaignTypes.length"
           @click="submitAdOpenReset"
         >
-          确定重新创建
+          确定重新生成
         </el-button>
       </template>
     </el-dialog>

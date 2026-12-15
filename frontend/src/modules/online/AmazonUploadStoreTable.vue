@@ -1,6 +1,6 @@
 <script setup>
 import { WarningFilled } from "@element-plus/icons-vue";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { ElMessage } from "element-plus";
 import {
   computed,
   onMounted,
@@ -365,8 +365,7 @@ async function changeUploadStore(row, value) {
 function canResetUpload(row) {
   return (
     canResetUploadPermission.value &&
-    uploadRecordMeta(row).label !== "未上传" &&
-    uploadCheck(row).allowed
+    uploadRecordMeta(row).label !== "未上传"
   );
 }
 
@@ -377,30 +376,15 @@ function resetUploadBlockedReason(row) {
   if (uploadRecordMeta(row).label === "未上传") {
     return "当前商品尚未上传，无需重新上传";
   }
-  const check = uploadCheck(row);
-  if (!check.allowed) return `当前数据不可上传：${check.reason}`;
-  return "清空本次上传记录并重新进入待上传状态，实际由影刀 RPA 上传";
+  return "立即清空本次上传结果，重新进入待上传状态";
 }
 
 async function resetUpload(row) {
   if (!canResetUpload(row) || resetUploadLoadingIds[row.id]) return;
-  try {
-    await ElMessageBox.confirm(
-      "将清空该商品当前的上传结果、上传时间和上传文件名。确认后商品会重新进入待上传状态，是否继续？",
-      "重新上传",
-      {
-        type: "warning",
-        confirmButtonText: "确认重新上传",
-        cancelButtonText: "取消",
-      },
-    );
-  } catch {
-    return;
-  }
   resetUploadLoadingIds[row.id] = true;
   try {
     await resetAmazonProductUpload(row.id);
-    ElMessage.success("已重置为待上传，影刀 RPA 重新执行时会生成并上传文件");
+    ElMessage.success("上传结果已清空，等待 RPA 重新上传");
     emit("refresh");
   } catch (error) {
     ElMessage.error(
@@ -767,6 +751,7 @@ const uploadStoreColumnOptions = [
   { key: "upload_condition", label: "上传条件" },
   { key: "upload_file", label: "上传文件" },
   { key: "upload_result", label: "上传结果" },
+  { key: "generation_count", label: "生成次数" },
   { key: "reupload", label: "重新上传" },
 ].map((column) => {
   const group = uploadStoreColumnGroup(column);
@@ -807,6 +792,7 @@ const uploadStoreDialogColumnOptions = [
   "upload_condition",
   "upload_file",
   "upload_result",
+  "generation_count",
   "reupload",
 ]
   .map((key) =>
@@ -898,6 +884,7 @@ function uploadStoreExportValue(row, column) {
       ? "可上传"
       : uploadCheck(row).reason,
     upload_result: uploadRecordMeta(row).label,
+    generation_count: row.upload_store_count || 0,
   }[column.key] ?? row[column.key];
 }
 
@@ -1350,6 +1337,17 @@ function loadExportRows(onProgress) {
               {{ formatDateTimeSeconds(row.upload_time) }}
             </time>
           </div>
+        </template>
+      </el-table-column>
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('generation_count')"
+        label="生成次数"
+        width="96"
+        align="center"
+        :fixed="isUploadStoreColumnFixed('generation_count')"
+      >
+        <template #default="{ row }">
+          {{ row.upload_store_count || 0 }}
         </template>
       </el-table-column>
       <el-table-column

@@ -188,7 +188,8 @@ AMAZON_PRODUCT_LIST_COLUMNS = """
     p.sample_source, p.sample_asins_json, p.sample_data_json,
     p.ai_listing, p.ai_listing_requested_by_id,
     p.ai_listing_requested_by_name, p.upload_store, p.upload_result,
-    p.upload_file_name, p.upload_time, p.restock_test, p.sp_auto_fixed,
+    p.upload_file_name, p.upload_time, p.upload_store_count,
+    p.restock_test, p.sp_auto_fixed,
     p.sp_auto_pick,
     p.sp_manual_asin, p.sp_manual_keyword, p.sb_video, p.sd_asin,
     p.sd_audience, p.import_status, p.created_at, p.updated_at,
@@ -198,6 +199,7 @@ AMAZON_PRODUCT_LIST_COLUMNS = """
     p.ai_listing_candidates_json, p.ai_listing_selected_json,
     p.ai_listing_selected_variant, p.ai_listing_generated_at,
     p.ad_open_keywords_json, p.ad_open_feedback, p.ad_open_feedback_time,
+    p.ad_open_count,
     p.sp_auto_fixed_feedback, p.sp_auto_pick_feedback,
     p.sp_manual_asin_feedback, p.sp_manual_keyword_feedback,
     p.sb_video_feedback, p.sd_asin_feedback, p.sd_audience_feedback,
@@ -210,7 +212,7 @@ AMAZON_PRODUCT_LIST_COLUMNS = """
     p.restock_test_result, p.restock_test_count,
     p.restock_test_error, p.restock_test_time, p.restock_test_updated_at,
     p.upload_video, p.upload_video_result, p.upload_video_file_name,
-    p.upload_video_time
+    p.upload_video_time, p.upload_video_count
 """
 
 VIEW_OPTIONAL_PRODUCT_COLUMNS = {
@@ -1391,6 +1393,7 @@ def init_db(database_name: str | None = None) -> None:
             upload_result VARCHAR(50) NOT NULL DEFAULT '未上传',
             upload_file_name VARCHAR(255) NOT NULL DEFAULT '',
             upload_time DATETIME(6) NULL,
+            upload_store_count INT NOT NULL DEFAULT 0,
             restock_test VARCHAR(20) NOT NULL DEFAULT '',
             restock_test_asin VARCHAR(20) NOT NULL DEFAULT '',
             restock_test_fnsku VARCHAR(20) NOT NULL DEFAULT '',
@@ -1412,9 +1415,11 @@ def init_db(database_name: str | None = None) -> None:
             upload_video_result VARCHAR(50) NOT NULL DEFAULT '未上传',
             upload_video_file_name VARCHAR(255) NOT NULL DEFAULT '',
             upload_video_time DATETIME(6) NULL,
+            upload_video_count INT NOT NULL DEFAULT 0,
             ad_open_keywords_json LONGTEXT NULL,
             ad_open_feedback VARCHAR(1000) NOT NULL DEFAULT '',
             ad_open_feedback_time DATETIME(6) NULL,
+            ad_open_count INT NOT NULL DEFAULT 0,
             sp_auto_fixed_feedback VARCHAR(500) NOT NULL DEFAULT '',
             sp_auto_pick_feedback VARCHAR(500) NOT NULL DEFAULT '',
             sp_manual_asin_feedback VARCHAR(500) NOT NULL DEFAULT '',
@@ -1599,6 +1604,7 @@ def init_db(database_name: str | None = None) -> None:
                 ("upload_video_result", "VARCHAR(50) NOT NULL DEFAULT '未上传'"),
                 ("upload_video_file_name", "VARCHAR(255) NOT NULL DEFAULT ''"),
                 ("upload_video_time", "DATETIME(6) NULL"),
+                ("upload_video_count", "INT NOT NULL DEFAULT 0"),
                 ("sample_scrape_status", "VARCHAR(20) NOT NULL DEFAULT 'idle'"),
                 ("sample_scraped_at", "DATETIME(6) NULL"),
                 ("sample_scrape_error", "VARCHAR(500) NOT NULL DEFAULT ''"),
@@ -1614,6 +1620,7 @@ def init_db(database_name: str | None = None) -> None:
                 ("upload_result", "VARCHAR(50) NOT NULL DEFAULT '未上传'"),
                 ("upload_file_name", "VARCHAR(255) NOT NULL DEFAULT ''"),
                 ("upload_time", "DATETIME(6) NULL"),
+                ("upload_store_count", "INT NOT NULL DEFAULT 0"),
                 ("restock_test_asin", "VARCHAR(20) NOT NULL DEFAULT ''"),
                 ("restock_test_fnsku", "VARCHAR(20) NOT NULL DEFAULT ''"),
                 ("restock_test_storage_type", "VARCHAR(100) NOT NULL DEFAULT ''"),
@@ -1626,6 +1633,7 @@ def init_db(database_name: str | None = None) -> None:
                 ("ad_open_feedback", "VARCHAR(1000) NOT NULL DEFAULT ''"),
                 ("ad_open_keywords_json", "LONGTEXT NULL"),
                 ("ad_open_feedback_time", "DATETIME(6) NULL"),
+                ("ad_open_count", "INT NOT NULL DEFAULT 0"),
                 ("sp_auto_fixed_feedback", "VARCHAR(500) NOT NULL DEFAULT ''"),
                 ("sp_auto_pick_feedback", "VARCHAR(500) NOT NULL DEFAULT ''"),
                 ("sp_manual_asin_feedback", "VARCHAR(500) NOT NULL DEFAULT ''"),
@@ -1642,6 +1650,41 @@ def init_db(database_name: str | None = None) -> None:
                 ("sd_audience_feedback_time", "DATETIME(6) NULL"),
             ]:
                 ensure_column(cursor, "erp_amazon_product", column_name, definition)
+            cursor.execute(
+                """
+                UPDATE erp_amazon_product
+                SET upload_store_count=1
+                WHERE upload_store_count=0
+                  AND LOWER(TRIM(COALESCE(upload_result, '')))
+                      NOT IN ('', '未上传', 'idle')
+                """
+            )
+            cursor.execute(
+                """
+                UPDATE erp_amazon_product
+                SET upload_video_count=1
+                WHERE upload_video_count=0
+                  AND LOWER(TRIM(COALESCE(upload_video_result, '')))
+                      NOT IN ('', '未上传', 'idle')
+                """
+            )
+            cursor.execute(
+                """
+                UPDATE erp_amazon_product
+                SET ad_open_count=1
+                WHERE ad_open_count=0
+                  AND (
+                      TRIM(COALESCE(ad_open_feedback, '')) <> ''
+                      OR TRIM(COALESCE(sp_auto_fixed_feedback, '')) <> ''
+                      OR TRIM(COALESCE(sp_auto_pick_feedback, '')) <> ''
+                      OR TRIM(COALESCE(sp_manual_asin_feedback, '')) <> ''
+                      OR TRIM(COALESCE(sp_manual_keyword_feedback, '')) <> ''
+                      OR TRIM(COALESCE(sb_video_feedback, '')) <> ''
+                      OR TRIM(COALESCE(sd_asin_feedback, '')) <> ''
+                      OR TRIM(COALESCE(sd_audience_feedback, '')) <> ''
+                  )
+                """
+            )
             cursor.execute(
                 "UPDATE erp_amazon_product SET sample_data_json='[]' WHERE sample_data_json IS NULL"
             )
@@ -1734,6 +1777,7 @@ def verify_online_schema() -> None:
         "sample_scrape_status",
         "upload_listing_json",
         "upload_file_name",
+        "upload_store_count",
         "restock_test_asin",
         "restock_test_fnsku",
         "restock_test_storage_type",
@@ -1748,9 +1792,11 @@ def verify_online_schema() -> None:
         "upload_video_result",
         "upload_video_file_name",
         "upload_video_time",
+        "upload_video_count",
         "ad_open_feedback",
         "ad_open_keywords_json",
         "ad_open_feedback_time",
+        "ad_open_count",
         "sp_auto_fixed_feedback",
         "sp_auto_pick_feedback",
         "sp_manual_asin_feedback",
@@ -7724,9 +7770,6 @@ def reset_product_restock_test(
             product = cursor.fetchone()
             if not product:
                 raise ImportValidationError("商品不存在或已被删除", 404)
-            can_reset, reason = restock_test_can_reset(product)
-            if not can_reset:
-                raise ImportValidationError(reason, 409)
             cursor.execute(
                 """
                 UPDATE erp_amazon_product
@@ -8565,6 +8608,7 @@ def save_product_summary_data(
     regenerate_worker_images = (
         payload.get("regenerate_worker_images") is True
     )
+    reset_worker_listing = payload.get("reset_worker_listing") is True
     reset_rpa_upload = payload.get("reset_rpa_upload") is True
     reset_rpa_upload_video = (
         payload.get("reset_rpa_upload_video") is True
@@ -8753,6 +8797,20 @@ def save_product_summary_data(
                         "upload_time": None,
                     }
                 )
+            if reset_worker_listing:
+                assignments.update(
+                    {
+                        "manual_listing_json": None,
+                        "upload_listing_json": None,
+                        "ai_listing_candidates_json": None,
+                        "ai_listing_selected_json": None,
+                        "ai_listing_selected_variant": None,
+                        "ai_listing_generated_at": None,
+                        "upload_result": "未上传",
+                        "upload_file_name": "",
+                        "upload_time": None,
+                    }
+                )
             if reset_rpa_upload:
                 assignments.update(
                     {
@@ -8774,14 +8832,13 @@ def save_product_summary_data(
                     {
                         "restock_test_link_status": "idle",
                         "restock_test_result": "idle",
-                        "restock_test_count": 0,
                         "restock_test_error": "",
                         "restock_test_time": None,
                         "restock_test_updated_at": now,
                     }
                 )
 
-            if invalidate_ai or ai_disabled:
+            if invalidate_ai or ai_disabled or reset_worker_listing:
                 cursor.execute(
                     """
                     UPDATE erp_amazon_listing_generation
@@ -8843,7 +8900,8 @@ def save_product_summary_data(
         "sample_asins": row.get("sample_asins", []),
         "ai_listing": row.get("ai_listing", ""),
         "listing_invalidated": invalidate_ai,
-        "upload_result_reset": upload_result_reset,
+        "upload_result_reset": upload_result_reset or reset_worker_listing,
+        "worker_listing_reset": reset_worker_listing,
         "worker_images_requeued": regenerate_worker_images,
         "rpa_upload_reset": reset_rpa_upload,
         "rpa_upload_video_reset": reset_rpa_upload_video,

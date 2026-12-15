@@ -32,7 +32,7 @@ const emit = defineEmits([
   "field-change",
   "owner-change",
   "store-change",
-  "clear",
+  "action",
 ])
 
 const groupedColumns = computed(() => {
@@ -84,9 +84,10 @@ function columnError(column) {
     .join("；")
 }
 
-function clearGeneratedField(column) {
-  if (!column.clearable || column.cleared) return
-  emit("clear", column.clearGroup)
+function runColumnAction(column) {
+  const action = column.action
+  if (!action || action.disabled || action.loading) return
+  emit("action", action.key)
 }
 </script>
 
@@ -121,12 +122,30 @@ function clearGeneratedField(column) {
               </span>
             </template>
 
-            <div v-if="column.readonly" class="rpa-full-data-readonly">
-              {{
-                column.cleared && column.readonly
-                  ? column.clearedText
-                  : readonlyValue(column)
-              }}
+            <div
+              v-if="column.type === 'action'"
+              class="rpa-full-data-action"
+            >
+              <el-tooltip
+                :content="column.action?.hint || ''"
+                placement="top"
+              >
+                <span>
+                  <el-button
+                    link
+                    type="warning"
+                    :loading="Boolean(column.action?.loading)"
+                    :disabled="Boolean(column.action?.disabled)"
+                    @click="runColumnAction(column)"
+                  >
+                    {{ column.action?.label || "重新生成" }}
+                  </el-button>
+                </span>
+              </el-tooltip>
+            </div>
+
+            <div v-else-if="column.readonly" class="rpa-full-data-readonly">
+              {{ readonlyValue(column) }}
             </div>
 
             <el-select
@@ -199,35 +218,17 @@ function clearGeneratedField(column) {
               :model-value="form[column.field]"
               :type="column.multiline ? 'textarea' : 'text'"
               :rows="column.rows || (column.multiline ? 3 : 1)"
+              :autosize="
+                column.multiline
+                  ? { minRows: column.rows || 3 }
+                  : false
+              "
+              resize="none"
               :placeholder="column.placeholder || `填写${column.label}`"
               clearable
               :disabled="Boolean(column.disabled)"
               @update:model-value="setField(column.field, $event)"
             />
-
-            <div
-              v-if="
-                column.clearGroup &&
-                  ((column.cleared && !column.readonly) || column.clearable)
-              "
-              class="rpa-full-data-clear-row"
-            >
-              <span
-                v-if="column.cleared && !column.readonly"
-                class="is-cleared"
-              >
-                {{ column.clearedText }}
-              </span>
-              <el-button
-                v-else-if="column.clearable"
-                link
-                type="danger"
-                size="small"
-                @click="clearGeneratedField(column)"
-              >
-                {{ column.clearLabel }}
-              </el-button>
-            </div>
 
             <div v-if="column.hint" class="rpa-full-data-hint">
               {{ column.hint }}
@@ -346,16 +347,11 @@ function clearGeneratedField(column) {
   font-size: 11px;
 }
 
-.rpa-full-data-clear-row {
+.rpa-full-data-action {
   display: flex;
   align-items: center;
-  min-height: 20px;
-  margin-top: 3px;
-  font-size: 11px;
-}
-
-.rpa-full-data-clear-row .is-cleared {
-  color: var(--erp-color-text-muted);
+  min-height: 32px;
+  padding: 0 4px;
 }
 
 .rpa-full-data-hint {
@@ -369,6 +365,11 @@ function clearGeneratedField(column) {
 .rpa-full-data-grid :deep(.is-disabled-field .el-select__wrapper),
 .rpa-full-data-grid :deep(.is-disabled-field .el-input-number) {
   background: var(--erp-color-surface-subtle);
+}
+
+.rpa-full-data-grid :deep(.el-textarea__inner) {
+  resize: none;
+  overflow-y: hidden;
 }
 
 @media (max-width: 1100px) {

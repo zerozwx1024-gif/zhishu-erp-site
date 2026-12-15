@@ -40,6 +40,10 @@ import {
   deleteAmazonProductSummary,
   fetchAllAmazonProductPages,
   fetchAmazonProductFilterOptions,
+  resetAmazonProductAdOpenFeedback,
+  resetAmazonProductRestockTest,
+  resetAmazonProductUpload,
+  resetAmazonProductUploadVideo,
   updateAmazonProductSummary,
   updateAmazonProductUploadStore,
   updateAmazonProductUploadVideoSwitch,
@@ -52,6 +56,7 @@ import {
   RPA_PRODUCT_EDIT_SECTIONS,
   applyImageLinksEditorText,
   applyListingPointsEditorText,
+  applySamplePointsEditorText,
   applyOwnerRelation,
   applyStoreRelation,
   buildProductEditOptions,
@@ -66,6 +71,7 @@ import {
   productEditRequirementKind,
   productEditSectionErrors,
   productEditRelationWarnings,
+  samplePointsEditorText,
   validateProductEditForm,
 } from "./rpa-product-edit";
 import {
@@ -370,6 +376,7 @@ function buildFullDataColumn(option) {
 
 const listingPointsEditorField = "__listing_points_editor";
 const imageLinksEditorField = "__image_links_editor";
+const samplePointsEditorField = "__sample_points_editor";
 const listingPointFieldNames = Array.from(
   { length: 5 },
   (_, index) => `manual_listing_point_${index + 1}`,
@@ -377,6 +384,10 @@ const listingPointFieldNames = Array.from(
 const imageLinkFieldNames = Array.from(
   { length: 9 },
   (_, index) => `image_link_${index + 1}`,
+);
+const samplePointFieldNames = Array.from(
+  { length: 5 },
+  (_, index) => `sample_point_${index + 1}`,
 );
 const MANUAL_LISTING_FIELD_NAMES = new Set([
   "manual_listing_title",
@@ -406,6 +417,18 @@ const imageLinksEditorColumn = {
   wide: true,
   placeholder: "每行填写一个图片链接，共9行",
   errorFields: imageLinkFieldNames,
+};
+const samplePointsEditorColumn = {
+  key: "sample_points_editor",
+  label: "样本五点",
+  group: "样本数据",
+  field: samplePointsEditorField,
+  stateField: "sample_point_1",
+  multiline: true,
+  rows: 5,
+  wide: true,
+  placeholder: "每行填写一条样本五点，共5行",
+  errorFields: samplePointFieldNames,
 };
 
 const rpaFullDataColumns = rpaSummaryDialogColumns.flatMap((option) => {
@@ -441,24 +464,128 @@ const sampleEditColumns = [
   ),
   productEditColumn("sample_brand", "样本数据"),
   productEditColumn("sample_title", "样本数据"),
-  ...Array.from({ length: 5 }, (_, index) =>
-    productEditColumn(`sample_point_${index + 1}`, "样本数据"),
-  ),
+  samplePointsEditorColumn,
 ];
 const originalLinkEditColumns = [
   productEditColumn("original_asin", "原链接数据"),
   productEditColumn("original_country", "原链接数据"),
 ];
+const uploadStoreResultColumns = [
+  {
+    key: "upload_store_result",
+    label: "上传店铺结果",
+    group: "上传店铺结果",
+    readonly: true,
+    readonlySource: "upload_result",
+    requirementKind: "rpa-uploaded",
+  },
+  {
+    key: "upload_store_count",
+    label: "生成次数",
+    group: "上传店铺结果",
+    readonly: true,
+    readonlySource: "upload_store_count",
+    requirementKind: "rpa-uploaded",
+  },
+  {
+    key: "upload_store_action",
+    label: "操作",
+    group: "上传店铺结果",
+    type: "action",
+    actionKey: "rpa-upload-store",
+    actionLabel: "重新上传",
+    actionPermission: ONLINE_ACTIONS.uploadStoreReset,
+    actionHint: "立即清空当前上传结果，等待 RPA 重新上传",
+  },
+];
+const adOpenActionColumns = [
+  {
+    key: "ad_open_count",
+    label: "生成次数",
+    group: "广告生成",
+    readonly: true,
+    readonlySource: "ad_open_count",
+    requirementKind: "rpa-uploaded",
+  },
+  {
+    key: "ad_open_action",
+    label: "操作",
+    group: "广告生成",
+    type: "action",
+    actionKey: "ad-open",
+    actionLabel: "重新生成",
+    actionPermission: ONLINE_ACTIONS.adOpenReset,
+    actionHint: "立即清空全部广告创建结果，等待 RPA 重新生成",
+  },
+];
+const uploadVideoResultColumns = [
+  {
+    key: "upload_video_result",
+    label: "上传视频结果",
+    group: "上传视频结果",
+    readonly: true,
+    readonlySource: "upload_video_result",
+    requirementKind: "rpa-uploaded",
+  },
+  {
+    key: "upload_video_count",
+    label: "生成次数",
+    group: "上传视频结果",
+    readonly: true,
+    readonlySource: "upload_video_count",
+    requirementKind: "rpa-uploaded",
+  },
+  {
+    key: "upload_video_action",
+    label: "操作",
+    group: "上传视频结果",
+    type: "action",
+    actionKey: "rpa-upload-video",
+    actionLabel: "重新上传",
+    actionPermission: ONLINE_ACTIONS.uploadVideoReset,
+    actionHint: "立即清空当前上传视频结果，等待 RPA 重新上传",
+  },
+];
+const restockActionColumns = [
+  {
+    key: "restock_test_count",
+    label: "生成次数",
+    group: "发补货测试数据",
+    readonly: true,
+    readonlySource: "restock_test_count",
+    requirementKind: "rpa-uploaded",
+  },
+  {
+    key: "restock_test_action",
+    label: "操作",
+    group: "发补货测试数据",
+    type: "action",
+    actionKey: "rpa-restock",
+    actionLabel: "重新生成",
+    actionPermission: ONLINE_ACTIONS.restockTestReset,
+    actionHint: "立即清空发补货测试结果，等待 RPA 重新生成",
+  },
+];
 const rpaUnifiedBaseColumns = rpaFullDataColumns.flatMap((column) => {
+  const leading = [];
   const additions = [];
+  if (column.key === "overall_feedback") {
+    leading.push(...adOpenActionColumns, ...uploadVideoResultColumns);
+  }
   if (column.key === "country") {
     additions.push(productTypeEditColumn);
+  }
+  if (column.key === "weight_g") {
+    additions.push(...uploadStoreResultColumns);
   }
   if (column.key === "image_links_editor") {
     additions.push(...sampleEditColumns);
     additions.push(...originalLinkEditColumns);
   }
-  return [column, ...additions];
+  if (column.key === "restock_storage") {
+    additions.push(...restockActionColumns);
+  }
+  return [...leading, column, ...additions];
 });
 
 const defaultSummaryColumnOrder = [
@@ -648,7 +775,7 @@ const editVisible = ref(false);
 const editSaving = ref(false);
 const editingRow = ref(null);
 const editForm = reactive({});
-const editClearedGroups = reactive({});
+const editResetLoading = reactive({});
 const editActiveSection = ref("product-basic-required");
 const editViewMode = ref("details");
 const deletingId = ref(null);
@@ -998,16 +1125,22 @@ function syncImageLinksEditorField() {
     imageLinksEditorText(editForm);
 }
 
+function syncSamplePointsEditorField() {
+  editForm[samplePointsEditorField] =
+    samplePointsEditorText(editForm);
+}
+
 function openEditDialog(row) {
   if (!canManageRows.value) return;
   editingRow.value = row;
   Object.keys(editForm).forEach((key) => delete editForm[key]);
-  Object.keys(editClearedGroups).forEach(
-    (key) => delete editClearedGroups[key],
-  );
+  Object.keys(editResetLoading).forEach((key) => {
+    delete editResetLoading[key];
+  });
   Object.assign(editForm, createProductEditForm(row));
   syncListingPointsEditorField();
   syncImageLinksEditorField();
+  syncSamplePointsEditorField();
   editActiveSection.value = "product-basic-required";
   editViewMode.value = "details";
   editVisible.value = true;
@@ -1106,29 +1239,6 @@ const editRequirementMeta = {
   "rpa-uploaded": { label: "RPA上传", className: "is-rpa-uploaded" },
 };
 
-const editGeneratedClearMeta = {
-  "worker-listing": {
-    clearLabel: "清空并重新生成",
-    clearedText: "已清空，保存后由 worker 重新生成",
-  },
-  "worker-images": {
-    clearLabel: "清空并重新生成",
-    clearedText: "已清空，保存后由 worker 重新抓取",
-  },
-  "rpa-restock": {
-    clearLabel: "清空并重新上传",
-    clearedText: "已清空，保存后由 RPA 重新上传",
-  },
-  "rpa-upload-store": {
-    clearLabel: "清空并重新上传",
-    clearedText: "已清空，保存后由 RPA 重新上传",
-  },
-  "rpa-upload-video": {
-    clearLabel: "清空并重新上传",
-    clearedText: "已清空，保存后由 RPA 重新上传视频",
-  },
-};
-
 function hasAnyEditValue(fields) {
   return fields.some((field) => text(editForm[field]));
 }
@@ -1139,39 +1249,62 @@ function hasResettableUploadResult(row, resultField) {
   return !["未上传", "idle"].includes(result.toLowerCase());
 }
 
-function generatedClearGroup(column, stateField, origin) {
+function workerResetGroup(stateField, origin) {
   if (origin === "worker-generated") {
     if (MANUAL_LISTING_FIELD_NAMES.has(stateField)) return "worker-listing";
     if (imageLinkFieldNames.includes(stateField)) return "worker-images";
   }
-  if (origin === "rpa-uploaded" && stateField?.startsWith("restock_test_")) {
-    return "rpa-restock";
-  }
-  if (column.key === "feedback:uploadStore") return "rpa-upload-store";
-  if (column.key === "feedback:uploadVideo") return "rpa-upload-video";
   return "";
 }
 
-function canClearGeneratedGroup(group, row) {
-  if (!group || editClearedGroups[group]) return false;
-  if (group === "worker-listing") {
-    return hasAnyEditValue([...MANUAL_LISTING_FIELD_NAMES]);
-  }
-  if (group === "worker-images") {
-    return hasAnyEditValue(imageLinkFieldNames);
-  }
-  if (group === "rpa-restock") {
-    return hasAnyEditValue([
-      "restock_test_asin",
-      "restock_test_fnsku",
-      "restock_test_storage_type",
-    ]);
-  }
+function canResetGeneratedGroup(group, row) {
+  if (!group || editResetLoading[group]) return false;
   if (group === "rpa-upload-store") {
-    return hasResettableUploadResult(row, "upload_result");
+    return (
+      auth.hasPermission(ONLINE_ACTIONS.uploadStoreReset) &&
+      hasResettableUploadResult(row, "upload_result")
+    );
   }
   if (group === "rpa-upload-video") {
-    return hasResettableUploadResult(row, "upload_video_result");
+    return (
+      auth.hasPermission(ONLINE_ACTIONS.uploadVideoReset) &&
+      hasResettableUploadResult(row, "upload_video_result")
+    );
+  }
+  if (group === "ad-open") {
+    return (
+      auth.hasPermission(ONLINE_ACTIONS.adOpenReset) &&
+      adColumnTasks.some(
+        (task) => text(row?.[task.campaign.feedbackField]),
+      )
+    );
+  }
+  if (group === "rpa-restock") {
+    return (
+      auth.hasPermission(ONLINE_ACTIONS.restockTestReset) &&
+      (Boolean(text(row?.restock_test_result)) &&
+        text(row?.restock_test_result).toLowerCase() !== "idle" ||
+        hasAnyEditValue([
+          "restock_test_asin",
+          "restock_test_fnsku",
+          "restock_test_storage_type",
+        ]))
+    );
+  }
+  if (group === "worker-listing") {
+    return (
+      canManageRows.value &&
+      text(row?.ai_listing) === "开" &&
+      hasAnyEditValue([...MANUAL_LISTING_FIELD_NAMES])
+    );
+  }
+  if (group === "worker-images") {
+    return (
+      canManageRows.value &&
+      text(row?.upload_store) === "开" &&
+      text(editForm.product_type) === "老品" &&
+      hasAnyEditValue(imageLinkFieldNames)
+    );
   }
   return false;
 }
@@ -1180,33 +1313,40 @@ const rpaUnifiedEditColumns = computed(() => {
   const row = editingRow.value || {};
   return rpaUnifiedBaseColumns.map((column) => {
     const stateField = column.stateField || column.field;
-    let origin = stateField
+    if (column.type === "action") {
+      return {
+        ...column,
+        action: {
+          key: column.actionKey,
+          label: column.actionLabel,
+          hint: column.actionHint,
+          loading: Boolean(editResetLoading[column.actionKey]),
+          disabled: !canResetGeneratedGroup(
+            column.actionKey,
+            row,
+          ),
+        },
+      };
+    }
+    if (column.requirementKind) {
+      const kind = column.requirementKind;
+      return {
+        ...column,
+        requirement: {
+          kind,
+          ...editRequirementMeta[kind],
+        },
+      };
+    }
+    const origin = stateField
       ? productEditFieldOrigin(stateField, editForm, row)
       : "";
-    if (column.key === "feedback:uploadStore") {
-      origin =
-        text(editForm.upload_store) === "开" ||
-        hasResettableUploadResult(row, "upload_result")
-          ? "rpa-uploaded"
-          : "";
-    } else if (column.key === "feedback:uploadVideo") {
-      origin =
-        text(editForm.upload_video) === "开" ||
-        hasResettableUploadResult(row, "upload_video_result")
-          ? "rpa-uploaded"
-          : "";
-    }
     if (!stateField && !origin) return column;
     const fieldState = stateField
       ? productEditFieldState(stateField, editForm)
       : { disabled: false };
     const kind = origin || productEditRequirementKind(stateField, editForm);
-    const clearGroup = generatedClearGroup(
-      column,
-      stateField,
-      origin,
-    );
-    const clearMeta = editGeneratedClearMeta[clearGroup] || {};
+    const resetGroup = workerResetGroup(stateField, origin);
     return {
       ...column,
       disabled: Boolean(fieldState.disabled || origin),
@@ -1219,10 +1359,15 @@ const rpaUnifiedEditColumns = computed(() => {
         kind,
         ...editRequirementMeta[kind],
       },
-      clearGroup,
-      clearable: canClearGeneratedGroup(clearGroup, row),
-      cleared: Boolean(editClearedGroups[clearGroup]),
-      ...clearMeta,
+      action: resetGroup
+        ? {
+            key: resetGroup,
+            label: "重新生成",
+            hint: "立即清空当前数据，并交给 worker 重新生成",
+            loading: Boolean(editResetLoading[resetGroup]),
+            disabled: !canResetGeneratedGroup(resetGroup, row),
+          }
+        : undefined,
     };
   });
 });
@@ -1379,6 +1524,16 @@ function changeEditField(field, value) {
     editForm[field] = limited;
     return;
   }
+  if (field === samplePointsEditorField) {
+    const limited = String(value ?? "")
+      .replace(/\r\n?/g, "\n")
+      .split("\n")
+      .slice(0, 5)
+      .join("\n");
+    applySamplePointsEditorText(editForm, limited);
+    editForm[field] = limited;
+    return;
+  }
   if (field === imageLinksEditorField) {
     const limited = String(value ?? "")
       .replace(/\r\n?/g, "\n")
@@ -1392,35 +1547,121 @@ function changeEditField(field, value) {
   editForm[field] = value;
   if (/^manual_listing_point_[1-5]$/.test(field)) {
     syncListingPointsEditorField();
+  } else if (/^sample_point_[1-5]$/.test(field)) {
+    syncSamplePointsEditorField();
   } else if (/^image_link_[1-9]$/.test(field)) {
     syncImageLinksEditorField();
   }
 }
 
-function clearEditedGeneratedGroup(group) {
-  if (
-    !group ||
-    editClearedGroups[group] ||
-    !canClearGeneratedGroup(group, editingRow.value || {})
-  ) {
-    return;
+function applyEditingRowReset(patch) {
+  if (!editingRow.value) return;
+  editingRow.value = buildSummaryRow({
+    ...editingRow.value,
+    ...patch,
+  });
+}
+
+async function performEditGeneratedReset(group) {
+  const row = editingRow.value;
+  if (!row || !canResetGeneratedGroup(group, row)) return;
+  editResetLoading[group] = true;
+  try {
+    let successMessage = "结果已清空，等待流程重新生成";
+    let patch = {};
+    if (group === "worker-listing") {
+      await updateAmazonProductSummary(row.id, {
+        reset_worker_listing: true,
+      });
+      MANUAL_LISTING_FIELD_NAMES.forEach((field) => {
+        editForm[field] = "";
+      });
+      syncListingPointsEditorField();
+      patch = {
+        ai_listing_selected: null,
+        manual_listing_data: null,
+        upload_listing: null,
+        ai_listing_candidates: null,
+        ai_listing_task_status:
+          text(editForm.ai_listing) === "开" ? "pending" : null,
+        upload_result: "未上传",
+        upload_file_name: "",
+        upload_time: null,
+      };
+      successMessage = "Listing 结果已清空，等待 worker 重新生成";
+    } else if (group === "worker-images") {
+      await updateAmazonProductSummary(row.id, {
+        regenerate_worker_images: true,
+      });
+      imageLinkFieldNames.forEach((field) => {
+        editForm[field] = "";
+      });
+      syncImageLinksEditorField();
+      patch = {
+        image_links: [],
+        image_scrape_status: "pending",
+        image_scrape_error: "",
+        upload_result: "未上传",
+        upload_file_name: "",
+        upload_time: null,
+      };
+      successMessage = "图片链接已清空，等待 worker 重新抓取";
+    } else if (group === "rpa-upload-store") {
+      await resetAmazonProductUpload(row.id);
+      patch = {
+        upload_result: "未上传",
+        upload_file_name: "",
+        upload_time: null,
+      };
+      successMessage = "上传店铺结果已清空，等待 RPA 重新上传";
+    } else if (group === "rpa-upload-video") {
+      await resetAmazonProductUploadVideo(row.id);
+      patch = {
+        upload_video_result: "未上传",
+        upload_video_file_name: "",
+        upload_video_time: null,
+      };
+      successMessage = "上传视频结果已清空，等待 RPA 重新上传";
+    } else if (group === "rpa-restock") {
+      await resetAmazonProductRestockTest(row.id);
+      editForm.restock_test_asin = "";
+      editForm.restock_test_fnsku = "";
+      editForm.restock_test_storage_type = "";
+      patch = {
+        restock_test_asin: "",
+        restock_test_fnsku: "",
+        restock_test_storage_type: "",
+        restock_test_link_status: "idle",
+        restock_test_result: "idle",
+        restock_test_error: "",
+        restock_test_time: null,
+        restock_test_updated_at: null,
+      };
+      successMessage = "发补货测试结果已清空，等待 RPA 重新生成";
+    } else if (group === "ad-open") {
+      await resetAmazonProductAdOpenFeedback(row.id, []);
+      patch = {
+        ad_open_feedback: "",
+        ad_open_feedback_time: null,
+      };
+      adColumnTasks.forEach(({ campaign }) => {
+        patch[campaign.feedbackField] = "";
+        patch[campaign.feedbackTimeField] = null;
+      });
+      successMessage = "广告创建结果已清空，等待 RPA 重新生成";
+    }
+    applyEditingRowReset(patch);
+    ElMessage.success(successMessage);
+    emit("refresh");
+  } catch (error) {
+    ElMessage.error(
+      error?.response?.data?.detail ||
+        error?.message ||
+        "重新生成操作失败",
+    );
+  } finally {
+    delete editResetLoading[group];
   }
-  if (group === "worker-listing") {
-    MANUAL_LISTING_FIELD_NAMES.forEach((field) => {
-      editForm[field] = "";
-    });
-    syncListingPointsEditorField();
-  } else if (group === "worker-images") {
-    imageLinkFieldNames.forEach((field) => {
-      editForm[field] = "";
-    });
-    syncImageLinksEditorField();
-  } else if (group === "rpa-restock") {
-    editForm.restock_test_asin = "";
-    editForm.restock_test_fnsku = "";
-    editForm.restock_test_storage_type = "";
-  }
-  editClearedGroups[group] = true;
 }
 
 function focusFirstEditError() {
@@ -1442,17 +1683,7 @@ async function saveProductEdit() {
   }
   editSaving.value = true;
   try {
-    const payload = buildProductEditPayload(editForm, {
-      regenerateWorkerImages: Boolean(
-        editClearedGroups["worker-images"],
-      ),
-      resetRpaUpload: Boolean(
-        editClearedGroups["rpa-upload-store"],
-      ),
-      resetRpaUploadVideo: Boolean(
-        editClearedGroups["rpa-upload-video"],
-      ),
-    });
+    const payload = buildProductEditPayload(editForm);
     await updateAmazonProductSummary(editingRow.value.id, payload);
     ElMessage.success("商品数据已更新");
     editVisible.value = false;
@@ -2367,7 +2598,7 @@ onBeforeUnmount(() => {
             @field-change="changeEditField"
             @owner-change="changeEditOwner"
             @store-change="changeEditStore"
-            @clear="clearEditedGeneratedGroup"
+            @action="performEditGeneratedReset"
           />
         </el-form>
 

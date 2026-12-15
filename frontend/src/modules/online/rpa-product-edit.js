@@ -508,6 +508,14 @@ export function applyListingPointsEditorText(form = {}, value = "") {
   return applyLineEditorText(LISTING_POINT_EDITOR_FIELDS, form, value)
 }
 
+export function samplePointsEditorText(form = {}) {
+  return lineEditorText(SAMPLE_POINT_FIELDS, form)
+}
+
+export function applySamplePointsEditorText(form = {}, value = "") {
+  return applyLineEditorText(SAMPLE_POINT_FIELDS, form, value)
+}
+
 export function imageLinksEditorText(form = {}) {
   return lineEditorText(IMAGE_FIELDS, form)
 }
@@ -820,7 +828,7 @@ export function applyProductEditCausality(form = {}) {
   return form
 }
 
-export function buildProductEditPayload(form = {}, options = {}) {
+export function buildProductEditPayload(form = {}) {
   const normalized = applyProductEditCausality({ ...form })
   const payload = {}
   for (const field of RPA_PRODUCT_EDIT_FIELDS) {
@@ -855,15 +863,6 @@ export function buildProductEditPayload(form = {}, options = {}) {
       ? [{ sample_index: slot.index, asin, marketplace: slot.marketplace }]
       : []
   })
-  if (options.regenerateWorkerImages === true) {
-    payload.regenerate_worker_images = true
-  }
-  if (options.resetRpaUpload === true) {
-    payload.reset_rpa_upload = true
-  }
-  if (options.resetRpaUploadVideo === true) {
-    payload.reset_rpa_upload_video = true
-  }
   return payload
 }
 

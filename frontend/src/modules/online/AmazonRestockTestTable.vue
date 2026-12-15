@@ -253,7 +253,7 @@ async function resetRestockTest(row) {
   resetLoadingIds[row.id] = true;
   try {
     await resetAmazonProductRestockTest(row.id);
-    ElMessage.success("已清空测试结果，可以重新测试");
+    ElMessage.success("测试结果已清空，等待 RPA 重新生成");
     emit("refresh");
   } catch (error) {
     ElMessage.error(
@@ -320,8 +320,8 @@ const restockColumnOptions = [
   { key: "link_status", label: "链接状态" },
   { key: "restock_result", label: "发补货结果" },
   { key: "failure_reason", label: "失败原因" },
-  { key: "test_count", label: "测试次数" },
-  { key: "retest", label: "重新测试" },
+  { key: "test_count", label: "生成次数" },
+  { key: "retest", label: "重新生成" },
 ].map((column) => {
   const group = restockColumnGroup(column);
   return {
@@ -692,7 +692,7 @@ onBeforeUnmount(() => {
       </el-table-column>
       <el-table-column
         v-if="isRestockColumnVisible('test_count')"
-        label="测试次数"
+        label="生成次数"
         width="100"
         align="center"
         :fixed="isRestockColumnFixed('test_count')"
@@ -703,7 +703,7 @@ onBeforeUnmount(() => {
       </el-table-column>
       <el-table-column
         v-if="isRestockColumnVisible('retest')"
-        label="重新测试"
+        label="重新生成"
         width="110"
         align="center"
         :fixed="isRestockColumnFixed('retest')"
@@ -712,7 +712,7 @@ onBeforeUnmount(() => {
           <el-tooltip
             :content="
               restockRetestBlockedReason(row) ||
-                '清空本次测试结果并保留测试次数'
+                '立即清空本次测试结果并保留生成次数'
             "
             placement="top"
           >
@@ -733,7 +733,7 @@ onBeforeUnmount(() => {
                 "
                 @click="resetRestockTest(row)"
               >
-                重新测试
+                重新生成
               </el-button>
             </span>
           </el-tooltip>
