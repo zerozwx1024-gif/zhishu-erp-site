@@ -550,13 +550,24 @@ function listingKeywords(listing) {
   return text(listing?.keywords)
 }
 
-function manualSample(row) {
+function hasSampleContent(sample) {
+  return Boolean(
+    text(sample?.brand) ||
+      text(sample?.title) ||
+      (Array.isArray(sample?.points) &&
+        sample.points.some((point) => text(point))),
+  )
+}
+
+function displaySample(row) {
   const samples = Array.isArray(row?.sample_data) ? row.sample_data : []
+  const expectedSource =
+    text(row?.sample_source) === "样本ASIN处抓取" ? "asin" : "manual"
   return (
     samples.find(
       (sample) =>
-        sample?.source_type === "manual" &&
-        (sample.brand || sample.title || sample.points?.length),
+        sample?.source_type === expectedSource &&
+        hasSampleContent(sample),
     ) || null
   )
 }
@@ -596,9 +607,9 @@ export function createProductEditForm(row = {}) {
       ? row.upload_listing
       : {})
   const manualListingPoints = listingPoints(manualListing)
-  const manualSamples = manualSample(row)
-  const samplePoints = Array.isArray(manualSamples?.points)
-    ? manualSamples.points
+  const sampleForDisplay = displaySample(row)
+  const samplePoints = Array.isArray(sampleForDisplay?.points)
+    ? sampleForDisplay.points
     : []
   const imageLinks = normalizedList(row.image_links, 9)
   const manualImageLinks = normalizedList(row.manual_image_links, 9)
@@ -612,8 +623,12 @@ export function createProductEditForm(row = {}) {
         ? "关"
         : ""
     let value = row[field]
-    if (field === "sample_brand") value = row.sample_brand ?? manualSamples?.brand
-    if (field === "sample_title") value = row.sample_title ?? manualSamples?.title
+    if (field === "sample_brand") {
+      value = text(row.sample_brand) || text(sampleForDisplay?.brand)
+    }
+    if (field === "sample_title") {
+      value = text(row.sample_title) || text(sampleForDisplay?.title)
+    }
     if (NUMERIC_FIELDS.has(field)) {
       form[field] =
         value === null || value === undefined || text(value) === ""

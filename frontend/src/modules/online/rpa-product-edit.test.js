@@ -689,6 +689,68 @@ describe("rpa product edit form mapping", () => {
     expect(payload.image_links).toHaveLength(9)
   })
 
+  it("fills sample content from the active sample source", () => {
+    const asinForm = createProductEditForm({
+      ...baseForm({
+        ai_listing: "开",
+        sample_source: "样本ASIN处抓取",
+      }),
+      sample_data: [
+        {
+          sample_index: 1,
+          source_type: "asin",
+          brand: "",
+          title: "",
+          points: [],
+          status: "pending",
+        },
+        {
+          sample_index: 2,
+          source_type: "asin",
+          brand: "抓取品牌",
+          title: "抓取标题",
+          points: ["五点1", "五点2", "五点3", "五点4", "五点5"],
+          status: "success",
+        },
+      ],
+    })
+
+    expect(asinForm.sample_brand).toBe("抓取品牌")
+    expect(asinForm.sample_title).toBe("抓取标题")
+    expect(asinForm.sample_point_1).toBe("五点1")
+    expect(asinForm.sample_point_5).toBe("五点5")
+
+    const directForm = createProductEditForm({
+      ...baseForm({
+        ai_listing: "开",
+        sample_source: "直接提供样本数据",
+      }),
+      sample_data: [
+        {
+          sample_index: 0,
+          source_type: "manual",
+          brand: "手动品牌",
+          title: "手动标题",
+          points: ["一", "二", "三", "四", "五"],
+          status: "success",
+        },
+        {
+          sample_index: 1,
+          source_type: "asin",
+          brand: "抓取品牌",
+          title: "抓取标题",
+          points: ["A", "B", "C", "D", "E"],
+          status: "success",
+        },
+      ],
+    })
+
+    expect(directForm.sample_brand).toBe("手动品牌")
+    expect(directForm.sample_title).toBe("手动标题")
+    expect(directForm.sample_point_1).toBe("一")
+    expect(directForm.sample_point_5).toBe("五")
+  })
+
   it("shows and preserves listing data even when the current flow does not use it", () => {
     const form = createProductEditForm({
       ...baseForm({ ai_listing: "关", upload_store: "关" }),
