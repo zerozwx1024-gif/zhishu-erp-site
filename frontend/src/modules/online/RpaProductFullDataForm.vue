@@ -118,8 +118,11 @@ function textareaRows(column) {
   return column.rows || (column.multiline ? 3 : 1)
 }
 
-function textareaAutosize() {
-  return false
+function textareaAutosize(column) {
+  if (!column.multiline) return false
+  return {
+    minRows: textareaRows(column),
+  }
 }
 
 function runColumnAction(column) {
