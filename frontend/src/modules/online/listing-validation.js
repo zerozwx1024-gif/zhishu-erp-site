@@ -159,7 +159,32 @@ export function validateListingCandidate(candidate, config) {
   const keywordBanned = bannedIssues('ST词', keywordText, settings)
   keywordIssues.push(...keywordBanned.issues)
 
-  const issues = [...titleIssues, ...bulletIssues, ...keywordIssues]
+  const generationIssues = Array.isArray(candidate?.generation_issues)
+    ? candidate.generation_issues
+        .map((issue) =>
+          typeof issue === 'string'
+            ? {
+                section: '生成校验',
+                kind: 'generation-validation',
+                message: issue,
+              }
+            : issue,
+        )
+        .filter((issue) => issue?.message)
+    : []
+  if (candidate?.needs_manual_adjustment && !generationIssues.length) {
+    generationIssues.push({
+      section: '生成校验',
+      kind: 'generation-validation',
+      message: '生成结果未完全通过自动校验，请人工微调',
+    })
+  }
+  const issues = [
+    ...generationIssues,
+    ...titleIssues,
+    ...bulletIssues,
+    ...keywordIssues,
+  ]
   return {
     valid: issues.length === 0,
     issues,

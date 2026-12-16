@@ -34,6 +34,7 @@ from services.amazon.amazon_import_service import (
     normalize_ai_balance_payload,
     normalize_asin_value,
     migrate_prompt_schema,
+    parse_ai_listing_candidates,
     parse_original_amazon_link,
     product_insert_values,
     repair_listing_bullet_lengths,
@@ -64,6 +65,9 @@ from services.amazon.amazon_import_service import (
     verify_token,
 )
 from services.amazon import amazon_import_service
+from services.amazon.ai_provider import (
+    generate_listing_outputs as run_provider_listing_outputs,
+)
 from services.amazon.amazon_upload_file_builder import (
     product_from_db_row,
     write_cell_value,
@@ -1554,6 +1558,87 @@ class PromptTemplateTests(SimpleTestCase):
                 + "\n\ngamma " + "z" * 80,
             )["valid"],
             True,
+        )
+
+    @patch("services.amazon.ai_provider.call_ai_chat")
+    def test_provider_returns_closest_candidates_after_stage_validation_failure(
+        self,
+        call_ai_chat,
+    ):
+        call_ai_chat.side_effect = [
+            "title ok",
+            "bullets ok",
+            "keywords far",
+            "keywords close",
+        ]
+
+        def validate(stage, answer):
+            if stage != "keywords":
+                return {"valid": True, "issues": [], "details": {}}
+            if answer == "keywords far":
+                return {
+                    "valid": False,
+                    "issues": ["问题一", "问题二"],
+                    "details": {
+                        "keyword_count": 1,
+                        "total_chars": 40,
+                    },
+                }
+            return {
+                "valid": False,
+                "issues": ["仅需微调"],
+                "details": {
+                    "keyword_count": 10,
+                    "total_chars": 360,
+                },
+            }
+
+        result = run_provider_listing_outputs(
+            {"title": "title", "bullets": "bullets", "keywords": "keywords"},
+            prompt_order=("title", "bullets", "keywords"),
+            api_base="https://example.com/v1",
+            api_key="test-key",
+            model="test-model",
+            proxy_url="",
+            timeout=10,
+            stage_validator=validate,
+            max_stage_attempts=2,
+        )
+
+        self.assertEqual(result["keywords"], "keywords close")
+        self.assertEqual(
+            result["__validation_fallback__"]["keywords"]["issues"],
+            ["仅需微调"],
+        )
+
+    def test_invalid_stage_fallback_builds_two_editable_candidates(self):
+        candidates = parse_ai_listing_candidates(
+            {
+                "title": "商品标题1：Title One\n商品标题2：Title Two",
+                "bullets": (
+                    "第1份五点描述：\nA\n\nB\n\nC\n\nD\n\nE\n\n"
+                    "第2份五点描述：\nF\n\nG\n\nH\n\nI\n\nJ"
+                ),
+                "keywords": "整列搜索关键词：\npen holder\npen holder",
+                "__validation_fallback__": {
+                    "keywords": {
+                        "attempt": 2,
+                        "issues": ["关键词重复：pen holder"],
+                        "details": {},
+                    }
+                },
+            }
+        )
+
+        self.assertEqual(len(candidates), 2)
+        self.assertTrue(candidates[0]["needs_manual_adjustment"])
+        self.assertEqual(
+            candidates[0]["keywords"],
+            ["pen holder", "pen holder"],
+        )
+        self.assertIn(
+            "关键词重复",
+            candidates[0]["generation_issues"][0]["message"],
         )
 
     @patch(

@@ -6288,21 +6288,102 @@ def parse_stage_keyword_reply(value) -> list[str]:
     return keywords
 
 
+def parse_stage_title_closest_reply(value) -> list[str]:
+    sections = extract_numbered_stage_sections(value, STAGE_TITLE_LABEL_PATTERN)
+    titles = []
+    for number in (1, 2):
+        lines = clean_stage_section_lines(sections.get(number, ""))
+        title = re.sub(r"\s+", " ", " ".join(lines)).strip(" ,.-")
+        titles.append(title)
+    return titles
+
+
+def parse_stage_bullet_closest_reply(value) -> list[list[str]]:
+    sections = extract_numbered_stage_sections(value, STAGE_BULLET_LABEL_PATTERN)
+    result = []
+    for number in (1, 2):
+        section = normalize_stage_reply(sections.get(number, ""))
+        paragraphs = [
+            re.sub(r"\s+", " ", " ".join(clean_stage_section_lines(block))).strip()
+            for block in re.split(r"\n[ \t]*\n+", section)
+        ]
+        paragraphs = [item for item in paragraphs if item]
+        if not paragraphs:
+            paragraphs = clean_stage_section_lines(section)
+        result.append(paragraphs[:5])
+    return result
+
+
+def parse_stage_keyword_closest_reply(value) -> list[str]:
+    keywords = parse_stage_keyword_lines(value)
+    if keywords:
+        return keywords
+    result = []
+    for line in normalize_stage_reply(value).splitlines():
+        cleaned = line.strip().strip("*").strip("`").strip()
+        cleaned = re.sub(r"^(?:[-*•]\s*|\d+[.)、]\s*)", "", cleaned)
+        if (
+            not cleaned
+            or cleaned == "***"
+            or re.fullmatch(r"(?:搜索)?关键词\s*\d+", cleaned, re.IGNORECASE)
+            or "：" in cleaned
+            or ":" in cleaned
+        ):
+            continue
+        result.append(cleaned)
+    return result[:60]
+
+
 def parse_ai_listing_candidates(result: dict) -> list[dict]:
+    fallback = result.get("__validation_fallback__")
+    if not isinstance(fallback, dict):
+        fallback = {}
     titles = parse_stage_title_reply(result.get("title", ""))
     bullet_sets = parse_stage_bullet_reply(result.get("bullets", ""))
     keywords = parse_stage_keyword_reply(result.get("keywords", ""))
+    if len(titles) != 2 and "title" in fallback:
+        titles = parse_stage_title_closest_reply(result.get("title", ""))
+    if len(bullet_sets) != 2 and "bullets" in fallback:
+        bullet_sets = parse_stage_bullet_closest_reply(
+            result.get("bullets", "")
+        )
+    if not keywords and "keywords" in fallback:
+        keywords = parse_stage_keyword_closest_reply(
+            result.get("keywords", "")
+        )
     if len(titles) != 2 or len(bullet_sets) != 2 or not keywords:
         raise AIProviderError("AI 返回内容不符合四阶段 Prompt 输出契约，请重新生成")
 
+    stage_labels = {
+        "title": "标题生成",
+        "bullets": "五点生成",
+        "keywords": "关键词生成",
+    }
+    generation_issues = []
+    for stage_key, info in fallback.items():
+        if not isinstance(info, dict):
+            continue
+        label = stage_labels.get(stage_key, stage_key)
+        for issue in info.get("issues") or []:
+            generation_issues.append(
+                {
+                    "section": label,
+                    "kind": "generation-validation",
+                    "message": f"{label}：{issue}",
+                }
+            )
     candidates = []
     for index, (title, bullets) in enumerate(zip(titles, bullet_sets), start=1):
+        padded_bullets = list(bullets[:5])
+        padded_bullets.extend([""] * (5 - len(padded_bullets)))
         candidates.append(
             {
                 "index": index,
                 "title": title,
-                "bullets": bullets,
+                "bullets": padded_bullets,
                 "keywords": keywords,
+                "needs_manual_adjustment": bool(fallback),
+                "generation_issues": list(generation_issues),
             }
         )
     if not candidates:
@@ -10018,14 +10099,30 @@ def process_ai_listing_task(
         ),
         flush=True,
     )
-    candidates = repair_listing_validation_sections(
-        product,
-        candidates,
-        prompts,
-        usage_entries,
-        validation_config,
-        api_key_override,
-    )
+    validation_fallback = result.get("__validation_fallback__")
+    if isinstance(validation_fallback, dict) and validation_fallback:
+        print(
+            json.dumps(
+                {
+                    "event": "listing_validation_fallback",
+                    "task_id": task["id"],
+                    "product_id": product["id"],
+                    "stages": validation_fallback,
+                },
+                ensure_ascii=False,
+                default=str,
+            ),
+            flush=True,
+        )
+    else:
+        candidates = repair_listing_validation_sections(
+            product,
+            candidates,
+            prompts,
+            usage_entries,
+            validation_config,
+            api_key_override,
+        )
     print(
         json.dumps(
             {

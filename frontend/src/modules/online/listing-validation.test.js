@@ -76,4 +76,26 @@ describe('listing validation', () => {
       'five six',
     ])
   })
+
+  it('keeps manual adjustment warnings from a fallback generation', () => {
+    const result = validateListingCandidate(
+      {
+        title: 'A'.repeat(180),
+        bullets: Array.from({ length: 5 }, () => 'B'.repeat(200)),
+        keywords: ['K'.repeat(130), 'M'.repeat(130)],
+        needs_manual_adjustment: true,
+        generation_issues: [
+          {
+            section: '关键词生成',
+            kind: 'generation-validation',
+            message: '关键词生成：关键词重复：pen holder',
+          },
+        ],
+      },
+      validConfig,
+    )
+
+    expect(result.valid).toBe(false)
+    expect(result.issues[0].message).toContain('关键词重复')
+  })
 })

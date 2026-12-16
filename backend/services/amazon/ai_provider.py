@@ -13,6 +13,38 @@ class AIProviderError(Exception):
 AI_MAX_TOKENS = max(1024, int(os.getenv("AI_MAX_TOKENS", "40000")))
 
 
+def _stage_validation_closeness(validation: dict) -> float:
+    issues = validation.get("issues")
+    details = validation.get("details")
+    if not isinstance(details, dict):
+        details = {}
+    score = -1000 * (
+        len(issues) if isinstance(issues, list) else int(bool(issues))
+    )
+    title_lengths = details.get("title_lengths")
+    if isinstance(title_lengths, dict):
+        score += 1000 * sum(
+            1 for length in title_lengths.values() if int(length or 0) > 0
+        )
+        score += sum(int(length or 0) for length in title_lengths.values())
+    bullet_counts = details.get("bullet_counts")
+    if isinstance(bullet_counts, dict):
+        for count in bullet_counts.values():
+            distance = abs(5 - int(count or 0))
+            score += max(0, 500 - distance * 100)
+    keyword_count = details.get("keyword_count")
+    if keyword_count is not None:
+        score += min(200, int(keyword_count or 0) * 10)
+    total_chars = details.get("total_chars")
+    if total_chars is not None:
+        chars = int(total_chars or 0)
+        if 200 <= chars <= 500:
+            score += 500 - abs(350 - chars) / 10
+        else:
+            score -= min(500, abs(chars - 350))
+    return score
+
+
 def call_ai_chat(
     messages: list[dict],
     *,
@@ -127,6 +159,7 @@ def generate_listing_outputs(
         stage_history_length = len(conversation)
         last_error = None
         accepted = False
+        closest_invalid = None
         for attempt in range(1, attempts_limit + 1):
             request_number += 1
             conversation.append({"role": "user", "content": prompt})
@@ -230,6 +263,14 @@ def generate_listing_outputs(
                 )
                 break
 
+            closeness = _stage_validation_closeness(validation_details)
+            if closest_invalid is None or closeness >= closest_invalid["score"]:
+                closest_invalid = {
+                    "answer": answer,
+                    "attempt": attempt,
+                    "validation": validation_details,
+                    "score": closeness,
+                }
             last_error = AIProviderError(
                 f"阶段 {key} 第 {attempt} 次返回内容未通过校验"
             )
@@ -257,5 +298,28 @@ def generate_listing_outputs(
                 break
 
         if not accepted:
-            raise last_error or AIProviderError(f"阶段 {key} 未返回有效结果")
+            if closest_invalid is None:
+                raise last_error or AIProviderError(f"阶段 {key} 未返回有效结果")
+            results[key] = closest_invalid["answer"]
+            fallback = results.setdefault("__validation_fallback__", {})
+            fallback[key] = {
+                "attempt": closest_invalid["attempt"],
+                "issues": closest_invalid["validation"].get("issues") or [],
+                "details": closest_invalid["validation"].get("details") or {},
+            }
+            conversation.append(
+                {"role": "assistant", "content": closest_invalid["answer"]}
+            )
+            print(
+                json.dumps(
+                    {
+                        "event": "stage_fallback",
+                        "stage": key,
+                        "attempt": closest_invalid["attempt"],
+                        "issues": fallback[key]["issues"],
+                    },
+                    ensure_ascii=False,
+                ),
+                flush=True,
+            )
     return results

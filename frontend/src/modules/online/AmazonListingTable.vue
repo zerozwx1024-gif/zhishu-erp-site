@@ -1515,6 +1515,22 @@ function normalizeCandidates(candidates) {
       bulletsText,
       keywords,
       keywordText: keywords.join("\n"),
+      needsManualAdjustment: Boolean(
+        candidate.needs_manual_adjustment,
+      ),
+      generationIssues: Array.isArray(candidate.generation_issues)
+        ? candidate.generation_issues
+            .map((issue) =>
+              typeof issue === "string"
+                ? {
+                    section: "生成校验",
+                    kind: "generation-validation",
+                    message: issue,
+                  }
+                : issue,
+            )
+            .filter((issue) => issue?.message)
+        : [],
       chineseTitle: "",
       chineseBullets: [],
       chineseKeywords: [],
@@ -1537,6 +1553,10 @@ function candidateValidation(candidate) {
       title: candidate?.title,
       bullets: candidate?.bullets,
       keywords: candidateKeywords(candidate),
+      needs_manual_adjustment: Boolean(
+        candidate?.needsManualAdjustment,
+      ),
+      generation_issues: candidate?.generationIssues || [],
     },
     validationConfig.value,
   )
