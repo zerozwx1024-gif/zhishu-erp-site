@@ -1,34 +1,11 @@
 import { adOpenPrerequisite } from "./ad-open";
 import { manualListingEnabled } from "./product-flow-rules";
+import { buildUploadStoreCondition } from "./upload-store-condition";
 
 function text(value) {
   return value === null || value === undefined
     ? ""
     : String(value).trim();
-}
-
-function listingOf(row) {
-  return row?.upload_listing || null;
-}
-
-function listingBullets(listing) {
-  if (Array.isArray(listing?.points)) return listing.points;
-  if (Array.isArray(listing?.bullets)) return listing.bullets;
-  return [];
-}
-
-function listingKeywords(listing) {
-  const raw = listing?.keywords;
-  if (Array.isArray(raw)) {
-    return raw.map((item) => text(item)).filter(Boolean);
-  }
-  if (typeof raw === "string") {
-    return raw
-      .split(/\r?\n|、|，|,/)
-      .map((item) => text(item))
-      .filter(Boolean);
-  }
-  return [];
 }
 
 function manualListing(row) {
@@ -43,78 +20,6 @@ function manualListing(row) {
           (Array.isArray(sample.points) && sample.points.length)),
     ) || null
   );
-}
-
-function uploadValidation(row) {
-  const listing = listingOf(row);
-  const missing = [];
-  if (!listing) {
-    missing.push("Listing 数据");
-  } else {
-    if (!text(listing.title)) missing.push("标题");
-    const bullets = listingBullets(listing);
-    for (let index = 0; index < 5; index += 1) {
-      if (!text(bullets[index])) missing.push(`五点${index + 1}`);
-    }
-    if (!listingKeywords(listing).length) missing.push("ST 词");
-  }
-
-  const requiredFields = [
-    [row.date_time, "导入日期"],
-    [row.msku, "MSKU"],
-    [row.owner_name, "归属人"],
-    [row.department, "部门"],
-    [row.group_name, "组名"],
-    [row.store, "店铺"],
-    [row.category_node, "类目节点"],
-    [row.country, "国家"],
-    [row.product_type, "新/老品"],
-    [row.chinese_keyword, "中文核心关键词"],
-    [row.english_keyword, "英文核心关键词"],
-    [row.price, "售价"],
-    [row.brand, "品牌"],
-    [row.length_cm, "长(cm)"],
-    [row.width_cm, "宽(cm)"],
-    [row.height_cm, "高(cm)"],
-    [row.weight_g, "重量(g)"],
-  ];
-  requiredFields.forEach(([value, label]) => {
-    if (!text(value)) missing.push(label);
-  });
-
-  const imageSource = row.image_links;
-  const images = Array.isArray(imageSource) ? imageSource : [];
-  const missingImages = Array.from({ length: 9 }, (_, index) => index + 1)
-    .filter((index) => !text(images[index - 1]));
-  const reasons = [];
-  if (row.import_status !== "可导入") {
-    reasons.push(`导入校验未通过（当前：${row.import_status || "异常"}）`);
-  }
-  if (
-    row.product_type === "老品" &&
-    (!text(row.original_asin) || !text(row.original_country))
-  ) {
-    reasons.push("老品缺少原链接数据，无法抓取图片链接");
-  }
-  if (missing.includes("Listing 数据")) {
-    const others = missing.filter((item) => item !== "Listing 数据");
-    reasons.push(
-      others.length
-        ? `没有 Listing 数据（另缺少${others.join("、")}）`
-        : "没有 Listing 数据",
-    );
-  } else if (missing.length) {
-    reasons.push(`Listing 数据不完整（缺少${missing.join("、")}）`);
-  }
-  if (row.product_type === "新品" && missingImages.length === 9) {
-    reasons.push("没有图片链接");
-  } else if (row.product_type === "新品" && missingImages.includes(1)) {
-    reasons.push("图片链接1为主图，不能为空");
-  }
-  return {
-    allowed: reasons.length === 0,
-    message: `当前数据不可上传：${reasons.join("；")}`,
-  };
 }
 
 export function validateRpaSwitchChange(row, task) {
@@ -149,7 +54,15 @@ export function validateRpaSwitchChange(row, task) {
     }
   }
   if (task?.kind === "uploadStore" && row?.upload_store !== "开") {
-    return uploadValidation(row);
+    const check = buildUploadStoreCondition(row, {
+      requireSwitch: false,
+    });
+    return {
+      allowed: check.allowed,
+      message: check.allowed
+        ? ""
+        : `当前数据不可上传：${check.reason}`,
+    };
   }
   if (
     task?.kind === "adOpen" &&

@@ -21,6 +21,7 @@ import { mergeFilterState } from "./filter-state";
 import { formatDateOnly } from "./online.date";
 import { businessResultMeta } from "./online-business-result";
 import { onlineStatusMeta } from "./online.status";
+import { buildUploadStoreCondition } from "./upload-store-condition";
 import {
   applyTableColumnOrder,
   useOnlineTableColumns,
@@ -451,94 +452,8 @@ function imageOf(row, index) {
   return text(images[index]);
 }
 
-function missingListingFields(row) {
-  const listing = uploadListing(row);
-  const missing = [];
-  if (!listing) {
-    missing.push("Listing 数据");
-  } else {
-    if (!titleOf(row)) missing.push("标题");
-    for (let index = 0; index < 5; index += 1) {
-      if (!bulletOf(row, index)) missing.push(`五点${index + 1}`);
-    }
-    if (!keywordsOf(row).length) missing.push("ST 词");
-  }
-
-  const requiredFields = [
-    [row.date_time, "导入日期"],
-    [row.msku, "MSKU"],
-    [row.owner_name, "归属人"],
-    [row.department, "部门"],
-    [row.group_name, "组名"],
-    [row.store, "店铺"],
-    [row.country, "国家"],
-    [row.product_type, "新/老品"],
-    [row.chinese_keyword, "中文核心关键词"],
-    [row.english_keyword, "英文核心关键词"],
-    [row.category_node, "类目节点"],
-    [currencyOf(row), "货币"],
-    [priceOf(row), "售价"],
-    [row.brand, "品牌"],
-    [row.length_cm, "长(cm)"],
-    [row.width_cm, "宽(cm)"],
-    [row.height_cm, "高(cm)"],
-    [row.weight_g, "重量(g)"],
-  ];
-  for (const [value, label] of requiredFields) {
-    if (!text(value)) missing.push(label);
-  }
-
-  return missing;
-}
-
-function uploadImageCount(row) {
-  return uploadImages(row).filter((item) => text(item)).length;
-}
-
 function uploadCheck(row) {
-  const missingListing = missingListingFields(row);
-  const imageCount = uploadImageCount(row);
-  const reasons = [];
-
-  if (row.upload_store !== "开") {
-    return {
-      allowed: false,
-      reason: "上传店铺开关未开启",
-    };
-  }
-
-  if (row.import_status !== "可导入") {
-    reasons.push(`导入校验未通过（当前：${row.import_status || "异常"}）`);
-  }
-
-  if (
-    row.product_type === "老品" &&
-    (!text(row.original_asin) || !text(row.original_country))
-  ) {
-    reasons.push("老品缺少原链接数据，无法抓取图片链接");
-  }
-
-  if (missingListing.includes("Listing 数据")) {
-    const otherFields = missingListing.filter((item) => item !== "Listing 数据");
-    reasons.push(
-      otherFields.length
-        ? `Listing 数据未就绪（另缺少${otherFields.join("、")}）`
-        : row.ai_listing === "开"
-          ? "AI Listing 结果尚未选择"
-          : "手动 Listing 数据未填写",
-    );
-  } else if (missingListing.length) {
-    reasons.push(`Listing 数据不完整（缺少${missingListing.join("、")}）`);
-  }
-
-  if (row.product_type === "新品" && imageCount === 0) {
-    reasons.push("没有图片链接");
-  }
-
-  return {
-    allowed: reasons.length === 0,
-    reason: reasons.join("；"),
-  };
+  return buildUploadStoreCondition(row);
 }
 
 function uploadRecordMeta(row) {

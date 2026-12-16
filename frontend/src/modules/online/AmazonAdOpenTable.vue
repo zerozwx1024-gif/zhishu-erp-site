@@ -19,6 +19,7 @@ import {
   adCampaignId,
   adOpenFeedbackMeta,
   adOpenKeywordsText,
+  adStoreId,
   buildAdConfigLookup,
   buildAdOpenCondition,
   resolveAdOpenAsin,
@@ -213,6 +214,7 @@ function createdCondition(row, campaign) {
     row,
     campaign,
     campaignIdFor(row, campaign),
+    adStoreId(props.adConfigs, row.store),
   );
 }
 

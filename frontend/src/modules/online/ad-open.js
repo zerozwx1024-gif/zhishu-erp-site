@@ -272,6 +272,7 @@ export function buildAdOpenCondition(
   row,
   campaign,
   campaignId = "",
+  storeId = undefined,
 ) {
   if (campaign?.disabled) {
     return {
@@ -326,6 +327,9 @@ export function buildAdOpenCondition(
   if (!String(row?.department || "").trim()) missing.push("部门");
   if (!String(row?.group_name || "").trim()) missing.push("组名");
   if (!String(row?.store || "").trim()) missing.push("店铺");
+  if (storeId !== undefined && !String(storeId || "").trim()) {
+    missing.push("店铺ID");
+  }
   if (!String(row?.country || "").trim()) missing.push("国家");
   if (!String(row?.product_type || "").trim()) missing.push("新/老品");
   if (!String(row?.chinese_keyword || "").trim()) missing.push("中文核心关键词");

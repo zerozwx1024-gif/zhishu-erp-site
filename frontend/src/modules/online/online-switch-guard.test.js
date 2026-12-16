@@ -47,7 +47,7 @@ describe("online switch guards", () => {
     expect(result.message).toContain("Listing 数据");
   });
 
-  it("uses current new and old product upload conditions", () => {
+  it("uses current upload conditions without requiring English core keyword", () => {
     const task = RPA_TASKS.find((item) => item.key === "uploadStore");
     const base = {
       ai_listing: "关",
@@ -82,6 +82,21 @@ describe("online switch guards", () => {
     expect(validateRpaSwitchChange(base, task).allowed).toBe(true);
     expect(
       validateRpaSwitchChange(
+        { ...base, english_keyword: "" },
+        task,
+      ).allowed,
+    ).toBe(true);
+    expect(
+      validateRpaSwitchChange(
+        {
+          ...base,
+          image_links: ["", "https://example.com/detail.jpg"],
+        },
+        task,
+      ).allowed,
+    ).toBe(true);
+    expect(
+      validateRpaSwitchChange(
         { ...base, image_links: [] },
         task,
       ).allowed,
@@ -92,6 +107,17 @@ describe("online switch guards", () => {
           ...base,
           product_type: "老品",
           image_links: [],
+          original_asin: "B012345678",
+          original_country: "沙特",
+        },
+        task,
+      ).allowed,
+    ).toBe(false);
+    expect(
+      validateRpaSwitchChange(
+        {
+          ...base,
+          product_type: "老品",
           original_asin: "B012345678",
           original_country: "沙特",
         },

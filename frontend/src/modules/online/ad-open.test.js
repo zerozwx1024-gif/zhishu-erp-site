@@ -311,6 +311,14 @@ describe("ad-open helpers", () => {
     expect(
       buildAdOpenCondition(missingChinese, autoPick, "campaign-id").detail,
     ).toContain("中文核心关键词");
+    expect(
+      buildAdOpenCondition(
+        adRow,
+        autoPick,
+        "campaign-id",
+        "",
+      ).detail,
+    ).toContain("店铺ID");
 
     adRow.restock_test_asin = "";
     expect(buildAdOpenCondition(adRow, autoPick, "campaign-id")).toMatchObject(
