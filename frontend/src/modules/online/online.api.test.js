@@ -17,6 +17,7 @@ import {
   getCachedAmazonImportView,
   invalidateAmazonImportViewCache,
   resetAmazonProductAdOpenFeedback,
+  watchAmazonProductRevisions,
 } from "./online.api";
 
 function productResponse(id = 1) {
@@ -119,6 +120,49 @@ describe("online import view cache", () => {
       expect.stringContaining("/amazon-products/revision/"),
       { timeout: 5000, signal: controller.signal },
     );
+  });
+
+  it("reads revision changes from the long-lived stream", async () => {
+    const encoder = new TextEncoder();
+    const chunks = [
+      { value: encoder.encode('{"revision":"rev-1"}\n{"revision":'), done: false },
+      { value: encoder.encode('"rev-2"}\n'), done: false },
+      { value: new Uint8Array(), done: true },
+    ];
+    const getReader = vi.fn(() => ({
+      read: vi.fn()
+        .mockResolvedValueOnce(chunks[0])
+        .mockResolvedValueOnce(chunks[1])
+        .mockResolvedValueOnce(chunks[2]),
+    }));
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      body: { getReader },
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("sessionStorage", {
+      getItem: vi.fn(() => "test-token"),
+    });
+    const onRevision = vi.fn();
+    const controller = new AbortController();
+
+    try {
+      await watchAmazonProductRevisions({
+        signal: controller.signal,
+        onRevision,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/amazon-products/revision-stream/"),
+      expect.objectContaining({
+        cache: "no-store",
+        signal: controller.signal,
+      }),
+    );
+    expect(onRevision.mock.calls).toEqual([["rev-1"], ["rev-2"]]);
   });
 
   it("loads every page for an export and reports progress", async () => {

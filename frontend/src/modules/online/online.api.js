@@ -1,4 +1,5 @@
 import http from '@/shared/api/http'
+import { getToken } from '@/modules/auth/auth.session'
 
 export const ONLINE_API_BASE = import.meta.env.VITE_ONLINE_API_BASE || '/online'
 
@@ -131,6 +132,51 @@ export async function fetchAmazonProductRevision({ signal } = {}) {
     ...(signal ? { signal } : {}),
   })
   return String(response.data?.revision || '')
+}
+
+export async function watchAmazonProductRevisions({
+  signal,
+  onRevision,
+} = {}) {
+  const token = getToken()
+  const response = await fetch(
+    onlinePath('/amazon-products/revision-stream/'),
+    {
+      method: 'GET',
+      cache: 'no-store',
+      headers: {
+        Accept: 'application/x-ndjson',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      signal,
+    },
+  )
+  if (!response.ok) {
+    throw new Error(`Revision stream failed: ${response.status}`)
+  }
+  if (!response.body) {
+    throw new Error('Revision stream is unavailable')
+  }
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  while (true) {
+    const { value, done } = await reader.read()
+    buffer += decoder.decode(value || new Uint8Array(), { stream: !done })
+    const lines = buffer.split(/\r?\n/)
+    buffer = lines.pop() || ''
+    for (const line of lines) {
+      const text = line.trim()
+      if (!text) continue
+      const payload = JSON.parse(text)
+      if (payload?.revision) onRevision?.(String(payload.revision))
+    }
+    if (done) break
+  }
+  if (buffer.trim()) {
+    const payload = JSON.parse(buffer)
+    if (payload?.revision) onRevision?.(String(payload.revision))
+  }
 }
 
 export async function fetchAmazonBatches({ page = 1, pageSize = 20 } = {}) {

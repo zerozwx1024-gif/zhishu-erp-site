@@ -114,6 +114,7 @@ PRODUCT_REVISION_TABLES = (
     "erp_amazon_sample_listing",
 )
 PRODUCT_REVISION_CACHE_SECONDS = 0.5
+PRODUCT_REVISION_STREAM_SECONDS = 45
 _PRODUCT_REVISION_LOCK = Lock()
 _PRODUCT_REVISION_CACHE = {"revision": "", "expires_at": 0.0}
 ONLINE_COMPONENT_VIEW_PERMISSIONS = {
@@ -5981,6 +5982,45 @@ def get_amazon_product_revision() -> dict:
         return {"revision": revision}
 
 
+def stream_amazon_product_revisions(handler) -> None:
+    handler.send_response(200)
+    handler.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+    origin = handler.headers.get("Origin", "")
+    if origin in ALLOWED_ORIGINS:
+        handler.send_header("Access-Control-Allow-Origin", origin)
+        handler.send_header("Vary", "Origin")
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("X-Accel-Buffering", "no")
+    handler.send_header("Connection", "close")
+    handler.send_header(
+        "X-Request-ID",
+        handler.headers.get("X-Request-ID", uuid.uuid4().hex),
+    )
+    handler.end_headers()
+
+    def send_revision(revision: str) -> None:
+        payload = json.dumps(
+            {"revision": revision},
+            ensure_ascii=False,
+        )
+        handler.wfile.write((payload + "\n").encode("utf-8"))
+        handler.wfile.flush()
+
+    current = get_amazon_product_revision()["revision"]
+    send_revision(current)
+    deadline = time.monotonic() + PRODUCT_REVISION_STREAM_SECONDS
+    try:
+        while time.monotonic() < deadline:
+            time.sleep(PRODUCT_REVISION_CACHE_SECONDS)
+            revision = get_amazon_product_revision()["revision"]
+            if revision == current:
+                continue
+            current = revision
+            send_revision(revision)
+    except (BrokenPipeError, ConnectionResetError, TimeoutError):
+        return
+
+
 def list_lingxing_ad_configs() -> list[dict]:
     connection = connect_db()
     try:
@@ -10907,6 +10947,10 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/amazon-products/revision/":
                 require_any_component_view(self)
                 self._send_json(200, get_amazon_product_revision())
+                return
+            if path == "/api/amazon-products/revision-stream/":
+                require_any_component_view(self)
+                stream_amazon_product_revisions(self)
                 return
 
             component = ""
