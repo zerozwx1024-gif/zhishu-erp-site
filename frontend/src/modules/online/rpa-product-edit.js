@@ -2,6 +2,15 @@ import { manualListingEnabled } from "./product-flow-rules"
 
 const SWITCH_OPTIONS = ["开", "关"]
 const SAMPLE_SOURCE_OPTIONS = ["样本ASIN处抓取", "直接提供样本数据"]
+const PRODUCT_TYPE_OPTIONS = ["新品", "老品"]
+const SOURCE_COUNTRY_OPTIONS = ["美国", "沙特", "阿联酋", "土耳其"]
+const DEFAULT_BRAND_OPTIONS = [
+  "Bolivia's",
+  "X spring",
+  "Arabest",
+  "Joyzzz",
+  "Aputue",
+]
 
 const SWITCH_FIELDS = [
   "ai_listing",
@@ -55,7 +64,6 @@ const FIXED_REQUIRED_FIELDS = new Set([
   "sp_manual_keyword",
   "sd_asin",
   "sd_audience",
-  "upload_video",
   "msku",
   "owner_name",
   "department",
@@ -101,11 +109,11 @@ const FIELD_META = {
     label: "新/老品",
     required: true,
     type: "select",
-    options: ["新品", "老品"],
+    options: PRODUCT_TYPE_OPTIONS,
   },
   chinese_keyword: { label: "中文核心关键词" },
   english_keyword: { label: "英文核心关键词" },
-  brand: { label: "品牌" },
+  brand: { label: "品牌", type: "select", options: DEFAULT_BRAND_OPTIONS },
   category_node: {
     label: "类目节点",
     requiredWhenStoreUpload: true,
@@ -178,7 +186,7 @@ const FIELD_META = {
   original_country: {
     label: "老品原链接国家",
     type: "select",
-    options: ["沙特", "阿联酋", "美国"],
+    options: SOURCE_COUNTRY_OPTIONS,
   },
   restock_test_asin: { label: "发补货测试 ASIN" },
   restock_test_fnsku: { label: "FNSKU" },
@@ -232,8 +240,7 @@ const FIELD_META = {
   },
   upload_video: {
     label: "上传视频",
-    type: "select",
-    options: SWITCH_OPTIONS,
+    hint: "根据发补货 ASIN 和 Worker 抓取到的 m3u8_url 自动开启",
   },
 }
 
@@ -671,10 +678,17 @@ export function createProductEditForm(row = {}) {
   for (const slot of RPA_SAMPLE_ASIN_SLOTS) {
     form[slot.field] = ""
   }
-  for (const item of sampleAsins) {
+  const sampleAsinRows = sampleAsins.length
+    ? sampleAsins
+    : (Array.isArray(row.sample_data) ? row.sample_data : []).filter(
+        (sample) => sample?.source_type === "asin",
+      )
+  for (const item of sampleAsinRows) {
     const index = Number(item?.sample_index)
     const slot = RPA_SAMPLE_ASIN_SLOTS.find((item) => item.index === index)
-    if (slot) form[slot.field] = text(item.asin).toUpperCase()
+    if (slot && text(item.asin)) {
+      form[slot.field] = text(item.asin).toUpperCase()
+    }
   }
 
   SAMPLE_POINT_FIELDS.forEach((field, index) => {
@@ -725,26 +739,101 @@ export function productEditFieldOrigin(field, form = {}, row = {}) {
   return ""
 }
 
-export function buildProductEditOptions(rows = [], currentRow = null) {
+export function uploadVideoAutoValue(form = {}, row = {}) {
+  const productType = text(form.product_type || row?.product_type)
+  const hasOwnAsin = Object.prototype.hasOwnProperty.call(
+    form,
+    "restock_test_asin",
+  )
+  const asin = text(
+    hasOwnAsin ? form.restock_test_asin : row?.restock_test_asin,
+  ).toUpperCase()
+  const hasAsin = /^B[0-9A-Z]{9}$/.test(asin)
+  const hasVideo = Boolean(text(row?.m3u8_url))
+  return productType === "老品" && hasAsin && hasVideo ? "开" : "关"
+}
+
+function optionList(value, fallback = []) {
+  const list = Array.isArray(value)
+    ? value.map(text).filter(Boolean)
+    : []
+  return list.length ? list : [...fallback]
+}
+
+function addMappedValues(map, source) {
+  if (!source || typeof source !== "object") return
+  for (const [key, value] of Object.entries(source)) {
+    addMappedValue(map, key, value)
+  }
+}
+
+export function buildProductEditOptions(
+  rows = [],
+  currentRow = null,
+  templateOptions = null,
+) {
   const ownerDepartments = new Map()
   const ownerGroups = new Map()
   const storeCountries = new Map()
   const owners = new Set()
   const stores = new Set()
+  const template =
+    templateOptions && typeof templateOptions === "object"
+      ? templateOptions
+      : null
+  const brands = new Set(
+    template &&
+      Array.isArray(template.brands) &&
+      template.brands.length
+      ? template.brands.map(text).filter(Boolean)
+      : DEFAULT_BRAND_OPTIONS,
+  )
+  const hasTemplateOwners = Boolean(
+    template &&
+      Array.isArray(template.owners) &&
+      template.owners.length,
+  )
+  const hasTemplateStores = Boolean(
+    template &&
+      Array.isArray(template.stores) &&
+      template.stores.length,
+  )
   const sourceRows = currentRow ? [...rows, currentRow] : rows
 
-  for (const row of sourceRows) {
+  if (template) {
+    for (const owner of optionList(template.owners)) owners.add(owner)
+    for (const store of optionList(template.stores)) stores.add(store)
+    addMappedValues(ownerDepartments, template.owner_departments)
+    addMappedValues(ownerGroups, template.owner_groups)
+    addMappedValues(storeCountries, template.store_countries)
+  }
+
+  const relationRows =
+    hasTemplateOwners && hasTemplateStores
+      ? currentRow
+        ? [currentRow]
+        : []
+      : sourceRows
+  for (const row of relationRows) {
     const owner = text(row?.owner_name)
     const store = text(row?.store)
+    const brand = text(row?.brand)
     if (owner) {
       owners.add(owner)
-      addMappedValue(ownerDepartments, owner, row.department)
-      addMappedValue(ownerGroups, owner, row.group_name)
+      if (!hasTemplateOwners || !ownerDepartments.has(owner)) {
+        addMappedValue(ownerDepartments, owner, row.department)
+      }
+      if (!hasTemplateOwners || !ownerGroups.has(owner)) {
+        addMappedValue(ownerGroups, owner, row.group_name)
+      }
     }
     if (store) {
       stores.add(store)
-      addMappedValue(storeCountries, store, row.country)
+      if (!hasTemplateStores || !storeCountries.has(store)) {
+        addMappedValue(storeCountries, store, row.country)
+      }
     }
+    if (brand) brands.add(brand)
   }
 
   return {
@@ -757,6 +846,23 @@ export function buildProductEditOptions(rows = [], currentRow = null) {
     ownerDepartments,
     ownerGroups,
     storeCountries,
+    productTypes: optionList(
+      template?.product_types,
+      PRODUCT_TYPE_OPTIONS,
+    ),
+    switchOptions: optionList(
+      template?.switch_options,
+      SWITCH_OPTIONS,
+    ),
+    sourceCountries: optionList(
+      template?.source_countries,
+      SOURCE_COUNTRY_OPTIONS,
+    ),
+    sampleSources: optionList(
+      template?.sample_sources,
+      SAMPLE_SOURCE_OPTIONS,
+    ),
+    brands: [...brands],
   }
 }
 
@@ -786,6 +892,12 @@ export function productEditFieldState(field, form = {}) {
   }
   if (field === "sb_video") {
     return { disabled: true, reason: "模板固定禁用，保持空白" }
+  }
+  if (field === "upload_video") {
+    return {
+      disabled: true,
+      reason: "根据发补货 ASIN 和原链接视频链接自动带出",
+    }
   }
   if (field === "sample_source" && !aiEnabled) {
     return { disabled: true, reason: "当前流程不需要；已有值会保留" }
@@ -904,6 +1016,7 @@ export function buildProductEditPayload(form = {}) {
   const payload = {}
   for (const field of RPA_PRODUCT_EDIT_FIELDS) {
     if (
+      field === "upload_video" ||
       IMAGE_FIELDS.includes(field) ||
       MANUAL_IMAGE_FIELDS.includes(field) ||
       SAMPLE_POINT_FIELDS.includes(field) ||
@@ -1049,7 +1162,7 @@ export function validateProductEditForm(form = {}) {
       "广告流程开启且AI、上传、发补货均关闭时，ASIN不能为空"
   }
 
-  for (const field of [...SWITCH_FIELDS, "upload_video"]) {
+  for (const field of SWITCH_FIELDS) {
     if (field === "sb_video") continue
     if (
       normalized[field] &&

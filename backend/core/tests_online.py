@@ -26,6 +26,7 @@ from services.amazon.amazon_import_service import (
     complete_listing_title_lengths,
     ensure_listing_bullet_emojis,
     get_amazon_product_filter_facets,
+    get_amazon_import_dropdown_options,
     has_permission,
     inspect_listing_stage_reply,
     normalize_ad_open_campaign_type,
@@ -2338,6 +2339,56 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
         self.assertEqual(row["sample_title"], "")
         self.assertEqual(row["sample_points"], [])
 
+    def test_edit_switch_off_keeps_sample_asins_when_payload_is_empty(self):
+        product = {
+            **self.build_row(
+                ai_listing="开",
+                upload_store="关",
+                sample_source="样本ASIN处抓取",
+                chinese_keyword="风扇",
+                english_keyword="fan",
+                brand="Aputue",
+            ),
+            "id": 95,
+            "excel_row": 10,
+            "sample_asins_json": json.dumps(
+                [
+                    {
+                        "sample_index": 1,
+                        "asin": "B012345678",
+                        "marketplace": "com",
+                    }
+                ],
+                ensure_ascii=False,
+            ),
+            "sample_data_json": "[]",
+            "manual_listing_json": None,
+            "image_links_json": "[]",
+            "manual_image_links_json": "[]",
+            "raw_data_json": "{}",
+        }
+
+        row = build_product_edit_row(
+            product,
+            {
+                "ai_listing": "关",
+                "upload_store": "关",
+                "sample_source": "样本ASIN处抓取",
+                "sample_asins": [],
+            },
+        )
+
+        self.assertEqual(
+            row["sample_asins"],
+            [
+                {
+                    "sample_index": 1,
+                    "asin": "B012345678",
+                    "marketplace": "com",
+                }
+            ],
+        )
+
     @patch(
         "services.amazon.amazon_import_service.sync_upload_video_switch"
     )
@@ -2485,7 +2536,12 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
             )
         )
         sync_own_gallery_job_mock.assert_called_once()
-        refresh_sample_stats.assert_called_once()
+        refresh_sample_stats.assert_called_once_with(
+            cursor,
+            93,
+            datetime(2026, 12, 15, 9, 0, 0),
+            preserve_inactive_data=True,
+        )
 
     def test_inactive_gallery_sync_keeps_existing_media_data(self):
         cursor = MagicMock()
@@ -2510,6 +2566,31 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
         self.assertFalse(
             any("UPDATE erp_amazon_product" in sql for sql in executed_sql)
         )
+
+    def test_import_dropdown_options_come_from_template(self):
+        options = get_amazon_import_dropdown_options()
+
+        self.assertIn("刘琛", options["owners"])
+        self.assertIn("高墅", options["owners"])
+        self.assertIn("lumix", options["stores"])
+        self.assertIn("FASTBUY-Turkey", options["stores"])
+        self.assertEqual(
+            options["owner_departments"]["刘琛"],
+            "运营一部",
+        )
+        self.assertEqual(options["owner_groups"]["全思思"], "1.2")
+        self.assertEqual(
+            options["store_countries"]["sunshineseller"],
+            "阿联酋",
+        )
+        self.assertEqual(
+            options["product_types"],
+            ["新品", "老品"],
+        )
+        self.assertEqual(options["switch_options"], ["开", "关"])
+        self.assertIn("土耳其", options["source_countries"])
+        self.assertIn("样本ASIN处抓取", options["sample_sources"])
+        self.assertIn("Aputue", options["brands"])
 
     def test_config_mapping_fills_department_group_and_country(self):
         workbook = Workbook()

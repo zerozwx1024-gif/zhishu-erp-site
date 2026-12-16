@@ -7,10 +7,14 @@ function onlinePath(path) {
 }
 
 const FILTER_OPTIONS_CACHE_TTL_MS = 15000
+const IMPORT_DROPDOWN_OPTIONS_CACHE_TTL_MS = 60000
 const IMPORT_VIEW_CACHE_TTL_MS = 30000
 let filterOptionsCache = null
 let filterOptionsCacheTime = 0
 let filterOptionsRequest = null
+let importDropdownOptionsCache = null
+let importDropdownOptionsCacheTime = 0
+let importDropdownOptionsRequest = null
 const importViewCache = new Map()
 const importViewRequests = new Map()
 
@@ -464,6 +468,35 @@ export async function fetchAmazonProductFilterOptions() {
       filterOptionsRequest = null
     })
   return filterOptionsRequest
+}
+
+export async function fetchAmazonImportDropdownOptions() {
+  const now = Date.now()
+  if (
+    importDropdownOptionsCache &&
+    now - importDropdownOptionsCacheTime <
+      IMPORT_DROPDOWN_OPTIONS_CACHE_TTL_MS
+  ) {
+    return importDropdownOptionsCache
+  }
+  if (importDropdownOptionsRequest) return importDropdownOptionsRequest
+
+  importDropdownOptionsRequest = http
+    .get(onlinePath('/amazon-import-dropdown-options/'), {
+      timeout: 30000,
+    })
+    .then((response) => {
+      importDropdownOptionsCache =
+        response.data && typeof response.data === 'object'
+          ? response.data
+          : {}
+      importDropdownOptionsCacheTime = Date.now()
+      return importDropdownOptionsCache
+    })
+    .finally(() => {
+      importDropdownOptionsRequest = null
+    })
+  return importDropdownOptionsRequest
 }
 
 export async function fetchLingxingAdConfigs() {

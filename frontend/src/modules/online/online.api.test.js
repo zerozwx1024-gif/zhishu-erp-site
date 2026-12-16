@@ -11,6 +11,7 @@ vi.mock("@/shared/api/http", () => ({
 
 import {
   fetchAllAmazonProductPages,
+  fetchAmazonImportDropdownOptions,
   fetchAmazonImportView,
   getCachedAmazonImportView,
   invalidateAmazonImportViewCache,
@@ -183,5 +184,30 @@ describe("ad-open feedback reset payload", () => {
       { campaign_types: ["SP-自动-捡", "SB-视频"] },
       { timeout: 20000 },
     );
+  });
+});
+
+describe("import dropdown options", () => {
+  beforeEach(() => {
+    get.mockReset();
+  });
+
+  it("loads canonical options from the import template endpoint", async () => {
+    get.mockResolvedValue({
+      data: {
+        owners: ["刘琛"],
+        stores: ["lumix"],
+        source_countries: ["美国", "沙特", "阿联酋", "土耳其"],
+      },
+    });
+
+    const options = await fetchAmazonImportDropdownOptions();
+
+    expect(get).toHaveBeenCalledWith(
+      "/online/amazon-import-dropdown-options/",
+      { timeout: 30000 },
+    );
+    expect(options.owners).toContain("刘琛");
+    expect(options.source_countries).toContain("土耳其");
   });
 });

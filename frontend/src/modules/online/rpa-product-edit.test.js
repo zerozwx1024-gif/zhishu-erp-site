@@ -21,6 +21,7 @@ import {
   productEditRequirementKind,
   productEditSectionErrors,
   samplePointsEditorText,
+  uploadVideoAutoValue,
   validateProductEditForm,
 } from "./rpa-product-edit"
 
@@ -448,6 +449,43 @@ describe("rpa product edit template groups", () => {
     expect(aiOff.sample_point_1).toBe("保留五点")
   })
 
+  it("derives the upload video switch from ASIN and m3u8 automatically", () => {
+    const ready = baseForm({
+      product_type: "老品",
+      restock_test: "关",
+      restock_test_result: "failed",
+      restock_test_asin: "B012345678",
+    })
+    expect(
+      uploadVideoAutoValue(ready, {
+        m3u8_url: "https://video.example.com/a.m3u8",
+      }),
+    ).toBe("开")
+    expect(
+      uploadVideoAutoValue(ready, { m3u8_url: "" }),
+    ).toBe("关")
+    expect(
+      uploadVideoAutoValue({ ...ready, restock_test_asin: "" }, {
+        m3u8_url: "https://video.example.com/a.m3u8",
+      }),
+    ).toBe("关")
+    expect(
+      uploadVideoAutoValue(
+        { ...ready, product_type: "新品" },
+        { m3u8_url: "https://video.example.com/a.m3u8" },
+      ),
+    ).toBe("关")
+    expect(
+      productEditFieldState("upload_video", ready).disabled,
+    ).toBe(true)
+    expect(
+      productEditRequirementKind("upload_video", ready),
+    ).toBe("dynamic-disabled")
+    expect(
+      buildProductEditPayload(ready),
+    ).not.toHaveProperty("upload_video")
+  })
+
   it("marks ASIN-captured sample fields as worker or RPA results", () => {
     const form = aiAsinForm()
     const workerRow = {
@@ -747,6 +785,60 @@ describe("rpa product edit form mapping", () => {
     expect(productEditRelationWarnings(form, options)).toEqual([])
   })
 
+  it("uses import template options instead of only current table values", () => {
+    const options = buildProductEditOptions(
+      rows,
+      {
+        owner_name: "张三",
+        store: "店铺A",
+        department: "运营部",
+        group_name: "一组",
+        country: "美国",
+      },
+      {
+        owners: ["刘琛", "全思思", "张三"],
+        stores: ["lumix", "MagicDragon_ksa", "店铺A"],
+        owner_departments: {
+          刘琛: "运营一部",
+          全思思: "运营一部",
+          张三: "运营部",
+        },
+        owner_groups: {
+          刘琛: "1.1",
+          全思思: "1.2",
+          张三: "一组",
+        },
+        store_countries: {
+          lumix: "沙特",
+          MagicDragon_ksa: "沙特",
+          店铺A: "美国",
+        },
+        product_types: ["新品", "老品"],
+        switch_options: ["开", "关"],
+        source_countries: ["美国", "沙特", "阿联酋", "土耳其"],
+        sample_sources: ["样本ASIN处抓取", "直接提供样本数据"],
+        brands: ["Aputue", "Arabest"],
+      },
+    )
+
+    expect(options.owners).toEqual(
+      expect.arrayContaining(["刘琛", "全思思", "张三"]),
+    )
+    expect(options.stores).toEqual(
+      expect.arrayContaining(["lumix", "MagicDragon_ksa", "店铺A"]),
+    )
+    const form = createProductEditForm()
+    applyOwnerRelation(form, options, "全思思")
+    applyStoreRelation(form, options, "MagicDragon_ksa")
+    expect(form.department).toBe("运营一部")
+    expect(form.group_name).toBe("1.2")
+    expect(form.country).toBe("沙特")
+    expect(options.sourceCountries).toContain("土耳其")
+    expect(options.brands).toEqual(
+      expect.arrayContaining(["Aputue", "Arabest"]),
+    )
+  })
+
   it("maps sample, listing and image data into the payload", () => {
     const form = createProductEditForm({
       ...aiAsinForm(),
@@ -831,6 +923,35 @@ describe("rpa product edit form mapping", () => {
     expect(directForm.sample_title).toBe("手动标题")
     expect(directForm.sample_point_1).toBe("一")
     expect(directForm.sample_point_5).toBe("五")
+  })
+
+  it("falls back to ASIN sample data when sample_asins is missing", () => {
+    const form = createProductEditForm({
+      ...baseForm({
+        ai_listing: "开",
+        sample_source: "样本ASIN处抓取",
+      }),
+      sample_data: [
+        {
+          sample_index: 4,
+          source_type: "asin",
+          asin: "B0SA000001",
+          marketplace: "sa",
+          brand: "Sample",
+          title: "Title",
+          points: ["1", "2", "3", "4", "5"],
+        },
+      ],
+    })
+
+    expect(form.sample_asin_4).toBe("B0SA000001")
+    expect(buildProductEditPayload(form).sample_asins).toEqual([
+      {
+        sample_index: 4,
+        asin: "B0SA000001",
+        marketplace: "sa",
+      },
+    ])
   })
 
   it("shows and preserves listing data even when the current flow does not use it", () => {

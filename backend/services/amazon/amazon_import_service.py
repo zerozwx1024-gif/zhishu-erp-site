@@ -1172,6 +1172,8 @@ AUTH_VERIFY_CACHE_LOCK = Lock()
 FILTER_FACETS_CACHE_SECONDS = 10
 FILTER_FACETS_CACHE_LOCK = Lock()
 FILTER_FACETS_CACHE: tuple[float, list[dict]] | None = None
+IMPORT_DROPDOWN_OPTIONS_CACHE: tuple[float, dict] | None = None
+IMPORT_DROPDOWN_OPTIONS_CACHE_LOCK = Lock()
 DB_CONNECTION_POOL_SIZE = max(
     1,
     int(os.getenv("DB_CONNECTION_POOL_SIZE", "6")),
@@ -3539,6 +3541,147 @@ def read_workbook_config(workbook) -> dict:
     return config
 
 
+def _workbook_option_values(
+    sheet,
+    column_index: int,
+    *,
+    start_row: int = 4,
+    max_row: int = 1000,
+) -> list[str]:
+    values = []
+    seen = set()
+    for (value,) in sheet.iter_rows(
+        min_row=start_row,
+        max_row=max_row,
+        min_col=column_index,
+        max_col=column_index,
+        values_only=True,
+    ):
+        normalized = normalize_cell(value)
+        if normalized and normalized not in seen:
+            seen.add(normalized)
+            values.append(normalized)
+    return values
+
+
+def get_amazon_import_dropdown_options() -> dict:
+    global IMPORT_DROPDOWN_OPTIONS_CACHE
+    options = {
+        "owners": [],
+        "stores": [],
+        "owner_departments": {},
+        "owner_groups": {},
+        "store_countries": {},
+        "product_types": ["新品", "老品"],
+        "switch_options": ["开", "关"],
+        "source_countries": ["美国", "沙特", "阿联酋", "土耳其"],
+        "sample_sources": ["样本ASIN处抓取", "直接提供样本数据"],
+        "brands": ["Bolivia's", "X spring", "Arabest", "Joyzzz", "Aputue"],
+    }
+    template_path = AMAZON_IMPORT_TEMPLATE_PATH
+    if not template_path.is_file():
+        return options
+    modified_at = template_path.stat().st_mtime
+    with IMPORT_DROPDOWN_OPTIONS_CACHE_LOCK:
+        cached = IMPORT_DROPDOWN_OPTIONS_CACHE
+        if cached and cached[0] == modified_at:
+            return cached[1]
+
+    import openpyxl
+
+    workbook = openpyxl.load_workbook(
+        template_path,
+        read_only=True,
+        data_only=True,
+        keep_vba=True,
+    )
+    try:
+        if CONFIG_SHEET_NAME in workbook.sheetnames:
+            config_sheet = workbook[CONFIG_SHEET_NAME]
+            owners = []
+            stores = []
+            owner_departments = {}
+            owner_groups = {}
+            store_countries = {}
+            seen_owners = set()
+            seen_stores = set()
+            for owner, department, group_name, store, country in (
+                config_sheet.iter_rows(
+                    min_row=4,
+                    max_row=1000,
+                    min_col=1,
+                    max_col=5,
+                    values_only=True,
+                )
+            ):
+                owner = normalize_cell(owner)
+                department = normalize_cell(department)
+                group_name = normalize_cell(group_name).removesuffix("组")
+                store = normalize_cell(store)
+                country = normalize_cell(country)
+                if owner:
+                    if owner not in seen_owners:
+                        seen_owners.add(owner)
+                        owners.append(owner)
+                    if department:
+                        owner_departments[owner] = department
+                    if group_name:
+                        owner_groups[owner] = group_name
+                if store:
+                    if store not in seen_stores:
+                        seen_stores.add(store)
+                        stores.append(store)
+                    if country:
+                        store_countries[store] = country
+            options.update(
+                {
+                    "owners": owners,
+                    "stores": stores,
+                    "owner_departments": owner_departments,
+                    "owner_groups": owner_groups,
+                    "store_countries": store_countries,
+                }
+            )
+
+        if "下拉选项" in workbook.sheetnames:
+            dropdown_sheet = workbook["下拉选项"]
+            header_row = next(
+                dropdown_sheet.iter_rows(
+                    min_row=3,
+                    max_row=3,
+                    values_only=True,
+                ),
+                (),
+            )
+            header_columns = {
+                normalize_cell(value): index
+                for index, value in enumerate(header_row, start=1)
+                if normalize_cell(value)
+            }
+            for option_key, header in (
+                ("product_types", "新/老品"),
+                ("switch_options", "开关"),
+                ("source_countries", "原链接ASIN国家"),
+                ("sample_sources", "样本来源"),
+                ("brands", "品牌"),
+            ):
+                column_index = header_columns.get(header)
+                if not column_index:
+                    continue
+                values = _workbook_option_values(
+                    dropdown_sheet,
+                    column_index,
+                )
+                if values:
+                    options[option_key] = values
+    finally:
+        workbook.close()
+
+    with IMPORT_DROPDOWN_OPTIONS_CACHE_LOCK:
+        IMPORT_DROPDOWN_OPTIONS_CACHE = (modified_at, options)
+    return options
+
+
 def read_workbook_rows(file_bytes: bytes):
     import openpyxl
 
@@ -4281,7 +4424,13 @@ def cancel_stale_sample_jobs(cursor, product_id: int, active_keys: list[tuple[st
     )
 
 
-def refresh_product_sample_stats(cursor, product_id: int, now: datetime) -> None:
+def refresh_product_sample_stats(
+    cursor,
+    product_id: int,
+    now: datetime,
+    *,
+    preserve_inactive_data: bool = False,
+) -> None:
     cursor.execute(
         """
         SELECT COUNT(*) AS total,
@@ -4383,6 +4532,32 @@ def refresh_product_sample_stats(cursor, product_id: int, now: datetime) -> None
     )
     error_row = cursor.fetchone()
     error_message = error_row["error_message"] if error_row else ""
+    if preserve_inactive_data and not sample_data:
+        cursor.execute(
+            """
+            SELECT sample_asins_json, sample_data_json
+            FROM erp_amazon_product
+            WHERE id=%s
+            """,
+            (product_id,),
+        )
+        preserved = cursor.fetchone() or {}
+        try:
+            preserved_asins = json.loads(
+                preserved.get("sample_asins_json") or "[]"
+            )
+        except (TypeError, ValueError):
+            preserved_asins = []
+        try:
+            preserved_data = json.loads(
+                preserved.get("sample_data_json") or "[]"
+            )
+        except (TypeError, ValueError):
+            preserved_data = []
+        if not sample_asins and isinstance(preserved_asins, list):
+            sample_asins = preserved_asins
+        if not sample_data and isinstance(preserved_data, list):
+            sample_data = preserved_data
     scraped_at = now if status in {"success", "partial", "failed"} else None
     cursor.execute(
         """
@@ -4643,7 +4818,9 @@ def sync_product_scrape_jobs(
         row["sample_brand"] or row["sample_title"] or row["sample_points"]
     )
 
-    if row["sample_source"] == "直接提供样本数据" and has_manual_data:
+    if preserve_inactive_data and row.get("ai_listing") != "开":
+        cancel_stale_sample_jobs(cursor, product_id, [], now)
+    elif row["sample_source"] == "直接提供样本数据" and has_manual_data:
         cancel_stale_sample_jobs(cursor, product_id, [], now)
         cursor.execute(
             "UPDATE erp_amazon_sample_listing SET is_active=0, updated_at=%s WHERE product_id=%s AND is_active=1",
@@ -4689,7 +4866,12 @@ def sync_product_scrape_jobs(
                 (now, product_id),
             )
 
-    refresh_product_sample_stats(cursor, product_id, now)
+    refresh_product_sample_stats(
+        cursor,
+        product_id,
+        now,
+        preserve_inactive_data=preserve_inactive_data,
+    )
     jobs_created += sync_own_gallery_job(
         cursor,
         product_id,
@@ -8439,6 +8621,13 @@ def build_product_edit_row(product: dict, payload: dict) -> dict:
         raw_slots = payload.get("sample_asins")
         if not isinstance(raw_slots, list):
             raise ImportValidationError("样本 ASIN 格式错误")
+        if not raw_slots and normalize_cell(row.get("ai_listing")) != "开":
+            existing_slots = decode_edit_json(
+                product.get("sample_asins_json"),
+                [],
+            )
+            if isinstance(existing_slots, list):
+                raw_slots = existing_slots
     else:
         raw_slots = decode_edit_json(
             product.get("sample_asins_json"),
@@ -10634,9 +10823,18 @@ class Handler(BaseHTTPRequestHandler):
                     403,
                 )
             include_ai_listing_prompt = can_view_ai_listing_prompt(account)
-            include_sample = has_permission(account, "online.field.sample")
-            include_listing = has_permission(account, "online.field.listing")
-            product_view = ""
+            can_edit_summary = (
+                product_view == "rpa-summary"
+                and has_permission(account, "online.summary.update")
+            )
+            include_sample = (
+                has_permission(account, "online.field.sample")
+                or can_edit_summary
+            )
+            include_listing = (
+                has_permission(account, "online.field.listing")
+                or can_edit_summary
+            )
             include_listing_candidates = True
             include_raw_data = True
             prompt_path_match = re.fullmatch(
@@ -10676,6 +10874,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(
                     200,
                     {"rows": get_amazon_product_filter_facets()},
+                )
+                return
+            if path == "/api/amazon-import-dropdown-options/":
+                self._send_json(
+                    200,
+                    get_amazon_import_dropdown_options(),
                 )
                 return
             if path == "/api/lingxing-ad-configs/":

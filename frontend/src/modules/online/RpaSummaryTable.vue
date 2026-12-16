@@ -38,6 +38,7 @@ import {
   updateAmazonProductRestockTest,
   deleteAmazonProductSummary,
   fetchAllAmazonProductPages,
+  fetchAmazonImportDropdownOptions,
   fetchAmazonProductFilterOptions,
   resetAmazonProductAdOpenFeedback,
   resetAmazonProductRestockTest,
@@ -68,6 +69,7 @@ import {
   productEditRequirementKind,
   productEditRelationWarnings,
   samplePointsEditorText,
+  uploadVideoAutoValue,
   validateProductEditForm,
 } from "./rpa-product-edit";
 import {
@@ -817,6 +819,7 @@ const searchType = ref("msku");
 const searchText = ref("");
 const batchSearchApplied = ref("");
 const remoteFilterRows = ref(null);
+const importDropdownOptions = ref(null);
 const filterOptionCache = reactive(
   Object.fromEntries(
     Object.keys(filterState).map((key) => [key, new Set()]),
@@ -927,11 +930,14 @@ function handleSearchInput(value) {
 }
 
 onMounted(async () => {
-  try {
-    remoteFilterRows.value = await fetchAmazonProductFilterOptions();
-  } catch {
-    remoteFilterRows.value = null;
-  }
+  const [filterResult, dropdownResult] = await Promise.allSettled([
+    fetchAmazonProductFilterOptions(),
+    fetchAmazonImportDropdownOptions(),
+  ]);
+  remoteFilterRows.value =
+    filterResult.status === "fulfilled" ? filterResult.value : null;
+  importDropdownOptions.value =
+    dropdownResult.status === "fulfilled" ? dropdownResult.value : null;
 });
 
 function text(value) {
@@ -1202,6 +1208,7 @@ const editOptions = computed(() =>
   buildProductEditOptions(
     remoteFilterRows.value || props.products,
     editingRow.value,
+    importDropdownOptions.value,
   ),
 );
 
@@ -1220,6 +1227,7 @@ const editRequirementMeta = {
   "dynamic-disabled": { label: "当前不需要，可保留", className: "is-dynamic-disabled" },
   "worker-generated": { label: "worker生成", className: "is-worker-generated" },
   "rpa-uploaded": { label: "RPA上传", className: "is-rpa-uploaded" },
+  "auto-derived": { label: "自动带出", className: "is-auto-derived" },
 };
 
 function hasAnyEditValue(fields) {
@@ -1238,6 +1246,41 @@ function workerResetGroup(stateField, origin) {
     if (imageLinkFieldNames.includes(stateField)) return "worker-images";
   }
   return "";
+}
+
+function uploadVideoDerivedNote(form, row) {
+  const value = uploadVideoAutoValue(form, row);
+  if (value === "开") return "已满足条件，自动开启";
+  if (text(form.product_type || row?.product_type) !== "老品") {
+    return "仅老品支持";
+  }
+  if (!text(row?.m3u8_url)) return "等待 Worker 抓取视频链接";
+  return "等待有效 ASIN";
+}
+
+function editSelectColumn(column) {
+  const options = editOptions.value || {};
+  if (column.field === "product_type") {
+    return { ...column, options: options.productTypes };
+  }
+  if (column.field === "brand") {
+    return { ...column, options: options.brands };
+  }
+  if (column.field === "sample_source") {
+    return { ...column, options: options.sampleSources };
+  }
+  if (column.field === "original_country") {
+    return { ...column, options: options.sourceCountries };
+  }
+  if (
+    column.type === "select" &&
+    Array.isArray(column.options) &&
+    column.options.includes("开") &&
+    column.options.includes("关")
+  ) {
+    return { ...column, options: options.switchOptions };
+  }
+  return column;
 }
 
 function canResetGeneratedGroup(group, row) {
@@ -1295,7 +1338,8 @@ function canResetGeneratedGroup(group, row) {
 
 const rpaUnifiedEditColumns = computed(() => {
   const row = editingRow.value || {};
-  return rpaUnifiedBaseColumns.map((column) => {
+  return rpaUnifiedBaseColumns.map((baseColumn) => {
+    const column = editSelectColumn(baseColumn);
     const stateField = column.stateField || column.field;
     if (column.type === "action") {
       return {
@@ -1326,21 +1370,33 @@ const rpaUnifiedEditColumns = computed(() => {
       ? productEditFieldOrigin(stateField, editForm, row)
       : "";
     if (!stateField && !origin) return column;
+    const autoUploadVideo = stateField === "upload_video";
     const fieldState = stateField
       ? productEditFieldState(stateField, editForm)
       : { disabled: false };
-    const kind = origin || productEditRequirementKind(stateField, editForm);
+    const kind = autoUploadVideo
+      ? "auto-derived"
+      : origin || productEditRequirementKind(stateField, editForm);
     const resetGroup = workerResetGroup(stateField, origin);
     return {
       ...column,
-      disabled: Boolean(fieldState.disabled || origin),
-      hint: origin
-        ? origin === "worker-generated"
-          ? "该值由 worker 生成，不能直接修改；可清空后重新生成。"
-          : "该值由 RPA 上传流程回传，不能直接修改；可清空后重新上传。"
-        : productEditFieldHint(stateField, editForm) ||
-          column.hint ||
-          "",
+      disabled: autoUploadVideo ||
+        Boolean(fieldState.disabled || origin),
+      hint: autoUploadVideo
+        ? "根据发补货 ASIN 和 Worker 抓取到的 m3u8_url 自动开启"
+        : origin
+          ? origin === "worker-generated"
+            ? "该值由 worker 生成，不能直接修改；可清空后重新生成。"
+            : "该值由 RPA 上传流程回传，不能直接修改；可清空后重新上传。"
+          : productEditFieldHint(stateField, editForm) ||
+            column.hint ||
+            "",
+      derivedValue: autoUploadVideo
+        ? uploadVideoAutoValue(editForm, row)
+        : column.derivedValue,
+      derivedNote: autoUploadVideo
+        ? uploadVideoDerivedNote(editForm, row)
+        : column.derivedNote,
       requirement: {
         kind,
         ...editRequirementMeta[kind],
@@ -2278,6 +2334,7 @@ onBeforeUnmount(() => {
               <span class="is-dynamic-optional">动态选填</span>
               <span class="is-worker-generated">worker生成</span>
               <span class="is-rpa-uploaded">RPA上传</span>
+              <span class="is-auto-derived">自动带出</span>
             </div>
           </div>
 
@@ -3122,6 +3179,11 @@ onBeforeUnmount(() => {
 .rpa-edit-requirement-legend .is-rpa-uploaded {
   background: #f5f3ff;
   color: #6d28d9;
+}
+
+.rpa-edit-requirement-legend .is-auto-derived {
+  background: #ecfeff;
+  color: #0e7490;
 }
 
 .rpa-product-edit-form {

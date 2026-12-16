@@ -35,7 +35,12 @@ const emit = defineEmits([
   "action",
 ])
 
-const derivedFields = new Set(["department", "group_name", "country"])
+const derivedFields = new Set([
+  "department",
+  "group_name",
+  "country",
+  "upload_video",
+])
 
 function setField(field, value) {
   emit("field-change", field, value)
@@ -56,6 +61,9 @@ function isDerivedColumn(column) {
 }
 
 function derivedValue(column) {
+  if (column.derivedValue !== undefined && column.derivedValue !== null) {
+    return column.derivedValue || "待自动带出"
+  }
   return props.form[column.field] || "待自动带出"
 }
 
@@ -222,7 +230,7 @@ function runColumnAction(column) {
                 class="rpa-derived-value"
               >
                 <strong>{{ derivedValue(column) }}</strong>
-                <span>自动带出</span>
+                <span>{{ column.derivedNote || "自动带出" }}</span>
               </div>
 
               <div
@@ -473,6 +481,11 @@ function runColumnAction(column) {
 .rpa-full-data-label em.is-rpa-uploaded {
   background: #f5f3ff;
   color: #6d28d9;
+}
+
+.rpa-full-data-label em.is-auto-derived {
+  background: #ecfeff;
+  color: #0e7490;
 }
 
 .rpa-switch-item {
