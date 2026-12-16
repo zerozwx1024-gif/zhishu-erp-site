@@ -96,6 +96,35 @@ describe('listing validation', () => {
     )
 
     expect(result.valid).toBe(false)
+    expect(result.hasErrors).toBe(false)
     expect(result.issues[0].message).toContain('关键词重复')
+    expect(result.issues[0].severity).toBe('notice')
+  })
+
+  it('marks punctuation and ST word-count issues as lighter notices', () => {
+    const longWords = Array.from(
+      { length: 6 },
+      (_, index) => String.fromCharCode(97 + index).repeat(40),
+    ).join(' ')
+    const result = validateListingCandidate(
+      {
+        title: 'A'.repeat(179) + '，',
+        bullets: Array.from(
+          { length: 5 },
+          () => '✨【Feature】- ' + 'B'.repeat(200),
+        ),
+        keywords: [longWords],
+      },
+      validConfig,
+    )
+
+    expect(result.valid).toBe(false)
+    expect(result.hasErrors).toBe(false)
+    expect(result.noticeIssues.map((issue) => issue.kind)).toEqual(
+      expect.arrayContaining(['title-punctuation', 'keyword-word-count']),
+    )
+    expect(
+      result.issues.every((issue) => issue.severity === 'notice'),
+    ).toBe(true)
   })
 })

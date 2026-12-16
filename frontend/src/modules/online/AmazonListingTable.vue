@@ -2458,20 +2458,31 @@ async function applyListingSelection() {
                   {{ part }}已选
                 </el-tag>
                 <el-tag
-                  :type="candidateValidation(candidate).valid ? 'success' : 'warning'"
+                  :type="
+                    candidateValidation(candidate).valid
+                      ? 'success'
+                      : candidateValidation(candidate).hasErrors
+                        ? 'warning'
+                        : 'info'
+                  "
                   effect="plain"
                   size="small"
                 >
                   {{
                     candidateValidation(candidate).valid
                       ? "校验通过"
-                      : "需微调"
+                      : candidateValidation(candidate).hasErrors
+                        ? "需微调"
+                        : "轻微提示"
                   }}
                 </el-tag>
                 <span
                   :class="{
                     'is-invalid':
-                      candidateValidation(candidate).title.issues.length,
+                      candidateValidation(candidate).title.hasErrors,
+                    'is-notice':
+                      !candidateValidation(candidate).title.hasErrors &&
+                      candidateValidation(candidate).title.notices.length,
                   }"
                 >
                   标题 {{ candidateValidation(candidate).title.length }}/{{
@@ -2481,7 +2492,10 @@ async function applyListingSelection() {
                 <span
                   :class="{
                     'is-invalid':
-                      candidateValidation(candidate).keywords.issues.length,
+                      candidateValidation(candidate).keywords.hasErrors,
+                    'is-notice':
+                      !candidateValidation(candidate).keywords.hasErrors &&
+                      candidateValidation(candidate).keywords.notices.length,
                   }"
                 >
                   ST {{ candidateKeywords(candidate).length }} 个 ·
@@ -2494,7 +2508,10 @@ async function applyListingSelection() {
                 <span
                   :class="{
                     'is-invalid':
-                      candidateValidation(candidate).bullets.issues.length,
+                      candidateValidation(candidate).bullets.hasErrors,
+                    'is-notice':
+                      !candidateValidation(candidate).bullets.hasErrors &&
+                      candidateValidation(candidate).bullets.notices.length,
                   }"
                 >
                   五点合计
@@ -2534,7 +2551,11 @@ async function applyListingSelection() {
               class="ai-candidate-validation"
               :class="{
                 'is-valid': candidateValidation(candidate).valid,
-                'is-invalid': !candidateValidation(candidate).valid,
+                'is-invalid':
+                  candidateValidation(candidate).hasErrors,
+                'is-notice':
+                  !candidateValidation(candidate).valid &&
+                  !candidateValidation(candidate).hasErrors,
               }"
             >
               <div class="ai-candidate-validation-heading">
@@ -2555,6 +2576,7 @@ async function applyListingSelection() {
                 <li
                   v-for="(issue, issueIndex) in candidateValidation(candidate).issues"
                   :key="`${candidate.index}-${issueIndex}`"
+                  :class="`is-${issue.severity || 'error'}`"
                 >
                   {{ issue.message }}
                 </li>
@@ -3160,6 +3182,11 @@ async function applyListingSelection() {
   font-weight: 600;
 }
 
+.ai-candidate-card header span.is-notice {
+  color: #a89678;
+  font-weight: 500;
+}
+
 .ai-candidate-card header .ai-candidate-card-actions {
   flex: none;
   align-items: center;
@@ -3198,6 +3225,11 @@ async function applyListingSelection() {
   background: #fff8f0;
 }
 
+.ai-candidate-validation.is-notice {
+  border-color: #dce5ee;
+  background: #f7fafc;
+}
+
 .ai-candidate-validation-heading {
   display: flex;
   flex-wrap: wrap;
@@ -3223,6 +3255,10 @@ async function applyListingSelection() {
   padding-left: 17px;
   color: #a43c2d;
   line-height: 1.5;
+}
+
+.ai-candidate-validation ul li.is-notice {
+  color: #7b8fa3;
 }
 
 .ai-candidate-section {

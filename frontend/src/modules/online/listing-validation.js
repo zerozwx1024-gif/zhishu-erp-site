@@ -11,6 +11,68 @@ export const DEFAULT_LISTING_VALIDATION_CONFIG = {
   banned_brands: [],
 }
 
+const TITLE_COMMON_WORDS = new Set([
+  'a',
+  'an',
+  'and',
+  'by',
+  'for',
+  'from',
+  'in',
+  'of',
+  'on',
+  'or',
+  'the',
+  'to',
+  'with',
+])
+const TITLE_ALLOWED_CHARACTERS = /^[A-Za-z0-9 ,.'&+/%-]*$/
+const NOTICE_KINDS = new Set([
+  'title-repeat',
+  'title-punctuation',
+  'bullet-emoji',
+  'bullet-format',
+  'keyword-duplicate',
+  'keyword-word-count',
+])
+
+function issueSeverity(issue) {
+  if (NOTICE_KINDS.has(issue?.kind)) return 'notice'
+  if (
+    issue?.kind === 'generation-validation' &&
+    /逗号|标点|重复|单词数|emoji|格式|可读性|微调/i.test(
+      String(issue?.message || ''),
+    )
+  ) {
+    return 'notice'
+  }
+  return 'error'
+}
+
+function normalizeIssue(issue) {
+  return { ...issue, severity: issueSeverity(issue) }
+}
+
+function issueSummary(issues) {
+  return {
+    issues,
+    hasErrors: issues.some((issue) => issue.severity === 'error'),
+    notices: issues.filter((issue) => issue.severity === 'notice'),
+  }
+}
+
+function startsWithEmoji(value) {
+  const first = Array.from(String(value || '').trim())[0]
+  if (!first) return false
+  const codepoint = first.codePointAt(0)
+  return (
+    (codepoint >= 0x1f000 && codepoint <= 0x1faff) ||
+    (codepoint >= 0x2600 && codepoint <= 0x27bf) ||
+    (codepoint >= 0x2b00 && codepoint <= 0x2bff) ||
+    [0x00a9, 0x00ae, 0x2122].includes(codepoint)
+  )
+}
+
 export function characterCount(value) {
   return Array.from(String(value || '')).length
 }
@@ -102,6 +164,43 @@ export function validateListingCandidate(candidate, config) {
   }
   const titleBanned = bannedIssues('标题', title, settings)
   titleIssues.push(...titleBanned.issues)
+  const invalidTitleCharacters = Array.from(
+    new Set(
+      Array.from(title).filter(
+        (character) => !TITLE_ALLOWED_CHARACTERS.test(character),
+      ),
+    ),
+  )
+  if (invalidTitleCharacters.length) {
+    const punctuationOnly = invalidTitleCharacters.every((character) =>
+      /\p{P}/u.test(character),
+    )
+    titleIssues.push({
+      section: '标题',
+      kind: punctuationOnly ? 'title-punctuation' : 'invalid-character',
+      message: punctuationOnly
+        ? `标题包含可规范化的标点：${invalidTitleCharacters.join(' ')}`
+        : `标题包含不允许的字符：${invalidTitleCharacters.join(' ')}`,
+    })
+  }
+  const titleWordCounts = new Map()
+  for (const word of title
+    .toLocaleLowerCase()
+    .match(/[A-Za-z0-9]+(?:-[A-Za-z0-9]+)?/g) || []) {
+    if (TITLE_COMMON_WORDS.has(word)) continue
+    titleWordCounts.set(word, (titleWordCounts.get(word) || 0) + 1)
+  }
+  const repeatedTitleWords = Array.from(titleWordCounts.entries())
+    .filter(([, count]) => count > 2)
+    .map(([word]) => word)
+    .sort()
+  if (repeatedTitleWords.length) {
+    titleIssues.push({
+      section: '标题',
+      kind: 'title-repeat',
+      message: `标题重复单词：${repeatedTitleWords.join('、')}`,
+    })
+  }
 
   const bulletIssues = []
   const bulletLengths = bullets.map(characterCount)
@@ -118,6 +217,26 @@ export function validateListingCandidate(candidate, config) {
         section: `五点${index + 1}`,
         kind: 'missing',
         message: `五点${index + 1}为空`,
+      })
+    }
+    const bullet = bullets[index] || ''
+    if (length && !startsWithEmoji(bullet)) {
+      bulletIssues.push({
+        section: '五点',
+        kind: 'bullet-emoji',
+        message: `五条第${index + 1}条缺少开头 Emoji`,
+      })
+    }
+    if (
+      length &&
+      (!bullet.includes('【') ||
+        !bullet.includes('】') ||
+        !bullet.includes('-'))
+    ) {
+      bulletIssues.push({
+        section: '五点',
+        kind: 'bullet-format',
+        message: `五条第${index + 1}条格式不完整`,
       })
     }
   })
@@ -144,6 +263,32 @@ export function validateListingCandidate(candidate, config) {
       section: 'ST词',
       kind: 'missing',
       message: 'ST 词为空',
+    })
+  }
+  const normalizedKeywords = keywords.map((keyword) =>
+    keyword.toLocaleLowerCase(),
+  )
+  if (new Set(normalizedKeywords).size !== normalizedKeywords.length) {
+    keywordIssues.push({
+      section: 'ST词',
+      kind: 'keyword-duplicate',
+      message: 'ST 词存在重复项',
+    })
+  }
+  const invalidKeywordWords = []
+  for (const keyword of keywords) {
+    const englishWords =
+      keyword.match(/[A-Za-z0-9]+(?:['-][A-Za-z0-9]+)?/g) || []
+    const hasArabic = /[\u0600-\u06ff]/.test(keyword)
+    if (!hasArabic && (englishWords.length < 2 || englishWords.length > 5)) {
+      invalidKeywordWords.push(keyword)
+    }
+  }
+  if (invalidKeywordWords.length) {
+    keywordIssues.push({
+      section: 'ST词',
+      kind: 'keyword-word-count',
+      message: `ST 词单词数应为 2–5 个：${invalidKeywordWords.slice(0, 5).join('、')}`,
     })
   }
   if (
@@ -179,32 +324,41 @@ export function validateListingCandidate(candidate, config) {
       message: '生成结果未完全通过自动校验，请人工微调',
     })
   }
+  const normalizedGenerationIssues = generationIssues.map(normalizeIssue)
+  const normalizedTitleIssues = titleIssues.map(normalizeIssue)
+  const normalizedBulletIssues = bulletIssues.map(normalizeIssue)
+  const normalizedKeywordIssues = keywordIssues.map(normalizeIssue)
   const issues = [
-    ...generationIssues,
-    ...titleIssues,
-    ...bulletIssues,
-    ...keywordIssues,
+    ...normalizedGenerationIssues,
+    ...normalizedTitleIssues,
+    ...normalizedBulletIssues,
+    ...normalizedKeywordIssues,
   ]
+  const errorIssues = issues.filter((issue) => issue.severity === 'error')
+  const noticeIssues = issues.filter((issue) => issue.severity === 'notice')
   return {
     valid: issues.length === 0,
+    hasErrors: errorIssues.length > 0,
+    errorIssues,
+    noticeIssues,
     issues,
     title: {
       length: titleLength,
-      issues: titleIssues,
+      ...issueSummary(normalizedTitleIssues),
       bannedWords: titleBanned.bannedWords,
       bannedBrands: titleBanned.bannedBrands,
     },
     bullets: {
       lengths: bulletLengths,
       totalCharacters: bulletTotalLength,
-      issues: bulletIssues,
+      ...issueSummary(normalizedBulletIssues),
       bannedWords: bulletBanned.bannedWords,
       bannedBrands: bulletBanned.bannedBrands,
     },
     keywords: {
       lengths: keywordLengths,
       totalCharacters: stTotalLength,
-      issues: keywordIssues,
+      ...issueSummary(normalizedKeywordIssues),
       bannedWords: keywordBanned.bannedWords,
       bannedBrands: keywordBanned.bannedBrands,
     },
