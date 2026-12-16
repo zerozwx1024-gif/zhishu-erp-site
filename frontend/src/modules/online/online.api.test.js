@@ -13,6 +13,7 @@ import {
   fetchAllAmazonProductPages,
   fetchAmazonImportDropdownOptions,
   fetchAmazonImportView,
+  fetchAmazonProductRevision,
   getCachedAmazonImportView,
   invalidateAmazonImportViewCache,
   resetAmazonProductAdOpenFeedback,
@@ -105,6 +106,19 @@ describe("online import view cache", () => {
       timeout: 20000,
       signal: controller.signal,
     });
+  });
+
+  it("reads the lightweight product revision endpoint", async () => {
+    get.mockResolvedValue({ data: { revision: "abc123" } });
+    const controller = new AbortController();
+
+    await expect(
+      fetchAmazonProductRevision({ signal: controller.signal }),
+    ).resolves.toBe("abc123");
+    expect(get).toHaveBeenCalledWith(
+      expect.stringContaining("/amazon-products/revision/"),
+      { timeout: 5000, signal: controller.signal },
+    );
   });
 
   it("loads every page for an export and reports progress", async () => {

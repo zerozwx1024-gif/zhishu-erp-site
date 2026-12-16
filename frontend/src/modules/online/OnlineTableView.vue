@@ -28,6 +28,7 @@ import { ONLINE_PERMISSIONS } from "./online.permissions";
 import {
   fetchAmazonBatches,
   fetchAmazonImportView,
+  fetchAmazonProductRevision,
   fetchLingxingAdConfigs,
   downloadAmazonImportTemplate,
   getCachedAmazonImportView,
@@ -159,15 +160,23 @@ const adOpenFilterQuery = ref({});
 const uploadVideoFilterQuery = ref({});
 const rpaSummaryFilterQuery = ref({});
 const adConfigs = shallowRef([]);
+const productRevision = ref("");
 const TEXT_FILTER_QUERY_DELAY_MS = 0;
 const SELECT_FILTER_QUERY_DELAY_MS = 0;
 const FIRST_RENDER_ROWS = 30;
+const PRODUCT_REVISION_POLL_MS = 1000;
 let filterReloadTimer = null;
 let importRequestSequence = 0;
 let lastProductResponseSignature = "";
 let lastImportResponseSignature = "";
 let adConfigsPromise = null;
 let activeProductRequestController = null;
+let productRevisionPollTimer = null;
+let productRevisionRequestController = null;
+let productRevisionCheckRunning = false;
+let productRevisionInitialized = false;
+let productRevisionDirty = false;
+let lastProductRevision = "";
 let restoringSheetPagination = false;
 let paginationRestoreVersion = 0;
 const componentActive = ref(true);
@@ -357,6 +366,7 @@ onMounted(() => {
   if (activeSheet.value?.key !== "rpa-charts") {
     loadImportData({ silent: true, refreshLayout: true });
   }
+  startProductRevisionPolling();
 });
 
 onActivated(() => {
@@ -365,9 +375,11 @@ onActivated(() => {
   if (!wasActive && activeSheet.value?.key !== "rpa-charts") {
     loadImportData({ silent: true, refreshLayout: false });
   }
+  startProductRevisionPolling();
 });
 
 onDeactivated(() => {
+  stopProductRevisionPolling();
   componentActive.value = false;
 });
 
@@ -375,6 +387,7 @@ onBeforeUnmount(() => {
   cancelScheduledImport();
   activeProductRequestController?.abort();
   activeProductRequestController = null;
+  stopProductRevisionPolling();
   document.removeEventListener("visibilitychange", handleVisibilityChange);
 });
 
@@ -693,7 +706,90 @@ function cancelScheduledImport() {
   }
 }
 
+function stopProductRevisionPolling() {
+  if (productRevisionPollTimer) {
+    clearInterval(productRevisionPollTimer);
+    productRevisionPollTimer = null;
+  }
+  productRevisionRequestController?.abort();
+  productRevisionRequestController = null;
+}
+
+async function checkProductRevision() {
+  if (
+    productRevisionCheckRunning ||
+    !componentActive.value ||
+    document.visibilityState === "hidden"
+  ) {
+    return;
+  }
+  productRevisionCheckRunning = true;
+  const controller = new AbortController();
+  productRevisionRequestController = controller;
+  try {
+    const revision = await fetchAmazonProductRevision({
+      signal: controller.signal,
+    });
+    if (!revision) return;
+    if (!productRevisionInitialized) {
+      lastProductRevision = revision;
+      productRevision.value = revision;
+      productRevisionInitialized = true;
+      return;
+    }
+    if (revision !== lastProductRevision) {
+      lastProductRevision = revision;
+      productRevision.value = revision;
+      if (shouldRefreshParentSheet(activeSheet.value?.key)) {
+        productRevisionDirty = true;
+      }
+    }
+    if (
+      !productRevisionDirty ||
+      !shouldRefreshParentSheet(activeSheet.value?.key) ||
+      !canRunOnlineAutoRefresh({
+        componentActive: componentActive.value,
+        visibilityState: document.visibilityState,
+        loading: loading.value,
+        refreshing: silentRefreshing.value,
+        uploading: uploading.value,
+        sheetKey: activeSheet.value?.key,
+      })
+    ) {
+      return;
+    }
+    productRevisionDirty = false;
+    await loadImportData({ silent: true, refreshLayout: false });
+  } catch (error) {
+    if (error?.code === "ERR_CANCELED") return;
+  } finally {
+    if (productRevisionRequestController === controller) {
+      productRevisionRequestController = null;
+    }
+    productRevisionCheckRunning = false;
+  }
+}
+
+function startProductRevisionPolling() {
+  if (
+    productRevisionPollTimer ||
+    !componentActive.value ||
+    document.visibilityState === "hidden"
+  ) {
+    return;
+  }
+  void checkProductRevision();
+  productRevisionPollTimer = setInterval(() => {
+    void checkProductRevision();
+  }, PRODUCT_REVISION_POLL_MS);
+}
+
 function handleVisibilityChange() {
+  if (document.visibilityState === "hidden") {
+    stopProductRevisionPolling();
+    return;
+  }
+  startProductRevisionPolling();
   if (!shouldRefreshParentSheet(activeSheet.value?.key)) return;
   if (
     document.visibilityState !== "visible" ||
@@ -885,6 +981,7 @@ function handleRpaSummaryFilterChange(filters) {
             />
             <RpaFeedbackCharts
               v-else-if="activeSheet?.key === 'rpa-charts'"
+              :revision="productRevision"
             />
             <AmazonUploadStoreTable
               v-else-if="activeSheet?.key === 'upload-store'"

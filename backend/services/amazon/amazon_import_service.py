@@ -107,6 +107,15 @@ SAMPLE_DETAIL_API_PATHS = {
     "/api/amazon-listing-jobs/",
     "/api/amazon-sample-listings/",
 }
+PRODUCT_REVISION_TABLES = (
+    "erp_amazon_product",
+    "erp_lingxing_ad_config",
+    "erp_amazon_listing_generation",
+    "erp_amazon_sample_listing",
+)
+PRODUCT_REVISION_CACHE_SECONDS = 0.5
+_PRODUCT_REVISION_LOCK = Lock()
+_PRODUCT_REVISION_CACHE = {"revision": "", "expires_at": 0.0}
 ONLINE_COMPONENT_VIEW_PERMISSIONS = {
     "product-data": "online.import_records.view",
     "rpa-charts": "online.dashboard.view",
@@ -5941,6 +5950,37 @@ def get_amazon_product_filter_facets() -> list[dict]:
         return facets
 
 
+def get_amazon_product_revision() -> dict:
+    """Return a short-lived revision for every online table data source."""
+
+    now = time.monotonic()
+    cached = _PRODUCT_REVISION_CACHE
+    if cached["revision"] and now < cached["expires_at"]:
+        return {"revision": cached["revision"]}
+    with _PRODUCT_REVISION_LOCK:
+        now = time.monotonic()
+        if cached["revision"] and now < cached["expires_at"]:
+            return {"revision": cached["revision"]}
+        parts = []
+        connection = connect_db()
+        try:
+            with connection.cursor() as cursor:
+                for table_name in PRODUCT_REVISION_TABLES:
+                    cursor.execute(f"CHECKSUM TABLE `{table_name}`")
+                    row = cursor.fetchone() or {}
+                    parts.append(
+                        f"{table_name}:{row.get('Checksum') or ''}"
+                    )
+        finally:
+            connection.close()
+        revision = hashlib.sha256(
+            "|".join(parts).encode("utf-8")
+        ).hexdigest()[:24]
+        cached["revision"] = revision
+        cached["expires_at"] = now + PRODUCT_REVISION_CACHE_SECONDS
+        return {"revision": revision}
+
+
 def list_lingxing_ad_configs() -> list[dict]:
     connection = connect_db()
     try:
@@ -10766,6 +10806,10 @@ class Handler(BaseHTTPRequestHandler):
                     "online.ai_generate",
                 )
                 self._send_json(200, get_ai_provider_balance())
+                return
+            if path == "/api/amazon-products/revision/":
+                require_any_component_view(self)
+                self._send_json(200, get_amazon_product_revision())
                 return
 
             component = ""

@@ -22,6 +22,13 @@ import {
   percentage,
 } from "./rpa-chart-data";
 
+const props = defineProps({
+  revision: {
+    type: String,
+    default: "",
+  },
+});
+
 const HOUR = 60 * 60 * 1000;
 const rangeHours = ref(7 * 24);
 const rangeOptions = [
@@ -380,6 +387,19 @@ function resetFilters() {
 }
 
 watch(rangeHours, () => loadHistory());
+watch(
+  () => props.revision,
+  (revision, previousRevision) => {
+    if (
+      revision &&
+      previousRevision &&
+      revision !== previousRevision &&
+      canAutoRefresh()
+    ) {
+      void loadHistory({ silent: true });
+    }
+  },
+);
 watch([scopeMode, importDate], () => {
   scopeValue.value = "";
 });

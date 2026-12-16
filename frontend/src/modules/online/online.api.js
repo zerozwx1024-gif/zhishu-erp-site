@@ -125,6 +125,14 @@ export async function fetchAmazonImportView({
   return request
 }
 
+export async function fetchAmazonProductRevision({ signal } = {}) {
+  const response = await http.get(onlinePath('/amazon-products/revision/'), {
+    timeout: 5000,
+    ...(signal ? { signal } : {}),
+  })
+  return String(response.data?.revision || '')
+}
+
 export async function fetchAmazonBatches({ page = 1, pageSize = 20 } = {}) {
   const response = await http.get(onlinePath('/amazon-import-batches/'), {
     params: { page, page_size: pageSize, _ts: Date.now() },

@@ -26,6 +26,7 @@ from services.amazon.amazon_import_service import (
     complete_listing_title_lengths,
     ensure_listing_bullet_emojis,
     get_amazon_product_filter_facets,
+    get_amazon_product_revision,
     get_amazon_import_dropdown_options,
     has_permission,
     inspect_listing_stage_reply,
@@ -62,6 +63,7 @@ from services.amazon.amazon_import_service import (
     validate_online_view_permissions,
     verify_token,
 )
+from services.amazon import amazon_import_service
 from services.amazon.amazon_upload_file_builder import (
     product_from_db_row,
     write_cell_value,
@@ -566,6 +568,42 @@ class OnlineProductUpdateRuleTests(SimpleTestCase):
             normalized_sql,
         )
         self.assertNotIn("p.english_keyword", normalized_sql)
+
+    def test_product_revision_changes_when_any_source_table_changes(self):
+        def checksum_connection(values):
+            connection = MagicMock()
+            cursor = connection.cursor.return_value.__enter__.return_value
+            cursor.fetchone.side_effect = [
+                {"Table": table_name, "Checksum": value}
+                for table_name, value in zip(
+                    amazon_import_service.PRODUCT_REVISION_TABLES,
+                    values,
+                )
+            ]
+            return connection
+
+        first = (101, 202, 303, 404)
+        second = (101, 202, 999, 404)
+        with patch(
+            "services.amazon.amazon_import_service.connect_db",
+            side_effect=[
+                checksum_connection(first),
+                checksum_connection(second),
+            ],
+        ) as connect:
+            amazon_import_service._PRODUCT_REVISION_CACHE.update(
+                revision="",
+                expires_at=0.0,
+            )
+            first_revision = get_amazon_product_revision()["revision"]
+            amazon_import_service._PRODUCT_REVISION_CACHE.update(
+                revision="",
+                expires_at=0.0,
+            )
+            second_revision = get_amazon_product_revision()["revision"]
+
+        self.assertNotEqual(first_revision, second_revision)
+        self.assertEqual(connect.call_count, 2)
 
 
 class RpaFeedbackHistoryTests(SimpleTestCase):
