@@ -1250,7 +1250,16 @@ function workerResetGroup(stateField, origin) {
 
 function uploadVideoDerivedNote(form, row) {
   const value = uploadVideoAutoValue(form, row);
-  if (value === "开") return "已满足条件，自动开启";
+  if (value === "开") {
+    const brand = text(form.brand ?? row?.brand);
+    const englishKeyword = text(
+      form.english_keyword ?? row?.english_keyword,
+    );
+    if (!brand || !englishKeyword) {
+      return "自动开启，但缺少品牌或英文关键词，需人工补充";
+    }
+    return "已满足条件，自动开启";
+  }
   if (text(form.product_type || row?.product_type) !== "老品") {
     return "仅老品支持";
   }

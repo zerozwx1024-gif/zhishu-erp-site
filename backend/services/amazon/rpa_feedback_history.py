@@ -426,6 +426,11 @@ def _upload_video_feedback(row: dict) -> dict:
         return _result(prerequisite_state)
     if _text(row.get("upload_video")) != "开":
         return _result("disabled")
+    if (
+        not _text(row.get("brand"))
+        or not _text(row.get("english_keyword"))
+    ):
+        return _result("manual")
     upload_result = _normalize_upload_result(
         row.get("upload_video_result")
     )

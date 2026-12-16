@@ -387,6 +387,13 @@ function uploadVideoFeedback(row) {
   if (row.upload_video !== "开") {
     return disabledResult();
   }
+  if (!text(row.brand) || !text(row.english_keyword)) {
+    return result(
+      RPA_FEEDBACK_STATES.MANUAL,
+      "人工处理",
+      "缺少品牌或英文核心关键词",
+    );
+  }
   const uploadResult = normalizeUploadResult(
     row.upload_video_result,
   );

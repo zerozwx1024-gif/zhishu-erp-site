@@ -380,6 +380,8 @@ describe("RPA summary", () => {
       restock_test_asin: "B012345678",
       upload_video: "开",
       upload_video_result: "",
+      brand: "Demo",
+      english_keyword: "fan",
     };
 
     expect(rpaTaskFeedback(row, task).state).toBe(
@@ -389,6 +391,30 @@ describe("RPA summary", () => {
     expect(rpaTaskFeedback(row, task).state).toBe(
       RPA_FEEDBACK_STATES.MANUAL,
     );
+  });
+
+  it("marks upload video as manual when switch is on without brand or English keyword", () => {
+    const task = RPA_TASKS.find((item) => item.key === "uploadVideo");
+    const ready = {
+      product_type: "老品",
+      m3u8_url: "https://video.example.com/a.m3u8",
+      restock_test_result: "failed",
+      restock_test_asin: "B012345678",
+      upload_video: "开",
+      upload_video_result: "已上传",
+      brand: "Demo",
+      english_keyword: "fan",
+    };
+
+    expect(rpaTaskFeedback(ready, task).state).toBe(
+      RPA_FEEDBACK_STATES.SUCCESS,
+    );
+    expect(
+      rpaTaskFeedback({ ...ready, brand: "" }, task).state,
+    ).toBe(RPA_FEEDBACK_STATES.MANUAL);
+    expect(
+      rpaTaskFeedback({ ...ready, english_keyword: "" }, task).state,
+    ).toBe(RPA_FEEDBACK_STATES.MANUAL);
   });
 
   it("selects the earliest problem feedback by task order", () => {

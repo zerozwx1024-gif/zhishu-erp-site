@@ -762,11 +762,43 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
                 "restock_test_result": "success",
                 "restock_test_asin": "B012345678",
                 "upload_video": "开",
+                "brand": "Demo",
+                "english_keyword": "fan",
             },
             task,
         )
 
         self.assertEqual(feedback["state"], "waiting")
+
+    def test_upload_video_feedback_requires_brand_and_english_keyword(self):
+        task = next(
+            item
+            for item in RPA_TASK_DEFINITIONS
+            if item["key"] == "uploadVideo"
+        )
+        ready = {
+            "product_type": "老品",
+            "m3u8_url": "https://video.example.com/a.m3u8",
+            "ai_listing": "关",
+            "upload_store": "开",
+            "restock_test": "关",
+            "restock_test_result": "failed",
+            "restock_test_asin": "B012345678",
+            "upload_video": "开",
+            "brand": "Demo",
+            "english_keyword": "fan",
+            "upload_video_result": "已上传",
+        }
+
+        for field in ("brand", "english_keyword"):
+            row = {**ready, field: ""}
+            feedback = build_rpa_task_feedback(row, task)
+            self.assertEqual(feedback["state"], "manual")
+
+        self.assertEqual(
+            build_rpa_task_feedback(ready, task)["state"],
+            "success",
+        )
 
     def test_upload_video_condition_requires_all_three_inputs(self):
         missing = upload_video_condition(
@@ -837,6 +869,8 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
             "upload_video_result": "",
             "m3u8_url": "https://video.example.com/a.m3u8",
             "image_scrape_status": "success",
+            "brand": "Demo",
+            "english_keyword": "fan",
         }
         snapshot = build_rpa_feedback_snapshot(
             [row],
