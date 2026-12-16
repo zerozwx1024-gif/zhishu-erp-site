@@ -295,40 +295,6 @@ const listingColumnOptions = [
   };
 });
 
-const aiListingExportColumnOptions = Array.from(
-  { length: 2 },
-  (_, candidateIndex) =>
-    [
-      ["title", "标题", "流程开关"],
-      ["bullets", "五点", "流程开关"],
-      ["keywords", "ST", "流程开关"],
-      ["validation", "校验结果", "运行反馈"],
-    ].map(([field, label, group]) => ({
-      key: `ai_result_${candidateIndex + 1}_${field}`,
-      label: `结果选择${candidateIndex + 1}${label}`,
-      groups: [group],
-      groupRanks: { [group]: listingGroupRanks[group] },
-    })),
-).flat();
-
-const listingExportColumnOptions = [
-  ...listingColumnOptions,
-  ...aiListingExportColumnOptions,
-];
-
-const listingExportPresets = [
-  {
-    id: "all-ai-results",
-    name: "下载全部 AI 结果",
-    keys: [
-      "msku",
-      "owner_name",
-      "store",
-      ...aiListingExportColumnOptions.map((column) => column.key),
-    ],
-  },
-];
-
 const {
   hiddenKeys: listingHiddenColumns,
   exportHiddenKeys: listingExportHiddenColumns,
@@ -340,7 +306,7 @@ const {
   defaultColumnOrder: listingDefaultColumnOrder,
   isVisible: isListingColumnVisible,
   fixedPosition: isListingColumnFixed,
-} = useOnlineTableColumns("temp-sheet", listingExportColumnOptions, {
+} = useOnlineTableColumns("temp-sheet", listingColumnOptions, {
   defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
 });
 
@@ -350,69 +316,7 @@ const visibleProductAttributeColumns = computed(() =>
   ),
 );
 
-function aiExportCandidate(row, candidateIndex) {
-  let candidates = row?.ai_listing_candidates;
-  if (typeof candidates === "string") {
-    try {
-      candidates = JSON.parse(candidates);
-    } catch {
-      candidates = [];
-    }
-  }
-  if (!Array.isArray(candidates)) {
-    try {
-      candidates = JSON.parse(row?.ai_listing_candidates_json || "[]");
-    } catch {
-      candidates = [];
-    }
-  }
-  if (!Array.isArray(candidates)) candidates = [];
-  return (
-    candidates.find(
-      (candidate, index) =>
-        Number(candidate?.index || index + 1) === candidateIndex,
-    ) || null
-  );
-}
-
-function aiResultExportValue(row, key) {
-  const match = /^ai_result_(\d+)_(title|bullets|keywords|validation)$/.exec(
-    key,
-  );
-  if (!match) return "";
-  const candidate = aiExportCandidate(row, Number(match[1]));
-  if (!candidate) return "";
-  const title = String(candidate.title || "").trim();
-  const bullets = Array.isArray(candidate.bullets)
-    ? candidate.bullets.map((item) => String(item || "").trim())
-    : [];
-  const keywords = Array.isArray(candidate.keywords)
-    ? candidate.keywords
-        .map((item) => String(item || "").trim())
-        .filter(Boolean)
-    : parseKeywordText(candidate.keywords);
-  if (!title && !bullets.filter(Boolean).length && !keywords.length) {
-    return "";
-  }
-  if (match[2] === "title") return title;
-  if (match[2] === "bullets") return bullets.filter(Boolean).join("\n");
-  if (match[2] === "keywords") return keywords.join("\n");
-  const validation = candidateValidation({
-    ...candidate,
-    bullets,
-    keywords,
-  });
-  return validation.valid
-    ? "通过"
-    : `不通过：${validation.issues
-        .map((issue) => issue.message)
-        .join("；")}`;
-}
-
 function listingExportValue(row, column) {
-  if (column.key.startsWith("ai_result_")) {
-    return aiResultExportValue(row, column.key);
-  }
   if (column.key.startsWith("attribute:")) {
     return row[column.key.slice("attribute:".length)];
   }
@@ -1123,42 +1027,6 @@ function listingPoints(listing) {
   return [];
 }
 
-function previewKeywordsText(listing) {
-  const keywords = listing?.keywords;
-  if (Array.isArray(keywords)) {
-    return keywords
-      .map((keyword) => String(keyword || "").trim())
-      .filter(Boolean)
-      .join("\n");
-  }
-  return String(keywords || "")
-    .split(/\r?\n|、|，|,/)
-    .map((keyword) => keyword.trim())
-    .filter(Boolean)
-    .join("\n");
-}
-
-const listingExportExpansions = {
-  result_preview: [
-    {
-      key: "title",
-      label: "标题",
-      getValue: (row) => displayListing(row)?.title || "",
-    },
-    ...Array.from({ length: 5 }, (_, index) => ({
-      key: `point_${index + 1}`,
-      label: `五点${index + 1}`,
-      getValue: (row) =>
-        listingPoints(displayListing(row))[index] || "",
-    })),
-    {
-      key: "keywords",
-      label: "ST",
-      getValue: (row) => previewKeywordsText(displayListing(row)),
-    },
-  ],
-};
-
 function rowSamples(row) {
   const samples = Array.isArray(row.sample_data) ? row.sample_data : [];
   return samples
@@ -1804,9 +1672,6 @@ async function applyListingSelection() {
             "
             :default-column-order="listingDefaultColumnOrder"
             :columns="listingColumnOptions"
-            :export-columns="listingExportColumnOptions"
-            :export-presets="listingExportPresets"
-            :export-expansions="listingExportExpansions"
             :rows="tableRows"
             :total-rows="totalRows"
             :get-value="listingExportValue"
