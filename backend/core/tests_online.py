@@ -561,6 +561,7 @@ class OnlineProductUpdateRuleTests(SimpleTestCase):
 
         self.assertNotIn(") = 9", normalized_sql)
         self.assertIn(") >= 1", normalized_sql)
+        self.assertNotIn("p.english_keyword", normalized_sql)
 
 
 class RpaFeedbackHistoryTests(SimpleTestCase):

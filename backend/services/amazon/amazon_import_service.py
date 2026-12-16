@@ -165,7 +165,6 @@ UPLOAD_ELIGIBLE_SQL = """
         AND TRIM(COALESCE(p.category_node, '')) <> ''
         AND TRIM(COALESCE(p.country, '')) <> ''
         AND TRIM(COALESCE(p.chinese_keyword, '')) <> ''
-        AND TRIM(COALESCE(p.english_keyword, '')) <> ''
         AND TRIM(COALESCE(p.brand, '')) <> ''
         AND p.price IS NOT NULL
         AND p.length_cm IS NOT NULL
