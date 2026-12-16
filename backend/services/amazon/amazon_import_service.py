@@ -9295,7 +9295,7 @@ def delete_product_summary(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT id, msku, store
+                SELECT id, msku, store, original_asin, original_country
                 FROM erp_amazon_product
                 WHERE id=%s
                 FOR UPDATE
@@ -9305,15 +9305,74 @@ def delete_product_summary(
             product = cursor.fetchone()
             if not product:
                 raise ImportValidationError("商品不存在或已被删除", 404)
+            cursor.execute(
+                """
+                SELECT asin, marketplace
+                FROM erp_amazon_sample_listing
+                WHERE product_id=%s
+                """,
+                (product_id,),
+            )
+            cache_keys = {
+                (
+                    text_value(row.get("asin")).upper(),
+                    text_value(row.get("marketplace")).casefold(),
+                )
+                for row in cursor.fetchall()
+                if text_value(row.get("asin"))
+                and text_value(row.get("marketplace"))
+            }
+            original_asin = text_value(
+                product.get("original_asin")
+            ).upper()
+            original_marketplace = COUNTRY_MARKETPLACE.get(
+                text_value(product.get("original_country")),
+                "",
+            ).casefold()
+            if original_asin and original_marketplace:
+                cache_keys.add((original_asin, original_marketplace))
             for table in (
                 "erp_amazon_listing_job",
                 "erp_amazon_listing_generation",
                 "erp_amazon_sample_listing",
-                "erp_amazon_listing_cache",
             ):
                 cursor.execute(
                     f"DELETE FROM {table} WHERE product_id=%s",
                     (product_id,),
+                )
+            cursor.execute(
+                """
+                SELECT TABLE_NAME
+                FROM information_schema.TABLES
+                WHERE TABLE_SCHEMA=DATABASE()
+                  AND TABLE_NAME LIKE 'erp_amazon_rpa_%%_claim'
+                """
+            )
+            claim_tables = {
+                str(row.get("TABLE_NAME") or "")
+                for row in cursor.fetchall()
+            }
+            for table in (
+                "erp_amazon_rpa_ad_open_claim",
+                "erp_amazon_rpa_capture_claim",
+                "erp_amazon_rpa_upload_claim",
+                "erp_amazon_rpa_upload_video_claim",
+            ):
+                if table in claim_tables:
+                    cursor.execute(
+                        f"DELETE FROM {table} WHERE product_id=%s",
+                        (product_id,),
+                    )
+            if "erp_amazon_rpa_restock_test_claim" in claim_tables:
+                cursor.execute(
+                    """
+                    DELETE FROM erp_amazon_rpa_restock_test_claim
+                    WHERE store=%s AND msku=%s
+                    """,
+                    (
+                        text_value(product.get("store")),
+                        text_value(product.get("msku")),
+                    ),
                 )
             cursor.execute(
                 """
@@ -9327,6 +9386,45 @@ def delete_product_summary(
                 "DELETE FROM erp_amazon_product WHERE id=%s",
                 (product_id,),
             )
+            for asin, marketplace in cache_keys:
+                cursor.execute(
+                    """
+                    SELECT 1
+                    FROM erp_amazon_sample_listing
+                    WHERE UPPER(TRIM(asin))=%s
+                      AND LOWER(TRIM(marketplace))=%s
+                    LIMIT 1
+                    """,
+                    (asin, marketplace),
+                )
+                if cursor.fetchone():
+                    continue
+                cursor.execute(
+                    """
+                    SELECT original_asin, original_country
+                    FROM erp_amazon_product
+                    WHERE UPPER(TRIM(COALESCE(original_asin, '')))=%s
+                    """,
+                    (asin,),
+                )
+                still_referenced = any(
+                    COUNTRY_MARKETPLACE.get(
+                        text_value(row.get("original_country")),
+                        "",
+                    ).casefold()
+                    == marketplace
+                    for row in cursor.fetchall()
+                )
+                if still_referenced:
+                    continue
+                cursor.execute(
+                    """
+                    DELETE FROM erp_amazon_listing_cache
+                    WHERE UPPER(TRIM(asin))=%s
+                      AND LOWER(TRIM(marketplace))=%s
+                    """,
+                    (asin, marketplace),
+                )
             if audit_callback:
                 audit_callback(cursor)
         connection.commit()

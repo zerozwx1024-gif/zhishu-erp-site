@@ -24,6 +24,7 @@ from services.amazon.amazon_import_service import (
     build_row,
     call_free_translate_text,
     complete_listing_title_lengths,
+    delete_product_summary,
     ensure_listing_bullet_emojis,
     get_amazon_product_filter_facets,
     get_amazon_product_revision,
@@ -608,6 +609,59 @@ class OnlineProductUpdateRuleTests(SimpleTestCase):
 
         self.assertNotEqual(first_revision, second_revision)
         self.assertEqual(connect.call_count, 2)
+
+    def test_delete_product_cleans_cache_by_asin_and_rpa_claims(self):
+        cursor = MagicMock()
+        cursor.__enter__.return_value = cursor
+        cursor.fetchone.side_effect = [
+            {
+                "id": 281,
+                "msku": "MSKU-281",
+                "store": "memoday",
+                "original_asin": "B012345678",
+                "original_country": "阿联酋",
+            },
+            None,
+        ]
+        cursor.fetchall.side_effect = [
+            [],
+            [
+                {"TABLE_NAME": "erp_amazon_rpa_upload_claim"},
+                {"TABLE_NAME": "erp_amazon_rpa_restock_test_claim"},
+            ],
+            [],
+        ]
+        connection = MagicMock()
+        connection.cursor.return_value = cursor
+
+        with patch(
+            "services.amazon.amazon_import_service.connect_db",
+            return_value=connection,
+        ):
+            result = delete_product_summary(281)
+
+        statements = [call.args[0] for call in cursor.execute.call_args_list]
+        self.assertEqual(result["id"], 281)
+        self.assertTrue(
+            any(
+                "DELETE FROM erp_amazon_rpa_upload_claim" in sql
+                for sql in statements
+            )
+        )
+        self.assertTrue(
+            any(
+                "DELETE FROM erp_amazon_rpa_restock_test_claim" in sql
+                for sql in statements
+            )
+        )
+        self.assertTrue(
+            any(
+                "DELETE FROM erp_amazon_listing_cache" in sql
+                and "product_id" not in sql
+                for sql in statements
+            )
+        )
+        connection.commit.assert_called_once()
 
 
 class RpaFeedbackHistoryTests(SimpleTestCase):
