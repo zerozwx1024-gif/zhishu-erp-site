@@ -63,7 +63,9 @@ cp -a "$stage_dir/deploy/." "$runtime/deploy/"
 if [ "$frontend_archive" != "-" ]; then
   tar -xzf "$frontend_archive" -C "$frontend_stage"
   mkdir -p /var/www/zhishu-erp
-  rsync -a --delete "$frontend_stage/" /var/www/zhishu-erp/
+  # Keep previous hashed chunks so already-open tabs can finish navigating
+  # while the new index.html rolls out.
+  rsync -a "$frontend_stage/" /var/www/zhishu-erp/
   chown -R www-data:www-data /var/www/zhishu-erp
 fi
 

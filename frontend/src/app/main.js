@@ -20,6 +20,24 @@ import router from './router'
 ;[...homeRoutes, ...dashboardRoutes, ...organizationRoutes, ...onlineRoutes, ...systemRoutes].forEach((route) => router.addRoute(route))
 installAuthGuard(router)
 
+const CHUNK_RECOVERY_KEY = 'erp:chunk-reload-at'
+const CHUNK_ERROR_PATTERN =
+  /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk .* failed|error loading dynamically imported module/i
+router.onError((error, to) => {
+  if (!CHUNK_ERROR_PATTERN.test(String(error?.message || error))) return
+  const now = Date.now()
+  try {
+    const lastReload = Number(sessionStorage.getItem(CHUNK_RECOVERY_KEY) || 0)
+    if (now - lastReload < 10000) return
+    sessionStorage.setItem(CHUNK_RECOVERY_KEY, String(now))
+  } catch {
+    // Reload once even when sessionStorage is unavailable.
+  }
+  const target = to?.fullPath || router.currentRoute.value.fullPath || '/'
+  window.location.hash = target.startsWith('/') ? target : `/${target}`
+  window.location.reload()
+})
+
 const app = createApp(App)
 const pinia = createPinia()
 pinia.use(piniaPluginPersistedstate)

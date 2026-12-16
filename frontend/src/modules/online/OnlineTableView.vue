@@ -15,7 +15,7 @@ import {
   shallowRef,
   watch,
 } from "vue";
-import { useRouter } from "vue-router";
+import { onBeforeRouteLeave, useRouter } from "vue-router";
 
 import AmazonImportBatchDetail from "./AmazonImportBatchDetail.vue";
 import { normalizeAmazonImportRecord } from "./import-record";
@@ -181,6 +181,10 @@ let lastProductRevision = "";
 let restoringSheetPagination = false;
 let paginationRestoreVersion = 0;
 const componentActive = ref(true);
+
+onBeforeRouteLeave(() => {
+  stopProductRevisionStream();
+});
 
 function persistSheetPagination() {
   if (typeof window === "undefined") return;
