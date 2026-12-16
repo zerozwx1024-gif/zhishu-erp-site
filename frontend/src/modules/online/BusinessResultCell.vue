@@ -27,6 +27,15 @@ const timeText = computed(() =>
     ? formatDateTimeSeconds(meta.value.time)
     : "",
 );
+const tooltipText = computed(
+  () => meta.value.reason || meta.value.detail || meta.value.label,
+);
+const tooltipDisabled = computed(
+  () =>
+    !meta.value.reason &&
+    !meta.value.detail &&
+    meta.value.label.length <= 16,
+);
 </script>
 
 <template>
@@ -35,8 +44,8 @@ const timeText = computed(() =>
     :class="[`is-${meta.type}`, `is-${mode}`]"
   >
     <el-tooltip
-      :content="meta.label"
-      :disabled="meta.label.length <= 16"
+      :content="tooltipText"
+      :disabled="tooltipDisabled"
       placement="top"
     >
       <el-tag

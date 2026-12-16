@@ -27,7 +27,8 @@ describe("online business result meta", () => {
         "uploadStore",
       ),
     ).toMatchObject({
-      label: "上传失败，文件名不存在",
+      label: "上传失败",
+      reason: "文件名不存在",
       type: "danger",
     });
   });
@@ -44,7 +45,8 @@ describe("online business result meta", () => {
         "restockTest",
       ),
     ).toMatchObject({
-      label: "测试失败，链接已被禁止",
+      label: "测试失败",
+      reason: "链接已被禁止",
       type: "danger",
       time: "2026-12-15 11:00:00",
     });
@@ -63,7 +65,8 @@ describe("online business result meta", () => {
         "adOpen",
       ),
     ).toMatchObject({
-      label: "创建失败，缺少关键词",
+      label: "创建失败",
+      reason: "缺少关键词",
       type: "danger",
       time: "2026-12-15 12:00:00",
     });
@@ -94,7 +97,8 @@ describe("online business result meta", () => {
         "uploadVideo",
       ),
     ).toMatchObject({
-      label: "上传失败，视频链接失效",
+      label: "上传失败",
+      reason: "视频链接失效",
       type: "danger",
     });
   });

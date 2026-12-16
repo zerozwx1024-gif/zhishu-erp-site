@@ -30,12 +30,16 @@ function reasonAfterFailure(value) {
 function failureResult(action, value, explicitReason = "") {
   const raw = stripTrailingTime(value);
   const englishFailure = /^(?:failed|failure|error)(?:[\s:：-]+(.*))?$/i.exec(raw);
+  const fallbackReason = /^(?:failed|failure|error|(?:上传|测试|创建)?失败|错误)$/i.test(raw)
+    ? ""
+    : raw;
   const reason =
     text(explicitReason) ||
     reasonAfterFailure(raw) ||
-    text(englishFailure?.[1]);
+    text(englishFailure?.[1]) ||
+    fallbackReason;
   return {
-    label: reason ? `${action}失败，${reason}` : `${action}失败`,
+    label: `${action}失败`,
     reason,
     type: "danger",
     hasValue: true,
@@ -118,8 +122,16 @@ function enabledAdCampaigns(row = {}) {
 function adCampaignFeedbackMeta(row, campaign) {
   const base = adOpenFeedbackMeta(row, campaign);
   const raw = text(row[campaign.feedbackField]);
+  if (base.type === "danger") {
+    const failure = failureResult("创建", base.label || raw);
+    return {
+      ...base,
+      label: "创建失败",
+      reason: failure.reason,
+      hasValue: true,
+    };
+  }
   if (
-    base.type !== "danger" &&
     /^(?:failed|failure|error)(?:[\s:：-]|$)/i.test(raw)
   ) {
     return {
@@ -155,6 +167,7 @@ function adOpenResult(row = {}) {
       campaignFailures
         .map(
           (item) =>
+            text(item.meta.reason) ||
             reasonAfterFailure(item.meta.label) ||
             text(item.meta.label),
         )
@@ -180,7 +193,6 @@ function adOpenResult(row = {}) {
         return {
           ...base,
           detail: reason,
-          label: `创建失败，${reason}`,
           reason,
           time,
         };
@@ -196,7 +208,7 @@ function adOpenResult(row = {}) {
     if (campaignFailures.length) {
       const reason = failureReasons.join("；");
       return {
-        label: reason ? `创建失败，${reason}` : "创建失败",
+        label: "创建失败",
         reason,
         type: "danger",
         hasValue: true,
