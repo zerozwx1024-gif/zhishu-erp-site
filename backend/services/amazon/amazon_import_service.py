@@ -142,12 +142,7 @@ UPLOAD_ELIGIBLE_SQL = """
         AND NOT JSON_CONTAINS(
             p.upload_listing_json, '""', '$.keywords'
         )
-        AND (
-            JSON_LENGTH(COALESCE(p.image_links_json, '[]')) >= 1
-            AND NOT JSON_CONTAINS(
-                COALESCE(p.image_links_json, '[]'), '""'
-            )
-        )
+        AND JSON_LENGTH(COALESCE(p.image_links_json, '[]')) >= 1
         AND TRIM(COALESCE(p.date_time, '')) <> ''
         AND TRIM(COALESCE(p.msku, '')) <> ''
         AND TRIM(COALESCE(p.owner_name, '')) <> ''

@@ -561,6 +561,10 @@ class OnlineProductUpdateRuleTests(SimpleTestCase):
 
         self.assertNotIn(") = 9", normalized_sql)
         self.assertIn(") >= 1", normalized_sql)
+        self.assertNotIn(
+            "NOT JSON_CONTAINS( COALESCE(p.image_links_json",
+            normalized_sql,
+        )
         self.assertNotIn("p.english_keyword", normalized_sql)
 
 
