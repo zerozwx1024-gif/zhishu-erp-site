@@ -213,8 +213,19 @@ function restockTestMeta(row) {
   return businessResultMeta(row, "restockTest");
 }
 
+const restockConditionCache = computed(() => {
+  const cache = new Map();
+  for (const row of props.products) {
+    cache.set(row.id, buildRestockCondition(row));
+  }
+  return cache;
+});
+
 function restockConditionMeta(row) {
-  return buildRestockCondition(row);
+  return (
+    restockConditionCache.value.get(row.id) ||
+    buildRestockCondition(row)
+  );
 }
 
 function restockFilterResult(value) {

@@ -209,6 +209,13 @@ function uploadFeedback(row) {
 function restockFeedback(row, nowValue) {
   const meta = restockResultMeta(row.restock_test_result);
   if (meta.hasValue) {
+    if (meta.type === "warning") {
+      return result(
+        RPA_FEEDBACK_STATES.RUNNING,
+        "运行中",
+        row.restock_test_error,
+      );
+    }
     return result(
       meta.type === "success"
         ? RPA_FEEDBACK_STATES.SUCCESS

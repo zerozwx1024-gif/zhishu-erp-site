@@ -84,19 +84,24 @@ export async function fetchAmazonImportView({
   pageSize = 20,
   filters = {},
   view = '',
+  signal = undefined,
 } = {}) {
   const requestOptions = { page, pageSize, filters, view }
   const cacheKey = importViewCacheKey(requestOptions)
-  const pending = importViewRequests.get(cacheKey)
-  if (pending) return pending
+  if (!signal) {
+    const pending = importViewRequests.get(cacheKey)
+    if (pending) return pending
+  }
 
   const common = { page, page_size: pageSize, paged: 1 }
   if (view) common.view = view
+  const requestConfig = {
+    params: { ...common, ...filters, _ts: Date.now() },
+    timeout: 20000,
+  }
+  if (signal) requestConfig.signal = signal
   const request = http
-    .get(onlinePath('/amazon-products/'), {
-      params: { ...common, ...filters, _ts: Date.now() },
-      timeout: 20000,
-    })
+    .get(onlinePath('/amazon-products/'), requestConfig)
     .then((response) => {
       const productPage = pagedData(response)
       const value = {
@@ -112,9 +117,11 @@ export async function fetchAmazonImportView({
       return value
     })
     .finally(() => {
-      importViewRequests.delete(cacheKey)
+      if (importViewRequests.get(cacheKey) === request) {
+        importViewRequests.delete(cacheKey)
+      }
     })
-  importViewRequests.set(cacheKey, request)
+  if (!signal) importViewRequests.set(cacheKey, request)
   return request
 }
 

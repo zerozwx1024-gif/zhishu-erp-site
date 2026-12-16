@@ -90,6 +90,23 @@ describe("online import view cache", () => {
     ]);
   });
 
+  it("passes an abort signal for cancellable table loads", async () => {
+    const controller = new AbortController();
+    get.mockResolvedValue(productResponse(3));
+
+    await fetchAmazonImportView({
+      page: 1,
+      pageSize: 200,
+      view: "ad-open",
+      signal: controller.signal,
+    });
+
+    expect(get.mock.calls[0][1]).toMatchObject({
+      timeout: 20000,
+      signal: controller.signal,
+    });
+  });
+
   it("loads every page for an export and reports progress", async () => {
     get
       .mockResolvedValueOnce({

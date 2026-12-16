@@ -775,6 +775,22 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
 
         self.assertEqual(feedback["state"], "waiting")
 
+    def test_assigned_restock_task_is_running_feedback(self):
+        task = next(
+            item
+            for item in RPA_TASK_DEFINITIONS
+            if item["key"] == "restockTest"
+        )
+        feedback = build_rpa_task_feedback(
+            {
+                "restock_test": "开",
+                "restock_test_result": "assigned",
+            },
+            task,
+        )
+
+        self.assertEqual(feedback["state"], "running")
+
     def test_upload_video_feedback_requires_brand_and_english_keyword(self):
         task = next(
             item

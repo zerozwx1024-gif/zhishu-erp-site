@@ -3,6 +3,7 @@ import {
   adOpenFeedbackMeta,
   adOpenFeedbackTime,
 } from "./ad-open";
+import { restockResultMeta } from "./restock-test";
 
 function text(value) {
   return value === null || value === undefined
@@ -95,21 +96,30 @@ function uploadStoreResult(row = {}) {
 }
 
 function restockTestResult(row = {}) {
-  const raw = stripTrailingTime(row.restock_test_result);
-  const normalized = raw.toLowerCase();
-  let meta;
-  if (!raw || normalized === "idle") {
-    meta = emptyResult(
-      text(row.restock_test) === "开" ? "等待测试" : "未测试",
-    );
-  } else if (
-    ["success", "成功", "测试成功"].includes(normalized)
-  ) {
-    meta = successResult("测试成功");
-  } else {
-    meta = failureResult("测试", raw, row.restock_test_error);
+  const result = restockResultMeta(row.restock_test_result);
+  const time = text(row.restock_test_time);
+  if (!result.hasValue) {
+    return {
+      ...emptyResult(
+        text(row.restock_test) === "开" ? "等待测试" : "未测试",
+      ),
+      time,
+    };
   }
-  return { ...meta, time: text(row.restock_test_time) };
+  if (result.type === "success") {
+    return { ...successResult("测试成功"), time };
+  }
+  if (result.type === "warning") {
+    return { ...successResult(result.label, "warning"), time };
+  }
+  return {
+    ...failureResult(
+      "测试",
+      row.restock_test_result,
+      row.restock_test_error,
+    ),
+    time,
+  };
 }
 
 function enabledAdCampaigns(row = {}) {

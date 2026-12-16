@@ -167,6 +167,7 @@ let importRequestSequence = 0;
 let lastProductResponseSignature = "";
 let lastImportResponseSignature = "";
 let adConfigsPromise = null;
+let activeProductRequestController = null;
 let restoringSheetPagination = false;
 let paginationRestoreVersion = 0;
 const componentActive = ref(true);
@@ -372,6 +373,8 @@ onDeactivated(() => {
 
 onBeforeUnmount(() => {
   cancelScheduledImport();
+  activeProductRequestController?.abort();
+  activeProductRequestController = null;
   document.removeEventListener("visibilitychange", handleVisibilityChange);
 });
 
@@ -495,6 +498,9 @@ async function loadImportData({
   refreshLayout = !silent,
 } = {}) {
   const requestSequence = ++importRequestSequence;
+  activeProductRequestController?.abort();
+  activeProductRequestController = null;
+  let requestController = null;
   if (silent) {
     silentRefreshing.value = true;
   } else {
@@ -551,11 +557,14 @@ async function loadImportData({
                   ? rpaSummaryFilterQuery.value
                 : {};
     const view = activeSheet.value?.key || "";
+    requestController = new AbortController();
+    activeProductRequestController = requestController;
     const requestOptions = {
       page: currentPage.value,
       pageSize: pageSize.value,
       filters,
       view,
+      signal: requestController.signal,
     };
     const responsePromise = fetchAmazonImportView(requestOptions);
     const currentProductRows = rowsBySheet.value["product-data"] || [];
@@ -580,8 +589,7 @@ async function loadImportData({
       }
     }
 
-    const { products, productCount: totalProducts } =
-      await responsePromise;
+    const { products, productCount: totalProducts } = await responsePromise;
     if (requestSequence !== importRequestSequence) return;
     const responseSignature = JSON.stringify({
       products,
@@ -630,10 +638,20 @@ async function loadImportData({
     }
   } catch (error) {
     if (requestSequence !== importRequestSequence) return;
-    if (!silent && error.response?.status !== 401) {
+    if (
+      error?.code !== "ERR_CANCELED" &&
+      !silent &&
+      error.response?.status !== 401
+    ) {
       ElMessage.warning("导入数据暂时无法加载，请稍后刷新");
     }
   } finally {
+    if (
+      requestController &&
+      activeProductRequestController === requestController
+    ) {
+      activeProductRequestController = null;
+    }
     if (requestSequence === importRequestSequence) {
       if (silent) silentRefreshing.value = false;
       else loading.value = false;

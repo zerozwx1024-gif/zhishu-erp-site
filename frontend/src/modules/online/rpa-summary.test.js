@@ -393,6 +393,19 @@ describe("RPA summary", () => {
     );
   });
 
+  it("shows an assigned restock task as running", () => {
+    const task = RPA_TASKS.find((item) => item.key === "restockTest");
+    expect(
+      rpaTaskFeedback(
+        {
+          restock_test: "开",
+          restock_test_result: "assigned",
+        },
+        task,
+      ).state,
+    ).toBe(RPA_FEEDBACK_STATES.RUNNING);
+  });
+
   it("marks upload video as manual when switch is on without brand or English keyword", () => {
     const task = RPA_TASKS.find((item) => item.key === "uploadVideo");
     const ready = {

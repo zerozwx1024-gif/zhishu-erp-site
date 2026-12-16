@@ -452,8 +452,19 @@ function imageOf(row, index) {
   return text(images[index]);
 }
 
+const uploadConditionCache = computed(() => {
+  const cache = new Map();
+  for (const row of props.products) {
+    cache.set(row.id, buildUploadStoreCondition(row));
+  }
+  return cache;
+});
+
 function uploadCheck(row) {
-  return buildUploadStoreCondition(row);
+  return (
+    uploadConditionCache.value.get(row.id) ||
+    buildUploadStoreCondition(row)
+  );
 }
 
 function uploadRecordMeta(row) {

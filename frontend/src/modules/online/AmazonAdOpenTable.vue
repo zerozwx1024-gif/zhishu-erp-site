@@ -209,12 +209,34 @@ function campaignIdFor(row, campaign) {
   );
 }
 
+const adConditionCache = computed(() => {
+  const cache = new Map();
+  for (const row of props.products) {
+    const storeId = adStoreId(props.adConfigs, row.store);
+    for (const campaign of AD_OPEN_CAMPAIGNS) {
+      cache.set(
+        `${row.id}:${campaign.key}`,
+        buildAdOpenCondition(
+          row,
+          campaign,
+          campaignIdFor(row, campaign),
+          storeId,
+        ),
+      );
+    }
+  }
+  return cache;
+});
+
 function createdCondition(row, campaign) {
-  return buildAdOpenCondition(
-    row,
-    campaign,
-    campaignIdFor(row, campaign),
-    adStoreId(props.adConfigs, row.store),
+  return (
+    adConditionCache.value.get(`${row.id}:${campaign.key}`) ||
+    buildAdOpenCondition(
+      row,
+      campaign,
+      campaignIdFor(row, campaign),
+      adStoreId(props.adConfigs, row.store),
+    )
   );
 }
 

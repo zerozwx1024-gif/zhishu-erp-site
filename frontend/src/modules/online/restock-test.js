@@ -40,6 +40,9 @@ export function restockResultMeta(value) {
   if (RESTOCK_TEST_SUCCESS_RESULTS.has(normalized)) {
     return { label: '成功', type: 'success', hasValue: true }
   }
+  if (normalized === 'assigned') {
+    return { label: '测试中', type: 'warning', hasValue: true }
+  }
   return { label: '失败', type: 'danger', hasValue: true }
 }
 
@@ -47,6 +50,7 @@ export function restockResultFilterCode(label) {
   const normalized = text(label).toLocaleLowerCase()
   if (normalized === '成功') return 'success'
   if (normalized === '失败') return 'failed'
+  if (normalized === '测试中') return 'assigned'
   return text(label)
 }
 

@@ -22,6 +22,10 @@ import { onlineStatusMeta } from "./online.status";
 import { ONLINE_ACTIONS } from "./online.permissions";
 import { adOpenPrerequisite } from "./ad-open";
 import {
+  restockResultFilterCode as restockResultFilterCodeValue,
+  restockResultMeta,
+} from "./restock-test";
+import {
   applyTableColumnOrder,
   useOnlineTableColumns,
 } from "./online-table-columns";
@@ -157,22 +161,16 @@ function text(value) {
 }
 
 function restockResultLabel(row) {
-  const result = text(row.restock_test_result).replace(
-    /\s+\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$/,
-    "",
-  );
-  const normalized = result.toLowerCase();
-  if (!result || normalized === "idle") return "未测试";
-  if (["success", "成功", "测试成功"].includes(normalized)) {
-    return "成功";
-  }
-  return "失败";
+  return restockResultDisplayMeta(row).label;
 }
 
 function restockResultFilterCode(label) {
-  if (label === "成功") return "success";
-  if (label === "失败") return "failed";
-  return "";
+  return restockResultFilterCodeValue(label);
+}
+
+function restockResultDisplayMeta(row) {
+  const meta = restockResultMeta(row.restock_test_result);
+  return meta.hasValue ? meta : { ...meta, label: "未测试" };
 }
 
 function uploadVideoRecordMeta(row) {
@@ -250,6 +248,18 @@ function videoCondition(row) {
   };
 }
 
+const videoConditionCache = computed(() => {
+  const cache = new Map();
+  for (const row of props.products) {
+    cache.set(row.id, videoCondition(row));
+  }
+  return cache;
+});
+
+function resolvedVideoCondition(row) {
+  return videoConditionCache.value.get(row.id) || videoCondition(row);
+}
+
 function originalLinkOf(row) {
   const asin = text(row.original_asin);
   if (!asin) return "";
@@ -267,7 +277,7 @@ function originalLinkOf(row) {
 
 async function beforeUploadVideoChange(row) {
   if (row.upload_video === "开") return true;
-  const check = videoCondition(row);
+  const check = resolvedVideoCondition(row);
   if (!check.allowed) {
     ElMessage.warning(`当前数据不可上传视频：${check.reason}`);
     return false;
@@ -450,6 +460,7 @@ watch(
 );
 
 function uploadVideoExportValue(row, column) {
+  const condition = resolvedVideoCondition(row);
   return {
     date_time: formatDateOnly(row.date_time),
     asin: row.restock_test_asin,
@@ -457,9 +468,9 @@ function uploadVideoExportValue(row, column) {
     image_scrape: imageScrapeLabel(row.image_scrape_status),
     video_link: row.m3u8_url,
     restock_result: restockResultLabel(row),
-    condition: videoCondition(row).allowed
+    condition: condition.allowed
       ? "已满足"
-      : videoCondition(row).reason,
+      : condition.reason,
     upload_switch: row.upload_video,
     upload_result: uploadVideoRecordMeta(row).label,
   }[column.key] ?? row[column.key];
@@ -755,16 +766,10 @@ onMounted(async () => {
       >
         <template #default="{ row }">
           <el-tag
-            :type="
-              restockResultLabel(row) === '成功'
-                ? 'success'
-                : restockResultLabel(row) === '失败'
-                  ? 'danger'
-                  : 'info'
-            "
+            :type="restockResultDisplayMeta(row).type"
             effect="plain"
           >
-            {{ restockResultLabel(row) }}
+            {{ restockResultDisplayMeta(row).label }}
           </el-tag>
         </template>
       </el-table-column>
@@ -778,26 +783,26 @@ onMounted(async () => {
           <div class="upload-video-condition">
             <el-tag
               :type="
-                videoCondition(row).allowed
+                resolvedVideoCondition(row).allowed
                   ? 'success'
-                  : videoCondition(row).permanent
+                  : resolvedVideoCondition(row).permanent
                     ? 'warning'
                     : 'info'
               "
               effect="plain"
             >
               {{
-                videoCondition(row).allowed
+                resolvedVideoCondition(row).allowed
                   ? "已满足"
-                  : videoCondition(row).permanent
+                  : resolvedVideoCondition(row).permanent
                     ? "无法开启"
                     : "未满足"
               }}
             </el-tag>
             <AmazonUploadStoreCell
-              v-if="!videoCondition(row).allowed"
+              v-if="!resolvedVideoCondition(row).allowed"
               class="upload-video-condition-reason"
-              :text="videoCondition(row).reason"
+              :text="resolvedVideoCondition(row).reason"
               :width="520"
             />
           </div>
@@ -817,7 +822,8 @@ onMounted(async () => {
             :disabled="
               Boolean(switchLoading[row.id]) ||
                 !canUpdateUploadVideo ||
-                (row.upload_video !== '开' && !videoCondition(row).allowed)
+                (row.upload_video !== '开' &&
+                  !resolvedVideoCondition(row).allowed)
             "
             :before-change="() => beforeUploadVideoChange(row)"
             size="small"

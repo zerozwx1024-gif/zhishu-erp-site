@@ -50,6 +50,19 @@ describe("online business result meta", () => {
       type: "danger",
       time: "2026-12-15 11:00:00",
     });
+    expect(
+      businessResultMeta(
+        {
+          restock_test: "开",
+          restock_test_result: "assigned",
+          restock_test_time: "2026-12-15 11:05:00",
+        },
+        "restockTest",
+      ),
+    ).toMatchObject({
+      label: "测试中",
+      type: "warning",
+    });
   });
 
   it("aggregates ad campaign feedback into one create result", () => {

@@ -15,9 +15,15 @@ describe('restock table display values', () => {
   it('translates test results to Chinese', () => {
     expect(restockResultMeta('success').label).toBe('成功')
     expect(restockResultMeta('failed').label).toBe('失败')
+    expect(restockResultMeta('assigned')).toMatchObject({
+      label: '测试中',
+      type: 'warning',
+      hasValue: true,
+    })
     expect(restockResultMeta('idle').label).toBe('-')
     expect(restockResultFilterCode('成功')).toBe('success')
     expect(restockResultFilterCode('失败')).toBe('failed')
+    expect(restockResultFilterCode('测试中')).toBe('assigned')
   })
 
   it('keeps link status as plain text and treats idle as empty', () => {

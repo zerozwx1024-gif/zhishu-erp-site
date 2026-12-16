@@ -326,6 +326,8 @@ def _upload_store_feedback(row: dict) -> dict:
 def _restock_feedback(row: dict, now: datetime) -> dict:
     test_result = _normalize_restock_result(row.get("restock_test_result"))
     normalized = test_result.lower()
+    if normalized == "assigned":
+        return _result("running")
     if test_result and normalized != "idle":
         state = (
             "success"
