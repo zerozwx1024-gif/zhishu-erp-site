@@ -22,9 +22,11 @@ import { businessResultMeta } from "./online-business-result";
 import { ONLINE_ACTIONS } from "./online.permissions";
 import {
   applyTableColumnOrder,
+  readOnlineTableColumnPreferences,
   useOnlineTableColumns,
 } from "./online-table-columns";
 import {
+  buildRestockCondition,
   canRestockRetest,
   restockLinkStatusText,
   restockResultFilterCode,
@@ -211,6 +213,10 @@ function restockTestMeta(row) {
   return businessResultMeta(row, "restockTest");
 }
 
+function restockConditionMeta(row) {
+  return buildRestockCondition(row);
+}
+
 function restockFilterResult(value) {
   const meta = restockResultMeta(value);
   return meta.hasValue ? meta.label : "";
@@ -288,7 +294,9 @@ const restockBaseKeys = new Set([
 function restockColumnGroup(column) {
   const key = String(column.key || "");
   if (restockBaseKeys.has(key)) return "基础数据";
-  if (key === "restock_switch") return "流程开关";
+  if (key === "restock_switch" || key === "restock_condition") {
+    return "流程开关";
+  }
   return "运行反馈";
 }
 
@@ -301,11 +309,12 @@ const restockColumnOptions = [
   { key: "group_name", label: "组名" },
   { key: "store", label: "店铺" },
   { key: "country", label: "国家" },
+  { key: "restock_switch", label: "发补货开关" },
+  { key: "restock_condition", label: "发补货条件" },
+  { key: "link_status", label: "链接状态" },
   { key: "asin", label: "ASIN" },
   { key: "fnsku", label: "FNSKU" },
   { key: "storage_type", label: "仓储类型" },
-  { key: "restock_switch", label: "发补货开关" },
-  { key: "link_status", label: "链接状态" },
   { key: "restock_result", label: "测试结果" },
   { key: "retest", label: "重试" },
 ].map((column) => {
@@ -316,6 +325,12 @@ const restockColumnOptions = [
     groupRanks: { [group]: restockGroupRanks[group] },
   };
 });
+
+const restockDefaultColumnOrderSeed = restockColumnOptions.map(
+  (column) => column.key,
+);
+const storedRestockPreferences =
+  readOnlineTableColumnPreferences("restock-test");
 
 const {
   hiddenKeys: restockHiddenColumns,
@@ -328,9 +343,27 @@ const {
   defaultColumnOrder: restockDefaultColumnOrder,
   isVisible: isRestockColumnVisible,
   fixedPosition: isRestockColumnFixed,
+  setColumnOrder: setRestockColumnOrder,
 } = useOnlineTableColumns("restock-test", restockColumnOptions, {
   defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
+  defaultColumnOrder: restockDefaultColumnOrderSeed,
 });
+
+if (
+  Array.isArray(storedRestockPreferences.columnOrder) &&
+  !storedRestockPreferences.columnOrder.includes("restock_condition")
+) {
+  const migratedOrder = restockColumnOrder.value.filter(
+    (key) => key !== "restock_condition",
+  );
+  const switchIndex = migratedOrder.indexOf("restock_switch");
+  migratedOrder.splice(
+    switchIndex >= 0 ? switchIndex + 1 : migratedOrder.length,
+    0,
+    "restock_condition",
+  );
+  setRestockColumnOrder(migratedOrder);
+}
 
 const tableRef = ref(null);
 watch(
@@ -358,6 +391,7 @@ function restockExportValue(row, column) {
     fnsku: row.restock_test_fnsku,
     storage_type: row.restock_test_storage_type,
     restock_switch: row.restock_test,
+    restock_condition: restockConditionMeta(row).label,
     link_status: restockLinkStatusText(row.restock_test_link_status),
     restock_result: restockTestMeta(row).label,
   }[column.key] ?? row[column.key];
@@ -579,6 +613,28 @@ onMounted(() => {
             style="--el-switch-on-color: #3f9c5a"
             @change="(value) => changeRestockTest(row, value)"
           />
+        </template>
+      </el-table-column>
+      <el-table-column
+        v-if="isRestockColumnVisible('restock_condition')"
+        label="发补货条件"
+        width="190"
+        align="center"
+        :fixed="isRestockColumnFixed('restock_condition')"
+      >
+        <template #default="{ row }">
+          <el-tooltip
+            :content="restockConditionMeta(row).detail"
+            placement="top"
+          >
+            <el-tag
+              :type="restockConditionMeta(row).type"
+              effect="plain"
+              class="restock-condition-tag"
+            >
+              {{ restockConditionMeta(row).label }}
+            </el-tag>
+          </el-tooltip>
         </template>
       </el-table-column>
       <el-table-column
