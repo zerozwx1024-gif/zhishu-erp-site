@@ -13,6 +13,7 @@ import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
 import OnlineTableTools from "./OnlineTableTools.vue";
 import { productFilterConfig } from "./filter-config";
 import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
+import BusinessFailureReasonCell from "./BusinessFailureReasonCell.vue";
 import BusinessResultCell from "./BusinessResultCell.vue";
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
@@ -873,9 +874,7 @@ onMounted(async () => {
         :fixed="isUploadVideoColumnFixed('failure_reason')"
       >
         <template #default="{ row }">
-          <span class="business-failure-reason">
-            {{ businessResultFailureReason(row, "uploadVideo") }}
-          </span>
+          <BusinessFailureReasonCell :row="row" kind="uploadVideo" />
         </template>
       </el-table-column>
       <el-table-column

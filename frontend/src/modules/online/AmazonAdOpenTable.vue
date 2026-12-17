@@ -11,6 +11,7 @@ import {
 
 import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
 import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
+import BusinessFailureReasonCell from "./BusinessFailureReasonCell.vue";
 import BusinessResultCell from "./BusinessResultCell.vue";
 import OnlineTableTools from "./OnlineTableTools.vue";
 import { productFilterConfig } from "./filter-config";
@@ -919,9 +920,7 @@ function loadExportRows(onProgress) {
         :fixed="isAdOpenColumnFixed('failure_reason')"
       >
         <template #default="{ row }">
-          <span class="business-failure-reason">
-            {{ businessResultFailureReason(row, "adOpen") }}
-          </span>
+          <BusinessFailureReasonCell :row="row" kind="adOpen" />
         </template>
       </el-table-column>
 

@@ -12,6 +12,7 @@ import {
 import { useAuthStore } from "@/modules/auth/auth.store";
 import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
 import OnlineTableTools from "./OnlineTableTools.vue";
+import BusinessFailureReasonCell from "./BusinessFailureReasonCell.vue";
 import BusinessResultCell from "./BusinessResultCell.vue";
 import { productFilterConfig } from "./filter-config";
 import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
@@ -686,9 +687,7 @@ onMounted(() => {
         :fixed="isRestockColumnFixed('failure_reason')"
       >
         <template #default="{ row }">
-          <span class="business-failure-reason">
-            {{ businessResultFailureReason(row, "restockTest") }}
-          </span>
+          <BusinessFailureReasonCell :row="row" kind="restockTest" />
         </template>
       </el-table-column>
       <el-table-column

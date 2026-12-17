@@ -27,15 +27,6 @@ const timeText = computed(() =>
     ? formatDateTimeSeconds(meta.value.time)
     : "",
 );
-const tooltipText = computed(
-  () => meta.value.reason || meta.value.detail || meta.value.label,
-);
-const tooltipDisabled = computed(
-  () =>
-    !meta.value.reason &&
-    !meta.value.detail &&
-    meta.value.label.length <= 16,
-);
 </script>
 
 <template>
@@ -43,19 +34,13 @@ const tooltipDisabled = computed(
     class="business-result-cell"
     :class="[`is-${meta.type}`, `is-${mode}`]"
   >
-    <el-tooltip
-      :content="tooltipText"
-      :disabled="tooltipDisabled"
-      placement="top"
+    <el-tag
+      :type="meta.type"
+      effect="plain"
+      class="business-result-tag"
     >
-      <el-tag
-        :type="meta.type"
-        effect="plain"
-        class="business-result-tag"
-      >
-        {{ meta.label }}
-      </el-tag>
-    </el-tooltip>
+      {{ meta.label }}
+    </el-tag>
     <time
       v-if="timeText"
       class="business-result-time"
