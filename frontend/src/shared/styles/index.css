@@ -1270,3 +1270,12 @@ select {
   outline-offset: 1px;
 }
 
+.business-failure-reason {
+  display: block;
+  color: #b42318;
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+

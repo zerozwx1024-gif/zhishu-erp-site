@@ -19,11 +19,15 @@ import BusinessResultCell from "./BusinessResultCell.vue";
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { formatDateOnly } from "./online.date";
-import { businessResultMeta } from "./online-business-result";
+import {
+  businessResultFailureReason,
+  businessResultMeta,
+} from "./online-business-result";
 import { onlineStatusMeta } from "./online.status";
 import { buildUploadStoreCondition } from "./upload-store-condition";
 import {
   applyTableColumnOrder,
+  readOnlineTableColumnPreferences,
   useOnlineTableColumns,
 } from "./online-table-columns";
 import {
@@ -694,6 +698,7 @@ const uploadStoreColumnOptions = [
   { key: "upload_condition", label: "上传条件" },
   { key: "upload_file", label: "上传文件名" },
   { key: "upload_result", label: "上传结果" },
+  { key: "failure_reason", label: "失败原因" },
   { key: "reupload", label: "重试" },
 ].map((column) => {
   const group = uploadStoreColumnGroup(column);
@@ -734,6 +739,7 @@ const uploadStoreDialogColumnOptions = [
   "upload_condition",
   "upload_file",
   "upload_result",
+  "failure_reason",
   "reupload",
 ]
   .map((key) =>
@@ -773,9 +779,29 @@ const {
   defaultColumnOrder: uploadStoreDefaultColumnOrder,
   isVisible: isUploadStoreColumnVisible,
   fixedPosition: isUploadStoreColumnFixed,
+  setColumnOrder: setUploadStoreColumnOrder,
 } = useOnlineTableColumns("upload-store", uploadStoreColumnOptions, {
   defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
 });
+
+const storedUploadStorePreferences =
+  readOnlineTableColumnPreferences("upload-store");
+
+if (
+  Array.isArray(storedUploadStorePreferences.columnOrder) &&
+  !storedUploadStorePreferences.columnOrder.includes("failure_reason")
+) {
+  const migratedOrder = uploadStoreColumnOrder.value.filter(
+    (key) => key !== "failure_reason",
+  );
+  const resultIndex = migratedOrder.indexOf("upload_result");
+  migratedOrder.splice(
+    resultIndex >= 0 ? resultIndex + 1 : migratedOrder.length,
+    0,
+    "failure_reason",
+  );
+  setUploadStoreColumnOrder(migratedOrder);
+}
 
 watch(
   [
@@ -825,6 +851,7 @@ function uploadStoreExportValue(row, column) {
       ? "可上传"
       : uploadCheck(row).reason,
     upload_result: uploadRecordMeta(row).label,
+    failure_reason: businessResultFailureReason(row, "uploadStore"),
   }[column.key] ?? row[column.key];
 }
 
@@ -1266,6 +1293,18 @@ function loadExportRows(onProgress) {
       >
         <template #default="{ row }">
           <BusinessResultCell :row="row" kind="uploadStore" />
+        </template>
+      </el-table-column>
+      <el-table-column
+        v-if="isUploadStoreColumnVisible('failure_reason')"
+        label="失败原因"
+        width="300"
+        :fixed="isUploadStoreColumnFixed('failure_reason')"
+      >
+        <template #default="{ row }">
+          <span class="business-failure-reason">
+            {{ businessResultFailureReason(row, "uploadStore") }}
+          </span>
         </template>
       </el-table-column>
       <el-table-column

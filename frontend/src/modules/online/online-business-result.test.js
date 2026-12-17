@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { businessResultMeta } from "./online-business-result";
+import {
+  businessResultFailureReason,
+  businessResultMeta,
+} from "./online-business-result";
 
 describe("online business result meta", () => {
   it("normalizes upload success and failure with time", () => {
@@ -79,7 +82,7 @@ describe("online business result meta", () => {
       ),
     ).toMatchObject({
       label: "创建失败",
-      reason: "缺少关键词",
+      reason: "SP-自动-捡：缺少关键词",
       type: "danger",
       time: "2026-12-15 12:00:00",
     });
@@ -98,6 +101,23 @@ describe("online business result meta", () => {
       type: "success",
       time: "2026-12-15 12:05:00",
     });
+  });
+
+  it("keeps each failed ad type and its reason distinct", () => {
+    const row = {
+      sp_auto_pick: "开",
+      sp_auto_pick_feedback: "failed: 缺少关键词",
+      sd_audience: "开",
+      sd_audience_feedback: "创建失败：受众不存在",
+      sb_video_feedback: "创建失败：视频链接失效",
+    };
+    const meta = businessResultMeta(row, "adOpen");
+
+    expect(meta.reason).toContain("SP-自动-捡：缺少关键词");
+    expect(meta.reason).toContain("SD-转化量-受众：受众不存在");
+    expect(meta.reason).toContain("SB-视频-固定：视频链接失效");
+    expect(businessResultFailureReason(row, "adOpen")).toBe(meta.reason);
+    expect(businessResultFailureReason({}, "adOpen")).toBe("");
   });
 
   it("normalizes upload video failure reasons", () => {

@@ -17,7 +17,10 @@ import BusinessResultCell from "./BusinessResultCell.vue";
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { formatDateOnly } from "./online.date";
-import { businessResultMeta } from "./online-business-result";
+import {
+  businessResultFailureReason,
+  businessResultMeta,
+} from "./online-business-result";
 import { onlineStatusMeta } from "./online.status";
 import { ONLINE_ACTIONS } from "./online.permissions";
 import { adOpenPrerequisite } from "./ad-open";
@@ -27,6 +30,7 @@ import {
 } from "./restock-test";
 import {
   applyTableColumnOrder,
+  readOnlineTableColumnPreferences,
   useOnlineTableColumns,
 } from "./online-table-columns";
 import {
@@ -413,6 +417,7 @@ const uploadVideoColumnOptions = [
   { key: "condition", label: "自动开启条件" },
   { key: "upload_switch", label: "上传视频开关" },
   { key: "upload_result", label: "上传视频结果" },
+  { key: "failure_reason", label: "失败原因" },
   { key: "reupload", label: "重试" },
 ].map((column) => {
   const groups = uploadVideoColumnGroups(column);
@@ -436,9 +441,27 @@ const {
   defaultColumnOrder: uploadVideoDefaultColumnOrder,
   isVisible: isUploadVideoColumnVisible,
   fixedPosition: isUploadVideoColumnFixed,
+  setColumnOrder: setUploadVideoColumnOrder,
 } = useOnlineTableColumns("upload-video", uploadVideoColumnOptions, {
   defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
 });
+const storedUploadVideoPreferences =
+  readOnlineTableColumnPreferences("upload-video");
+if (
+  Array.isArray(storedUploadVideoPreferences.columnOrder) &&
+  !storedUploadVideoPreferences.columnOrder.includes("failure_reason")
+) {
+  const migratedOrder = uploadVideoColumnOrder.value.filter(
+    (key) => key !== "failure_reason",
+  );
+  const resultIndex = migratedOrder.indexOf("upload_result");
+  migratedOrder.splice(
+    resultIndex >= 0 ? resultIndex + 1 : migratedOrder.length,
+    0,
+    "failure_reason",
+  );
+  setUploadVideoColumnOrder(migratedOrder);
+}
 
 const tableRef = ref(null);
 watch(
@@ -473,6 +496,7 @@ function uploadVideoExportValue(row, column) {
       : condition.reason,
     upload_switch: row.upload_video,
     upload_result: uploadVideoRecordMeta(row).label,
+    failure_reason: businessResultFailureReason(row, "uploadVideo"),
   }[column.key] ?? row[column.key];
 }
 
@@ -840,6 +864,18 @@ onMounted(async () => {
       >
         <template #default="{ row }">
           <BusinessResultCell :row="row" kind="uploadVideo" />
+        </template>
+      </el-table-column>
+      <el-table-column
+        v-if="isUploadVideoColumnVisible('failure_reason')"
+        label="失败原因"
+        width="300"
+        :fixed="isUploadVideoColumnFixed('failure_reason')"
+      >
+        <template #default="{ row }">
+          <span class="business-failure-reason">
+            {{ businessResultFailureReason(row, "uploadVideo") }}
+          </span>
         </template>
       </el-table-column>
       <el-table-column

@@ -18,7 +18,10 @@ import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { formatDateOnly } from "./online.date";
-import { businessResultMeta } from "./online-business-result";
+import {
+  businessResultFailureReason,
+  businessResultMeta,
+} from "./online-business-result";
 import { ONLINE_ACTIONS } from "./online.permissions";
 import {
   applyTableColumnOrder,
@@ -327,6 +330,7 @@ const restockColumnOptions = [
   { key: "fnsku", label: "FNSKU" },
   { key: "storage_type", label: "仓储类型" },
   { key: "restock_result", label: "测试结果" },
+  { key: "failure_reason", label: "失败原因" },
   { key: "retest", label: "重试" },
 ].map((column) => {
   const group = restockColumnGroup(column);
@@ -360,20 +364,25 @@ const {
   defaultColumnOrder: restockDefaultColumnOrderSeed,
 });
 
-if (
-  Array.isArray(storedRestockPreferences.columnOrder) &&
-  !storedRestockPreferences.columnOrder.includes("restock_condition")
-) {
-  const migratedOrder = restockColumnOrder.value.filter(
-    (key) => key !== "restock_condition",
-  );
-  const switchIndex = migratedOrder.indexOf("restock_switch");
-  migratedOrder.splice(
-    switchIndex >= 0 ? switchIndex + 1 : migratedOrder.length,
-    0,
-    "restock_condition",
-  );
-  setRestockColumnOrder(migratedOrder);
+if (Array.isArray(storedRestockPreferences.columnOrder)) {
+  const migratedOrder = [...restockColumnOrder.value];
+  let changed = false;
+  for (const [key, afterKey] of [
+    ["restock_condition", "restock_switch"],
+    ["failure_reason", "restock_result"],
+  ]) {
+    if (storedRestockPreferences.columnOrder.includes(key)) continue;
+    const nextOrder = migratedOrder.filter((item) => item !== key);
+    const afterIndex = nextOrder.indexOf(afterKey);
+    nextOrder.splice(
+      afterIndex >= 0 ? afterIndex + 1 : nextOrder.length,
+      0,
+      key,
+    );
+    migratedOrder.splice(0, migratedOrder.length, ...nextOrder);
+    changed = true;
+  }
+  if (changed) setRestockColumnOrder(migratedOrder);
 }
 
 const tableRef = ref(null);
@@ -405,6 +414,7 @@ function restockExportValue(row, column) {
     restock_condition: restockConditionMeta(row).label,
     link_status: restockLinkStatusText(row.restock_test_link_status),
     restock_result: restockTestMeta(row).label,
+    failure_reason: businessResultFailureReason(row, "restockTest"),
   }[column.key] ?? row[column.key];
 }
 
@@ -667,6 +677,18 @@ onMounted(() => {
       >
         <template #default="{ row }">
           <BusinessResultCell :row="row" kind="restockTest" />
+        </template>
+      </el-table-column>
+      <el-table-column
+        v-if="isRestockColumnVisible('failure_reason')"
+        label="失败原因"
+        width="300"
+        :fixed="isRestockColumnFixed('failure_reason')"
+      >
+        <template #default="{ row }">
+          <span class="business-failure-reason">
+            {{ businessResultFailureReason(row, "restockTest") }}
+          </span>
         </template>
       </el-table-column>
       <el-table-column

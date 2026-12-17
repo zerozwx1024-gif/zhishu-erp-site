@@ -28,10 +28,14 @@ import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { useAuthStore } from "@/modules/auth/auth.store";
 import { formatDateOnly } from "./online.date";
-import { businessResultMeta } from "./online-business-result";
+import {
+  businessResultFailureReason,
+  businessResultMeta,
+} from "./online-business-result";
 import { ONLINE_ACTIONS } from "./online.permissions";
 import {
   applyTableColumnOrder,
+  readOnlineTableColumnPreferences,
   useOnlineTableColumns,
 } from "./online-table-columns";
 import {
@@ -449,7 +453,7 @@ function adOpenColumnGroup(column) {
   if (adOpenBaseKeys.has(key)) return "商品基础";
   if (key.startsWith("switch:")) return "流程开关";
   if (key.startsWith("condition:")) return "创建条件";
-  if (key === "result") return "创建反馈";
+  if (key === "result" || key === "failure_reason") return "创建反馈";
   return "操作";
 }
 
@@ -471,6 +475,7 @@ const adOpenColumnOptions = [
     { key: `condition:${campaign.key}`, label: `${campaign.label}-广告创建条件` },
   ]),
   { key: "result", label: "广告创建结果" },
+  { key: "failure_reason", label: "失败原因" },
   { key: "reset", label: "重试" },
 ].map((column) => {
   const group = adOpenColumnGroup(column);
@@ -519,8 +524,11 @@ const adOpenDefaultColumnOrderSeed = [
   ...adCampaigns.map((campaign) => `switch:${campaign.key}`),
   ...adCampaigns.map((campaign) => `condition:${campaign.key}`),
   "result",
+  "failure_reason",
   "reset",
 ];
+const storedAdOpenPreferences =
+  readOnlineTableColumnPreferences("ad-open-compact-v2");
 
 const {
   hiddenKeys: adOpenHiddenColumns,
@@ -533,10 +541,27 @@ const {
   defaultColumnOrder: adOpenDefaultColumnOrder,
   isVisible: isAdOpenColumnVisible,
   fixedPosition: isAdOpenColumnFixed,
+  setColumnOrder: setAdOpenColumnOrder,
 } = useOnlineTableColumns("ad-open-compact-v2", adOpenColumnOptions, {
   defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
   defaultColumnOrder: adOpenDefaultColumnOrderSeed,
 });
+
+if (Array.isArray(storedAdOpenPreferences.columnOrder)) {
+  const currentOrder = adOpenColumnOrder.value;
+  if (!storedAdOpenPreferences.columnOrder.includes("failure_reason")) {
+    const migratedOrder = currentOrder.filter(
+      (key) => key !== "failure_reason",
+    );
+    const resultIndex = migratedOrder.indexOf("result");
+    migratedOrder.splice(
+      resultIndex >= 0 ? resultIndex + 1 : migratedOrder.length,
+      0,
+      "failure_reason",
+    );
+    setAdOpenColumnOrder(migratedOrder);
+  }
+}
 
 const tableRef = ref(null);
 watch(
@@ -566,6 +591,9 @@ function visibleAdCampaigns(kind) {
 function adOpenExportValue(row, column) {
   if (column.key === "result") {
     return businessResultMeta(row, "adOpen").label
+  }
+  if (column.key === "failure_reason") {
+    return businessResultFailureReason(row, "adOpen")
   }
   if (column.key.includes(":")) {
     const [kind, campaignKey] = column.key.split(":")
@@ -881,6 +909,19 @@ function loadExportRows(onProgress) {
       >
         <template #default="{ row }">
           <BusinessResultCell :row="row" kind="adOpen" />
+        </template>
+      </el-table-column>
+
+      <el-table-column
+        v-if="isAdOpenColumnVisible('failure_reason')"
+        label="失败原因"
+        width="360"
+        :fixed="isAdOpenColumnFixed('failure_reason')"
+      >
+        <template #default="{ row }">
+          <span class="business-failure-reason">
+            {{ businessResultFailureReason(row, "adOpen") }}
+          </span>
         </template>
       </el-table-column>
 

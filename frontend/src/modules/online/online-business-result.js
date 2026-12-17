@@ -153,9 +153,7 @@ function adCampaignFeedbackMeta(row, campaign) {
 }
 
 function adOpenResult(row = {}) {
-  const campaigns = AD_OPEN_CAMPAIGNS.filter(
-    (campaign) => !campaign.disabled,
-  );
+  const campaigns = AD_OPEN_CAMPAIGNS;
   const present = campaigns
     .map((campaign) => ({
       campaign,
@@ -175,12 +173,14 @@ function adOpenResult(row = {}) {
   const failureReasons = [
     ...new Set(
       campaignFailures
-        .map(
-          (item) =>
+        .map((item) => {
+          const reason =
             text(item.meta.reason) ||
             reasonAfterFailure(item.meta.label) ||
-            text(item.meta.label),
-        )
+            text(item.meta.label) ||
+            "未提供具体原因";
+          return `${item.campaign.label}：${reason}`;
+        })
         .filter(Boolean),
     ),
   ];
@@ -198,7 +198,7 @@ function adOpenResult(row = {}) {
       normalizedOverall === "failed"
     ) {
       const base = failureResult("创建", overall);
-      if (!base.reason && failureReasons.length) {
+      if (failureReasons.length) {
         const reason = failureReasons.join("；");
         return {
           ...base,
@@ -207,7 +207,11 @@ function adOpenResult(row = {}) {
           time,
         };
       }
-      return { ...base, time };
+      return {
+        ...base,
+        reason: base.reason || "未提供具体原因",
+        time,
+      };
     }
     if (/运行中|等待运行|处理中|创建中/.test(overall)) {
       return { ...successResult("创建中", "warning"), time };
@@ -277,4 +281,10 @@ export function businessResultMeta(row = {}, kind = "") {
   if (kind === "adOpen") return adOpenResult(row);
   if (kind === "uploadVideo") return uploadVideoResult(row);
   return emptyResult();
+}
+
+export function businessResultFailureReason(row = {}, kind = "") {
+  const meta = businessResultMeta(row, kind);
+  if (meta.type !== "danger") return "";
+  return text(meta.reason) || "未提供具体原因";
 }
