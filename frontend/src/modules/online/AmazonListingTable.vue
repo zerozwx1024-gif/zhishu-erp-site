@@ -1027,6 +1027,42 @@ function listingPoints(listing) {
   return [];
 }
 
+function previewKeywordsText(listing) {
+  const keywords = listing?.keywords;
+  if (Array.isArray(keywords)) {
+    return keywords
+      .map((keyword) => String(keyword || "").trim())
+      .filter(Boolean)
+      .join("\n");
+  }
+  return String(keywords || "")
+    .split(/\r?\n|、|，|,/)
+    .map((keyword) => keyword.trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
+const listingExportExpansions = {
+  result_preview: [
+    {
+      key: "title",
+      label: "标题",
+      getValue: (row) => displayListing(row)?.title || "",
+    },
+    ...Array.from({ length: 5 }, (_, index) => ({
+      key: `point_${index + 1}`,
+      label: `五点${index + 1}`,
+      getValue: (row) =>
+        listingPoints(displayListing(row))[index] || "",
+    })),
+    {
+      key: "keywords",
+      label: "ST",
+      getValue: (row) => previewKeywordsText(displayListing(row)),
+    },
+  ],
+};
+
 function rowSamples(row) {
   const samples = Array.isArray(row.sample_data) ? row.sample_data : [];
   return samples
@@ -1672,6 +1708,7 @@ async function applyListingSelection() {
             "
             :default-column-order="listingDefaultColumnOrder"
             :columns="listingColumnOptions"
+            :export-expansions="listingExportExpansions"
             :rows="tableRows"
             :total-rows="totalRows"
             :get-value="listingExportValue"
