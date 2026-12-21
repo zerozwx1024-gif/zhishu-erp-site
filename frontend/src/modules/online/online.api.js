@@ -7,6 +7,16 @@ function onlinePath(path) {
   return `${ONLINE_API_BASE}${path}`
 }
 
+function onlineRequestUrl(path) {
+  const target = onlinePath(path)
+  if (/^https?:\/\//i.test(target)) return target
+  const base = String(
+    http?.defaults?.baseURL || import.meta.env.VITE_API_BASE_URL || '',
+  ).replace(/\/+$/, '')
+  if (!base) return target
+  return `${base}/${target.replace(/^\/+/, '')}`
+}
+
 const FILTER_OPTIONS_CACHE_TTL_MS = 15000
 const IMPORT_DROPDOWN_OPTIONS_CACHE_TTL_MS = 60000
 const IMPORT_VIEW_CACHE_TTL_MS = 30000
@@ -140,7 +150,7 @@ export async function watchAmazonProductRevisions({
 } = {}) {
   const token = getToken()
   const response = await fetch(
-    onlinePath('/amazon-products/revision-stream/'),
+    onlineRequestUrl('/amazon-products/revision-stream/'),
     {
       method: 'GET',
       cache: 'no-store',

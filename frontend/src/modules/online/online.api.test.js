@@ -9,6 +9,7 @@ vi.mock("@/shared/api/http", () => ({
   default: { get, post },
 }));
 
+import http from "@/shared/api/http";
 import {
   fetchAllAmazonProductPages,
   fetchAmazonImportDropdownOptions,
@@ -145,6 +146,7 @@ describe("online import view cache", () => {
     });
     const onRevision = vi.fn();
     const controller = new AbortController();
+    http.defaults = { baseURL: "https://api.example.com/api" };
 
     try {
       await watchAmazonProductRevisions({
@@ -152,11 +154,12 @@ describe("online import view cache", () => {
         onRevision,
       });
     } finally {
+      delete http.defaults;
       vi.unstubAllGlobals();
     }
 
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("/amazon-products/revision-stream/"),
+      "https://api.example.com/api/online/amazon-products/revision-stream/",
       expect.objectContaining({
         cache: "no-store",
         signal: controller.signal,
