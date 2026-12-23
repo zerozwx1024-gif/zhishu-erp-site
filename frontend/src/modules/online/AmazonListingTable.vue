@@ -295,12 +295,44 @@ const listingColumnOptions = [
   };
 });
 
+const listingColumnWidthDefaults = {
+  id: 72,
+  date_time: 110,
+  msku: 220,
+  owner_name: 110,
+  department: 130,
+  group_name: 80,
+  store: 140,
+  country: 90,
+  product_type: 90,
+  chinese_keyword: 170,
+  english_keyword: 220,
+  brand: 120,
+  ...Object.fromEntries(
+    productAttributeColumns.map((column) => [
+      `attribute:${column.prop}`,
+      column.width,
+    ]),
+  ),
+  ai_listing: 150,
+  sample_status: 120,
+  sample_preview: 300,
+  sample_source: 180,
+  decision: 320,
+  prompt_preview: 120,
+  generation_status: 130,
+  result_selection: 120,
+  result_preview: 360,
+  confirmed: 130,
+};
+
 const {
   hiddenKeys: listingHiddenColumns,
   exportHiddenKeys: listingExportHiddenColumns,
   pinnedKeys: listingPinnedColumns,
   rightPinnedKeys: listingRightPinnedColumns,
   columnOrder: listingColumnOrder,
+  columnWidths: listingColumnWidths,
   defaultPinnedKeys: listingDefaultPinnedColumns,
   defaultRightPinnedKeys: listingDefaultRightPinnedColumns,
   defaultColumnOrder: listingDefaultColumnOrder,
@@ -308,6 +340,7 @@ const {
   fixedPosition: isListingColumnFixed,
 } = useOnlineTableColumns("temp-sheet", listingColumnOptions, {
   defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
+  defaultColumnWidths: listingColumnWidthDefaults,
 });
 
 const visibleProductAttributeColumns = computed(() =>
@@ -362,6 +395,7 @@ watch(
     listingHiddenColumns,
     listingPinnedColumns,
     listingRightPinnedColumns,
+    listingColumnWidths,
     tableRows,
   ],
   () => {
@@ -369,6 +403,7 @@ watch(
       tableRef,
       listingColumnOptions,
       listingColumnOrder.value,
+      listingColumnWidths.value,
     );
   },
   { deep: true },
@@ -1702,11 +1737,13 @@ async function applyListingSelection() {
             v-model:pinned-keys="listingPinnedColumns"
             v-model:right-pinned-keys="listingRightPinnedColumns"
             v-model:column-order="listingColumnOrder"
+            v-model:column-widths="listingColumnWidths"
             :default-pinned-keys="listingDefaultPinnedColumns"
             :default-right-pinned-keys="
               listingDefaultRightPinnedColumns
             "
             :default-column-order="listingDefaultColumnOrder"
+            :default-column-widths="listingColumnWidthDefaults"
             :columns="listingColumnOptions"
             :export-expansions="listingExportExpansions"
             :rows="tableRows"

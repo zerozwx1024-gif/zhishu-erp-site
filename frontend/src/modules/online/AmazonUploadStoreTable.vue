@@ -769,12 +769,57 @@ const uploadStoreDialogColumnOptions = [
     return column;
   });
 
+const uploadStoreColumnWidthDefaults = {
+  id: 72,
+  date_time: 110,
+  msku: 220,
+  owner_name: 110,
+  department: 130,
+  group_name: 80,
+  store: 140,
+  country: 90,
+  currency: 80,
+  brand: 120,
+  title: 360,
+  detail: 120,
+  st_words: 260,
+  category_node: 160,
+  price: 100,
+  length_cm: 100,
+  width_cm: 100,
+  height_cm: 100,
+  weight_g: 110,
+  ...Object.fromEntries(
+    Array.from({ length: 5 }, (_, index) => [
+      `bullet:${index + 1}`,
+      320,
+    ]),
+  ),
+  ...Object.fromEntries(
+    Array.from({ length: 9 }, (_, index) => [
+      `image:${index + 1}`,
+      320,
+    ]),
+  ),
+  product_type: 90,
+  upload_switch: 120,
+  data_adjust: 110,
+  image_scrape: 120,
+  image_error: 300,
+  upload_condition: 300,
+  upload_file: 240,
+  upload_result: 220,
+  failure_reason: 300,
+  reupload: 110,
+};
+
 const {
   hiddenKeys: uploadStoreHiddenColumns,
   exportHiddenKeys: uploadStoreExportHiddenColumns,
   pinnedKeys: uploadStorePinnedColumns,
   rightPinnedKeys: uploadStoreRightPinnedColumns,
   columnOrder: uploadStoreColumnOrder,
+  columnWidths: uploadStoreColumnWidths,
   defaultPinnedKeys: uploadStoreDefaultPinnedColumns,
   defaultRightPinnedKeys: uploadStoreDefaultRightPinnedColumns,
   defaultColumnOrder: uploadStoreDefaultColumnOrder,
@@ -783,6 +828,7 @@ const {
   setColumnOrder: setUploadStoreColumnOrder,
 } = useOnlineTableColumns("upload-store", uploadStoreColumnOptions, {
   defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
+  defaultColumnWidths: uploadStoreColumnWidthDefaults,
 });
 
 const storedUploadStorePreferences =
@@ -810,6 +856,7 @@ watch(
     uploadStoreHiddenColumns,
     uploadStorePinnedColumns,
     uploadStoreRightPinnedColumns,
+    uploadStoreColumnWidths,
     pagedRows,
   ],
   () => {
@@ -817,6 +864,7 @@ watch(
       tableRef,
       uploadStoreColumnOptions,
       uploadStoreColumnOrder.value,
+      uploadStoreColumnWidths.value,
     );
   },
   { deep: true },
@@ -889,11 +937,13 @@ function loadExportRows(onProgress) {
           v-model:pinned-keys="uploadStorePinnedColumns"
           v-model:right-pinned-keys="uploadStoreRightPinnedColumns"
           v-model:column-order="uploadStoreColumnOrder"
+          v-model:column-widths="uploadStoreColumnWidths"
           :default-pinned-keys="uploadStoreDefaultPinnedColumns"
           :default-right-pinned-keys="
             uploadStoreDefaultRightPinnedColumns
           "
           :default-column-order="uploadStoreDefaultColumnOrder"
+          :default-column-widths="uploadStoreColumnWidthDefaults"
           :columns="uploadStoreDialogColumnOptions"
           :rows="pagedRows"
           :total-rows="totalRows"

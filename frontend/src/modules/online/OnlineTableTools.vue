@@ -1,9 +1,14 @@
 <script setup>
-import { Download, Operation } from "@element-plus/icons-vue"
+import {
+  Download,
+  Operation,
+  ScaleToOriginal,
+} from "@element-plus/icons-vue"
 import { ElMessage } from "element-plus"
 import { ref } from "vue"
 
 import OnlineColumnDialog from "./OnlineColumnDialog.vue"
+import OnlineColumnWidthDialog from "./OnlineColumnWidthDialog.vue"
 import {
   expandExportColumns,
   tableExportCellValue,
@@ -50,6 +55,10 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  columnWidths: {
+    type: Object,
+    default: () => ({}),
+  },
   defaultPinnedKeys: {
     type: Array,
     default: () => [],
@@ -61,6 +70,10 @@ const props = defineProps({
   defaultColumnOrder: {
     type: Array,
     default: () => [],
+  },
+  defaultColumnWidths: {
+    type: Object,
+    default: () => ({}),
   },
   templateKey: {
     type: String,
@@ -94,9 +107,11 @@ const emit = defineEmits([
   "update:pinnedKeys",
   "update:rightPinnedKeys",
   "update:columnOrder",
+  "update:columnWidths",
 ])
 
 const columnDialogVisible = ref(false)
+const widthDialogVisible = ref(false)
 const exportDialogVisible = ref(false)
 const exporting = ref(false)
 
@@ -140,6 +155,11 @@ function saveExportSettings({ hiddenKeys }) {
   emit("update:exportHiddenKeys", hiddenKeys)
   exportDialogVisible.value = false
   void exportExcel(hiddenKeys)
+}
+
+function saveColumnWidths({ columnWidths }) {
+  emit("update:columnWidths", columnWidths)
+  widthDialogVisible.value = false
 }
 
 async function exportExcel(hiddenKeys = props.exportHiddenKeys) {
@@ -253,6 +273,16 @@ async function exportExcel(hiddenKeys = props.exportHiddenKeys) {
         @click="columnDialogVisible = true"
       />
     </el-tooltip>
+    <el-tooltip content="列宽设置" placement="top">
+      <el-button
+        circle
+        size="small"
+        :icon="ScaleToOriginal"
+        class="online-table-tools__button"
+        aria-label="列宽设置"
+        @click="widthDialogVisible = true"
+      />
+    </el-tooltip>
     <el-tooltip content="自定义导出" placement="top">
       <el-button
         circle
@@ -278,6 +308,14 @@ async function exportExcel(hiddenKeys = props.exportHiddenKeys) {
       :template-key="templateKey"
       :total-rows="totalRows"
       @save="saveColumnSettings"
+    />
+    <OnlineColumnWidthDialog
+      v-model="widthDialogVisible"
+      :columns="columns"
+      :column-widths="columnWidths"
+      :default-column-widths="defaultColumnWidths"
+      :template-key="templateKey"
+      @save="saveColumnWidths"
     />
     <OnlineColumnDialog
       v-model="exportDialogVisible"

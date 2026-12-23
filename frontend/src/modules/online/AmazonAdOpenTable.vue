@@ -487,28 +487,30 @@ const adOpenColumnOptions = [
   };
 });
 
-const adOpenDialogKeyOrder = [
-  "id",
-  "date_time",
-  "msku",
-  "owner_name",
-  "department",
-  "group_name",
-  "store",
-  "country",
-  "chinese_keyword",
-  "brand",
-  "keywords",
-  "asin",
-  ...adCampaigns.map((campaign) => `switch:${campaign.key}`),
-  ...adCampaigns.map((campaign) => `condition:${campaign.key}`),
-  "result",
-  "reset",
-];
+const adOpenColumnWidthDefaults = {
+  id: 72,
+  date_time: 110,
+  msku: 220,
+  owner_name: 110,
+  department: 130,
+  group_name: 80,
+  store: 140,
+  country: 90,
+  asin: 130,
+  chinese_keyword: 200,
+  brand: 120,
+  keywords: 320,
+  ...Object.fromEntries(
+    adCampaigns.flatMap((campaign) => [
+      [`switch:${campaign.key}`, 130],
+      [`condition:${campaign.key}`, 150],
+    ]),
+  ),
+  result: 230,
+  failure_reason: 360,
+  reset: 96,
+};
 
-const adOpenDialogColumnOptions = adOpenDialogKeyOrder
-  .map((key) => adOpenColumnOptions.find((column) => column.key === key))
-  .filter(Boolean);
 const adOpenDefaultColumnOrderSeed = [
   "id",
   "date_time",
@@ -537,6 +539,7 @@ const {
   pinnedKeys: adOpenPinnedColumns,
   rightPinnedKeys: adOpenRightPinnedColumns,
   columnOrder: adOpenColumnOrder,
+  columnWidths: adOpenColumnWidths,
   defaultPinnedKeys: adOpenDefaultPinnedColumns,
   defaultRightPinnedKeys: adOpenDefaultRightPinnedColumns,
   defaultColumnOrder: adOpenDefaultColumnOrder,
@@ -546,6 +549,7 @@ const {
 } = useOnlineTableColumns("ad-open-compact-v2", adOpenColumnOptions, {
   defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
   defaultColumnOrder: adOpenDefaultColumnOrderSeed,
+  defaultColumnWidths: adOpenColumnWidthDefaults,
 });
 
 if (Array.isArray(storedAdOpenPreferences.columnOrder)) {
@@ -571,6 +575,7 @@ watch(
     adOpenHiddenColumns,
     adOpenPinnedColumns,
     adOpenRightPinnedColumns,
+    adOpenColumnWidths,
     () => props.products,
   ],
   () => {
@@ -578,6 +583,7 @@ watch(
       tableRef,
       adOpenColumnOptions,
       adOpenColumnOrder.value,
+      adOpenColumnWidths.value,
     );
   },
   { deep: true, immediate: true, flush: "post" },
@@ -643,10 +649,12 @@ function loadExportRows(onProgress) {
           v-model:pinned-keys="adOpenPinnedColumns"
           v-model:right-pinned-keys="adOpenRightPinnedColumns"
           v-model:column-order="adOpenColumnOrder"
+          v-model:column-widths="adOpenColumnWidths"
           :default-pinned-keys="adOpenDefaultPinnedColumns"
           :default-right-pinned-keys="adOpenDefaultRightPinnedColumns"
           :default-column-order="adOpenDefaultColumnOrder"
-          :columns="adOpenDialogColumnOptions"
+          :default-column-widths="adOpenColumnWidthDefaults"
+          :columns="adOpenColumnOptions"
           :rows="products"
           :total-rows="totalRows"
           :get-value="adOpenExportValue"

@@ -1,5 +1,10 @@
 import { computed, nextTick, ref, watch } from "vue"
 
+import {
+  normalizeColumnWidthMap,
+  normalizeOnlineColumnWidth,
+} from "./online-column-widths"
+
 const STORAGE_PREFIX = "erp:online-table-columns:v1:"
 
 function normalizeKeys(value) {
@@ -19,6 +24,7 @@ export function readOnlineTableColumnPreferences(tableKey) {
       pinnedKeys: null,
       rightPinnedKeys: null,
       columnOrder: null,
+      columnWidths: {},
     }
   }
   try {
@@ -37,6 +43,7 @@ export function readOnlineTableColumnPreferences(tableKey) {
       columnOrder: Array.isArray(value?.columnOrder)
         ? normalizeKeys(value.columnOrder)
         : null,
+      columnWidths: normalizeColumnWidthMap(value?.columnWidths),
     }
   } catch {
     return {
@@ -45,6 +52,7 @@ export function readOnlineTableColumnPreferences(tableKey) {
       pinnedKeys: null,
       rightPinnedKeys: null,
       columnOrder: null,
+      columnWidths: {},
     }
   }
 }
@@ -56,6 +64,7 @@ export function writeOnlineTableColumnPreferences(
   pinnedKeys,
   rightPinnedKeys,
   columnOrder,
+  columnWidths = {},
 ) {
   if (typeof window === "undefined") return
   window.localStorage.setItem(
@@ -66,6 +75,7 @@ export function writeOnlineTableColumnPreferences(
       pinnedKeys: normalizeKeys(pinnedKeys),
       rightPinnedKeys: normalizeKeys(rightPinnedKeys),
       columnOrder: normalizeKeys(columnOrder),
+      columnWidths: normalizeColumnWidthMap(columnWidths),
     }),
   )
 }
@@ -77,10 +87,30 @@ export function useOnlineTableColumns(
     defaultPinnedKeys = [],
     defaultRightPinnedKeys = [],
     defaultColumnOrder = [],
+    defaultColumnWidths = {},
   } = {},
 ) {
   const preferences = readOnlineTableColumnPreferences(tableKey)
   const allKeys = columns.map((column) => column.key)
+  const resolvedDefaultColumnWidths = normalizeColumnWidthMap(
+    defaultColumnWidths,
+    columns,
+  )
+  const columnWidths = ref(
+    normalizeColumnWidthMap(
+      preferences.columnWidths,
+      columns,
+      resolvedDefaultColumnWidths,
+    ),
+  )
+  const persistedColumnWidths = computed(() =>
+    Object.fromEntries(
+      Object.entries(columnWidths.value).filter(
+        ([key, width]) =>
+          width !== resolvedDefaultColumnWidths[key],
+      ),
+    ),
+  )
   const hiddenKeys = ref(
     preferences.hiddenKeys.filter((key) => allKeys.includes(key)),
   )
@@ -119,7 +149,14 @@ export function useOnlineTableColumns(
   ])
 
   watch(
-    [hiddenKeys, exportHiddenKeys, pinnedKeys, rightPinnedKeys, columnOrder],
+    [
+      hiddenKeys,
+      exportHiddenKeys,
+      pinnedKeys,
+      rightPinnedKeys,
+      columnOrder,
+      columnWidths,
+    ],
     ([
       nextHiddenKeys,
       nextExportHiddenKeys,
@@ -138,6 +175,7 @@ export function useOnlineTableColumns(
           (key) => !nextHiddenKeys.includes(key),
         ),
         nextColumnOrder,
+        persistedColumnWidths.value,
       )
     },
     { deep: true },
@@ -215,6 +253,14 @@ export function useOnlineTableColumns(
     return false
   }
 
+  function setColumnWidths(widths) {
+    columnWidths.value = normalizeColumnWidthMap(
+      widths,
+      columns,
+      resolvedDefaultColumnWidths,
+    )
+  }
+
   function resetColumns() {
     hiddenKeys.value = []
     exportHiddenKeys.value = []
@@ -226,6 +272,7 @@ export function useOnlineTableColumns(
         allKeys.includes(key) && !pinnedKeys.value.includes(key),
     )
     setColumnOrder(defaultColumnOrder)
+    setColumnWidths(resolvedDefaultColumnWidths)
   }
 
   return {
@@ -234,6 +281,7 @@ export function useOnlineTableColumns(
     pinnedKeys,
     rightPinnedKeys,
     columnOrder,
+    columnWidths,
     defaultPinnedKeys: normalizeKeys(defaultPinnedKeys),
     defaultRightPinnedKeys: normalizeKeys(defaultRightPinnedKeys),
     defaultColumnOrder: [
@@ -242,6 +290,7 @@ export function useOnlineTableColumns(
       ),
       ...allKeys.filter((key) => !defaultColumnOrder.includes(key)),
     ],
+    defaultColumnWidths: resolvedDefaultColumnWidths,
     visibleColumns,
     exportColumns,
     isVisible,
@@ -253,6 +302,7 @@ export function useOnlineTableColumns(
     setPinnedKeys,
     setRightPinnedKeys,
     setColumnOrder,
+    setColumnWidths,
     resetColumns,
   }
 }
@@ -261,6 +311,7 @@ export async function applyTableColumnOrder(
   tableRef,
   columns,
   columnOrder,
+  columnWidths = null,
 ) {
   await nextTick()
   const table = tableRef?.value || tableRef
@@ -270,6 +321,19 @@ export async function applyTableColumnOrder(
   if (!Array.isArray(columnState)) return false
 
   const optionByKey = new Map(columns.map((column) => [column.key, column]))
+  if (columnWidths !== null) {
+    const normalizedWidths = normalizeColumnWidthMap(columnWidths, columns)
+    const keyByLabel = new Map(
+      columns.map((column) => [String(column.label || ""), column.key]),
+    )
+    columnState.forEach((column) => {
+      const key = keyByLabel.get(String(column.label || ""))
+      const width = normalizeOnlineColumnWidth(normalizedWidths[key])
+      if (!key || !width || Number(column.width) === width) return
+      column.width = width
+      column.realWidth = null
+    })
+  }
   const rankByLabel = new Map()
   normalizeKeys(columnOrder).forEach((key, index) => {
     const column = optionByKey.get(key)

@@ -342,6 +342,26 @@ const restockColumnOptions = [
   };
 });
 
+const restockColumnWidthDefaults = {
+  id: 72,
+  date_time: 110,
+  msku: 220,
+  owner_name: 110,
+  department: 130,
+  group_name: 80,
+  store: 140,
+  country: 90,
+  restock_switch: 130,
+  restock_condition: 190,
+  link_status: 110,
+  asin: 130,
+  fnsku: 150,
+  storage_type: 130,
+  restock_result: 210,
+  failure_reason: 300,
+  retest: 110,
+};
+
 const restockDefaultColumnOrderSeed = restockColumnOptions.map(
   (column) => column.key,
 );
@@ -354,6 +374,7 @@ const {
   pinnedKeys: restockPinnedColumns,
   rightPinnedKeys: restockRightPinnedColumns,
   columnOrder: restockColumnOrder,
+  columnWidths: restockColumnWidths,
   defaultPinnedKeys: restockDefaultPinnedColumns,
   defaultRightPinnedKeys: restockDefaultRightPinnedColumns,
   defaultColumnOrder: restockDefaultColumnOrder,
@@ -363,6 +384,7 @@ const {
 } = useOnlineTableColumns("restock-test", restockColumnOptions, {
   defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
   defaultColumnOrder: restockDefaultColumnOrderSeed,
+  defaultColumnWidths: restockColumnWidthDefaults,
 });
 
 if (Array.isArray(storedRestockPreferences.columnOrder)) {
@@ -393,6 +415,7 @@ watch(
     restockHiddenColumns,
     restockPinnedColumns,
     restockRightPinnedColumns,
+    restockColumnWidths,
     () => props.products,
   ],
   () => {
@@ -400,6 +423,7 @@ watch(
       tableRef,
       restockColumnOptions,
       restockColumnOrder.value,
+      restockColumnWidths.value,
     );
   },
   { deep: true },
@@ -468,9 +492,11 @@ onMounted(() => {
           v-model:pinned-keys="restockPinnedColumns"
           v-model:right-pinned-keys="restockRightPinnedColumns"
           v-model:column-order="restockColumnOrder"
+          v-model:column-widths="restockColumnWidths"
           :default-pinned-keys="restockDefaultPinnedColumns"
           :default-right-pinned-keys="restockDefaultRightPinnedColumns"
           :default-column-order="restockDefaultColumnOrder"
+          :default-column-widths="restockColumnWidthDefaults"
           :columns="restockColumnOptions"
           :rows="products"
           :total-rows="totalRows"

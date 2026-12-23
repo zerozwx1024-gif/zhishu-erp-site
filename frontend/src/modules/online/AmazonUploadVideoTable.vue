@@ -431,12 +431,37 @@ const uploadVideoColumnOptions = [
   };
 });
 
+const uploadVideoColumnWidthDefaults = {
+  id: 72,
+  date_time: 110,
+  msku: 220,
+  owner_name: 110,
+  department: 130,
+  group_name: 80,
+  store: 140,
+  country: 90,
+  english_keyword: 220,
+  brand: 130,
+  product_type: 90,
+  asin: 130,
+  original_link: 360,
+  image_scrape: 130,
+  video_link: 320,
+  restock_result: 130,
+  condition: 300,
+  upload_switch: 140,
+  upload_result: 200,
+  failure_reason: 300,
+  reupload: 110,
+};
+
 const {
   hiddenKeys: uploadVideoHiddenColumns,
   exportHiddenKeys: uploadVideoExportHiddenColumns,
   pinnedKeys: uploadVideoPinnedColumns,
   rightPinnedKeys: uploadVideoRightPinnedColumns,
   columnOrder: uploadVideoColumnOrder,
+  columnWidths: uploadVideoColumnWidths,
   defaultPinnedKeys: uploadVideoDefaultPinnedColumns,
   defaultRightPinnedKeys: uploadVideoDefaultRightPinnedColumns,
   defaultColumnOrder: uploadVideoDefaultColumnOrder,
@@ -445,6 +470,7 @@ const {
   setColumnOrder: setUploadVideoColumnOrder,
 } = useOnlineTableColumns("upload-video", uploadVideoColumnOptions, {
   defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
+  defaultColumnWidths: uploadVideoColumnWidthDefaults,
 });
 const storedUploadVideoPreferences =
   readOnlineTableColumnPreferences("upload-video");
@@ -471,6 +497,7 @@ watch(
     uploadVideoHiddenColumns,
     uploadVideoPinnedColumns,
     uploadVideoRightPinnedColumns,
+    uploadVideoColumnWidths,
     () => props.products,
   ],
   () => {
@@ -478,6 +505,7 @@ watch(
       tableRef,
       uploadVideoColumnOptions,
       uploadVideoColumnOrder.value,
+      uploadVideoColumnWidths.value,
     );
   },
   { deep: true },
@@ -579,11 +607,13 @@ onMounted(async () => {
           v-model:pinned-keys="uploadVideoPinnedColumns"
           v-model:right-pinned-keys="uploadVideoRightPinnedColumns"
           v-model:column-order="uploadVideoColumnOrder"
+          v-model:column-widths="uploadVideoColumnWidths"
           :default-pinned-keys="uploadVideoDefaultPinnedColumns"
           :default-right-pinned-keys="
             uploadVideoDefaultRightPinnedColumns
           "
           :default-column-order="uploadVideoDefaultColumnOrder"
+          :default-column-widths="uploadVideoColumnWidthDefaults"
           :columns="uploadVideoColumnOptions"
           :rows="products"
           :total-rows="totalRows"

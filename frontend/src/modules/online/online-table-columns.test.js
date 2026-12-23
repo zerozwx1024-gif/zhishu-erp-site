@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { nextTick } from "vue"
 
 import {
   appendOrderKey,
@@ -26,6 +27,7 @@ describe("online table column preferences", () => {
       ["msku", "store"],
       ["reupload"],
       ["msku", "store", "id"],
+      { msku: 260, store: 160 },
     )
 
     expect(readOnlineTableColumnPreferences("upload-store")).toEqual({
@@ -34,6 +36,7 @@ describe("online table column preferences", () => {
       pinnedKeys: ["msku", "store"],
       rightPinnedKeys: ["reupload"],
       columnOrder: ["msku", "store", "id"],
+      columnWidths: { msku: 260, store: 160 },
     })
   })
 
@@ -45,6 +48,7 @@ describe("online table column preferences", () => {
       pinnedKeys: null,
       rightPinnedKeys: null,
       columnOrder: null,
+      columnWidths: {},
     })
   })
 
@@ -123,6 +127,8 @@ describe("online table column preferences", () => {
     const state = columns.map((column, index) => ({
       label: column.label,
       no: index,
+      width: [72, 220, 140][index],
+      realWidth: 999,
     }))
     const scheduleLayout = vi.fn()
     const tableRef = {
@@ -139,6 +145,7 @@ describe("online table column preferences", () => {
       tableRef,
       columns,
       ["store", "id", "msku"],
+      { id: 88, msku: 260, store: 160 },
     )
 
     expect(state.map((column) => column.label)).toEqual([
@@ -146,6 +153,26 @@ describe("online table column preferences", () => {
       "ID",
       "MSKU",
     ])
+    expect(state.map((column) => column.width)).toEqual([160, 88, 260])
+    expect(state.every((column) => column.realWidth === null)).toBe(true)
     expect(scheduleLayout).toHaveBeenCalledWith(true, true)
+  })
+
+  it("uses configured default widths and applies saved overrides", async () => {
+    const columns = [
+      { key: "id", label: "ID" },
+      { key: "msku", label: "MSKU" },
+    ]
+    const tableColumns = useOnlineTableColumns("width-defaults", columns, {
+      defaultColumnWidths: { id: 72, msku: 220 },
+    })
+
+    expect(tableColumns.columnWidths.value).toEqual({ id: 72, msku: 220 })
+    tableColumns.setColumnWidths({ msku: 310, removed: 180 })
+    expect(tableColumns.columnWidths.value).toEqual({ id: 72, msku: 310 })
+    await nextTick()
+    expect(
+      readOnlineTableColumnPreferences("width-defaults").columnWidths,
+    ).toEqual({ msku: 310 })
   })
 })

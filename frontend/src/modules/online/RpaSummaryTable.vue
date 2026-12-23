@@ -665,12 +665,55 @@ const defaultSummaryColumnOrder = [
   "restock_storage",
 ];
 
+const summaryColumnWidthDefaults = {
+  id: 54,
+  import_date: 92,
+  msku: 148,
+  owner_name: 84,
+  department: 100,
+  group_name: 62,
+  store: 100,
+  country: 64,
+  listing_title: 240,
+  listing_keywords: 200,
+  overall_feedback: 130,
+  ad_switch: 108,
+  ad_feedback: 118,
+  restock_asin: 100,
+  restock_fnsku: 110,
+  restock_storage: 96,
+  actions: 86,
+  ...Object.fromEntries(
+    [
+      ...coreSummaryTasks,
+      ...adColumnTasks,
+      ...videoSummaryTasks,
+    ].flatMap((task) => [
+      [`switch:${task.key}`, 96],
+      [`feedback:${task.key}`, 108],
+    ]),
+  ),
+  ...Object.fromEntries(
+    Array.from({ length: 5 }, (_, index) => [
+      `listing_point:${index + 1}`,
+      240,
+    ]),
+  ),
+  ...Object.fromEntries(
+    Array.from({ length: 9 }, (_, index) => [
+      `image:${index + 1}`,
+      180,
+    ]),
+  ),
+};
+
 const {
   hiddenKeys: summaryHiddenColumns,
   exportHiddenKeys: summaryExportHiddenColumns,
   pinnedKeys: summaryPinnedColumns,
   rightPinnedKeys: summaryRightPinnedColumns,
   columnOrder: summaryColumnOrder,
+  columnWidths: summaryColumnWidths,
   defaultPinnedKeys: summaryDefaultPinnedColumns,
   defaultRightPinnedKeys: summaryDefaultRightPinnedColumns,
   defaultColumnOrder: summaryDefaultColumnOrder,
@@ -679,6 +722,7 @@ const {
 } = useOnlineTableColumns("rpa-summary-compact-v6", rpaSummaryColumnOptions, {
   defaultPinnedKeys: ["id", "import_date", "msku", "owner_name"],
   defaultColumnOrder: defaultSummaryColumnOrder,
+  defaultColumnWidths: summaryColumnWidthDefaults,
 });
 
 function keepGroupedAdColumnAfterCoreSwitches(keys = []) {
@@ -1131,6 +1175,7 @@ watch(
     summaryHiddenColumns,
     summaryPinnedColumns,
     summaryRightPinnedColumns,
+    summaryColumnWidths,
     rows,
   ],
   () => {
@@ -1138,6 +1183,7 @@ watch(
       tableRef,
       rpaSummaryColumnOptions,
       summaryColumnOrder.value,
+      summaryColumnWidths.value,
     );
   },
   { deep: true, immediate: true, flush: "post" },
@@ -1799,10 +1845,12 @@ onBeforeUnmount(() => {
           v-model:pinned-keys="summaryPinnedColumns"
           v-model:right-pinned-keys="summaryRightPinnedColumns"
           v-model:column-order="summaryColumnOrder"
+          v-model:column-widths="summaryColumnWidths"
           :default-pinned-keys="summaryDefaultPinnedColumns"
           :default-right-pinned-keys="summaryDefaultRightPinnedColumns"
           :default-column-order="summaryDefaultColumnOrder"
-          :columns="rpaSummaryDialogColumns"
+          :default-column-widths="summaryColumnWidthDefaults"
+          :columns="rpaSummaryColumnOptions"
           :rows="rows"
           :total-rows="totalRows"
           :get-value="rpaSummaryExportValue"
