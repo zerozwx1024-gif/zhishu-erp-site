@@ -1041,7 +1041,9 @@ onMounted(loadConfig)
                       >
                         仅重试时生效
                       </el-tag>
-                      <code class="block-id">{{ block.id }}</code>
+                      <code class="block-id" :title="block.id">
+                        {{ block.id }}
+                      </code>
                       <div class="block-actions">
                         <el-button
                           v-if="block.type === 'rule'"
@@ -1051,17 +1053,6 @@ onMounted(loadConfig)
                           @click="openRuleEditor(block)"
                         >
                           编辑规则
-                        </el-button>
-                        <el-button
-                          v-if="
-                            block.type === 'data' &&
-                              blockMeta(block).editable_source
-                          "
-                          link
-                          size="small"
-                          @click="openEditableSourceTab(block.source)"
-                        >
-                          编辑数据源
                         </el-button>
                         <el-button
                           link
@@ -1089,15 +1080,17 @@ onMounted(loadConfig)
                     }}</pre>
                     <div v-else class="data-block">
                       <div class="data-source">
-                        <code>{{ block.source }}</code>
+                        <code :title="block.source">{{ block.source }}</code>
                         <span>{{ blockMeta(block).group }}</span>
-                        <span class="lock-label">
-                          {{
-                            blockMeta(block).editable_source
-                              ? '由数据源页签维护'
-                              : '只读引用'
-                          }}
-                        </span>
+                        <button
+                          v-if="blockMeta(block).editable_source"
+                          type="button"
+                          class="lock-label data-source-edit"
+                          @click="openEditableSourceTab(block.source)"
+                        >
+                          编辑数据源
+                        </button>
+                        <span v-else class="lock-label">只读引用</span>
                       </div>
                     </div>
                   </div>
@@ -1860,7 +1853,11 @@ onMounted(loadConfig)
   flex-direction: column;
   gap: 9px;
   padding: 10px 4px 10px 0;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #b8c0cb #f1f3f5;
 }
 
 .block-list.is-learning-stage {
@@ -1900,7 +1897,34 @@ onMounted(loadConfig)
 }
 
 .block-list.is-learning-stage .prompt-block.is-data {
+  height: 104px;
+  min-height: 104px;
+  max-height: 104px;
   padding: 8px 10px 8px 6px;
+}
+
+.block-list.is-learning-stage .prompt-block.is-data .block-head {
+  flex-wrap: nowrap;
+}
+
+.block-list.is-learning-stage .prompt-block.is-data .block-title {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.block-list.is-learning-stage .prompt-block.is-data .block-id {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.block-list.is-learning-stage .prompt-block.is-data .block-actions {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
 }
 
 .prompt-block.is-rule {
@@ -1911,8 +1935,9 @@ onMounted(loadConfig)
 
 .block-list.is-learning-stage .prompt-block.is-rule {
   grid-column: 1 / -1;
-  height: 120px;
-  max-height: 120px;
+  height: 160px;
+  min-height: 160px;
+  max-height: 160px;
 }
 
 .prompt-block.is-editable-data {
@@ -1947,7 +1972,7 @@ onMounted(loadConfig)
   display: flex;
   min-width: 0;
   min-height: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   flex-direction: column;
 }
 
@@ -1989,12 +2014,18 @@ onMounted(loadConfig)
 }
 
 .rule-text {
-  flex: 1 1 auto;
+  height: 0;
+  max-height: 100%;
+  flex: 1 1 0;
   min-height: 0;
   margin: 8px 0 0;
   padding: 8px 10px;
-  max-height: none;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #aeb8c5 #eef2f6;
   border-radius: 6px;
   background: #fbfcfe;
   color: #334155;
@@ -2003,6 +2034,25 @@ onMounted(loadConfig)
   line-height: 1.7;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.block-list::-webkit-scrollbar,
+.rule-text::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.block-list::-webkit-scrollbar-track,
+.rule-text::-webkit-scrollbar-track {
+  border-radius: 999px;
+  background: #eef2f6;
+}
+
+.block-list::-webkit-scrollbar-thumb,
+.rule-text::-webkit-scrollbar-thumb {
+  border: 2px solid #eef2f6;
+  border-radius: 999px;
+  background: #aeb8c5;
 }
 
 .data-block {
@@ -2016,24 +2066,55 @@ onMounted(loadConfig)
 .data-source {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
+  min-width: 0;
   color: #64748b;
   font-size: 11px;
 }
 
 .data-source code {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
   padding: 1px 5px;
   border-radius: 4px;
   background: #dbeafe;
   color: #1d4ed8;
   font-family: Consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.data-source > span:not(.lock-label) {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .data-source .lock-label {
+  flex: 0 0 auto;
   margin-left: auto;
   color: #60a5fa;
   font-weight: 600;
+  white-space: nowrap;
+}
+
+.data-source-edit {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.data-source-edit:hover {
+  text-decoration: underline;
+}
+
+.data-source-edit:focus-visible {
+  outline: 2px solid rgba(22, 163, 74, 0.3);
+  outline-offset: 2px;
 }
 
 .prompt-block.is-editable-data .data-source code {
