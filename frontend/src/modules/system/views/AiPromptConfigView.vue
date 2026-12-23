@@ -14,6 +14,10 @@ const FALLBACK_STAGES = [
   { key: 'bullets', label: '五点生成', role: 'user' },
   { key: 'keywords', label: '关键词生成', role: 'user' },
 ]
+const MARKETPLACE_COMPLIANCE_GUIDANCE_KEY =
+  'marketplace_compliance_guidance'
+const MARKETPLACE_PROHIBITED_CONTENT_KEY =
+  'marketplace_prohibited_content'
 
 const FALLBACK_AI_PROVIDER_CATALOG = [
   {
@@ -64,6 +68,8 @@ const saving = ref(false)
 const form = reactive({
   banned_words: '',
   banned_brands: '',
+  [MARKETPLACE_COMPLIANCE_GUIDANCE_KEY]: '',
+  [MARKETPLACE_PROHIBITED_CONTENT_KEY]: '',
   listing_prompt_schema: null,
   ai_model_config: clone(DEFAULT_AI_MODEL_CONFIG),
 })
@@ -71,6 +77,14 @@ const baseline = ref('')
 const meta = reactive({
   banned_words: { updated_by: '', updated_at: '' },
   banned_brands: { updated_by: '', updated_at: '' },
+  [MARKETPLACE_COMPLIANCE_GUIDANCE_KEY]: {
+    updated_by: '',
+    updated_at: '',
+  },
+  [MARKETPLACE_PROHIBITED_CONTENT_KEY]: {
+    updated_by: '',
+    updated_at: '',
+  },
   listing_prompt_schema: { updated_by: '', updated_at: '' },
   ai_model_config: { updated_by: '', updated_at: '' },
 })
@@ -133,6 +147,10 @@ const TAB_DESCRIPTIONS = {
     '维护所有商品共用的违禁词清单。每行填写一个违禁词，保存后立即用于新建 AI Listing 任务。',
   banned_brands:
     '维护所有商品共用的违禁品牌清单。每行填写一个违禁品牌，保存后立即用于新建 AI Listing 任务。',
+  [MARKETPLACE_COMPLIANCE_GUIDANCE_KEY]:
+    '维护中东站点 Listing 合规引导文本，内容会在竞品学习 Prompt 的学习引导之后注入。',
+  [MARKETPLACE_PROHIBITED_CONTENT_KEY]:
+    '维护中东站点违禁内容清单和营销禁用表达，内容会在竞品学习 Prompt 中直接供 AI 学习。',
 }
 const RULE_BLOCK_SUMMARIES = {
   'learning.intro': '学习引导',
@@ -262,6 +280,10 @@ function stateSnapshot() {
   return JSON.stringify({
     banned_words: form.banned_words,
     banned_brands: form.banned_brands,
+    [MARKETPLACE_COMPLIANCE_GUIDANCE_KEY]:
+      form[MARKETPLACE_COMPLIANCE_GUIDANCE_KEY],
+    [MARKETPLACE_PROHIBITED_CONTENT_KEY]:
+      form[MARKETPLACE_PROHIBITED_CONTENT_KEY],
     listing_prompt_schema: form.listing_prompt_schema,
     ai_model_config: form.ai_model_config,
   })
@@ -302,6 +324,12 @@ function applySnapshot(data) {
     data?.ai_api_key_rotation_rule || FALLBACK_API_KEY_ROTATION_RULE
   form.banned_words = String(data?.banned_words?.value || '')
   form.banned_brands = String(data?.banned_brands?.value || '')
+  form[MARKETPLACE_COMPLIANCE_GUIDANCE_KEY] = String(
+    data?.[MARKETPLACE_COMPLIANCE_GUIDANCE_KEY]?.value || '',
+  )
+  form[MARKETPLACE_PROHIBITED_CONTENT_KEY] = String(
+    data?.[MARKETPLACE_PROHIBITED_CONTENT_KEY]?.value || '',
+  )
   form.ai_model_config = normalizeAiModelConfig(
     data?.ai_model_config?.value || DEFAULT_AI_MODEL_CONFIG,
   )
@@ -315,6 +343,8 @@ function applySnapshot(data) {
   for (const key of [
     'banned_words',
     'banned_brands',
+    MARKETPLACE_COMPLIANCE_GUIDANCE_KEY,
+    MARKETPLACE_PROHIBITED_CONTENT_KEY,
     'listing_prompt_schema',
     'ai_model_config',
   ]) {
@@ -398,6 +428,10 @@ async function saveConfig() {
     const { data } = await saveAiPromptConfig({
       banned_words: form.banned_words,
       banned_brands: form.banned_brands,
+      [MARKETPLACE_COMPLIANCE_GUIDANCE_KEY]:
+        form[MARKETPLACE_COMPLIANCE_GUIDANCE_KEY],
+      [MARKETPLACE_PROHIBITED_CONTENT_KEY]:
+        form[MARKETPLACE_PROHIBITED_CONTENT_KEY],
       listing_prompt_schema: form.listing_prompt_schema,
       ai_model_config: form.ai_model_config,
     })
@@ -509,6 +543,10 @@ async function copyStagePreview(stageKey) {
       listing_prompt_schema: form.listing_prompt_schema,
       banned_words: form.banned_words,
       banned_brands: form.banned_brands,
+      [MARKETPLACE_COMPLIANCE_GUIDANCE_KEY]:
+        form[MARKETPLACE_COMPLIANCE_GUIDANCE_KEY],
+      [MARKETPLACE_PROHIBITED_CONTENT_KEY]:
+        form[MARKETPLACE_PROHIBITED_CONTENT_KEY],
       product_id: previewProductId.value || null,
     })
     const previewStage = data?.stages?.find((item) => item.key === stageKey)
@@ -611,8 +649,15 @@ function tokenLabel(tokenKey) {
   )
 }
 
-function openBannedTab(source) {
-  activeTab.value = source === 'banned.words' ? 'banned_words' : 'banned_brands'
+const EDITABLE_SOURCE_TABS = {
+  'banned.words': 'banned_words',
+  'banned.brands': 'banned_brands',
+  'marketplace.compliance_guidance': MARKETPLACE_COMPLIANCE_GUIDANCE_KEY,
+  'marketplace.prohibited_content': MARKETPLACE_PROHIBITED_CONTENT_KEY,
+}
+
+function openEditableSourceTab(source) {
+  activeTab.value = EDITABLE_SOURCE_TABS[source] || 'composer'
 }
 
 function onDragStart(index, event) {
@@ -944,7 +989,9 @@ onMounted(loadConfig)
                 <div class="block-legend">
                   <span class="legend-rule">规则块：可编辑</span>
                   <span class="legend-data">数据块：只读可移动</span>
-                  <span class="legend-source">违禁数据源：可编辑词表</span>
+                  <span class="legend-source">
+                    绿色数据源：内容在对应页签编辑
+                  </span>
                 </div>
               </div>
 
@@ -1012,9 +1059,9 @@ onMounted(loadConfig)
                           "
                           link
                           size="small"
-                          @click="openBannedTab(block.source)"
+                          @click="openEditableSourceTab(block.source)"
                         >
-                          编辑词表
+                          编辑数据源
                         </el-button>
                         <el-button
                           link
@@ -1044,7 +1091,13 @@ onMounted(loadConfig)
                       <div class="data-source">
                         <code>{{ block.source }}</code>
                         <span>{{ blockMeta(block).group }}</span>
-                        <span class="lock-label">只读引用</span>
+                        <span class="lock-label">
+                          {{
+                            blockMeta(block).editable_source
+                              ? '由数据源页签维护'
+                              : '只读引用'
+                          }}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -1090,6 +1143,68 @@ onMounted(loadConfig)
             <p class="banned-hint">
               该词表在 Prompt
               中以只读数据块引用；引用位置不可改，只能在此处修改词表内容。
+            </p>
+          </div>
+        </el-tab-pane>
+
+        <el-tab-pane
+          label="中东合规引导"
+          :name="MARKETPLACE_COMPLIANCE_GUIDANCE_KEY"
+        >
+          <div class="banned-pane">
+            <div class="banned-toolbar">
+              <span>竞品学习阶段的可编辑引导内容</span>
+              <span>
+                共
+                {{ form[MARKETPLACE_COMPLIANCE_GUIDANCE_KEY].length }}
+                字
+              </span>
+              <span>
+                最近更新：{{
+                  formatMeta(meta[MARKETPLACE_COMPLIANCE_GUIDANCE_KEY])
+                }}
+              </span>
+            </div>
+            <el-input
+              v-model="form[MARKETPLACE_COMPLIANCE_GUIDANCE_KEY]"
+              type="textarea"
+              class="banned-textarea"
+              placeholder="填写中东站点 Listing 合规引导"
+            />
+            <p class="banned-hint">
+              该数据源固定在竞品学习 Prompt
+              的学习引导之后注入，可直接修改语气、范围和限制说明。
+            </p>
+          </div>
+        </el-tab-pane>
+
+        <el-tab-pane
+          label="中东违禁内容"
+          :name="MARKETPLACE_PROHIBITED_CONTENT_KEY"
+        >
+          <div class="banned-pane">
+            <div class="banned-toolbar">
+              <span>中东违禁类别与营销禁用表达</span>
+              <span>
+                共
+                {{ form[MARKETPLACE_PROHIBITED_CONTENT_KEY].length }}
+                字
+              </span>
+              <span>
+                最近更新：{{
+                  formatMeta(meta[MARKETPLACE_PROHIBITED_CONTENT_KEY])
+                }}
+              </span>
+            </div>
+            <el-input
+              v-model="form[MARKETPLACE_PROHIBITED_CONTENT_KEY]"
+              type="textarea"
+              class="banned-textarea"
+              placeholder="填写中东站点违禁内容与禁用营销表达"
+            />
+            <p class="banned-hint">
+              该数据源紧接中东合规引导后注入竞品学习 Prompt，保存后用于新建的
+              AI Listing 任务。
             </p>
           </div>
         </el-tab-pane>

@@ -16,10 +16,14 @@ from services.amazon.amazon_import_service import (
     AI_LISTING_EXPORT_HEADERS,
     LISTING_BULLET_EMOJIS,
     LISTING_TEMPLATES,
+    MARKETPLACE_COMPLIANCE_GUIDANCE_DEFAULT,
+    MARKETPLACE_PROHIBITED_CONTENT_DEFAULT,
+    PROMPT_SCHEMA_DEFAULT,
     apply_field_exclusions,
     apply_listing_length_prompt_rules,
     build_ai_listing_export_xlsx,
     build_amazon_product_query,
+    build_prompt_context,
     build_product_edit_row,
     build_row,
     call_free_translate_text,
@@ -42,6 +46,7 @@ from services.amazon.amazon_import_service import (
     repair_listing_keyword_lengths,
     repair_listing_title_lengths,
     repair_listing_validation_sections,
+    render_prompt_stage,
     read_workbook_config,
     reset_product_ad_open_feedback,
     reset_product_restock_test,
@@ -61,6 +66,7 @@ from services.amazon.amazon_import_service import (
     translation_cache_key,
     upload_video_condition,
     validate_listing_candidate_sections,
+    validate_prompt_schema,
     validate_row,
     validate_online_view_permissions,
     verify_token,
@@ -1168,6 +1174,114 @@ class PromptTemplateTests(SimpleTestCase):
         self.assertEqual(
             split_banned_entries("Power Bank\n\npower bank\nApple\n"),
             ["Power Bank", "Apple"],
+        )
+
+    def test_marketplace_editable_sources_follow_learning_intro(self):
+        learning_blocks = PROMPT_SCHEMA_DEFAULT["stages"]["learning"]
+        self.assertEqual(
+            [block["id"] for block in learning_blocks[:3]],
+            [
+                "learning.intro",
+                "learning.marketplace_compliance_guidance",
+                "learning.marketplace_prohibited_content",
+            ],
+        )
+        self.assertIn(
+            "中东站点（沙特、阿联酋）",
+            MARKETPLACE_COMPLIANCE_GUIDANCE_DEFAULT,
+        )
+        self.assertIn("Free Shipping", MARKETPLACE_PROHIBITED_CONTENT_DEFAULT)
+        self.assertIn("Customer Service", MARKETPLACE_PROHIBITED_CONTENT_DEFAULT)
+        self.assertIn(
+            "中东（沙特、阿联酋）特殊禁忌措辞用语",
+            MARKETPLACE_PROHIBITED_CONTENT_DEFAULT,
+        )
+
+        context = build_prompt_context(
+            {
+                "id": 1,
+                "msku": "TEST-MSKU",
+                "store": "TEST-STORE",
+                "country": "沙特",
+                "product_type": "新品",
+            },
+            marketplace_compliance_guidance="中东合规引导测试",
+            marketplace_prohibited_content="中东违禁内容测试",
+        )
+        rendered = render_prompt_stage(
+            PROMPT_SCHEMA_DEFAULT,
+            "learning",
+            context,
+        )
+        segments = rendered["segments"]
+        compliance_index = next(
+            index
+            for index, segment in enumerate(segments)
+            if segment.get("source") == "marketplace.compliance_guidance"
+        )
+        prohibited_index = next(
+            index
+            for index, segment in enumerate(segments)
+            if segment.get("source") == "marketplace.prohibited_content"
+        )
+        self.assertEqual(compliance_index, 1)
+        self.assertEqual(prohibited_index, 2)
+        self.assertEqual(
+            segments[compliance_index]["text"].strip(),
+            "中东合规引导测试",
+        )
+        self.assertEqual(
+            segments[prohibited_index]["text"].strip(),
+            "中东违禁内容测试",
+        )
+        self.assertTrue(segments[compliance_index]["editable_source"])
+        self.assertTrue(segments[prohibited_index]["editable_source"])
+
+    def test_prompt_schema_migration_inserts_marketplace_blocks_without_reset(self):
+        legacy_blocks = [
+            {
+                "id": "learning.intro",
+                "type": "rule",
+                "content": "自定义学习引导",
+            },
+            *[
+                block
+                for block in PROMPT_SCHEMA_DEFAULT["stages"]["learning"]
+                if block.get("id") != "learning.intro"
+                and block.get("source")
+                not in {
+                    "marketplace.compliance_guidance",
+                    "marketplace.prohibited_content",
+                }
+            ],
+        ]
+        legacy_schema = {
+            "version": 5,
+            "stages": {
+                **PROMPT_SCHEMA_DEFAULT["stages"],
+                "learning": legacy_blocks,
+            },
+        }
+        learning_blocks = migrate_prompt_schema(legacy_schema)["stages"][
+            "learning"
+        ]
+        self.assertEqual(learning_blocks[0]["content"], "自定义学习引导")
+        self.assertEqual(
+            [block["id"] for block in learning_blocks[:3]],
+            [
+                "learning.intro",
+                "learning.marketplace_compliance_guidance",
+                "learning.marketplace_prohibited_content",
+            ],
+        )
+        validated = validate_prompt_schema(legacy_schema)
+        self.assertIn(
+            "marketplace.compliance_guidance",
+            {
+                block.get("source")
+                for block in validated["stages"]["learning"]
+                if block.get("type") == "data"
+            },
         )
 
     def test_listing_length_prompt_rules_are_updated(self):

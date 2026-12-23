@@ -713,9 +713,40 @@ try:
     )
 except Exception:
     LISTING_TEMPLATES = {}
+MARKETPLACE_COMPLIANCE_GUIDANCE_KEY = "marketplace_compliance_guidance"
+MARKETPLACE_PROHIBITED_CONTENT_KEY = "marketplace_prohibited_content"
+MARKETPLACE_COMPLIANCE_GUIDANCE_DEFAULT = (
+    "你在撰写中东站点（沙特、阿联酋）listing 的 Title（标题）、5 Bullet Points（五点描述）、"
+    "Search Terms（搜索词）时，务必全程避免出现或暗示以下任何违禁内容及其周边内容所涉及或相关的单词和用语：\n"
+    "1. 禁止使用下面列出的任何违禁类别相关词汇。\n"
+    "2. 禁止使用下面列出的任何可能产生违规联想的近义词、变体词、缩写、单复数形式或隐晦表达形式。\n"
+    "3. 禁止通过拆词、谐音、拼写变体、加符号等方式规避亚马逊平台的审核。\n"
+    "4. 禁止使用容易触发沙特、阿联酋文化及宗教敏感审查的表达。\n"
+    "5. 禁止为了增加搜索流量而添加无关违禁词或敏感词。"
+)
+MARKETPLACE_PROHIBITED_CONTENT_DEFAULT = (
+    "违禁内容：\n"
+    "违禁类别包括但不限于：色情、情趣用品、成人用品、淫秽用语、粗俗用语、性感用语、性暗示用语、纹身及工具；"
+    "赌博、博彩（含玩具）；毒品、药品及吸毒辅助用具；医疗器械、保健品、防疫物资；烟草、电子烟；"
+    "酒类及酿酒工具；武器、枪支弹药、利刃、暴力及军警（含玩具）；恐怖血腥及骷髅；"
+    "宗教、政治、中东禁忌的文化及特殊图案（如任何宗教用品、符号、猪及其制品、同性恋文化、彩虹旗、国旗国徽、地图等）；"
+    "液体、膏体、粉末、乳剂、凝胶、指甲油、化妆品；侵权仿牌及未授权品牌IP、全球著名品牌名；"
+    "电器插头、充电宝及巴克球等强磁、强力胶水等危险品；易燃易爆、腐蚀性化学品、农药、杀虫剂；"
+    "食品、药品、保健品、儿童及婴幼儿生命安全产品；监控、GPS定位、窃听、通讯、激光及无人机；"
+    "植物种子、动物皮毛、动物骨头、羽毛、牙齿等动物制品；汽车安全部件；货币、金融及虚拟产品；"
+    "二手、过期、翻新及一次性塑料；以及中东（沙特、阿联酋）特殊禁忌措辞用语。\n"
+    "禁止使用任何夸大营销、绝对化承诺、促销诱导、保证承诺、认证及权威暗示类、品质夸大类或客服联系类用语，"
+    "例如 Free Shipping、Best Price、Best Sale、Cheap Discount、Special Offer、Time-Sensitive、"
+    "Best Seller、Top Rated、Satisfaction Guaranteed、Money-back、Lifetime Warranty、FDA Approved、"
+    "Perfect Gift、Baby Shower Gift、Elegant Fashion、Special Gift、Cost Effective、Can Trust、"
+    "Professional grade、Contact us、Customer Service 等，也不得使用这些词的近义词、变体词或类似诱导性表达，"
+    "一律改为客观、中性的产品功能描述。"
+)
 PROMPT_CONFIG_DEFAULTS = {
     "banned_words": LISTING_TEMPLATES.get("bannedWords", ""),
     "banned_brands": LISTING_TEMPLATES.get("bannedBrands", ""),
+    MARKETPLACE_COMPLIANCE_GUIDANCE_KEY: MARKETPLACE_COMPLIANCE_GUIDANCE_DEFAULT,
+    MARKETPLACE_PROHIBITED_CONTENT_KEY: MARKETPLACE_PROHIBITED_CONTENT_DEFAULT,
     AI_MODEL_CONFIG_KEY: json.dumps(
         DEFAULT_AI_MODEL_CONFIG,
         ensure_ascii=False,
@@ -724,7 +755,10 @@ PROMPT_CONFIG_DEFAULTS = {
 PROMPT_CONFIG_LABELS = {
     "banned_words": "违禁词",
     "banned_brands": "违禁品牌",
+    MARKETPLACE_COMPLIANCE_GUIDANCE_KEY: "中东合规引导",
+    MARKETPLACE_PROHIBITED_CONTENT_KEY: "中东违禁内容",
 }
+PROMPT_CONFIG_KEYS = tuple(PROMPT_CONFIG_LABELS)
 PROMPT_CONFIG_MAX_LENGTH = 200000
 PROMPT_SCHEMA_MAX_LENGTH = 1000000
 PROMPT_RULE_MAX_LENGTH = 100000
@@ -844,7 +878,7 @@ PROMPT_STAGE_META = (
     {"key": "keywords", "label": "关键词生成", "role": "user"},
 )
 PROMPT_STAGE_KEYS = tuple(item["key"] for item in PROMPT_STAGE_META)
-PROMPT_SCHEMA_VERSION = 5
+PROMPT_SCHEMA_VERSION = 6
 
 DATA_BLOCK_CATALOG = {
     "samples.titles": {"label": "竞品标题", "group": "竞品样本", "editable_source": False},
@@ -856,6 +890,16 @@ DATA_BLOCK_CATALOG = {
     "product.attributes": {"label": "产品属性参数", "group": "商品数据", "editable_source": False},
     "banned.words": {"label": "违禁词", "group": "违禁数据", "editable_source": True},
     "banned.brands": {"label": "违禁品牌", "group": "违禁数据", "editable_source": True},
+    "marketplace.compliance_guidance": {
+        "label": "中东合规引导",
+        "group": "中东合规数据",
+        "editable_source": True,
+    },
+    "marketplace.prohibited_content": {
+        "label": "中东违禁内容",
+        "group": "中东合规数据",
+        "editable_source": True,
+    },
 }
 
 PROMPT_TOKEN_CATALOG = {
@@ -1017,6 +1061,16 @@ def build_default_prompt_schema() -> dict:
             "id": "learning.intro",
             "type": "rule",
             "content": compact_prompt_text(LISTING_TEMPLATES.get("learningIntro", "")),
+        },
+        {
+            "id": "learning.marketplace_compliance_guidance",
+            "type": "data",
+            "source": "marketplace.compliance_guidance",
+        },
+        {
+            "id": "learning.marketplace_prohibited_content",
+            "type": "data",
+            "source": "marketplace.prohibited_content",
         },
         {"id": "learning.competitor_titles", "type": "data", "source": "samples.titles"},
         {"id": "learning.competitor_bullets", "type": "data", "source": "samples.bullets"},
@@ -1899,14 +1953,15 @@ def get_prompt_config_values() -> dict:
     connection = connect_db()
     try:
         with connection.cursor() as cursor:
+            placeholders = ",".join(["%s"] * len(PROMPT_CONFIG_KEYS))
             cursor.execute(
-                """
+                f"""
                 SELECT config_key, config_value
                 FROM erp_ai_prompt_config
                 WHERE config_key IN
-                    ('banned_words', 'banned_brands', 'listing_prompt_schema',
-                     'ai_model_config')
-                """
+                    ({placeholders}, 'listing_prompt_schema', 'ai_model_config')
+                """,
+                PROMPT_CONFIG_KEYS,
             )
             for row in cursor.fetchall():
                 config_key = row["config_key"]
@@ -2635,14 +2690,15 @@ def get_prompt_config_snapshot() -> dict:
     connection = connect_db()
     try:
         with connection.cursor() as cursor:
+            placeholders = ",".join(["%s"] * len(PROMPT_CONFIG_KEYS))
             cursor.execute(
-                """
+                f"""
                 SELECT config_key, config_value, updated_by_name, updated_at
                 FROM erp_ai_prompt_config
                 WHERE config_key IN
-                    ('banned_words', 'banned_brands', 'listing_prompt_schema',
-                     'ai_model_config')
-                """
+                    ({placeholders}, 'listing_prompt_schema', 'ai_model_config')
+                """,
+                PROMPT_CONFIG_KEYS,
             )
             for row in cursor.fetchall():
                 updated_at = row.get("updated_at")
@@ -9526,9 +9582,43 @@ def migrate_prompt_schema(schema) -> dict:
         default_blocks = PROMPT_SCHEMA_DEFAULT["stages"][stage_key]
         blocks = normalize_blocks(source_stages.get(stage_key))
         if stage_key == "learning":
-            required_ids = {block["id"] for block in default_blocks}
-            if required_ids - {block.get("id") for block in blocks}:
+            existing_ids = {block.get("id") for block in blocks}
+            if {"learning.intro", "learning.rule"} - existing_ids:
                 blocks = json.loads(json.dumps(default_blocks, ensure_ascii=False))
+            else:
+                marketplace_blocks = [
+                    block
+                    for block in default_blocks
+                    if block.get("source")
+                    in {
+                        "marketplace.compliance_guidance",
+                        "marketplace.prohibited_content",
+                    }
+                ]
+                for marketplace_block in marketplace_blocks:
+                    if marketplace_block["id"] in existing_ids:
+                        continue
+                    anchor_id = (
+                        "learning.intro"
+                        if marketplace_block.get("source")
+                        == "marketplace.compliance_guidance"
+                        else "learning.marketplace_compliance_guidance"
+                    )
+                    anchor_index = next(
+                        (
+                            index
+                            for index, block in enumerate(blocks)
+                            if block.get("id") == anchor_id
+                        ),
+                        -1,
+                    )
+                    blocks.insert(
+                        anchor_index + 1 if anchor_index >= 0 else 0,
+                        json.loads(
+                            json.dumps(marketplace_block, ensure_ascii=False)
+                        ),
+                    )
+                    existing_ids.add(marketplace_block["id"])
         elif not any(block.get("type") == "rule" for block in blocks):
             blocks = json.loads(json.dumps(default_blocks, ensure_ascii=False))
         normalized_stages[stage_key] = blocks
@@ -9610,6 +9700,8 @@ def validate_prompt_schema(schema) -> dict:
         "product.attributes",
         "banned.words",
         "banned.brands",
+        "marketplace.compliance_guidance",
+        "marketplace.prohibited_content",
     }
     missing_learning = required_learning_sources - learning_sources
     if missing_learning:
@@ -9632,6 +9724,8 @@ def build_prompt_context(
     avoid_titles: list[str] | None = None,
     banned_words: str = "",
     banned_brands: str = "",
+    marketplace_compliance_guidance: str = "",
+    marketplace_prohibited_content: str = "",
 ) -> dict:
     seed_text = "|".join(
         [
@@ -9681,6 +9775,12 @@ def build_prompt_context(
         "important_keyword": important_keyword,
         "banned_words": normalize_prompt_config_text(banned_words),
         "banned_brands": normalize_prompt_config_text(banned_brands),
+        "marketplace_compliance_guidance": normalize_prompt_config_text(
+            marketplace_compliance_guidance
+        ),
+        "marketplace_prohibited_content": normalize_prompt_config_text(
+            marketplace_prohibited_content
+        ),
         "avoid_titles": cleaned_avoid_titles[:10],
         "token_values": {
             "differentiation.focus": angle["focus"],
@@ -9763,6 +9863,10 @@ def render_data_block(source: str, context: dict) -> str:
         return labels.get("bannedWords", "") + context["banned_words"]
     if source == "banned.brands":
         return labels.get("bannedBrands", "") + context["banned_brands"]
+    if source == "marketplace.compliance_guidance":
+        return context["marketplace_compliance_guidance"]
+    if source == "marketplace.prohibited_content":
+        return context["marketplace_prohibited_content"]
     raise ValueError(f"未知数据块来源：{source}")
 
 
@@ -9940,6 +10044,9 @@ def build_prompt_preview(
     banned_words: str,
     banned_brands: str,
     product_id=None,
+    *,
+    marketplace_compliance_guidance: str = "",
+    marketplace_prohibited_content: str = "",
 ) -> dict:
     product = get_preview_product(product_id)
     context = build_prompt_context(
@@ -9948,6 +10055,8 @@ def build_prompt_preview(
         avoid_titles=None,
         banned_words=banned_words,
         banned_brands=banned_brands,
+        marketplace_compliance_guidance=marketplace_compliance_guidance,
+        marketplace_prohibited_content=marketplace_prohibited_content,
     )
     stages = []
     prompts = {}
@@ -10034,6 +10143,12 @@ def build_amazon_listing_prompts(
         avoid_titles=avoid_titles,
         banned_words=prompt_config.get("banned_words", ""),
         banned_brands=prompt_config.get("banned_brands", ""),
+        marketplace_compliance_guidance=prompt_config.get(
+            MARKETPLACE_COMPLIANCE_GUIDANCE_KEY, ""
+        ),
+        marketplace_prohibited_content=prompt_config.get(
+            MARKETPLACE_PROHIBITED_CONTENT_KEY, ""
+        ),
     )
     return {
         stage_key: render_prompt_stage(schema, stage_key, context)["text"]
@@ -11559,6 +11674,16 @@ class Handler(BaseHTTPRequestHandler):
                     if "banned_brands" in payload
                     else config.get("banned_brands", "")
                 )
+                marketplace_compliance_guidance = (
+                    payload.get(MARKETPLACE_COMPLIANCE_GUIDANCE_KEY)
+                    if MARKETPLACE_COMPLIANCE_GUIDANCE_KEY in payload
+                    else config.get(MARKETPLACE_COMPLIANCE_GUIDANCE_KEY, "")
+                )
+                marketplace_prohibited_content = (
+                    payload.get(MARKETPLACE_PROHIBITED_CONTENT_KEY)
+                    if MARKETPLACE_PROHIBITED_CONTENT_KEY in payload
+                    else config.get(MARKETPLACE_PROHIBITED_CONTENT_KEY, "")
+                )
                 self._send_json(
                     200,
                     build_prompt_preview(
@@ -11566,6 +11691,12 @@ class Handler(BaseHTTPRequestHandler):
                         banned_words,
                         banned_brands,
                         payload.get("product_id"),
+                        marketplace_compliance_guidance=(
+                            marketplace_compliance_guidance
+                        ),
+                        marketplace_prohibited_content=(
+                            marketplace_prohibited_content
+                        ),
                     ),
                 )
                 return
