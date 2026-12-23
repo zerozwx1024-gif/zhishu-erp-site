@@ -874,6 +874,26 @@ select {
   padding: 0;
 }
 
+.el-table.online-data-table td.el-table__cell {
+  padding: 4px 0;
+}
+
+.el-table.online-data-table th.el-table__cell {
+  padding: 5px 0;
+}
+
+.el-table.online-data-table th.el-table__cell .cell,
+.el-table.online-data-table td.el-table__cell .cell {
+  padding: 0 6px;
+  line-height: 1.35;
+}
+
+.el-table.online-data-table
+  td.el-table__cell.online-table-flex-spacer
+  .cell {
+  padding: 0;
+}
+
 .el-table td.el-table__cell .cell > * {
   max-width: 100%;
 }

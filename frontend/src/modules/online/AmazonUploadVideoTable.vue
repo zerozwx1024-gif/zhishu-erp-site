@@ -636,7 +636,7 @@ onMounted(async () => {
       scrollbar-always-on
       border
       table-layout="fixed"
-      class="upload-video-table"
+      class="upload-video-table online-data-table"
       empty-text="暂无上传视频数据"
     >
       <el-table-column

@@ -89,6 +89,7 @@ import {
 } from "./rpa-summary";
 import {
   applyTableColumnOrder,
+  readOnlineTableColumnPreferences,
   useOnlineTableColumns,
 } from "./online-table-columns";
 
@@ -143,6 +144,7 @@ const summaryBaseColumns = [
   { key: "group_name", label: "组名", group: "基础数据" },
   { key: "store", label: "店铺", group: "基础数据" },
   { key: "country", label: "国家", group: "基础数据" },
+  { key: "product_type", label: "新/老品", group: "基础数据" },
 ];
 
 const summaryDataColumns = [
@@ -674,6 +676,7 @@ const summaryColumnWidthDefaults = {
   group_name: 62,
   store: 100,
   country: 64,
+  product_type: 90,
   listing_title: 240,
   listing_keywords: 200,
   overall_feedback: 130,
@@ -719,11 +722,30 @@ const {
   defaultColumnOrder: summaryDefaultColumnOrder,
   isVisible: isSummaryColumnVisible,
   fixedPosition: isSummaryColumnFixed,
+  setColumnOrder: setSummaryColumnOrder,
 } = useOnlineTableColumns("rpa-summary-compact-v6", rpaSummaryColumnOptions, {
   defaultPinnedKeys: ["id", "import_date", "msku", "owner_name"],
   defaultColumnOrder: defaultSummaryColumnOrder,
   defaultColumnWidths: summaryColumnWidthDefaults,
 });
+
+const storedSummaryPreferences =
+  readOnlineTableColumnPreferences("rpa-summary-compact-v6");
+if (
+  Array.isArray(storedSummaryPreferences.columnOrder) &&
+  !storedSummaryPreferences.columnOrder.includes("product_type")
+) {
+  const migratedOrder = summaryColumnOrder.value.filter(
+    (key) => key !== "product_type",
+  );
+  const countryIndex = migratedOrder.indexOf("country");
+  migratedOrder.splice(
+    countryIndex >= 0 ? countryIndex + 1 : migratedOrder.length,
+    0,
+    "product_type",
+  );
+  setSummaryColumnOrder(migratedOrder);
+}
 
 function keepGroupedAdColumnAfterCoreSwitches(keys = []) {
   const normalized = keys.filter((key) => key !== "ad_switch");
@@ -1871,7 +1893,7 @@ onBeforeUnmount(() => {
       border
       size="small"
       scrollbar-always-on
-      class="rpa-summary-table"
+      class="rpa-summary-table online-data-table"
       empty-text="暂无总表数据"
     >
       <el-table-column
@@ -1917,6 +1939,14 @@ onBeforeUnmount(() => {
         width="64"
         align="center"
         :fixed="isSummaryColumnFixed('country')"
+      />
+      <el-table-column
+        v-if="isSummaryColumnVisible('product_type')"
+        prop="product_type"
+        label="新/老品"
+        width="90"
+        align="center"
+        :fixed="isSummaryColumnFixed('product_type')"
       />
       <el-table-column
         v-for="task in visibleSummarySwitchTasks"
@@ -2506,19 +2536,6 @@ onBeforeUnmount(() => {
   width: 100%;
   min-width: 0;
   min-height: 0;
-}
-
-.rpa-summary-table :deep(.el-table__cell) {
-  padding: 4px 0;
-}
-
-.rpa-summary-table :deep(.el-table__header .el-table__cell) {
-  padding: 5px 0;
-}
-
-.rpa-summary-table :deep(.cell) {
-  padding: 0 6px;
-  line-height: 1.35;
 }
 
 .rpa-feedback-value {

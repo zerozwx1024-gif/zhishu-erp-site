@@ -676,7 +676,7 @@ function loadExportRows(onProgress) {
       scrollbar-always-on
       border
       table-layout="fixed"
-      class="ad-open-table"
+      class="ad-open-table online-data-table"
       empty-text="暂无开广告数据"
     >
       <el-table-column

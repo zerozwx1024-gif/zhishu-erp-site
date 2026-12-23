@@ -1778,7 +1778,7 @@ async function applyListingSelection() {
       scrollbar-always-on
       border
       table-layout="fixed"
-      class="ai-listing-table"
+      class="ai-listing-table online-data-table"
       empty-text="暂无商品数据"
     >
       <el-table-column

@@ -519,7 +519,7 @@ onMounted(() => {
       scrollbar-always-on
       border
       table-layout="fixed"
-      class="restock-test-table"
+      class="restock-test-table online-data-table"
       empty-text="暂无发补货测试数据"
     >
       <el-table-column

@@ -965,7 +965,7 @@ function loadExportRows(onProgress) {
       scrollbar-always-on
       border
       table-layout="fixed"
-      class="upload-store-table"
+      class="upload-store-table online-data-table"
       empty-text="暂无商品数据"
     >
       <el-table-column
