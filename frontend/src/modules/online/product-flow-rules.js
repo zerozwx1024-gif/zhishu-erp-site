@@ -1,5 +1,4 @@
 export const AD_SWITCH_FIELDS = Object.freeze([
-  "sp_auto_fixed",
   "sp_auto_pick",
   "sp_manual_asin",
   "sp_manual_keyword",

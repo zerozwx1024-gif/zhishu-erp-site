@@ -585,7 +585,6 @@ const rpaUnifiedBaseColumns = [
     "ai_listing",
     "upload_store",
     "restock_test",
-    "sp_auto_fixed",
     "sp_auto_pick",
     "sp_manual_asin",
     "sp_manual_keyword",

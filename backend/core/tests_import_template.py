@@ -299,7 +299,7 @@ class ImportTemplateTests(SimpleTestCase):
 
     def test_ad_only_flow_requires_asin_and_chinese_keyword(self):
         row = self.base_row(
-            sp_auto_fixed="开",
+            sp_auto_pick="开",
         )
 
         errors = import_service.validate_row(row)
@@ -558,7 +558,6 @@ class ImportTemplateTests(SimpleTestCase):
             "ai_listing": "关",
             "upload_store": "关",
             "restock_test": "关",
-            "sp_auto_fixed": "关",
             "sp_auto_pick": "关",
             "sp_manual_asin": "关",
             "sp_manual_keyword": "关",

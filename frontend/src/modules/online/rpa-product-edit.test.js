@@ -29,7 +29,6 @@ const SWITCHES = {
   ai_listing: "关",
   upload_store: "关",
   restock_test: "关",
-  sp_auto_fixed: "关",
   sp_auto_pick: "关",
   sp_manual_asin: "关",
   sp_manual_keyword: "关",
@@ -178,7 +177,7 @@ function uploadManualForm(overrides = {}) {
 
 function adOnlyForm(overrides = {}) {
   return baseForm({
-    sp_auto_fixed: "开",
+    sp_auto_pick: "开",
     restock_test_asin: "B012345678",
     ...overrides,
   })
@@ -212,7 +211,7 @@ describe("rpa product edit template groups", () => {
       section.fields.map((field) => field.field),
     )
 
-    expect(fields).toHaveLength(69)
+    expect(fields).toHaveLength(68)
     expect(fields).not.toContain("site")
     expect(fields).not.toContain("manual_listing")
     expect(fields).not.toContain("manual_upload_store")

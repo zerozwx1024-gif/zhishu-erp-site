@@ -72,9 +72,7 @@ describe("online business result meta", () => {
     expect(
       businessResultMeta(
         {
-          sp_auto_fixed: "开",
           sp_auto_pick: "开",
-          sp_auto_fixed_feedback: "success",
           sp_auto_pick_feedback: "failed: 缺少关键词",
           sp_auto_pick_feedback_time: "2026-12-15 12:00:00",
         },
@@ -90,9 +88,9 @@ describe("online business result meta", () => {
     expect(
       businessResultMeta(
         {
-          sp_auto_fixed: "开",
-          sp_auto_fixed_feedback: "success",
-          sp_auto_fixed_feedback_time: "2026-12-15 12:05:00",
+          sp_auto_pick: "开",
+          sp_auto_pick_feedback: "success",
+          sp_auto_pick_feedback_time: "2026-12-15 12:05:00",
         },
         "adOpen",
       ),

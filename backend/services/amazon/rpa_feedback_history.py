@@ -34,7 +34,6 @@ SUMMARY_PRIORITY = (
 RESTOCK_TEST_SUCCESS_RESULTS = {"success", "成功", "测试成功"}
 RESTOCK_READY_HOURS = 3
 AD_SWITCH_FIELDS = (
-    "sp_auto_fixed",
     "sp_auto_pick",
     "sp_manual_asin",
     "sp_manual_keyword",
@@ -60,13 +59,6 @@ RPA_TASK_DEFINITIONS = (
         "label": "发补货测试",
         "switch_field": "restock_test",
         "kind": "restock_test",
-    },
-    {
-        "key": "spAutoFixed",
-        "label": "SP-自动-激-固定",
-        "switch_field": "sp_auto_fixed",
-        "feedback_field": "sp_auto_fixed_feedback",
-        "kind": "ad_open",
     },
     {
         "key": "spAutoPick",
@@ -121,7 +113,6 @@ RPA_TASK_DEFINITIONS = (
 
 SUMMARY_FEEDBACK_STATES = ("success", "failed", "manual", "waiting")
 SUMMARY_AD_TASK_KEYS = (
-    "spAutoFixed",
     "spAutoPick",
     "spManualAsin",
     "spManualKeyword",

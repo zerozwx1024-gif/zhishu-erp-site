@@ -16,7 +16,6 @@ const SWITCH_FIELDS = [
   "ai_listing",
   "upload_store",
   "restock_test",
-  "sp_auto_fixed",
   "sp_auto_pick",
   "sp_manual_asin",
   "sp_manual_keyword",
@@ -26,7 +25,6 @@ const SWITCH_FIELDS = [
 ]
 
 const AD_SWITCH_FIELDS = [
-  "sp_auto_fixed",
   "sp_auto_pick",
   "sp_manual_asin",
   "sp_manual_keyword",
@@ -58,7 +56,6 @@ const FIXED_REQUIRED_FIELDS = new Set([
   "ai_listing",
   "upload_store",
   "restock_test",
-  "sp_auto_fixed",
   "sp_auto_pick",
   "sp_manual_asin",
   "sp_manual_keyword",
@@ -199,11 +196,6 @@ const FIELD_META = {
   },
   restock_test: {
     label: "发补货测试",
-    type: "select",
-    options: SWITCH_OPTIONS,
-  },
-  sp_auto_fixed: {
-    label: "SP-自动-激-固定",
     type: "select",
     options: SWITCH_OPTIONS,
   },

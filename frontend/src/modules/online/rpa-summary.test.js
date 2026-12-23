@@ -26,9 +26,9 @@ function feedbackMap(overrides = {}) {
 }
 
 describe("RPA summary", () => {
-  it("defines eleven tasks and keeps SB video disabled", () => {
-    expect(RPA_TASKS).toHaveLength(11);
-    expect(RPA_TASKS.filter((task) => task.kind === "adOpen")).toHaveLength(7);
+  it("defines ten tasks and keeps SB video disabled", () => {
+    expect(RPA_TASKS).toHaveLength(10);
+    expect(RPA_TASKS.filter((task) => task.kind === "adOpen")).toHaveLength(6);
     const sbVideo = RPA_TASKS.find((task) => task.key === "sbVideo");
     expect(rpaTaskSwitch({}, sbVideo)).toBe("禁用");
     expect(rpaTaskFeedback({}, sbVideo).state).toBe(
@@ -36,7 +36,7 @@ describe("RPA summary", () => {
     );
   });
 
-  it("defines the current import columns and 10 summary tasks", () => {
+  it("defines the current import columns and 9 summary tasks", () => {
     expect(RPA_IMPORT_DATA_COLUMNS.map((column) => column.letter)).toEqual(
       [
         "A", "B", "C", "D", "E", "F", "G", "H", "I",
@@ -45,7 +45,7 @@ describe("RPA summary", () => {
         "AF", "AG", "AH", "AI", "AJ",
       ],
     );
-    expect(RPA_SUMMARY_TASKS).toHaveLength(10);
+    expect(RPA_SUMMARY_TASKS).toHaveLength(9);
     expect(RPA_SUMMARY_TASKS.some((task) => task.key === "sbVideo")).toBe(
       false,
     );
@@ -146,7 +146,7 @@ describe("RPA summary", () => {
           "运行成功",
         ]),
       ),
-    ).toBe("运行失败(6/10)");
+    ).toBe("运行失败(6/9)");
     expect(
       rpaSummaryOverallFeedback(
         values([
@@ -310,7 +310,6 @@ describe("RPA summary", () => {
       restock_test_result: "failed",
       restock_test_error: "搜索不到MSKU",
       restock_test_asin: "",
-      sp_auto_fixed: "开",
       sp_auto_pick: "开",
       sp_manual_asin: "开",
       sp_manual_keyword: "开",
@@ -341,7 +340,7 @@ describe("RPA summary", () => {
     );
     expect(
       rpaSummaryOverallFeedback(summaryValues, enabledAdTasks),
-    ).toBe("人工介入(1/6)");
+    ).toBe("人工介入(1/5)");
   });
 
   it("does not require restock in the independent-ad flow", () => {
@@ -528,7 +527,7 @@ describe("RPA summary", () => {
         ai_listing: "关",
         upload_store: "关",
         restock_test: "开",
-        sp_auto_fixed: "开",
+        sp_auto_pick: "开",
         upload_video: "开",
       },
       feedbackMap({
@@ -536,7 +535,7 @@ describe("RPA summary", () => {
           state: RPA_FEEDBACK_STATES.FAILED,
           label: "失败",
         },
-        spAutoFixed: {
+        spAutoPick: {
           state: RPA_FEEDBACK_STATES.BLOCKED,
           label: "",
         },
@@ -556,11 +555,11 @@ describe("RPA summary", () => {
         ai_listing: "关",
         upload_store: "关",
         restock_test: "关",
-        sp_auto_fixed: "开",
+        sp_auto_pick: "开",
         upload_video: "开",
       },
       feedbackMap({
-        spAutoFixed: {
+        spAutoPick: {
           state: RPA_FEEDBACK_STATES.FAILED,
           label: "失败",
         },

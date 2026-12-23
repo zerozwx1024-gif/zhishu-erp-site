@@ -722,7 +722,6 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
             "upload_result": "未上传",
             "restock_test": "开",
             "restock_test_result": "idle",
-            "sp_auto_fixed": "开",
             "sp_auto_pick": "关",
             "sp_manual_asin": "关",
             "sp_manual_keyword": "关",
@@ -743,10 +742,10 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
         )
 
         self.assertEqual(snapshot["product_count"], 1)
-        self.assertEqual(snapshot["enabled_task_count"], 4)
+        self.assertEqual(snapshot["enabled_task_count"], 3)
         self.assertEqual(snapshot["status_counts"]["waiting"], 1)
         self.assertEqual(snapshot["task_counts"]["aiListing"]["waiting"], 1)
-        self.assertEqual(len(snapshot["task_counts"]), 11)
+        self.assertEqual(len(snapshot["task_counts"]), 10)
 
     def test_missing_asin_waits_for_upstream_restock_test(self):
         task = next(
@@ -980,8 +979,8 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
             "restock_test": "关",
             "restock_test_result": "success",
             "restock_test_asin": "B012345678",
-            "sp_auto_fixed": "开",
-            "sp_auto_fixed_feedback": "创建失败",
+            "sp_auto_pick": "开",
+            "sp_auto_pick_feedback": "创建失败",
             "upload_video": "开",
             "upload_video_result": "",
             "m3u8_url": "https://video.example.com/a.m3u8",
@@ -1395,12 +1394,12 @@ class PromptTemplateTests(SimpleTestCase):
     def test_ad_open_query_filters_campaign_creation_results(self):
         built = build_amazon_product_query(
             {
-                "ad_result_sp_auto_fixed": ["失败"],
+                "ad_result_sp_auto_pick": ["失败"],
                 "ad_result_sb_video": ["禁用"],
             }
         )
 
-        self.assertIn("p.sp_auto_fixed_feedback LIKE %s", built["where_sql"])
+        self.assertIn("p.sp_auto_pick_feedback LIKE %s", built["where_sql"])
         self.assertEqual(built["params"], ["%失败%", "%错误%"])
 
     def test_ad_open_query_filters_uncreated_campaign_results(self):
@@ -2134,7 +2133,6 @@ class PromptTemplateTests(SimpleTestCase):
             "ai_listing": "关",
             "upload_store": "关",
             "restock_test": "关",
-            "sp_auto_fixed": "关",
             "sp_auto_pick": "关",
             "sp_manual_asin": "关",
             "sp_manual_keyword": "关",
@@ -2247,7 +2245,6 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
             "ai_listing": "关",
             "upload_store": "关",
             "restock_test": "关",
-            "sp_auto_fixed": "关",
             "sp_auto_pick": "关",
             "sp_manual_asin": "关",
             "sp_manual_keyword": "关",
@@ -2280,7 +2277,7 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
         return row
 
     def test_ad_only_flow_accepts_asin_and_optional_restock_fields(self):
-        row = self.build_row(sp_auto_fixed="开")
+        row = self.build_row(sp_auto_pick="开")
         errors = validate_row(row)
         self.assertIn(
             "中文核心关键词",

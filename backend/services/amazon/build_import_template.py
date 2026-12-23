@@ -45,7 +45,6 @@ COLUMNS = [
     ("J", "ai_listing", "AI写listing *"),
     ("K", "upload_store", "上传店铺 *"),
     ("L", "restock_test", "发补货测试 *"),
-    ("M", "sp_auto_fixed", "SP-自动-激-固定 *"),
     ("N", "sp_auto_pick", "SP-自动-捡 *"),
     ("O", "sp_manual_asin", "SP-手动-捡-asin品类 *"),
     ("P", "sp_manual_keyword", "SP-手动-捡-词-广泛+词组+精准 *"),
@@ -509,7 +508,6 @@ def build_formulas(row):
             ("J", "AI写listing"),
             ("K", "上传店铺"),
             ("L", "发补货测试"),
-            ("M", "SP-自动-激-固定"),
             ("N", "SP-自动-捡"),
             ("O", "SP-手动-捡-asin品类"),
             ("P", "SP-手动-捡-词-广泛+词组+精准"),
@@ -565,7 +563,7 @@ def build_formulas(row):
         ]
     )
     any_ad_open = (
-        f'OR($M{row}="开",$N{row}="开",$O{row}="开",$P{row}="开",'
+        f'OR($N{row}="开",$O{row}="开",$P{row}="开",'
         f'$Q{row}="开",$R{row}="开")'
     )
     restock_data_enabled = (
@@ -753,11 +751,15 @@ def rebuild_data_sheet(workbook):
     for column in HELPER_COLUMNS:
         sheet.column_dimensions[column].width = 22
         sheet.column_dimensions[column].hidden = True
+    sheet.column_dimensions["M"].hidden = True
+    for cell in sheet["M"][FIRST_ROW - 1 : MAX_ROW]:
+        cell.fill = copy(HELPER_FILL)
+        cell.protection = Protection(locked=True)
 
     sheet.protection.sheet = True
     sheet.protection.deleteRows = False
 
-    for column in ["J", "K", "L", "M", "N", "O", "P", "Q", "R"]:
+    for column in ["J", "K", "L", "N", "O", "P", "Q", "R"]:
         add_validation(
             sheet,
             "list",
@@ -835,12 +837,12 @@ def rebuild_data_sheet(workbook):
 
     restock_data_enabled = (
         f'AND($L{FIRST_ROW}="关",OR('
-        f'$M{FIRST_ROW}="开",$N{FIRST_ROW}="开",'
+        f'$N{FIRST_ROW}="开",'
         f'$O{FIRST_ROW}="开",$P{FIRST_ROW}="开",'
         f'$Q{FIRST_ROW}="开",$R{FIRST_ROW}="开"))'
     )
     any_ad_open = (
-        f'OR($M{FIRST_ROW}="开",$N{FIRST_ROW}="开",'
+        f'OR($N{FIRST_ROW}="开",'
         f'$O{FIRST_ROW}="开",$P{FIRST_ROW}="开",'
         f'$Q{FIRST_ROW}="开",$R{FIRST_ROW}="开")'
     )

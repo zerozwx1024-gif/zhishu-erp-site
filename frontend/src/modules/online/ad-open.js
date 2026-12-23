@@ -6,16 +6,6 @@ import { productFlowMode } from "./product-flow-rules";
 
 const AD_OPEN_CAMPAIGNS_BASE = [
   {
-    key: "spAutoFixed",
-    label: "SP-自动-激-固定",
-    campaignType: "SP-自动-激-固定",
-    switchField: "sp_auto_fixed",
-    feedbackField: "sp_auto_fixed_feedback",
-    feedbackTimeField: "sp_auto_fixed_feedback_time",
-    campaignNameMode: "asin",
-    hasCampaignId: false,
-  },
-  {
     key: "spAutoPick",
     label: "SP-自动-捡",
     campaignType: "SP-自动-捡",

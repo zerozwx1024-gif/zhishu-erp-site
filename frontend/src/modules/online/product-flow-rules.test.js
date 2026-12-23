@@ -29,7 +29,7 @@ describe("product flow rules", () => {
         ai_listing: "关",
         upload_store: "关",
         restock_test: "关",
-        sp_auto_fixed: "开",
+        sp_auto_pick: "开",
       }),
     ).toBe("ad")
   })

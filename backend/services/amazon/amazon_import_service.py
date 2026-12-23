@@ -192,8 +192,7 @@ AMAZON_PRODUCT_LIST_COLUMNS = """
     p.sample_source, p.sample_asins_json, p.sample_data_json,
     p.ai_listing, p.ai_listing_requested_by_id,
     p.ai_listing_requested_by_name, p.upload_store, p.upload_result,
-    p.upload_file_name, p.upload_time, p.restock_test, p.sp_auto_fixed,
-    p.sp_auto_pick,
+    p.upload_file_name, p.upload_time, p.restock_test, p.sp_auto_pick,
     p.sp_manual_asin, p.sp_manual_keyword, p.sb_video, p.sd_asin,
     p.sd_audience, p.import_status, p.created_at, p.updated_at,
     p.image_scrape_status, p.image_scraped_at, p.image_scrape_error,
@@ -202,10 +201,10 @@ AMAZON_PRODUCT_LIST_COLUMNS = """
     p.ai_listing_candidates_json, p.ai_listing_selected_json,
     p.ai_listing_selected_variant, p.ai_listing_generated_at,
     p.ad_open_keywords_json, p.ad_open_feedback, p.ad_open_feedback_time,
-    p.sp_auto_fixed_feedback, p.sp_auto_pick_feedback,
+    p.sp_auto_pick_feedback,
     p.sp_manual_asin_feedback, p.sp_manual_keyword_feedback,
     p.sb_video_feedback, p.sd_asin_feedback, p.sd_audience_feedback,
-    p.sp_auto_fixed_feedback_time, p.sp_auto_pick_feedback_time,
+    p.sp_auto_pick_feedback_time,
     p.sp_manual_asin_feedback_time, p.sp_manual_keyword_feedback_time,
     p.sb_video_feedback_time, p.sd_asin_feedback_time,
     p.sd_audience_feedback_time,
@@ -252,7 +251,6 @@ DATA_COLUMNS = [
     ("J", "ai_listing", "AI写listing"),
     ("K", "upload_store", "上传店铺"),
     ("L", "restock_test", "发补货测试"),
-    ("M", "sp_auto_fixed", "SP-自动-激-固定"),
     ("N", "sp_auto_pick", "SP-自动-捡"),
     ("O", "sp_manual_asin", "SP-手动-捡-asin品类"),
     ("P", "sp_manual_keyword", "SP-手动-捡-词-广泛+词组+精准"),
@@ -329,7 +327,6 @@ REQUIRED_FIELDS = [
     ("ai_listing", "AI写listing"),
     ("upload_store", "上传店铺"),
     ("restock_test", "发补货测试"),
-    ("sp_auto_fixed", "SP-自动-激-固定"),
     ("sp_auto_pick", "SP-自动-捡"),
     ("sp_manual_asin", "SP-手动-捡-asin品类"),
     ("sp_manual_keyword", "SP-手动-捡-词-广泛+词组+精准"),
@@ -377,7 +374,6 @@ SAMPLE_CONTENT_REQUIRED_FIELDS = [
     ("sample_point_5", "样本五点5"),
 ]
 AD_SWITCH_FIELDS = [
-    "sp_auto_fixed",
     "sp_auto_pick",
     "sp_manual_asin",
     "sp_manual_keyword",
@@ -390,7 +386,6 @@ SWITCH_COLUMNS = [
     ("J", "ai_listing", "AI写listing"),
     ("K", "upload_store", "上传店铺"),
     ("L", "restock_test", "发补货测试"),
-    ("M", "sp_auto_fixed", "SP-自动-激-固定"),
     ("N", "sp_auto_pick", "SP-自动-捡"),
     ("O", "sp_manual_asin", "SP-手动-捡-asin品类"),
     ("P", "sp_manual_keyword", "SP-手动-捡-词-广泛+词组+精准"),
@@ -403,7 +398,6 @@ SWITCH_VALUES = {"开", "关"}
 YES_NO_VALUES = {"是", "否"}
 
 AD_OPEN_SWITCH_FIELDS = {
-    "SP-自动-激-固定": "sp_auto_fixed",
     "SP-自动-捡": "sp_auto_pick",
     "SP-手动-捡-asin品类": "sp_manual_asin",
     "SP-手动-捡-词-广泛+词组+精准": "sp_manual_keyword",
@@ -1406,7 +1400,6 @@ def init_db(database_name: str | None = None) -> None:
             restock_test_error VARCHAR(1000) NOT NULL DEFAULT '',
             restock_test_time DATETIME(6) NULL,
             restock_test_updated_at DATETIME(6) NULL,
-            sp_auto_fixed VARCHAR(10) NOT NULL DEFAULT '',
             sp_auto_pick VARCHAR(10) NOT NULL DEFAULT '',
             sp_manual_asin VARCHAR(10) NOT NULL DEFAULT '',
             sp_manual_keyword VARCHAR(10) NOT NULL DEFAULT '',
@@ -1420,14 +1413,12 @@ def init_db(database_name: str | None = None) -> None:
             ad_open_keywords_json LONGTEXT NULL,
             ad_open_feedback VARCHAR(1000) NOT NULL DEFAULT '',
             ad_open_feedback_time DATETIME(6) NULL,
-            sp_auto_fixed_feedback VARCHAR(500) NOT NULL DEFAULT '',
             sp_auto_pick_feedback VARCHAR(500) NOT NULL DEFAULT '',
             sp_manual_asin_feedback VARCHAR(500) NOT NULL DEFAULT '',
             sp_manual_keyword_feedback VARCHAR(500) NOT NULL DEFAULT '',
             sb_video_feedback VARCHAR(500) NOT NULL DEFAULT '',
             sd_asin_feedback VARCHAR(500) NOT NULL DEFAULT '',
             sd_audience_feedback VARCHAR(500) NOT NULL DEFAULT '',
-            sp_auto_fixed_feedback_time DATETIME(6) NULL,
             sp_auto_pick_feedback_time DATETIME(6) NULL,
             sp_manual_asin_feedback_time DATETIME(6) NULL,
             sp_manual_keyword_feedback_time DATETIME(6) NULL,
@@ -1631,14 +1622,12 @@ def init_db(database_name: str | None = None) -> None:
                 ("ad_open_feedback", "VARCHAR(1000) NOT NULL DEFAULT ''"),
                 ("ad_open_keywords_json", "LONGTEXT NULL"),
                 ("ad_open_feedback_time", "DATETIME(6) NULL"),
-                ("sp_auto_fixed_feedback", "VARCHAR(500) NOT NULL DEFAULT ''"),
                 ("sp_auto_pick_feedback", "VARCHAR(500) NOT NULL DEFAULT ''"),
                 ("sp_manual_asin_feedback", "VARCHAR(500) NOT NULL DEFAULT ''"),
                 ("sp_manual_keyword_feedback", "VARCHAR(500) NOT NULL DEFAULT ''"),
                 ("sb_video_feedback", "VARCHAR(500) NOT NULL DEFAULT ''"),
                 ("sd_asin_feedback", "VARCHAR(500) NOT NULL DEFAULT ''"),
                 ("sd_audience_feedback", "VARCHAR(500) NOT NULL DEFAULT ''"),
-                ("sp_auto_fixed_feedback_time", "DATETIME(6) NULL"),
                 ("sp_auto_pick_feedback_time", "DATETIME(6) NULL"),
                 ("sp_manual_asin_feedback_time", "DATETIME(6) NULL"),
                 ("sp_manual_keyword_feedback_time", "DATETIME(6) NULL"),
@@ -1785,14 +1774,12 @@ def verify_online_schema() -> None:
         "ad_open_feedback",
         "ad_open_keywords_json",
         "ad_open_feedback_time",
-        "sp_auto_fixed_feedback",
         "sp_auto_pick_feedback",
         "sp_manual_asin_feedback",
         "sp_manual_keyword_feedback",
         "sb_video_feedback",
         "sd_asin_feedback",
         "sd_audience_feedback",
-        "sp_auto_fixed_feedback_time",
         "sp_auto_pick_feedback_time",
         "sp_manual_asin_feedback_time",
         "sp_manual_keyword_feedback_time",
@@ -5796,7 +5783,7 @@ def _load_amazon_product_filter_facets() -> list[dict]:
                        p.restock_test_fnsku, p.restock_test_storage_type,
                        p.restock_test_link_status, p.restock_test_result,
                        p.restock_test_error,
-                       p.sp_auto_fixed_feedback, p.sp_auto_pick_feedback,
+                       p.sp_auto_pick_feedback,
                        p.sp_manual_asin_feedback, p.sp_manual_keyword_feedback,
                        p.sb_video_feedback, p.sd_asin_feedback,
                        p.sd_audience_feedback,
@@ -7519,7 +7506,7 @@ def sync_upload_video_switch(
         """
         SELECT product_type, m3u8_url, ai_listing, upload_store,
                restock_test, restock_test_result, restock_test_asin,
-               sp_auto_fixed, sp_auto_pick, sp_manual_asin,
+               sp_auto_pick, sp_manual_asin,
                sp_manual_keyword, sd_asin, sd_audience, upload_video
         FROM erp_amazon_product
         WHERE id=%s
@@ -7565,7 +7552,7 @@ def sync_auto_upload_video_switches(
                        original_asin, original_country,
                        image_scrape_status, ai_listing, upload_store,
                        restock_test, restock_test_result, restock_test_asin,
-                       sp_auto_fixed, sp_auto_pick, sp_manual_asin,
+                       sp_auto_pick, sp_manual_asin,
                        sp_manual_keyword, sd_asin, sd_audience
                 FROM erp_amazon_product
                 WHERE product_type='老品'
@@ -7615,7 +7602,7 @@ def save_product_upload_video_switch(
                 """
                 SELECT product_type, m3u8_url, ai_listing, upload_store,
                        restock_test, restock_test_result, restock_test_asin,
-                       sp_auto_fixed, sp_auto_pick, sp_manual_asin,
+                       sp_auto_pick, sp_manual_asin,
                        sp_manual_keyword, sd_asin, sd_audience, upload_video
                 FROM erp_amazon_product
                 WHERE id=%s
@@ -10508,7 +10495,6 @@ def capture_rpa_feedback_snapshot(
                     p.english_keyword,
                     p.manual_listing_json,
                     p.upload_listing_json,
-                    p.sp_auto_fixed,
                     p.sp_auto_pick,
                     p.sp_manual_asin,
                     p.sp_manual_keyword,
@@ -10516,7 +10502,6 @@ def capture_rpa_feedback_snapshot(
                     p.sd_asin,
                     p.sd_audience,
                     p.ad_open_feedback,
-                    p.sp_auto_fixed_feedback,
                     p.sp_auto_pick_feedback,
                     p.sp_manual_asin_feedback,
                     p.sp_manual_keyword_feedback,

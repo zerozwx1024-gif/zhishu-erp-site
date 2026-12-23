@@ -82,22 +82,13 @@ describe("ad-open helpers", () => {
     const autoPick = AD_OPEN_CAMPAIGNS.find(
       (campaign) => campaign.key === "spAutoPick",
     );
-    const fixed = AD_OPEN_CAMPAIGNS.find(
-      (campaign) => campaign.key === "spAutoFixed",
-    );
 
     expect(adOpenCampaignNames(row, autoPick)).toEqual({
       campaignName: "王丹-SP-自动-捡",
       adGroupName:
         "B0FFSJ8LRD-SP-自动-捡-情人节贺卡-20261023",
     });
-    expect(adOpenCampaignNames(row, fixed)).toEqual({
-      campaignName:
-        "B0FFSJ8LRD-SP-自动-激-固定-情人节贺卡-20261023",
-      adGroupName:
-        "B0FFSJ8LRD-SP-自动-激-固定-情人节贺卡-20261023",
-    });
-    expect(fixed.hasCampaignId).toBe(false);
+    expect(autoPick.hasCampaignId).toBe(true);
   });
 
   it("keeps the first five unique listing keywords", () => {
