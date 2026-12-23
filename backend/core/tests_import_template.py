@@ -135,7 +135,10 @@ class ImportTemplateTests(SimpleTestCase):
         )
         self.assertTrue(
             any(
-                '$M5="开"' in validation.formula1
+                all(
+                    f'${column}5="开"' in validation.formula1
+                    for column in ("N", "O", "P", "Q", "R")
+                )
                 for validation in sheet.data_validations.dataValidation
                 if "U5:U1004" in str(validation.sqref)
             )
@@ -223,7 +226,9 @@ class ImportTemplateTests(SimpleTestCase):
         self.assertEqual(sheet["S5"].font.color.rgb, "FFFFFFFF")
         self.assertIn('$J5="开"', sheet["CD5"].value)
         self.assertIn('$K5="开"', sheet["CD5"].value)
-        self.assertIn('$M5="开"', sheet["CD5"].value)
+        for column in ("N", "O", "P", "Q", "R"):
+            self.assertIn(f'${column}5="开"', sheet["CD5"].value)
+        self.assertNotIn('$M5="开"', sheet["CD5"].value)
 
         disabled_empty_rules = [
             rule
