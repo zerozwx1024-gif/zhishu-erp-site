@@ -276,6 +276,23 @@ describe("rpa product edit template groups", () => {
     expect(productEditRequirementKind("brand", adOnlyForm())).toBe(
       "dynamic-optional",
     )
+    const videoOnly = baseForm({
+      upload_video: "开",
+      english_keyword: "",
+      brand: "",
+    })
+    expect(
+      productEditRequirementKind("english_keyword", videoOnly),
+    ).toBe("dynamic-required")
+    expect(productEditRequirementKind("brand", videoOnly)).toBe(
+      "dynamic-required",
+    )
+    expect(isProductEditFieldVisible("english_keyword", videoOnly)).toBe(true)
+    expect(isProductEditFieldVisible("brand", videoOnly)).toBe(true)
+    expect(productEditFieldState("english_keyword", videoOnly).disabled).toBe(
+      false,
+    )
+    expect(productEditFieldState("brand", videoOnly).disabled).toBe(false)
     expect(
       productEditFieldState("chinese_keyword", uploadManualForm()).disabled,
     ).toBe(false)
@@ -671,6 +688,20 @@ describe("rpa product edit validation", () => {
       quantity: "",
     })
     expect(validateProductEditForm(form)).toEqual({})
+  })
+
+  it("requires English keyword and brand only after upload video opens", () => {
+    const errors = validateProductEditForm(
+      baseForm({
+        upload_video: "开",
+        english_keyword: "",
+        brand: "",
+      }),
+    )
+
+    expect(errors.english_keyword).toContain("不能为空")
+    expect(errors.brand).toContain("不能为空")
+    expect(validateProductEditForm(baseForm({ upload_video: "关" }))).toEqual({})
   })
 
   it("validates AI ASIN and direct sample branches", () => {

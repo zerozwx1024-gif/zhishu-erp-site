@@ -291,7 +291,7 @@ export const RPA_PRODUCT_EDIT_SECTIONS = [
     key: "product-basic-optional",
     title: "商品基础选填数据",
     range: "U-W",
-    description: "中文关键词、英文关键词和品牌按 AI、上传店铺和广告开关动态显示为必填或选填。",
+    description: "中文关键词、英文关键词和品牌按 AI、上传店铺、上传视频和广告开关动态显示为必填或选填。",
     fields: [
       "chinese_keyword",
       "english_keyword",
@@ -482,11 +482,12 @@ function anyAdSwitchOpen(form = {}) {
 export function listingBasicRequired(form = {}) {
   const aiEnabled = text(form.ai_listing) === "开"
   const uploadEnabled = text(form.upload_store) === "开"
+  const uploadVideoEnabled = text(form.upload_video) === "开"
   const adOpen = anyAdSwitchOpen(form)
   return {
     chinese_keyword: adOpen,
-    english_keyword: aiEnabled,
-    brand: aiEnabled || uploadEnabled,
+    english_keyword: aiEnabled || uploadVideoEnabled,
+    brand: aiEnabled || uploadEnabled || uploadVideoEnabled,
   }
 }
 
@@ -987,9 +988,18 @@ export function productEditFieldState(field, form = {}) {
 export function isProductEditFieldVisible(field, form = {}) {
   if (["department", "group_name", "country"].includes(field)) return true
   if (field === "chinese_keyword") return anyAdSwitchOpen(form)
-  if (field === "english_keyword") return text(form.ai_listing) === "开"
+  if (field === "english_keyword") {
+    return (
+      text(form.ai_listing) === "开" ||
+      text(form.upload_video) === "开"
+    )
+  }
   if (field === "brand") {
-    return text(form.ai_listing) === "开" || text(form.upload_store) === "开"
+    return (
+      text(form.ai_listing) === "开" ||
+      text(form.upload_store) === "开" ||
+      text(form.upload_video) === "开"
+    )
   }
   if (PRODUCT_ATTRIBUTE_FIELDS.includes(field)) {
     return text(form.ai_listing) === "开"

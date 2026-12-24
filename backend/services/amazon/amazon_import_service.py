@@ -4104,13 +4104,14 @@ def validate_row(
     if product_type and product_type not in {"新品", "老品"}:
         add("新/老品", "新/老品只能填写“新品”或“老品”")
 
+    upload_video_open = normalize_cell(row.get("upload_video")) == "开"
     listing_requirements = {
         "chinese_keyword": any_ad_open,
         "english_keyword": (
-            ai_listing == "开"
+            ai_listing == "开" or upload_video_open
         ),
         "brand": (
-            ai_listing == "开" or upload_store == "开"
+            ai_listing == "开" or upload_store == "开" or upload_video_open
         ),
     }
     for field, label in LISTING_REQUIRED_FIELDS:
@@ -7498,7 +7499,15 @@ def save_product_upload_store(
     }
 
 
-def upload_video_condition(row: dict) -> dict:
+def upload_video_condition(
+    row: dict,
+    *,
+    require_product_inputs: bool | None = None,
+) -> dict:
+    if require_product_inputs is None:
+        require_product_inputs = (
+            text_value(row.get("upload_video")) == "开"
+        )
     product_type = text_value(row.get("product_type"))
     if product_type != "老品":
         return {
@@ -7539,17 +7548,18 @@ def upload_video_condition(row: dict) -> dict:
                 "failed": "原链接抓取失败，无法确认视频来源",
             }.get(image_status, "原链接抓取尚未完成")
         )
-    missing_video_fields = []
-    if not text_value(row.get("brand")):
-        missing_video_fields.append("品牌")
-    if not text_value(row.get("english_keyword")):
-        missing_video_fields.append("英文核心关键词")
-    if missing_video_fields:
-        reasons.append(
-            "上传视频前置数据缺失（缺少"
-            + "、".join(missing_video_fields)
-            + "）"
-        )
+    if require_product_inputs:
+        missing_video_fields = []
+        if not text_value(row.get("brand")):
+            missing_video_fields.append("品牌")
+        if not text_value(row.get("english_keyword")):
+            missing_video_fields.append("英文核心关键词")
+        if missing_video_fields:
+            reasons.append(
+                "上传视频前置数据缺失（缺少"
+                + "、".join(missing_video_fields)
+                + "）"
+            )
     prerequisite_reason = ad_open_prerequisite_reason(row)
     if prerequisite_reason:
         return {
@@ -7584,7 +7594,12 @@ def sync_upload_video_switch(
     product = cursor.fetchone()
     if not product:
         return {"id": product_id, "upload_video": "关", "allowed": False}
-    check = upload_video_condition(product)
+    # 开关只由老品、视频链接和 ASIN 等自动开启条件派生。
+    # 品牌、英文关键词是开关开启后的上传资格，不能反过来关闭开关。
+    check = upload_video_condition(
+        product,
+        require_product_inputs=False,
+    )
     next_value = "开" if check["allowed"] else "关"
     updated_at = now or datetime.now()
     if product.get("upload_video") != next_value:
@@ -7633,7 +7648,10 @@ def sync_auto_upload_video_switches(
             products = cursor.fetchall()
             updated = 0
             for product in products:
-                check = upload_video_condition(product)
+                check = upload_video_condition(
+                    product,
+                    require_product_inputs=False,
+                )
                 if not check["allowed"]:
                     continue
                 cursor.execute(
@@ -7680,7 +7698,10 @@ def save_product_upload_video_switch(
             product = cursor.fetchone()
             if not product:
                 raise ImportValidationError("商品不存在或已被删除", 404)
-            check = upload_video_condition(product)
+            check = upload_video_condition(
+                product,
+                require_product_inputs=False,
+            )
             if value == "开" and not check["allowed"]:
                 raise ImportValidationError(
                     f"当前数据不可上传视频：{check['reason']}",

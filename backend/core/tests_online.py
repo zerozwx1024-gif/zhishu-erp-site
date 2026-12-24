@@ -174,8 +174,8 @@ class OnlineProductUpdateRuleTests(SimpleTestCase):
                 "image_scrape_status": "success",
                 "restock_test_result": "failed",
                 "restock_test_asin": "B012345678",
-                "brand": "Demo",
-                "english_keyword": "fan",
+                "brand": "",
+                "english_keyword": "",
             },
             {
                 "id": 272,
@@ -1016,6 +1016,21 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
                 "restock_test": "关",
                 "restock_test_result": "failed",
                 "restock_test_asin": "B012345678",
+                "upload_video": "开",
+                "brand": "",
+                "english_keyword": "",
+            }
+        )
+        closed_without_product_inputs = upload_video_condition(
+            {
+                "product_type": "老品",
+                "m3u8_url": "https://video.example.com/a.m3u8",
+                "ai_listing": "关",
+                "upload_store": "关",
+                "restock_test": "开",
+                "restock_test_result": "success",
+                "restock_test_asin": "B012345678",
+                "upload_video": "关",
                 "brand": "",
                 "english_keyword": "",
             }
@@ -1034,6 +1049,7 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
         self.assertFalse(missing_video_fields["allowed"])
         self.assertIn("品牌", missing_video_fields["reason"])
         self.assertIn("英文核心关键词", missing_video_fields["reason"])
+        self.assertTrue(closed_without_product_inputs["allowed"])
         self.assertIn("新品没有视频来源", new_product["reason"])
 
     def test_restock_success_keeps_ad_and_video_branches_independent(self):
