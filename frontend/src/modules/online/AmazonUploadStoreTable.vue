@@ -806,7 +806,7 @@ const uploadStoreColumnWidthDefaults = {
   data_adjust: 90,
   image_scrape: 90,
   image_error: 200,
-  upload_condition: 110,
+  upload_condition: 320,
   upload_file: 240,
   upload_result: 180,
   failure_reason: 200,

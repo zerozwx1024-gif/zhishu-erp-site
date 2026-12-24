@@ -153,6 +153,7 @@ UPLOAD_ELIGIBLE_SQL = """
             p.upload_listing_json, '""', '$.keywords'
         )
         AND JSON_LENGTH(COALESCE(p.image_links_json, '[]')) >= 1
+        AND JSON_LENGTH(COALESCE(p.image_links_json, '[]')) <= 9
         AND TRIM(COALESCE(p.date_time, '')) <> ''
         AND TRIM(COALESCE(p.msku, '')) <> ''
         AND TRIM(COALESCE(p.owner_name, '')) <> ''
@@ -169,7 +170,6 @@ UPLOAD_ELIGIBLE_SQL = """
         )
         AND TRIM(COALESCE(p.category_node, '')) <> ''
         AND TRIM(COALESCE(p.country, '')) <> ''
-        AND TRIM(COALESCE(p.chinese_keyword, '')) <> ''
         AND TRIM(COALESCE(p.brand, '')) <> ''
         AND p.price IS NOT NULL
         AND p.length_cm IS NOT NULL

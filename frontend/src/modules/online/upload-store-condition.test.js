@@ -39,6 +39,14 @@ describe("upload store condition", () => {
       allowed: true,
       reason: "",
     });
+    expect(
+      buildUploadStoreCondition(
+        readyRow({ chinese_keyword: "" }),
+      ),
+    ).toEqual({
+      allowed: true,
+      reason: "",
+    });
   });
 
   it("ignores empty image slots while still requiring an image", () => {

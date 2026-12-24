@@ -361,6 +361,7 @@ async function deleteTemplate(template) {
   if (wasSelected) {
     selectedTemplateId.value = "default"
     restoreDefault()
+    applyAndSave()
   }
   ElMessage.success(`模板“${template.name}”已删除`)
 }

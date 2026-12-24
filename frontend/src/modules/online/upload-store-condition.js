@@ -77,7 +77,6 @@ function missingListingFields(row) {
     [row.store, "店铺"],
     [row.country, "国家"],
     [row.product_type, "新/老品"],
-    [row.chinese_keyword, "中文核心关键词"],
     [row.category_node, "类目节点"],
     [currencyOf(row), "货币"],
     [row.price, "售价"],

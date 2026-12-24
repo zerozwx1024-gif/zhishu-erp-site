@@ -257,6 +257,8 @@ async function deleteTemplate(template) {
   if (wasSelected) {
     selectedTemplateId.value = "default"
     applyWidths(normalizedDefaultWidths.value)
+    emit("save", { columnWidths: normalizedDefaultWidths.value })
+    visible.value = false
   }
   ElMessage.success(`模板“${template.name}”已删除`)
 }
