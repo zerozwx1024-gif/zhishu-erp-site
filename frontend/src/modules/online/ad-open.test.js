@@ -6,6 +6,7 @@ import {
   adOpenCampaignNames,
   adOpenColumnGroupName,
   adOpenFeedbackMeta,
+  adOpenFeedbackTime,
   adOpenKeywords,
   adOpenKeywordsText,
   adOpenRowHasFeedback,
@@ -157,6 +158,26 @@ describe("ad-open helpers", () => {
         ad_open_feedback: "整体创建失败",
       }),
     ).toBe(true);
+  });
+
+  it("reads each campaign feedback time independently", () => {
+    const row = {
+      sp_auto_pick_feedback_time: "2026-12-15 12:00:00",
+      sd_audience_feedback_time: "2026-12-15 12:08:30",
+    };
+
+    expect(
+      adOpenFeedbackTime(
+        row,
+        AD_OPEN_CAMPAIGNS.find((campaign) => campaign.key === "spAutoPick"),
+      ),
+    ).toBe("2026-12-15 12:00:00");
+    expect(
+      adOpenFeedbackTime(
+        row,
+        AD_OPEN_CAMPAIGNS.find((campaign) => campaign.key === "sdAudience"),
+      ),
+    ).toBe("2026-12-15 12:08:30");
   });
 
   it("builds creation conditions and reset eligibility like test progress", () => {

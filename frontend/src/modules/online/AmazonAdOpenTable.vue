@@ -25,6 +25,7 @@ import {
   adCampaignId,
   adOpenColumnGroupName,
   adOpenFeedbackMeta,
+  adOpenFeedbackTime,
   adOpenKeywordsText,
   adStoreId,
   buildAdConfigLookup,
@@ -34,6 +35,7 @@ import {
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { useAuthStore } from "@/modules/auth/auth.store";
+import { formatDateTime } from "@/shared/utils/date";
 import { formatDateOnly } from "./online.date";
 import {
   adOpenCampaignFeedbackMeta,
@@ -89,12 +91,21 @@ function adOpenCampaignColumnLabel(campaign, kind) {
 }
 
 function adOpenCampaignColumnWidth(campaign, kind) {
-  return kind === "switch" ? 120 : 240;
+  if (kind === "switch") return 120;
+  return campaign.key === "sbVideo" ? 130 : 240;
+}
+
+function adOpenTimeText(value, format = "MM-DD HH:mm") {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  const formatted = formatDateTime(raw, format);
+  return formatted === "-" ? raw : formatted;
 }
 
 function adOpenCampaignResultOptions(row) {
   return adCampaigns.map((campaign) => {
     const sourceMeta = adOpenCampaignFeedbackMeta(row, campaign);
+    const time = adOpenFeedbackTime(row, campaign);
     if (!sourceMeta.hasValue) {
       return {
         campaign,
@@ -102,10 +113,11 @@ function adOpenCampaignResultOptions(row) {
         reason: "",
         type: "info",
         hasValue: false,
+        time,
       };
     }
     if (sourceMeta.type === "success") {
-      return { ...sourceMeta, campaign, label: "创建成功" };
+      return { ...sourceMeta, campaign, label: "创建成功", time };
     }
     if (sourceMeta.type === "danger") {
       return {
@@ -113,9 +125,10 @@ function adOpenCampaignResultOptions(row) {
         campaign,
         label: "创建失败",
         reason: sourceMeta.reason || "未提供具体原因",
+        time,
       };
     }
-    return { ...sourceMeta, campaign };
+    return { ...sourceMeta, campaign, time };
   });
 }
 
@@ -132,7 +145,10 @@ function adOpenFeedbackExportText(row) {
   const overall = adOpenBusinessMeta(row);
   const lines = adOpenCampaignResultOptions(row).map((item) => {
     const reason = item.reason ? `；失败原因：${item.reason}` : "";
-    return `${item.campaign.label}-反馈：${item.label}${reason}`;
+    const time = item.time
+      ? `；时间：${adOpenTimeText(item.time, "YYYY-MM-DD HH:mm:ss")}`
+      : "";
+    return `${item.campaign.label}-反馈：${item.label}${reason}${time}`;
   });
   return [overall.label, ...lines].filter(Boolean).join("\n");
 }
@@ -628,6 +644,9 @@ const {
   defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
   defaultColumnOrder: adOpenDefaultColumnOrderSeed,
   defaultColumnWidths: adOpenColumnWidthDefaults,
+  columnWidthMigrations: {
+    "condition:sbVideo": { from: 240, to: 130 },
+  },
 });
 
 const tableRef = ref(null);
@@ -1001,7 +1020,26 @@ function loadExportRows(onProgress) {
                     "
                   />
                 </el-icon>
-                <span>{{ adOpenBusinessMeta(row).label }}</span>
+                <span class="ad-open-feedback-label">
+                  {{ adOpenBusinessMeta(row).label }}
+                </span>
+                <span
+                  v-if="adOpenBusinessMeta(row).time"
+                  class="ad-open-feedback-time"
+                  :title="
+                    adOpenTimeText(
+                      adOpenBusinessMeta(row).time,
+                      'YYYY-MM-DD HH:mm:ss',
+                    )
+                  "
+                >
+                  {{
+                    adOpenTimeText(
+                      adOpenBusinessMeta(row).time,
+                      "MM-DD HH:mm",
+                    )
+                  }}
+                </span>
                 <el-icon class="ad-open-feedback-arrow">
                   <ArrowDown />
                 </el-icon>
@@ -1023,6 +1061,23 @@ function loadExportRows(onProgress) {
               >
                 <span>{{ item.campaign.label }}</span>
                 <strong>{{ item.label }}</strong>
+                <time
+                  class="ad-open-feedback-row-time"
+                  :datetime="item.time"
+                  :title="
+                    adOpenTimeText(
+                      item.time,
+                      'YYYY-MM-DD HH:mm:ss',
+                    ) || '暂无时间'
+                  "
+                >
+                  {{
+                    adOpenTimeText(
+                      item.time,
+                      "YYYY-MM-DD HH:mm:ss",
+                    ) || "-"
+                  }}
+                </time>
                 <p v-if="item.reason">
                   失败原因：{{ item.reason }}
                 </p>
@@ -1258,9 +1313,10 @@ function loadExportRows(onProgress) {
 
 .ad-open-feedback-trigger {
   display: inline-flex;
+  width: 100%;
   max-width: 100%;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 5px;
   padding: 2px 5px;
   border: 0;
@@ -1299,10 +1355,31 @@ function loadExportRows(onProgress) {
   font-size: 14px;
 }
 
+.ad-open-feedback-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ad-open-feedback-time {
+  min-width: 0;
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: #64748b !important;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
 .ad-open-feedback-arrow {
   flex: 0 0 auto;
+  margin-left: auto;
   color: currentColor;
   font-size: 11px;
+}
+
+.ad-open-feedback-time + .ad-open-feedback-arrow {
+  margin-left: 0;
 }
 
 .ad-open-feedback-panel {
@@ -1348,7 +1425,7 @@ function loadExportRows(onProgress) {
 
 .ad-open-feedback-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 5px 12px;
   min-height: 30px;
@@ -1372,6 +1449,13 @@ function loadExportRows(onProgress) {
 .ad-open-feedback-row > strong {
   font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
+}
+
+.ad-open-feedback-row-time {
+  color: var(--erp-color-text-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 

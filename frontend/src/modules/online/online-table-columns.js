@@ -74,7 +74,7 @@ export function writeOnlineTableColumnPreferences(
   window.localStorage.setItem(
     storageKey(tableKey),
     JSON.stringify({
-      version: 2,
+      version: 3,
       hiddenKeys: normalizeKeys(hiddenKeys),
       exportHiddenKeys: normalizeKeys(exportHiddenKeys),
       pinnedKeys: normalizeKeys(pinnedKeys),
@@ -93,6 +93,7 @@ export function useOnlineTableColumns(
     defaultRightPinnedKeys = [],
     defaultColumnOrder = [],
     defaultColumnWidths = {},
+    columnWidthMigrations = {},
   } = {},
 ) {
   const preferences = readOnlineTableColumnPreferences(tableKey)
@@ -101,9 +102,20 @@ export function useOnlineTableColumns(
     defaultColumnWidths,
     columns,
   )
+  const migratedColumnWidths = { ...preferences.columnWidths }
+  if (preferences.version < 3) {
+    for (const [key, migration] of Object.entries(columnWidthMigrations)) {
+      const current = normalizeOnlineColumnWidth(migratedColumnWidths[key])
+      const from = normalizeOnlineColumnWidth(migration?.from)
+      const to = normalizeOnlineColumnWidth(migration?.to)
+      if (current && from && to && current === from) {
+        migratedColumnWidths[key] = to
+      }
+    }
+  }
   const columnWidths = ref(
     normalizeColumnWidthMap(
-      preferences.columnWidths,
+      migratedColumnWidths,
       columns,
       resolvedDefaultColumnWidths,
     ),

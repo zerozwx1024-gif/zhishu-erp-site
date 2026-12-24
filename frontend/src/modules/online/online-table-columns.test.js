@@ -31,7 +31,7 @@ describe("online table column preferences", () => {
     )
 
     expect(readOnlineTableColumnPreferences("upload-store")).toEqual({
-      version: 2,
+      version: 3,
       hiddenKeys: ["id", "owner_name"],
       exportHiddenKeys: ["category_node"],
       pinnedKeys: ["msku", "store"],
@@ -197,6 +197,40 @@ describe("online table column preferences", () => {
     expect(
       readOnlineTableColumnPreferences("width-defaults").columnWidths,
     ).toEqual({ msku: 310 })
+  })
+
+  it("migrates saved widths once to new table defaults", () => {
+    localStorage.setItem(
+      "erp:online-table-columns:v1:width-migration",
+      JSON.stringify({
+        version: 2,
+        hiddenKeys: [],
+        exportHiddenKeys: [],
+        pinnedKeys: [],
+        rightPinnedKeys: [],
+        columnOrder: ["id", "condition:sbVideo"],
+        columnWidths: { id: 45, "condition:sbVideo": 240 },
+      }),
+    )
+    const columns = [
+      { key: "id", label: "ID" },
+      { key: "condition:sbVideo", label: "SB-视频-固定-反馈" },
+    ]
+    const tableColumns = useOnlineTableColumns(
+      "width-migration",
+      columns,
+      {
+        defaultColumnWidths: { id: 45, "condition:sbVideo": 130 },
+        columnWidthMigrations: {
+          "condition:sbVideo": { from: 240, to: 130 },
+        },
+      },
+    )
+
+    expect(tableColumns.columnWidths.value).toEqual({
+      id: 45,
+      "condition:sbVideo": 130,
+    })
   })
 
   it("scales configured columns proportionally to fill remaining table width", async () => {
