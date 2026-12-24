@@ -1,4 +1,11 @@
 <script setup>
+import {
+  ArrowDown,
+  CircleCheckFilled,
+  CircleCloseFilled,
+  Clock,
+  WarningFilled,
+} from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
 import {
   computed,
@@ -11,8 +18,6 @@ import {
 
 import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
 import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
-import BusinessFailureReasonCell from "./BusinessFailureReasonCell.vue";
-import BusinessResultCell from "./BusinessResultCell.vue";
 import OnlineTableTools from "./OnlineTableTools.vue";
 import { productFilterConfig } from "./filter-config";
 import {
@@ -30,13 +35,12 @@ import { mergeFilterState } from "./filter-state";
 import { useAuthStore } from "@/modules/auth/auth.store";
 import { formatDateOnly } from "./online.date";
 import {
-  businessResultFailureReason,
+  adOpenCampaignFeedbackMeta,
   businessResultMeta,
 } from "./online-business-result";
 import { ONLINE_ACTIONS } from "./online.permissions";
 import {
   applyTableColumnOrder,
-  readOnlineTableColumnPreferences,
   useOnlineTableColumns,
 } from "./online-table-columns";
 import {
@@ -67,13 +71,77 @@ const auth = useAuthStore();
 const canUpdateAdOpen = computed(() =>
   auth.hasPermission(ONLINE_ACTIONS.adOpenUpdate),
 );
+const adAdvancedColumnsEnabled = AD_OPEN_CAMPAIGNS.some(
+  (campaign) => campaign.key === "sb_video" && !campaign.disabled,
+);
 const canEditAdKeywords = computed(() =>
-  auth.hasPermission(ONLINE_ACTIONS.adOpenKeywords),
+  adAdvancedColumnsEnabled &&
+    auth.hasPermission(ONLINE_ACTIONS.adOpenKeywords),
 );
 const canResetAdOpen = computed(() =>
   auth.hasPermission(ONLINE_ACTIONS.adOpenReset),
 );
 const adCampaigns = AD_OPEN_CAMPAIGNS;
+
+function adOpenCampaignColumnLabel(campaign, kind) {
+  return `${campaign.label}-${kind === "switch" ? "开关" : "反馈"}`;
+}
+
+function adOpenCampaignColumnWidth(campaign, kind) {
+  return Math.max(
+    150,
+    Math.min(
+      260,
+      Math.round(adOpenCampaignColumnLabel(campaign, kind).length * 9 + 32),
+    ),
+  );
+}
+
+function adOpenCampaignResultOptions(row) {
+  return adCampaigns.map((campaign) => {
+    const sourceMeta = adOpenCampaignFeedbackMeta(row, campaign);
+    if (!sourceMeta.hasValue) {
+      return {
+        campaign,
+        label: campaign.disabled ? "禁用" : "未创建",
+        reason: "",
+        type: "info",
+        hasValue: false,
+      };
+    }
+    if (sourceMeta.type === "success") {
+      return { ...sourceMeta, campaign, label: "创建成功" };
+    }
+    if (sourceMeta.type === "danger") {
+      return {
+        ...sourceMeta,
+        campaign,
+        label: "创建失败",
+        reason: sourceMeta.reason || "未提供具体原因",
+      };
+    }
+    return { ...sourceMeta, campaign };
+  });
+}
+
+function adOpenResultIcon(type) {
+  return {
+    success: CircleCheckFilled,
+    danger: CircleCloseFilled,
+    warning: WarningFilled,
+    info: Clock,
+  }[type] || null;
+}
+
+function adOpenFeedbackExportText(row) {
+  const overall = businessResultMeta(row, "adOpen");
+  const lines = adOpenCampaignResultOptions(row).map((item) => {
+    const reason = item.reason ? `；失败原因：${item.reason}` : "";
+    return `${item.campaign.label}-反馈：${item.label}${reason}`;
+  });
+  return [overall.label, ...lines].filter(Boolean).join("\n");
+}
+
 const remoteFilterRows = shallowRef(null);
 const filterState = reactive(emptyFilters());
 const searchType = ref("msku");
@@ -454,7 +522,7 @@ function adOpenColumnGroup(column) {
   if (adOpenBaseKeys.has(key)) return "商品基础";
   if (key.startsWith("switch:")) return "流程开关";
   if (key.startsWith("condition:")) return "创建条件";
-  if (key === "result" || key === "failure_reason") return "创建反馈";
+  if (key === "result") return "创建反馈";
   return "操作";
 }
 
@@ -469,14 +537,25 @@ const adOpenColumnOptions = [
   { key: "country", label: "国家" },
   { key: "asin", label: "ASIN" },
   { key: "chinese_keyword", label: "产品中文名" },
-  { key: "brand", label: "品牌" },
-  { key: "keywords", label: "关键词" },
+  {
+    key: "brand",
+    label: adAdvancedColumnsEnabled ? "品牌" : "品牌（暂禁用）",
+  },
+  {
+    key: "keywords",
+    label: adAdvancedColumnsEnabled ? "关键词" : "关键词（暂禁用）",
+  },
   ...adCampaigns.flatMap((campaign) => [
-    { key: `switch:${campaign.key}`, label: `${campaign.label}-广告开关` },
-    { key: `condition:${campaign.key}`, label: `${campaign.label}-广告创建条件` },
+    {
+      key: `switch:${campaign.key}`,
+      label: adOpenCampaignColumnLabel(campaign, "switch"),
+    },
+    {
+      key: `condition:${campaign.key}`,
+      label: adOpenCampaignColumnLabel(campaign, "feedback"),
+    },
   ]),
   { key: "result", label: "广告创建结果" },
-  { key: "failure_reason", label: "失败原因" },
   { key: "reset", label: "重试" },
 ].map((column) => {
   const group = adOpenColumnGroup(column);
@@ -502,12 +581,17 @@ const adOpenColumnWidthDefaults = {
   keywords: 320,
   ...Object.fromEntries(
     adCampaigns.flatMap((campaign) => [
-      [`switch:${campaign.key}`, 130],
-      [`condition:${campaign.key}`, 150],
+      [
+        `switch:${campaign.key}`,
+        adOpenCampaignColumnWidth(campaign, "switch"),
+      ],
+      [
+        `condition:${campaign.key}`,
+        adOpenCampaignColumnWidth(campaign, "feedback"),
+      ],
     ]),
   ),
   result: 230,
-  failure_reason: 360,
   reset: 96,
 };
 
@@ -527,11 +611,8 @@ const adOpenDefaultColumnOrderSeed = [
   ...adCampaigns.map((campaign) => `switch:${campaign.key}`),
   ...adCampaigns.map((campaign) => `condition:${campaign.key}`),
   "result",
-  "failure_reason",
   "reset",
 ];
-const storedAdOpenPreferences =
-  readOnlineTableColumnPreferences("ad-open-compact-v2");
 
 const {
   hiddenKeys: adOpenHiddenColumns,
@@ -545,28 +626,11 @@ const {
   defaultColumnOrder: adOpenDefaultColumnOrder,
   isVisible: isAdOpenColumnVisible,
   fixedPosition: isAdOpenColumnFixed,
-  setColumnOrder: setAdOpenColumnOrder,
 } = useOnlineTableColumns("ad-open-compact-v2", adOpenColumnOptions, {
   defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
   defaultColumnOrder: adOpenDefaultColumnOrderSeed,
   defaultColumnWidths: adOpenColumnWidthDefaults,
 });
-
-if (Array.isArray(storedAdOpenPreferences.columnOrder)) {
-  const currentOrder = adOpenColumnOrder.value;
-  if (!storedAdOpenPreferences.columnOrder.includes("failure_reason")) {
-    const migratedOrder = currentOrder.filter(
-      (key) => key !== "failure_reason",
-    );
-    const resultIndex = migratedOrder.indexOf("result");
-    migratedOrder.splice(
-      resultIndex >= 0 ? resultIndex + 1 : migratedOrder.length,
-      0,
-      "failure_reason",
-    );
-    setAdOpenColumnOrder(migratedOrder);
-  }
-}
 
 const tableRef = ref(null);
 watch(
@@ -597,10 +661,7 @@ function visibleAdCampaigns(kind) {
 
 function adOpenExportValue(row, column) {
   if (column.key === "result") {
-    return businessResultMeta(row, "adOpen").label
-  }
-  if (column.key === "failure_reason") {
-    return businessResultFailureReason(row, "adOpen")
+    return adOpenFeedbackExportText(row)
   }
   if (column.key.includes(":")) {
     const [kind, campaignKey] = column.key.split(":")
@@ -794,8 +855,9 @@ function loadExportRows(onProgress) {
       </el-table-column>
       <el-table-column
         v-if="isAdOpenColumnVisible('brand')"
-        label="品牌"
+        :label="adAdvancedColumnsEnabled ? '品牌' : '品牌（暂禁用）'"
         width="120"
+        class-name="ad-open-column-disabled"
         :fixed="isAdOpenColumnFixed('brand')"
       >
         <template #default="{ row }">
@@ -807,8 +869,11 @@ function loadExportRows(onProgress) {
       </el-table-column>
       <el-table-column
         v-if="isAdOpenColumnVisible('keywords')"
-        label="关键词"
+        :label="
+          adAdvancedColumnsEnabled ? '关键词' : '关键词（暂禁用）'
+        "
         width="320"
+        class-name="ad-open-column-disabled"
         :fixed="isAdOpenColumnFixed('keywords')"
       >
         <template #default="{ row }">
@@ -832,25 +897,14 @@ function loadExportRows(onProgress) {
       <el-table-column
         v-for="campaign in visibleAdCampaigns('switch')"
         :key="`${campaign.key}-switch-column`"
-        :label="`${campaign.label}-广告开关`"
-        width="130"
+        :label="adOpenCampaignColumnLabel(campaign, 'switch')"
+        :width="adOpenCampaignColumnWidth(campaign, 'switch')"
+        header-cell-class-name="ad-open-nowrap-header"
         align="center"
         :fixed="
           isAdOpenColumnFixed(`switch:${campaign.key}`)
         "
       >
-        <template #header>
-          <span class="ad-open-column-header">
-            <span>{{ campaign.label }}</span>
-            <span class="ad-open-column-field">广告开关</span>
-            <span
-              v-if="campaign.disabled"
-              class="ad-open-column-header-note"
-            >
-              禁用
-            </span>
-          </span>
-        </template>
         <template #default="{ row }">
           <el-switch
             :model-value="row[campaign.switchField] === '开'"
@@ -875,25 +929,14 @@ function loadExportRows(onProgress) {
       <el-table-column
         v-for="campaign in visibleAdCampaigns('condition')"
         :key="`${campaign.key}-condition-column`"
-        :label="`${campaign.label}-广告创建条件`"
-        width="150"
+        :label="adOpenCampaignColumnLabel(campaign, 'feedback')"
+        :width="adOpenCampaignColumnWidth(campaign, 'feedback')"
+        header-cell-class-name="ad-open-nowrap-header"
         align="center"
         :fixed="
           isAdOpenColumnFixed(`condition:${campaign.key}`)
         "
       >
-        <template #header>
-          <span class="ad-open-column-header">
-            <span>{{ campaign.label }}</span>
-            <span class="ad-open-column-field">广告创建条件</span>
-            <span
-              v-if="campaign.disabled"
-              class="ad-open-column-header-note"
-            >
-              禁用
-            </span>
-          </span>
-        </template>
         <template #default="{ row }">
           <el-tooltip
             :content="createdCondition(row, campaign).detail"
@@ -917,18 +960,64 @@ function loadExportRows(onProgress) {
         :fixed="isAdOpenColumnFixed('result')"
       >
         <template #default="{ row }">
-          <BusinessResultCell :row="row" kind="adOpen" />
-        </template>
-      </el-table-column>
-
-      <el-table-column
-        v-if="isAdOpenColumnVisible('failure_reason')"
-        label="失败原因"
-        width="360"
-        :fixed="isAdOpenColumnFixed('failure_reason')"
-      >
-        <template #default="{ row }">
-          <BusinessFailureReasonCell :row="row" kind="adOpen" />
+          <el-popover
+            placement="bottom"
+            :width="420"
+            trigger="click"
+            popper-class="ad-open-feedback-popover"
+          >
+            <template #reference>
+              <button
+                type="button"
+                class="ad-open-feedback-trigger"
+                :class="`is-${businessResultMeta(row, 'adOpen').type}`"
+                :title="businessResultMeta(row, 'adOpen').reason || ''"
+                @click.stop
+              >
+                <el-icon
+                  v-if="
+                    adOpenResultIcon(
+                      businessResultMeta(row, 'adOpen').type,
+                    )
+                  "
+                  class="ad-open-feedback-icon"
+                >
+                  <component
+                    :is="
+                      adOpenResultIcon(
+                        businessResultMeta(row, 'adOpen').type,
+                      )
+                    "
+                  />
+                </el-icon>
+                <span>{{ businessResultMeta(row, "adOpen").label }}</span>
+                <el-icon class="ad-open-feedback-arrow">
+                  <ArrowDown />
+                </el-icon>
+              </button>
+            </template>
+            <div class="ad-open-feedback-panel" @click.stop>
+              <header>
+                <div>
+                  <strong>广告创建结果</strong>
+                  <span>{{ businessResultMeta(row, "adOpen").label }}</span>
+                </div>
+                <small>6 种广告类型的具体创建结果</small>
+              </header>
+              <div
+                v-for="item in adOpenCampaignResultOptions(row)"
+                :key="`ad-result-${item.campaign.key}`"
+                class="ad-open-feedback-row"
+                :class="`is-${item.type}`"
+              >
+                <span>{{ item.campaign.label }}</span>
+                <strong>{{ item.label }}</strong>
+                <p v-if="item.reason">
+                  失败原因：{{ item.reason }}
+                </p>
+              </div>
+            </div>
+          </el-popover>
         </template>
       </el-table-column>
 
@@ -1076,30 +1165,169 @@ function loadExportRows(onProgress) {
   min-height: 360px;
 }
 
-.ad-open-column-header {
+.ad-open-table :deep(.ad-open-nowrap-header .cell) {
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  word-break: normal;
+}
+
+.ad-open-table :deep(.ad-open-column-disabled) {
+  background: #f8fafc !important;
+  color: #98a2b3 !important;
+}
+
+.ad-open-table :deep(.ad-open-column-disabled .cell) {
+  color: #98a2b3 !important;
+}
+
+.ad-open-feedback-trigger {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 2px 5px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #64748b;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ad-open-feedback-trigger:hover {
+  background: var(--erp-color-primary-soft);
+}
+
+.ad-open-feedback-trigger.is-success {
+  color: #15803d;
+}
+
+.ad-open-feedback-trigger.is-danger {
+  color: #dc2626;
+}
+
+.ad-open-feedback-trigger.is-warning {
+  color: #b45309;
+}
+
+.ad-open-feedback-trigger.is-info {
+  color: #64748b;
+}
+
+.ad-open-feedback-icon {
+  flex: 0 0 auto;
+  font-size: 14px;
+}
+
+.ad-open-feedback-arrow {
+  flex: 0 0 auto;
+  color: currentColor;
+  font-size: 11px;
+}
+
+.ad-open-feedback-panel {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 4px;
+}
+
+.ad-open-feedback-panel header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--erp-color-border-soft);
+}
+
+.ad-open-feedback-panel header > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ad-open-feedback-panel header strong {
+  color: var(--erp-color-text);
+  font-size: 13px;
+}
+
+.ad-open-feedback-panel header span {
+  color: var(--erp-color-text-secondary);
+  font-size: 11px;
+}
+
+.ad-open-feedback-panel header small {
+  max-width: 150px;
+  color: var(--erp-color-text-muted);
+  font-size: 10px;
+  line-height: 1.4;
+  text-align: right;
+}
+
+.ad-open-feedback-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  color: #3c4b5f;
-  font-size: 12px;
-  line-height: 16px;
-  text-align: center;
-  white-space: normal;
-  word-break: break-word;
-}
-
-.ad-open-column-header-note {
-  color: #a0a8b5;
+  gap: 5px 12px;
+  min-height: 30px;
+  padding: 5px 6px;
+  border-radius: 5px;
+  color: var(--erp-color-text-secondary);
   font-size: 11px;
-  line-height: 14px;
 }
 
-.ad-open-column-field {
+.ad-open-feedback-row:hover {
+  background: var(--erp-color-surface-subtle);
+}
+
+.ad-open-feedback-row > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ad-open-feedback-row > strong {
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ad-open-feedback-row.is-success > strong {
+  color: #15803d;
+}
+
+.ad-open-feedback-row.is-danger > strong {
+  color: #dc2626;
+}
+
+.ad-open-feedback-row.is-warning > strong {
+  color: #b45309;
+}
+
+.ad-open-feedback-row.is-info > strong {
   color: #7b8798;
+}
+
+.ad-open-feedback-row > p {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 5px 7px;
+  border-radius: 4px;
+  background: #fff5f5;
+  color: #b91c1c;
   font-size: 11px;
-  font-weight: 500;
-  line-height: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .ad-open-keyword-trigger {

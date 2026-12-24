@@ -31,6 +31,7 @@ describe("online table column preferences", () => {
     )
 
     expect(readOnlineTableColumnPreferences("upload-store")).toEqual({
+      version: 2,
       hiddenKeys: ["id", "owner_name"],
       exportHiddenKeys: ["category_node"],
       pinnedKeys: ["msku", "store"],
@@ -43,6 +44,7 @@ describe("online table column preferences", () => {
   it("ignores malformed stored values", () => {
     localStorage.setItem("erp:online-table-columns:v1:test", "{bad json")
     expect(readOnlineTableColumnPreferences("test")).toEqual({
+      version: 1,
       hiddenKeys: [],
       exportHiddenKeys: [],
       pinnedKeys: null,
@@ -118,6 +120,27 @@ describe("online table column preferences", () => {
     expect(tableColumns.pinnedKeys.value).toEqual(["id"])
   })
 
+  it("adds newly introduced default right pins to legacy preferences once", () => {
+    localStorage.setItem(
+      "erp:online-table-columns:v1:summary-pins",
+      JSON.stringify({
+        hiddenKeys: [],
+        rightPinnedKeys: [],
+        columnOrder: ["id", "actions"],
+      }),
+    )
+    const tableColumns = useOnlineTableColumns(
+      "summary-pins",
+      [
+        { key: "id", label: "ID" },
+        { key: "actions", label: "操作" },
+      ],
+      { defaultRightPinnedKeys: ["actions"] },
+    )
+
+    expect(tableColumns.rightPinnedKeys.value).toEqual(["actions"])
+  })
+
   it("reorders Element Plus column state", async () => {
     const columns = [
       { key: "id", label: "ID" },
@@ -174,5 +197,47 @@ describe("online table column preferences", () => {
     expect(
       readOnlineTableColumnPreferences("width-defaults").columnWidths,
     ).toEqual({ msku: 310 })
+  })
+
+  it("scales configured columns proportionally to fill remaining table width", async () => {
+    const columns = [
+      { key: "id", label: "ID" },
+      { key: "msku", label: "MSKU" },
+    ]
+    const state = [
+      { label: "ID", width: 72, no: 0 },
+      { label: "MSKU", width: 220, no: 1 },
+      { label: "Selection", width: 44, no: 2 },
+      { label: "", minWidth: 1, no: 3 },
+    ]
+    const tableRef = {
+      value: {
+        $el: { clientWidth: 1000 },
+        store: {
+          scheduleLayout: vi.fn(),
+          states: { _columns: { value: state } },
+        },
+        doLayout: vi.fn(),
+      },
+    }
+
+    await applyTableColumnOrder(
+      tableRef,
+      columns,
+      ["id", "msku"],
+      { id: 80, msku: 320 },
+    )
+
+    expect(state.map((column) => column.width || column.minWidth)).toEqual([
+      191,
+      764,
+      44,
+      1,
+    ])
+    expect(
+      state
+        .slice(0, 2)
+        .reduce((sum, column) => sum + column.width, 0),
+    ).toBe(955)
   })
 })

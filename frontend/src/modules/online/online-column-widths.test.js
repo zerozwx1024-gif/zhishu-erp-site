@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 
 import {
   columnWidthsSignature,
+  fitConfiguredColumnWidths,
   normalizeColumnWidthMap,
   normalizeOnlineColumnWidth,
   readOnlineColumnWidthTemplates,
@@ -63,5 +64,23 @@ describe("online column widths", () => {
     expect(
       columnWidthsSignature({ msku: 260, id: 72 }),
     ).toBe(columnWidthsSignature({ id: 72, msku: 260 }))
+  })
+
+  it("expands configured columns proportionally until the table is filled", () => {
+    expect(fitConfiguredColumnWidths([100, 200, 300], 1200)).toEqual([
+      200,
+      400,
+      600,
+    ])
+    expect(fitConfiguredColumnWidths([100, 200, 300], 1000)).toEqual([
+      167,
+      333,
+      500,
+    ])
+    expect(fitConfiguredColumnWidths([200, 300, 400], 600)).toEqual([
+      200,
+      300,
+      400,
+    ])
   })
 })

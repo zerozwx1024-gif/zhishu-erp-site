@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { AD_OPEN_CAMPAIGNS } from "./ad-open";
 import {
+  adOpenCampaignFeedbackMeta,
   businessResultFailureReason,
   businessResultMeta,
 } from "./online-business-result";
@@ -116,6 +118,13 @@ describe("online business result meta", () => {
     expect(meta.reason).toContain("SB-视频-固定：视频链接失效");
     expect(businessResultFailureReason(row, "adOpen")).toBe(meta.reason);
     expect(businessResultFailureReason({}, "adOpen")).toBe("");
+    expect(
+      adOpenCampaignFeedbackMeta(row, AD_OPEN_CAMPAIGNS[0]),
+    ).toMatchObject({
+      label: "创建失败",
+      reason: "缺少关键词",
+      type: "danger",
+    });
   });
 
   it("normalizes upload video failure reasons", () => {

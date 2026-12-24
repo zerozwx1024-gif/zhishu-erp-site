@@ -66,6 +66,46 @@ export function columnWidthsSignature(widths = {}) {
   )
 }
 
+export function fitConfiguredColumnWidths(columnWidths, availableWidth) {
+  const widths = (Array.isArray(columnWidths) ? columnWidths : []).map(
+    (width) => {
+      const value = Math.round(Number(width))
+      return Number.isFinite(value) && value > 0 ? value : 0
+    },
+  )
+  const available = Math.floor(Number(availableWidth))
+  const total = widths.reduce((sum, width) => sum + width, 0)
+  if (
+    !widths.length ||
+    total <= 0 ||
+    !Number.isFinite(available) ||
+    available <= total
+  ) {
+    return widths
+  }
+
+  const quotas = widths.map((width) => (width * available) / total)
+  const fitted = quotas.map((quota) => Math.floor(quota))
+  const remainder = available - fitted.reduce((sum, width) => sum + width, 0)
+  const remainderOrder = widths
+    .map((width, index) => ({
+      index,
+      width,
+      fraction: quotas[index] - fitted[index],
+    }))
+    .filter((item) => item.width > 0)
+    .sort(
+      (left, right) =>
+        right.fraction - left.fraction || left.index - right.index,
+    )
+  if (remainderOrder.length) {
+    for (let index = 0; index < remainder; index += 1) {
+      fitted[remainderOrder[index % remainderOrder.length].index] += 1
+    }
+  }
+  return fitted
+}
+
 function storageKey(userKey, templateKey) {
   return `${WIDTH_TEMPLATE_STORAGE_PREFIX}${String(
     userKey || "anonymous",

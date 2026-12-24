@@ -263,16 +263,6 @@ async function exportExcel(hiddenKeys = props.exportHiddenKeys) {
 
 <template>
   <div class="online-table-tools">
-    <el-tooltip content="列配置" placement="top">
-      <el-button
-        circle
-        size="small"
-        :icon="Operation"
-        class="online-table-tools__button"
-        aria-label="列配置"
-        @click="columnDialogVisible = true"
-      />
-    </el-tooltip>
     <el-tooltip content="列宽设置" placement="top">
       <el-button
         circle
@@ -281,6 +271,16 @@ async function exportExcel(hiddenKeys = props.exportHiddenKeys) {
         class="online-table-tools__button"
         aria-label="列宽设置"
         @click="widthDialogVisible = true"
+      />
+    </el-tooltip>
+    <el-tooltip content="列配置" placement="top">
+      <el-button
+        circle
+        size="small"
+        :icon="Operation"
+        class="online-table-tools__button"
+        aria-label="列配置"
+        @click="columnDialogVisible = true"
       />
     </el-tooltip>
     <el-tooltip content="自定义导出" placement="top">

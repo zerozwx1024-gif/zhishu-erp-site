@@ -1,6 +1,7 @@
 import { computed, nextTick, ref, watch } from "vue"
 
 import {
+  fitConfiguredColumnWidths,
   normalizeColumnWidthMap,
   normalizeOnlineColumnWidth,
 } from "./online-column-widths"
@@ -19,6 +20,7 @@ function storageKey(tableKey) {
 export function readOnlineTableColumnPreferences(tableKey) {
   if (typeof window === "undefined") {
     return {
+      version: 1,
       hiddenKeys: [],
       exportHiddenKeys: [],
       pinnedKeys: null,
@@ -32,6 +34,7 @@ export function readOnlineTableColumnPreferences(tableKey) {
       window.localStorage.getItem(storageKey(tableKey)) || "{}",
     )
     return {
+      version: Number(value?.version || 1),
       hiddenKeys: normalizeKeys(value?.hiddenKeys),
       exportHiddenKeys: normalizeKeys(value?.exportHiddenKeys),
       pinnedKeys: Array.isArray(value?.pinnedKeys)
@@ -47,6 +50,7 @@ export function readOnlineTableColumnPreferences(tableKey) {
     }
   } catch {
     return {
+      version: 1,
       hiddenKeys: [],
       exportHiddenKeys: [],
       pinnedKeys: null,
@@ -70,6 +74,7 @@ export function writeOnlineTableColumnPreferences(
   window.localStorage.setItem(
     storageKey(tableKey),
     JSON.stringify({
+      version: 2,
       hiddenKeys: normalizeKeys(hiddenKeys),
       exportHiddenKeys: normalizeKeys(exportHiddenKeys),
       pinnedKeys: normalizeKeys(pinnedKeys),
@@ -127,12 +132,20 @@ export function useOnlineTableColumns(
         allKeys.includes(key) && !hiddenKeys.value.includes(key),
     ),
   )
+  let initialRightPinnedKeys =
+    preferences.rightPinnedKeys === null
+      ? normalizeKeys(defaultRightPinnedKeys)
+      : preferences.rightPinnedKeys
+  if (preferences.version < 2) {
+    initialRightPinnedKeys = [
+      ...new Set([
+        ...initialRightPinnedKeys,
+        ...normalizeKeys(defaultRightPinnedKeys),
+      ]),
+    ]
+  }
   const rightPinnedKeys = ref(
-    (
-      preferences.rightPinnedKeys === null
-        ? normalizeKeys(defaultRightPinnedKeys)
-        : preferences.rightPinnedKeys
-    ).filter(
+    initialRightPinnedKeys.filter(
       (key) =>
         allKeys.includes(key) &&
         !hiddenKeys.value.includes(key) &&
@@ -307,6 +320,87 @@ export function useOnlineTableColumns(
   }
 }
 
+const tableWidthObservers = new WeakMap()
+
+function runtimeTableWidth(table) {
+  const width = Number(
+    table?.$el?.clientWidth ||
+      table?.vnode?.el?.clientWidth ||
+      table?.store?.states?.tableWidth?.value ||
+      0,
+  )
+  return Number.isFinite(width) && width > 0 ? Math.floor(width) : 0
+}
+
+function applyColumnWidthsToState(table, columnState, columns, columnWidths) {
+  if (columnWidths === null) return false
+  const normalizedWidths = normalizeColumnWidthMap(columnWidths, columns)
+  const keyByLabel = new Map(
+    columns.map((column) => [String(column.label || ""), column.key]),
+  )
+  const configured = []
+  let reservedWidth = 0
+  columnState.forEach((column) => {
+    const key = keyByLabel.get(String(column.label || ""))
+    const width = normalizeOnlineColumnWidth(normalizedWidths[key])
+    if (key && width) {
+      configured.push({ column, width })
+      return
+    }
+    const reserved = Number(column.width || column.minWidth || 80)
+    if (Number.isFinite(reserved) && reserved > 0) reservedWidth += reserved
+  })
+  const availableWidth = Math.max(
+    0,
+    runtimeTableWidth(table) - reservedWidth,
+  )
+  const fittedWidths = fitConfiguredColumnWidths(
+    configured.map((item) => item.width),
+    availableWidth,
+  )
+  let changed = false
+  configured.forEach((item, index) => {
+    const width = fittedWidths[index]
+    if (!width || Number(item.column.width) === width) return
+    item.column.width = width
+    item.column.realWidth = null
+    changed = true
+  })
+  return changed
+}
+
+function observeTableWidth(table, columns, columnWidths) {
+  if (typeof ResizeObserver === "undefined") return
+  const element = table?.$el || table?.vnode?.el
+  if (!element || element.nodeType !== 1) return
+  let entry = tableWidthObservers.get(table)
+  if (!entry) {
+    entry = { observer: null, columns, columnWidths }
+    entry.observer = new ResizeObserver(() => {
+      const columnState =
+        table?.store?.states?._columns?.value ||
+        table?.store?.states?.columns?.value
+      if (!Array.isArray(columnState)) return
+      if (
+        applyColumnWidthsToState(
+          table,
+          columnState,
+          entry.columns,
+          entry.columnWidths,
+        )
+      ) {
+        table.store?.scheduleLayout?.(true, true)
+        table.doLayout?.()
+      }
+    })
+    entry.observer.observe(element)
+    tableWidthObservers.set(table, entry)
+  } else {
+    entry.columns = columns
+    entry.columnWidths = columnWidths
+  }
+}
+
 export async function applyTableColumnOrder(
   tableRef,
   columns,
@@ -321,19 +415,8 @@ export async function applyTableColumnOrder(
   if (!Array.isArray(columnState)) return false
 
   const optionByKey = new Map(columns.map((column) => [column.key, column]))
-  if (columnWidths !== null) {
-    const normalizedWidths = normalizeColumnWidthMap(columnWidths, columns)
-    const keyByLabel = new Map(
-      columns.map((column) => [String(column.label || ""), column.key]),
-    )
-    columnState.forEach((column) => {
-      const key = keyByLabel.get(String(column.label || ""))
-      const width = normalizeOnlineColumnWidth(normalizedWidths[key])
-      if (!key || !width || Number(column.width) === width) return
-      column.width = width
-      column.realWidth = null
-    })
-  }
+  applyColumnWidthsToState(table, columnState, columns, columnWidths)
+  observeTableWidth(table, columns, columnWidths)
   const rankByLabel = new Map()
   normalizeKeys(columnOrder).forEach((key, index) => {
     const column = optionByKey.get(key)

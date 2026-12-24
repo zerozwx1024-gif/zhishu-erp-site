@@ -256,6 +256,7 @@ const rpaSummaryColumnOptions = [
   { key: "restock_asin", label: "ASIN", group: "发补货测试数据" },
   { key: "restock_fnsku", label: "FNSKU", group: "发补货测试数据" },
   { key: "restock_storage", label: "仓储类型", group: "发补货测试数据" },
+  { key: "actions", label: "操作", group: "操作" },
 ];
 
 const rpaSummaryDialogColumns = rpaSummaryColumnOptions.filter(
@@ -665,6 +666,7 @@ const defaultSummaryColumnOrder = [
   "restock_asin",
   "restock_fnsku",
   "restock_storage",
+  "actions",
 ];
 
 const summaryColumnWidthDefaults = {
@@ -725,6 +727,7 @@ const {
   setColumnOrder: setSummaryColumnOrder,
 } = useOnlineTableColumns("rpa-summary-compact-v6", rpaSummaryColumnOptions, {
   defaultPinnedKeys: ["id", "import_date", "msku", "owner_name"],
+  defaultRightPinnedKeys: ["actions"],
   defaultColumnOrder: defaultSummaryColumnOrder,
   defaultColumnWidths: summaryColumnWidthDefaults,
 });
@@ -2311,7 +2314,7 @@ onBeforeUnmount(() => {
         label="操作"
         width="86"
         align="center"
-        fixed="right"
+        :fixed="isSummaryColumnFixed('actions')"
       >
         <template #default="{ row }">
           <div class="rpa-row-actions">

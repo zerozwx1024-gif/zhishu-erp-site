@@ -129,7 +129,7 @@ function enabledAdCampaigns(row = {}) {
   );
 }
 
-function adCampaignFeedbackMeta(row, campaign) {
+export function adOpenCampaignFeedbackMeta(row, campaign) {
   const base = adOpenFeedbackMeta(row, campaign);
   const raw = text(row[campaign.feedbackField]);
   if (base.type === "danger") {
@@ -157,7 +157,7 @@ function adOpenResult(row = {}) {
   const present = campaigns
     .map((campaign) => ({
       campaign,
-      meta: adCampaignFeedbackMeta(row, campaign),
+      meta: adOpenCampaignFeedbackMeta(row, campaign),
       time: adOpenFeedbackTime(row, campaign),
     }))
     .filter((item) => item.meta.hasValue);
