@@ -1,15 +1,12 @@
 <script setup>
 import {
-  CircleClose,
-  Delete,
-  Rank,
   Search,
-  Top,
 } from "@element-plus/icons-vue"
 import { ElMessage, ElMessageBox } from "element-plus"
 import { computed, ref, watch } from "vue"
 
 import { useAuthStore } from "@/modules/auth/auth.store"
+import OnlineTemplatePicker from "./OnlineTemplatePicker.vue"
 import {
   readOnlineColumnTemplates,
   writeOnlineColumnTemplates,
@@ -520,6 +517,11 @@ function setPinnedSide(column, side) {
     .filter((key) => nextRight.has(key))
 }
 
+function setPinnedSideFromMenu(event, column, side) {
+  setPinnedSide(column, side)
+  event.currentTarget.closest("details")?.removeAttribute("open")
+}
+
 function moveToTop(column) {
   draftColumnOrder.value = [
     column.key,
@@ -629,48 +631,17 @@ async function save() {
       :close-on-click-modal="false"
       :lock-scroll="false"
     >
-      <div class="online-column-dialog__template">
-        <el-select
-          v-model="selectedTemplateId"
-          class="online-column-dialog__template-select"
-          placeholder="选择模板"
-          @change="handleTemplateChange"
-        >
-          <el-option label="默认全选模板" value="default" />
-          <el-option
-            v-for="template in userTemplates"
-            :key="template.id"
-            :label="template.name"
-            :value="template.id"
-            class="online-column-dialog__template-option"
-          >
-            <span class="online-column-dialog__template-option-content">
-              <span class="online-column-dialog__template-option-name">
-                {{ template.name }}
-              </span>
-              <button
-                type="button"
-                class="online-column-dialog__delete-template"
-                :aria-label="`删除模板 ${template.name}`"
-                :title="`删除模板 ${template.name}`"
-                @mousedown.stop.prevent
-                @click.stop.prevent="deleteTemplate(template)"
-              >
-                <el-icon><Delete /></el-icon>
-              </button>
-            </span>
-          </el-option>
-          <el-option
-            v-for="preset in mode === 'export' ? exportPresets : []"
-            :key="preset.id"
-            :label="preset.name"
-            :value="preset.id"
-          />
-        </el-select>
-        <span class="online-column-dialog__template-note">
-          {{ templateNote }}
-        </span>
-      </div>
+      <OnlineTemplatePicker
+        v-model="selectedTemplateId"
+        class="online-column-dialog__template"
+        default-label="默认全选模板"
+        :templates="userTemplates"
+        :presets="mode === 'export' ? exportPresets : []"
+        :note="templateNote"
+        :can-delete="mode === 'columns' && Boolean(selectedUserTemplate)"
+        @change="handleTemplateChange"
+        @delete="deleteTemplate"
+      />
 
       <div
         v-if="mode === 'export'"
@@ -721,26 +692,25 @@ async function save() {
                 </el-tooltip>
               </h4>
               <div class="online-column-dialog__checkbox-grid">
-                <el-checkbox
+                <label
                   v-for="column in group.columns"
                   :key="column.key"
-                  :model-value="
-                    !draftHiddenKeys.includes(column.key)
-                  "
-                  @change="toggleColumn(column, $event)"
+                  class="online-column-dialog__checkbox-item"
+                  :title="column.label"
                 >
-                  <el-tooltip
-                    :content="column.label"
-                    placement="top"
-                    :show-after="300"
+                  <input
+                    type="checkbox"
+                    :checked="!draftHiddenKeys.includes(column.key)"
+                    @change="
+                      toggleColumn(column, $event.target.checked)
+                    "
+                  />
+                  <span
+                    class="online-column-dialog__checkbox-label"
                   >
-                    <span
-                      class="online-column-dialog__checkbox-label"
-                    >
-                      {{ column.label }}
-                    </span>
-                  </el-tooltip>
-                </el-checkbox>
+                    {{ column.label }}
+                  </span>
+                </label>
               </div>
             </section>
           </div>
@@ -775,9 +745,9 @@ async function save() {
                 'is-pinned-right': pinnedSide(column.key) === 'right',
               }"
             >
-              <el-icon class="online-column-dialog__rank">
-                <Rank />
-              </el-icon>
+              <span class="online-column-dialog__rank" aria-hidden="true">
+                ≡
+              </span>
               <button
                 type="button"
                 class="online-column-dialog__order"
@@ -787,17 +757,12 @@ async function save() {
               >
                 {{ index + 1 }}
               </button>
-              <el-tooltip
-                :content="column.label"
-                placement="left"
-                :show-after="300"
+              <span
+                class="online-column-dialog__selected-label"
+                :title="column.label"
               >
-                <span
-                  class="online-column-dialog__selected-label"
-                >
-                  {{ column.label }}
-                </span>
-              </el-tooltip>
+                {{ column.label }}
+              </span>
               <button
                 type="button"
                 class="online-column-dialog__remove"
@@ -805,7 +770,7 @@ async function save() {
                 title="从已选字段中移除"
                 @click="toggleColumn(column, false)"
               >
-                <el-icon><CircleClose /></el-icon>
+                <span aria-hidden="true">×</span>
               </button>
               <button
                 type="button"
@@ -815,66 +780,67 @@ async function save() {
                 :aria-label="`上移 ${column.label}`"
                 @click="moveColumnUp(column)"
               >
-                <el-icon><Top /></el-icon>
+                <span aria-hidden="true">↑</span>
               </button>
-              <el-popover
+              <details
                 v-if="mode === 'columns'"
-                placement="left-end"
-                :width="172"
-                trigger="click"
+                class="online-column-dialog__pin-menu-wrap"
               >
-                <template #reference>
-                  <button
-                    type="button"
-                    class="online-column-dialog__pin"
-                    :class="{
-                      'is-left': pinnedSide(column.key) === 'left',
-                      'is-right': pinnedSide(column.key) === 'right',
-                    }"
-                    :aria-label="`设置 ${column.label} 固定方式`"
+                <summary
+                  class="online-column-dialog__pin"
+                  :class="{
+                    'is-left': pinnedSide(column.key) === 'left',
+                    'is-right': pinnedSide(column.key) === 'right',
+                  }"
+                  :aria-label="`设置 ${column.label} 固定方式`"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="14"
+                    height="14"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
                   >
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="14"
-                      height="14"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.8"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path
-                        d="M9 3h6l-.8 6 3.3 2.4v2.1h-4.2V20L12 21l-1.3-1v-6.5H6.5v-2.1L9.8 9 9 3Z"
-                      />
-                    </svg>
-                    <em v-if="pinnedSide(column.key)">
-                      {{ pinnedSide(column.key) === "left" ? "L" : "R" }}
-                    </em>
-                  </button>
-                </template>
+                    <path
+                      d="M9 3h6l-.8 6 3.3 2.4v2.1h-4.2V20L12 21l-1.3-1v-6.5H6.5v-2.1L9.8 9 9 3Z"
+                    />
+                  </svg>
+                  <em v-if="pinnedSide(column.key)">
+                    {{ pinnedSide(column.key) === "left" ? "L" : "R" }}
+                  </em>
+                </summary>
                 <div class="online-column-dialog__pin-menu">
                   <button
                     type="button"
-                    @click="setPinnedSide(column, 'left')"
+                    @click="
+                      setPinnedSideFromMenu($event, column, 'left')
+                    "
                   >
                     固定在左侧
                   </button>
                   <button
                     type="button"
-                    @click="setPinnedSide(column, 'right')"
+                    @click="
+                      setPinnedSideFromMenu($event, column, 'right')
+                    "
                   >
                     固定在右侧
                   </button>
                   <button
                     type="button"
                     :disabled="!pinnedSide(column.key)"
-                    @click="setPinnedSide(column, null)"
+                    @click="
+                      setPinnedSideFromMenu($event, column, null)
+                    "
                   >
                     取消固定
                   </button>
                 </div>
-              </el-popover>
+              </details>
             </div>
             <el-empty
               v-if="!filteredSelectedColumns.length"
@@ -906,67 +872,8 @@ async function save() {
 
 <style scoped>
 .online-column-dialog__template {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+  flex: 0 0 auto;
   margin-bottom: 14px;
-}
-
-.online-column-dialog__template-select {
-  width: 190px;
-}
-
-.online-column-dialog__template-select
-  :deep(.online-column-dialog__template-option) {
-  padding-right: 7px;
-}
-
-.online-column-dialog__template-option-content {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-}
-
-.online-column-dialog__template-option-name {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.online-column-dialog__delete-template {
-  display: inline-flex;
-  width: 22px;
-  height: 22px;
-  flex: 0 0 22px;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: #98a2b3;
-  cursor: pointer;
-}
-
-.online-column-dialog__delete-template:hover {
-  background: #fef2f2;
-  color: #dc2626;
-}
-
-.online-column-dialog__delete-template:focus-visible {
-  outline: 2px solid rgba(220, 38, 38, 0.28);
-  outline-offset: 1px;
-}
-
-.online-column-dialog__template-note {
-  min-width: 0;
-  flex: 1;
-  color: #7b8491;
-  font-size: 12px;
 }
 
 .online-column-dialog__scope {
@@ -1042,6 +949,11 @@ async function save() {
   margin-top: 20px;
 }
 
+.online-column-dialog__group {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 280px;
+}
+
 .online-column-dialog__group h4 {
   display: flex;
   align-items: center;
@@ -1073,22 +985,28 @@ async function save() {
   gap: 9px 14px;
 }
 
-.online-column-dialog__checkbox-grid :deep(.el-checkbox) {
+.online-column-dialog__checkbox-item {
+  display: flex;
   min-width: 0;
-  margin-right: 0;
-}
-
-.online-column-dialog__checkbox-grid :deep(.el-checkbox__label) {
-  min-width: 0;
-  overflow: hidden;
-  padding-left: 8px;
+  align-items: center;
+  gap: 7px;
   color: #303844;
   font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  cursor: pointer;
+}
+
+.online-column-dialog__checkbox-item input {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  margin: 0;
+  accent-color: #409eff;
+  cursor: pointer;
 }
 
 .online-column-dialog__checkbox-label {
+  min-width: 0;
+  flex: 1;
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1166,6 +1084,8 @@ async function save() {
   border-bottom: 1px solid #f0f2f5;
   color: #4b5563;
   font-size: 12px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 34px;
 }
 
 .online-column-dialog__selected-item.is-pinned-left {
@@ -1181,7 +1101,8 @@ async function save() {
 .online-column-dialog__rank {
   flex: 0 0 auto;
   color: #a0a8b3;
-  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
 }
 
 .online-column-dialog__order {
@@ -1263,6 +1184,12 @@ async function save() {
   color: #2563eb;
 }
 
+.online-column-dialog__remove,
+.online-column-dialog__move-up {
+  font-size: 16px;
+  line-height: 1;
+}
+
 .online-column-dialog__move-up:disabled {
   opacity: 0.35;
   cursor: default;
@@ -1300,9 +1227,31 @@ async function save() {
 }
 
 .online-column-dialog__pin-menu {
+  position: absolute;
+  top: 28px;
+  right: 0;
+  z-index: 5;
   display: flex;
+  width: 172px;
   flex-direction: column;
-  padding: 2px;
+  padding: 4px;
+  border: 1px solid #e4e7ed;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+}
+
+.online-column-dialog__pin-menu-wrap {
+  position: relative;
+  flex: 0 0 24px;
+}
+
+.online-column-dialog__pin-menu-wrap > summary {
+  list-style: none;
+}
+
+.online-column-dialog__pin-menu-wrap > summary::-webkit-details-marker {
+  display: none;
 }
 
 .online-column-dialog__pin-menu button {

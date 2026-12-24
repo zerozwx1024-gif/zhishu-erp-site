@@ -23,6 +23,7 @@ import { productFilterConfig } from "./filter-config";
 import {
   AD_OPEN_CAMPAIGNS,
   adCampaignId,
+  adOpenColumnGroupName,
   adOpenFeedbackMeta,
   adOpenKeywordsText,
   adStoreId,
@@ -134,7 +135,7 @@ function adOpenResultIcon(type) {
 }
 
 function adOpenFeedbackExportText(row) {
-  const overall = businessResultMeta(row, "adOpen");
+  const overall = adOpenBusinessMeta(row);
   const lines = adOpenCampaignResultOptions(row).map((item) => {
     const reason = item.reason ? `；失败原因：${item.reason}` : "";
     return `${item.campaign.label}-反馈：${item.label}${reason}`;
@@ -300,6 +301,21 @@ const adConditionCache = computed(() => {
   }
   return cache;
 });
+
+const adBusinessMetaCache = computed(() => {
+  const cache = new Map();
+  for (const row of props.products) {
+    cache.set(row.id, businessResultMeta(row, "adOpen"));
+  }
+  return cache;
+});
+
+function adOpenBusinessMeta(row) {
+  return (
+    adBusinessMetaCache.value.get(row.id) ||
+    businessResultMeta(row, "adOpen")
+  );
+}
 
 function createdCondition(row, campaign) {
   return (
@@ -502,28 +518,8 @@ const adOpenGroupRanks = {
   "操作": 4,
 };
 
-const adOpenBaseKeys = new Set([
-  "id",
-  "date_time",
-  "msku",
-  "owner_name",
-  "department",
-  "group_name",
-  "store",
-  "country",
-  "chinese_keyword",
-  "brand",
-  "keywords",
-  "asin",
-]);
-
 function adOpenColumnGroup(column) {
-  const key = String(column.key || "");
-  if (adOpenBaseKeys.has(key)) return "商品基础";
-  if (key.startsWith("switch:")) return "流程开关";
-  if (key.startsWith("condition:")) return "创建条件";
-  if (key === "result") return "创建反馈";
-  return "操作";
+  return adOpenColumnGroupName(column);
 }
 
 const adOpenColumnOptions = [
@@ -938,18 +934,13 @@ function loadExportRows(onProgress) {
         "
       >
         <template #default="{ row }">
-          <el-tooltip
-            :content="createdCondition(row, campaign).detail"
-            :disabled="!createdCondition(row, campaign).detail"
-            placement="top"
+          <span
+            class="ad-open-condition-tag"
+            :class="`is-${createdCondition(row, campaign).type}`"
+            :title="createdCondition(row, campaign).detail || ''"
           >
-            <el-tag
-              :type="createdCondition(row, campaign).type"
-              effect="plain"
-            >
-              {{ createdCondition(row, campaign).label }}
-            </el-tag>
-          </el-tooltip>
+            {{ createdCondition(row, campaign).label }}
+          </span>
         </template>
       </el-table-column>
 
@@ -970,14 +961,14 @@ function loadExportRows(onProgress) {
               <button
                 type="button"
                 class="ad-open-feedback-trigger"
-                :class="`is-${businessResultMeta(row, 'adOpen').type}`"
-                :title="businessResultMeta(row, 'adOpen').reason || ''"
+                :class="`is-${adOpenBusinessMeta(row).type}`"
+                :title="adOpenBusinessMeta(row).reason || ''"
                 @click.stop
               >
                 <el-icon
                   v-if="
                     adOpenResultIcon(
-                      businessResultMeta(row, 'adOpen').type,
+                      adOpenBusinessMeta(row).type,
                     )
                   "
                   class="ad-open-feedback-icon"
@@ -985,12 +976,12 @@ function loadExportRows(onProgress) {
                   <component
                     :is="
                       adOpenResultIcon(
-                        businessResultMeta(row, 'adOpen').type,
+                        adOpenBusinessMeta(row).type,
                       )
                     "
                   />
                 </el-icon>
-                <span>{{ businessResultMeta(row, "adOpen").label }}</span>
+                <span>{{ adOpenBusinessMeta(row).label }}</span>
                 <el-icon class="ad-open-feedback-arrow">
                   <ArrowDown />
                 </el-icon>
@@ -1000,7 +991,7 @@ function loadExportRows(onProgress) {
               <header>
                 <div>
                   <strong>广告创建结果</strong>
-                  <span>{{ businessResultMeta(row, "adOpen").label }}</span>
+                  <span>{{ adOpenBusinessMeta(row).label }}</span>
                 </div>
                 <small>6 种广告类型的具体创建结果</small>
               </header>
@@ -1180,6 +1171,49 @@ function loadExportRows(onProgress) {
 
 .ad-open-table :deep(.ad-open-column-disabled .cell) {
   color: #98a2b3 !important;
+}
+
+.ad-open-condition-tag {
+  display: inline-flex;
+  max-width: 100%;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  overflow: hidden;
+  border: 1px solid #d7dde5;
+  border-radius: 4px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ad-open-condition-tag.is-primary {
+  border-color: #bfd4f8;
+  background: #f3f7ff;
+  color: #2f6fed;
+}
+
+.ad-open-condition-tag.is-success {
+  border-color: #b7e2c7;
+  background: #f3fbf6;
+  color: #25834e;
+}
+
+.ad-open-condition-tag.is-warning {
+  border-color: #f3d19e;
+  background: #fff9ef;
+  color: #b86e12;
+}
+
+.ad-open-condition-tag.is-danger {
+  border-color: #f3b8b8;
+  background: #fff4f4;
+  color: #c43c3c;
 }
 
 .ad-open-feedback-trigger {

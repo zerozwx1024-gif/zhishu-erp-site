@@ -1,9 +1,10 @@
 <script setup>
-import { Delete, Search } from "@element-plus/icons-vue"
+import { Search } from "@element-plus/icons-vue"
 import { ElMessage, ElMessageBox } from "element-plus"
 import { computed, ref, watch } from "vue"
 
 import { useAuthStore } from "@/modules/auth/auth.store"
+import OnlineTemplatePicker from "./OnlineTemplatePicker.vue"
 import {
   onlineColumnGroups,
   onlineColumnGroupRank,
@@ -93,6 +94,19 @@ function applyWidths(widths) {
     widths,
     props.columns,
     normalizedDefaultWidths.value,
+  )
+}
+
+function clampDraftWidth(key) {
+  const current = Number(draftWidths.value[key])
+  if (!Number.isFinite(current)) {
+    draftWidths.value[key] =
+      normalizedDefaultWidths.value[key] || MIN_ONLINE_COLUMN_WIDTH
+    return
+  }
+  draftWidths.value[key] = Math.min(
+    MAX_ONLINE_COLUMN_WIDTH,
+    Math.max(MIN_ONLINE_COLUMN_WIDTH, Math.round(current)),
   )
 }
 
@@ -341,45 +355,18 @@ watch(
       :close-on-click-modal="false"
       :lock-scroll="false"
     >
-      <div class="online-column-width-dialog__template">
-        <el-select
-          v-model="selectedTemplateId"
-          class="online-column-width-dialog__template-select"
-          placeholder="选择宽度模板"
-          @change="handleTemplateChange"
-        >
-          <el-option label="默认宽度模板" value="default" />
-          <el-option
-            v-for="template in userTemplates"
-            :key="template.id"
-            :label="template.name"
-            :value="template.id"
-            class="online-column-width-dialog__template-option"
-          >
-            <span class="online-column-width-dialog__template-option-content">
-              <span class="online-column-width-dialog__template-option-name">
-                {{ template.name }}
-              </span>
-              <button
-                type="button"
-                class="online-column-width-dialog__delete-template"
-                :aria-label="`删除模板 ${template.name}`"
-                :title="`删除模板 ${template.name}`"
-                @mousedown.stop.prevent
-                @click.stop.prevent="deleteTemplate(template)"
-              >
-                <el-icon><Delete /></el-icon>
-              </button>
-            </span>
-          </el-option>
-        </el-select>
-        <el-button @click="addTemplate">
-          新建模板
-        </el-button>
-        <span class="online-column-width-dialog__template-note">
-          {{ templateNote }}
-        </span>
-      </div>
+      <OnlineTemplatePicker
+        v-model="selectedTemplateId"
+        class="online-column-width-dialog__template"
+        default-label="默认宽度模板"
+        :templates="userTemplates"
+        :note="templateNote"
+        can-create
+        :can-delete="Boolean(selectedUserTemplate)"
+        @change="handleTemplateChange"
+        @create="addTemplate"
+        @delete="deleteTemplate"
+      />
 
       <div class="online-column-width-dialog__hint">
         单位 px，可设置 {{ MIN_ONLINE_COLUMN_WIDTH }}–{{ MAX_ONLINE_COLUMN_WIDTH }}。
@@ -411,20 +398,20 @@ watch(
               :key="column.key"
               class="online-column-width-dialog__item"
             >
-              <el-tooltip
-                :content="column.label"
-                placement="top"
-                :show-after="300"
+              <span
+                class="online-column-width-dialog__column-name"
+                :title="column.label"
               >
-                <span>{{ column.label }}</span>
-              </el-tooltip>
-              <el-input-number
-                v-model="draftWidths[column.key]"
+                {{ column.label }}
+              </span>
+              <input
+                v-model.number="draftWidths[column.key]"
+                class="online-column-width-dialog__input"
+                type="number"
                 :min="MIN_ONLINE_COLUMN_WIDTH"
                 :max="MAX_ONLINE_COLUMN_WIDTH"
                 :step="10"
-                controls-position="right"
-                size="small"
+                @change="clampDraftWidth(column.key)"
               />
               <em>px</em>
             </label>
@@ -458,63 +445,8 @@ watch(
 
 <style scoped>
 .online-column-width-dialog__template {
-  display: flex;
   flex: 0 0 auto;
-  align-items: center;
-  gap: 10px;
   margin-bottom: 12px;
-}
-
-.online-column-width-dialog__template-select {
-  width: 210px;
-}
-
-.online-column-width-dialog__template-select
-  :deep(.online-column-width-dialog__template-option) {
-  padding-right: 7px;
-}
-
-.online-column-width-dialog__template-option-content {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-}
-
-.online-column-width-dialog__template-option-name {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.online-column-width-dialog__delete-template {
-  display: inline-flex;
-  width: 22px;
-  height: 22px;
-  flex: 0 0 22px;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: #98a2b3;
-  cursor: pointer;
-}
-
-.online-column-width-dialog__delete-template:hover {
-  background: #fef2f2;
-  color: #dc2626;
-}
-
-.online-column-width-dialog__template-note {
-  min-width: 0;
-  flex: 1;
-  color: #7b8491;
-  font-size: 12px;
 }
 
 .online-column-width-dialog__hint {
@@ -576,6 +508,11 @@ watch(
   margin-top: 16px;
 }
 
+.online-column-width-dialog__group {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
+}
+
 .online-column-width-dialog__group h4 {
   margin: 0 0 8px;
   color: #6f7b8b;
@@ -601,13 +538,40 @@ watch(
   background: #fbfcfd;
 }
 
-.online-column-width-dialog__item > span {
+.online-column-width-dialog__column-name {
   min-width: 0;
   overflow: hidden;
   color: #303844;
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.online-column-width-dialog__input {
+  width: 116px;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid #dcdfe6;
+  border-radius: 4px;
+  background: #fff;
+  color: #303844;
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  outline: none;
+  transition:
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.online-column-width-dialog__input:hover {
+  border-color: #c0c4cc;
+}
+
+.online-column-width-dialog__input:focus {
+  border-color: #409eff;
+  box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.14);
 }
 
 .online-column-width-dialog__item em {

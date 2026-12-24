@@ -4,6 +4,7 @@ import {
   adCampaignId,
   adOpenCanReset,
   adOpenCampaignNames,
+  adOpenColumnGroupName,
   adOpenFeedbackMeta,
   adOpenKeywords,
   adOpenKeywordsText,
@@ -17,6 +18,20 @@ import {
 } from "./ad-open";
 
 describe("ad-open helpers", () => {
+  it("groups all campaign feedback columns with the creation result", () => {
+    expect(adOpenColumnGroupName({ key: "switch:spAutoPick" })).toBe(
+      "流程开关",
+    );
+    expect(adOpenColumnGroupName({ key: "condition:spAutoPick" })).toBe(
+      "创建反馈",
+    );
+    expect(adOpenColumnGroupName({ key: "condition:sdAudience" })).toBe(
+      "创建反馈",
+    );
+    expect(adOpenColumnGroupName({ key: "result" })).toBe("创建反馈");
+    expect(adOpenColumnGroupName({ key: "reset" })).toBe("操作");
+  });
+
   it("matches campaign ids by store, owner and normalized campaign type", () => {
     const lookup = buildAdConfigLookup([
       {

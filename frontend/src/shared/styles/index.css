@@ -808,7 +808,7 @@ select {
 }
 
 .el-table thead tr {
-  height: 40px;
+  height: 36px;
 }
 
 .el-table td.el-table__cell {
@@ -841,22 +841,24 @@ select {
 }
 
 .el-table th.el-table__cell {
-  height: 40px;
-  padding-top: 4px;
-  padding-bottom: 4px;
+  height: 36px;
+  padding-top: 0;
+  padding-bottom: 0;
   overflow: hidden;
   text-align: left !important;
   text-overflow: ellipsis;
+  vertical-align: middle;
   white-space: nowrap;
 }
 
 .el-table th.el-table__cell .cell {
-  height: 32px;
-  min-height: 32px;
-  max-height: 32px;
+  height: 36px;
+  min-height: 36px;
+  max-height: 36px;
   overflow: hidden;
-  line-height: 32px;
+  line-height: 36px;
   text-overflow: ellipsis;
+  vertical-align: middle;
   white-space: nowrap;
 }
 
@@ -879,10 +881,14 @@ select {
 }
 
 .el-table.online-data-table th.el-table__cell {
-  padding: 5px 0;
+  padding: 0;
 }
 
-.el-table.online-data-table th.el-table__cell .cell,
+.el-table.online-data-table th.el-table__cell .cell {
+  padding: 0 6px;
+  line-height: 36px;
+}
+
 .el-table.online-data-table td.el-table__cell .cell {
   padding: 0 6px;
   line-height: 1.35;

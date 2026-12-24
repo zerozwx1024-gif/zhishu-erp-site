@@ -73,6 +73,29 @@ export const AD_OPEN_CAMPAIGNS = [
   ...AD_OPEN_CAMPAIGNS_BASE.filter((campaign) => campaign.key === "sbVideo"),
 ];
 
+const AD_OPEN_BASE_COLUMN_KEYS = new Set([
+  "id",
+  "date_time",
+  "msku",
+  "owner_name",
+  "department",
+  "group_name",
+  "store",
+  "country",
+  "chinese_keyword",
+  "brand",
+  "keywords",
+  "asin",
+]);
+
+export function adOpenColumnGroupName(column) {
+  const key = String(column?.key || "");
+  if (AD_OPEN_BASE_COLUMN_KEYS.has(key)) return "商品基础";
+  if (key.startsWith("switch:")) return "流程开关";
+  if (key.startsWith("condition:") || key === "result") return "创建反馈";
+  return "操作";
+}
+
 export function normalizeAdCampaignType(value) {
   return String(value || "")
     .replace(/\r?\n/g, "")

@@ -96,10 +96,10 @@ const props = defineProps({
     default: "",
   },
 });
-const DEFAULT_PAGE_SIZE = 200;
-const SHEET_PAGE_SIZES = [100, 200, 500, 1000];
+const DEFAULT_PAGE_SIZE = 50;
+const SHEET_PAGE_SIZES = [50, 100, 200, 500];
 const SHEET_PAGINATION_STORAGE_KEY =
-  "erp:amazon-automation:sheet-pagination:v1";
+  "erp:amazon-automation:sheet-pagination:v2";
 const importRecordColumns =
   onlineTables[0]?.sheets.find((sheet) => sheet.key === "product-data")
     ?.columns || [];
