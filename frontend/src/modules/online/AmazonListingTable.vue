@@ -227,13 +227,13 @@ onDeactivated(() => {
 });
 
 const productAttributeColumns = [
-  { prop: "quantity", label: "数量", align: "center", width: 100 },
-  { prop: "color", label: "颜色", width: 110 },
-  { prop: "capacity", label: "容量", width: 110 },
-  { prop: "size", label: "尺寸", width: 110 },
-  { prop: "product_weight", label: "产品重量", width: 120 },
-  { prop: "power", label: "功率", width: 110 },
-  { prop: "other", label: "其他", width: 220 },
+  { prop: "quantity", label: "数量", align: "center", width: 70 },
+  { prop: "color", label: "颜色", width: 70 },
+  { prop: "capacity", label: "容量", width: 70 },
+  { prop: "size", label: "尺寸", width: 70 },
+  { prop: "product_weight", label: "产品重量", width: 70 },
+  { prop: "power", label: "功率", width: 70 },
+  { prop: "other", label: "其他", width: 70 },
 ];
 
 const listingGroupRanks = {
@@ -296,34 +296,34 @@ const listingColumnOptions = [
 });
 
 const listingColumnWidthDefaults = {
-  id: 72,
-  date_time: 110,
-  msku: 220,
-  owner_name: 110,
-  department: 130,
-  group_name: 80,
-  store: 140,
-  country: 90,
-  product_type: 90,
-  chinese_keyword: 170,
-  english_keyword: 220,
-  brand: 120,
+  id: 45,
+  date_time: 85,
+  msku: 150,
+  owner_name: 70,
+  department: 80,
+  group_name: 70,
+  store: 90,
+  country: 70,
+  product_type: 70,
+  chinese_keyword: 120,
+  english_keyword: 120,
+  brand: 70,
   ...Object.fromEntries(
     productAttributeColumns.map((column) => [
       `attribute:${column.prop}`,
       column.width,
     ]),
   ),
-  ai_listing: 150,
-  sample_status: 120,
-  sample_preview: 300,
-  sample_source: 180,
-  decision: 320,
-  prompt_preview: 120,
-  generation_status: 130,
-  result_selection: 120,
-  result_preview: 360,
-  confirmed: 130,
+  ai_listing: 90,
+  sample_status: 90,
+  sample_preview: 200,
+  sample_source: 120,
+  decision: 260,
+  prompt_preview: 100,
+  generation_status: 90,
+  result_selection: 90,
+  result_preview: 200,
+  confirmed: 90,
 };
 
 const {

@@ -89,13 +89,7 @@ function adOpenCampaignColumnLabel(campaign, kind) {
 }
 
 function adOpenCampaignColumnWidth(campaign, kind) {
-  return Math.max(
-    150,
-    Math.min(
-      260,
-      Math.round(adOpenCampaignColumnLabel(campaign, kind).length * 9 + 32),
-    ),
-  );
+  return kind === "switch" ? 120 : 240;
 }
 
 function adOpenCampaignResultOptions(row) {
@@ -326,6 +320,14 @@ function createdCondition(row, campaign) {
       campaignIdFor(row, campaign),
       adStoreId(props.adConfigs, row.store),
     )
+  );
+}
+
+function adOpenConditionReason(row, campaign) {
+  if (createdCondition(row, campaign).label !== "创建失败") return "";
+  return (
+    adOpenCampaignFeedbackMeta(row, campaign).reason ||
+    "未提供具体原因"
   );
 }
 
@@ -563,18 +565,18 @@ const adOpenColumnOptions = [
 });
 
 const adOpenColumnWidthDefaults = {
-  id: 72,
-  date_time: 110,
-  msku: 220,
-  owner_name: 110,
-  department: 130,
-  group_name: 80,
-  store: 140,
-  country: 90,
+  id: 45,
+  date_time: 85,
+  msku: 150,
+  owner_name: 70,
+  department: 80,
+  group_name: 70,
+  store: 90,
+  country: 70,
   asin: 130,
-  chinese_keyword: 200,
-  brand: 120,
-  keywords: 320,
+  chinese_keyword: 120,
+  brand: 70,
+  keywords: 100,
   ...Object.fromEntries(
     adCampaigns.flatMap((campaign) => [
       [
@@ -587,8 +589,8 @@ const adOpenColumnWidthDefaults = {
       ],
     ]),
   ),
-  result: 230,
-  reset: 96,
+  result: 180,
+  reset: 90,
 };
 
 const adOpenDefaultColumnOrderSeed = [
@@ -664,7 +666,11 @@ function adOpenExportValue(row, column) {
     const campaign = adCampaigns.find((item) => item.key === campaignKey)
     if (!campaign) return ""
     if (kind === "switch") return row[campaign.switchField]
-    if (kind === "condition") return createdCondition(row, campaign).label
+    if (kind === "condition") {
+      const condition = createdCondition(row, campaign);
+      if (condition.label !== "创建失败") return condition.label;
+      return `${condition.label}：${adOpenConditionReason(row, campaign)}`;
+    }
   }
   return {
     date_time: formatDateOnly(row.date_time),
@@ -934,13 +940,27 @@ function loadExportRows(onProgress) {
         "
       >
         <template #default="{ row }">
-          <span
-            class="ad-open-condition-tag"
-            :class="`is-${createdCondition(row, campaign).type}`"
-            :title="createdCondition(row, campaign).detail || ''"
+          <div
+            class="ad-open-condition-cell"
+            :title="
+              createdCondition(row, campaign).label === '创建失败'
+                ? `创建失败：${adOpenConditionReason(row, campaign)}`
+                : createdCondition(row, campaign).detail || ''
+            "
           >
-            {{ createdCondition(row, campaign).label }}
-          </span>
+            <span
+              class="ad-open-condition-tag"
+              :class="`is-${createdCondition(row, campaign).type}`"
+            >
+              {{ createdCondition(row, campaign).label }}
+            </span>
+            <span
+              v-if="createdCondition(row, campaign).label === '创建失败'"
+              class="ad-open-condition-reason"
+            >
+              原因：{{ adOpenConditionReason(row, campaign) }}
+            </span>
+          </div>
         </template>
       </el-table-column>
 
@@ -1173,8 +1193,17 @@ function loadExportRows(onProgress) {
   color: #98a2b3 !important;
 }
 
+.ad-open-condition-cell {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
 .ad-open-condition-tag {
   display: inline-flex;
+  flex: 0 0 auto;
   max-width: 100%;
   height: 22px;
   align-items: center;
@@ -1187,6 +1216,17 @@ function loadExportRows(onProgress) {
   color: #64748b;
   font-size: 11px;
   font-weight: 500;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ad-open-condition-reason {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: #b42318;
+  font-size: 11px;
   line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
