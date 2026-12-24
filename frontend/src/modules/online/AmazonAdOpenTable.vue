@@ -958,7 +958,7 @@ function loadExportRows(onProgress) {
               v-if="createdCondition(row, campaign).label === '创建失败'"
               class="ad-open-condition-reason"
             >
-              原因：{{ adOpenConditionReason(row, campaign) }}
+              {{ adOpenConditionReason(row, campaign) }}
             </span>
           </div>
         </template>
