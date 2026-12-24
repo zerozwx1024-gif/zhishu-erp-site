@@ -1,5 +1,9 @@
 export const RESTOCK_READY_HOURS = 3
-export const RESTOCK_READY_RESULTS = new Set(['success'])
+export const RESTOCK_READY_RESULTS = new Set([
+  'success',
+  '已上传',
+  '上传成功',
+])
 export const RESTOCK_TEST_SUCCESS_RESULTS = new Set([
   'success',
   '成功',
@@ -125,7 +129,7 @@ export function buildRestockCondition(row, nowValue = Date.now()) {
     }
   }
 
-  const rawUploadResult = text(row?.upload_result)
+  const rawUploadResult = normalizeRestockResult(row?.upload_result)
   const uploadResult = rawUploadResult.toLowerCase()
   if (!RESTOCK_READY_RESULTS.has(uploadResult)) {
     return {

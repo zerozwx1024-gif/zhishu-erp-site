@@ -33,7 +33,7 @@ SUMMARY_PRIORITY = (
 )
 RESTOCK_TEST_SUCCESS_RESULTS = {"success", "成功", "测试成功"}
 RESTOCK_READY_HOURS = 3
-RESTOCK_READY_UPLOAD_RESULTS = {"success"}
+RESTOCK_READY_UPLOAD_RESULTS = {"success", "已上传", "上传成功"}
 AD_SWITCH_FIELDS = (
     "sp_auto_pick",
     "sp_manual_asin",

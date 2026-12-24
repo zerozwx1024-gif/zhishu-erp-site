@@ -871,7 +871,21 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
             task,
             datetime(2026, 11, 12, 12, 0, 0),
         )
-        self.assertEqual(legacy["state"], "blocked")
+        self.assertEqual(legacy["state"], "waiting")
+
+        imported_only = build_rpa_task_feedback(
+            {
+                "restock_test": "开",
+                "upload_store": "开",
+                "restock_test_result": "idle",
+                "upload_result": "已导入",
+                "upload_time": datetime(2026, 11, 12, 8, 0, 0),
+                "import_status": "可导入",
+            },
+            task,
+            datetime(2026, 11, 12, 12, 0, 0),
+        )
+        self.assertEqual(imported_only["state"], "blocked")
 
     def test_upload_video_requires_old_product_m3u8_and_successful_restock(self):
         task = next(
