@@ -33,6 +33,7 @@ SUMMARY_PRIORITY = (
 )
 RESTOCK_TEST_SUCCESS_RESULTS = {"success", "成功", "测试成功"}
 RESTOCK_READY_HOURS = 3
+RESTOCK_READY_UPLOAD_RESULTS = {"success"}
 AD_SWITCH_FIELDS = (
     "sp_auto_pick",
     "sp_manual_asin",
@@ -335,7 +336,10 @@ def _restock_feedback(row: dict, now: datetime) -> dict:
         return _result("manual")
     if _text(row.get("upload_store")) != "开":
         return _result("waiting")
-    if _text(row.get("upload_result")) != "已上传":
+    if (
+        _normalize_upload_result(row.get("upload_result")).casefold()
+        not in RESTOCK_READY_UPLOAD_RESULTS
+    ):
         return _result("blocked")
     upload_time = _parse_datetime(row.get("upload_time"))
     if upload_time is None:

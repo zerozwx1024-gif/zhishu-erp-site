@@ -58,6 +58,16 @@ describe("upload store condition", () => {
         readyRow({ image_links: ["", ""] }),
       ).reason,
     ).toContain("没有图片链接");
+    expect(
+      buildUploadStoreCondition(
+        readyRow({
+          image_links: Array.from(
+            { length: 10 },
+            (_, index) => `https://example.com/${index}.jpg`,
+          ),
+        }),
+      ).reason,
+    ).toContain("图片链接超过 9 张");
   });
 
   it("requires five non-empty bullets and non-empty ST values", () => {

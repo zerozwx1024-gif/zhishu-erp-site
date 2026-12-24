@@ -76,6 +76,9 @@ from services.amazon.ai_provider import (
     generate_listing_outputs as run_provider_listing_outputs,
 )
 from services.amazon.amazon_upload_file_builder import (
+    FULFILLMENT_BY_CURRENCY,
+    IMAGE_COUNT,
+    eligibility_errors,
     product_from_db_row,
     write_cell_value,
 )
@@ -171,6 +174,8 @@ class OnlineProductUpdateRuleTests(SimpleTestCase):
                 "image_scrape_status": "success",
                 "restock_test_result": "failed",
                 "restock_test_asin": "B012345678",
+                "brand": "Demo",
+                "english_keyword": "fan",
             },
             {
                 "id": 272,
@@ -181,6 +186,8 @@ class OnlineProductUpdateRuleTests(SimpleTestCase):
                 "image_scrape_status": "success",
                 "restock_test_result": "failed",
                 "restock_test_asin": "-",
+                "brand": "Demo",
+                "english_keyword": "fan",
             },
         ]
         cursor.rowcount = 1
@@ -829,7 +836,7 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
                 "restock_test": "开",
                 "upload_store": "开",
                 "restock_test_result": "idle",
-                "upload_result": "已上传",
+                "upload_result": "success",
                 "upload_time": datetime(2026, 11, 12, 11, 0, 0),
                 "import_status": "可导入",
             },
@@ -843,7 +850,7 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
                 "restock_test": "开",
                 "upload_store": "开",
                 "restock_test_result": "idle",
-                "upload_result": "已上传",
+                "upload_result": "success",
                 "upload_time": datetime(2026, 11, 12, 8, 0, 0),
                 "import_status": "可导入",
             },
@@ -851,6 +858,20 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
             datetime(2026, 11, 12, 12, 0, 0),
         )
         self.assertEqual(ready["state"], "waiting")
+
+        legacy = build_rpa_task_feedback(
+            {
+                "restock_test": "开",
+                "upload_store": "开",
+                "restock_test_result": "idle",
+                "upload_result": "已上传",
+                "upload_time": datetime(2026, 11, 12, 8, 0, 0),
+                "import_status": "可导入",
+            },
+            task,
+            datetime(2026, 11, 12, 12, 0, 0),
+        )
+        self.assertEqual(legacy["state"], "blocked")
 
     def test_upload_video_requires_old_product_m3u8_and_successful_restock(self):
         task = next(
@@ -922,7 +943,7 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
             "success",
         )
 
-    def test_upload_video_condition_requires_all_three_inputs(self):
+    def test_upload_video_condition_requires_video_and_product_inputs(self):
         missing = upload_video_condition(
             {
                 "product_type": "老品",
@@ -940,6 +961,8 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
                 "restock_test": "关",
                 "restock_test_result": "failed",
                 "restock_test_asin": "B012345678",
+                "brand": "Demo",
+                "english_keyword": "fan",
             }
         )
         missing_asin = upload_video_condition(
@@ -951,6 +974,8 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
                 "restock_test": "关",
                 "restock_test_result": "failed",
                 "restock_test_asin": "-",
+                "brand": "Demo",
+                "english_keyword": "fan",
             }
         )
         not_tested = upload_video_condition(
@@ -962,6 +987,21 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
                 "restock_test": "开",
                 "restock_test_result": "idle",
                 "restock_test_asin": "B012345678",
+                "brand": "Demo",
+                "english_keyword": "fan",
+            }
+        )
+        missing_video_fields = upload_video_condition(
+            {
+                "product_type": "老品",
+                "m3u8_url": "https://video.example.com/a.m3u8",
+                "ai_listing": "关",
+                "upload_store": "开",
+                "restock_test": "关",
+                "restock_test_result": "failed",
+                "restock_test_asin": "B012345678",
+                "brand": "",
+                "english_keyword": "",
             }
         )
         new_product = upload_video_condition(
@@ -975,6 +1015,9 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
         self.assertFalse(missing_asin["allowed"])
         self.assertIn("尚未生成 ASIN", missing_asin["reason"])
         self.assertTrue(not_tested["allowed"])
+        self.assertFalse(missing_video_fields["allowed"])
+        self.assertIn("品牌", missing_video_fields["reason"])
+        self.assertIn("英文核心关键词", missing_video_fields["reason"])
         self.assertIn("新品没有视频来源", new_product["reason"])
 
     def test_restock_success_keeps_ad_and_video_branches_independent(self):
@@ -3251,6 +3294,83 @@ class AmazonScraperParserTests(SimpleTestCase):
         update_own_image_status.assert_called_with(7, "failed", error)
         finish_job.assert_called_with(job, "failed", error=error)
         save_listing_cache.assert_called_once()
+
+
+class UploadFileBuilderRuleTests(SimpleTestCase):
+    def test_all_supported_countries_use_the_same_fulfillment_value(self):
+        self.assertEqual(
+            FULFILLMENT_BY_CURRENCY,
+            {
+                "SAR": "Fulfilment by Amazon (EU)",
+                "AED": "Fulfilment by Amazon (EU)",
+            },
+        )
+
+    def test_product_requires_between_one_and_nine_images(self):
+        def product_with_images(images):
+            return product_from_db_row(
+                {
+                    "date_time": "2026-12-24",
+                    "msku": "MSKU-1",
+                    "owner_name": "Owner",
+                    "store": "store",
+                    "country": "沙特",
+                    "category_node": "100",
+                    "price": "10",
+                    "brand": "Brand",
+                    "length_cm": "1",
+                    "width_cm": "1",
+                    "height_cm": "1",
+                    "weight_g": "100",
+                    "upload_listing_json": json.dumps(
+                        {
+                            "title": "Title",
+                            "bullets": ["1", "2", "3", "4", "5"],
+                            "keywords": ["keyword"],
+                        }
+                    ),
+                    "image_links_json": json.dumps(images),
+                }
+            )
+
+        self.assertFalse(
+            any(
+                "图片" in reason
+                for reason in eligibility_errors(
+                    product_with_images(["https://example.com/1.jpg"])
+                )
+            )
+        )
+        self.assertFalse(
+            any(
+                "图片" in reason
+                for reason in eligibility_errors(
+                    product_with_images(
+                        [
+                            f"https://example.com/{index}.jpg"
+                            for index in range(IMAGE_COUNT)
+                        ]
+                    )
+                )
+            )
+        )
+        self.assertIn(
+            "没有图片链接",
+            eligibility_errors(product_with_images([])),
+        )
+        self.assertTrue(
+            any(
+                "图片链接超过 9 张" in reason
+                for reason in eligibility_errors(
+                    product_with_images(
+                        [
+                            f"https://example.com/{index}.jpg"
+                            for index in range(IMAGE_COUNT + 1)
+                        ]
+                    )
+                )
+            )
+        )
 
 
 class TranslationAndExportTests(SimpleTestCase):

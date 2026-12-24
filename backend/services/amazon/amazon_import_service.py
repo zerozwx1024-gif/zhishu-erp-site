@@ -7539,6 +7539,17 @@ def upload_video_condition(row: dict) -> dict:
                 "failed": "原链接抓取失败，无法确认视频来源",
             }.get(image_status, "原链接抓取尚未完成")
         )
+    missing_video_fields = []
+    if not text_value(row.get("brand")):
+        missing_video_fields.append("品牌")
+    if not text_value(row.get("english_keyword")):
+        missing_video_fields.append("英文核心关键词")
+    if missing_video_fields:
+        reasons.append(
+            "上传视频前置数据缺失（缺少"
+            + "、".join(missing_video_fields)
+            + "）"
+        )
     prerequisite_reason = ad_open_prerequisite_reason(row)
     if prerequisite_reason:
         return {

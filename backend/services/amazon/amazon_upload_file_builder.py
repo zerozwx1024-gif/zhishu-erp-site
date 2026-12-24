@@ -52,8 +52,8 @@ CURRENCY_BY_COUNTRY = {
 }
 
 FULFILLMENT_BY_CURRENCY = {
-    "SAR": "Fulfillment by Amazon (EU)",
-    "AED": "AMAZON_AE2SA_RAFN",
+    "SAR": "Fulfilment by Amazon (EU)",
+    "AED": "Fulfilment by Amazon (EU)",
 }
 
 
@@ -198,7 +198,7 @@ def parse_images(value: Any) -> list[str]:
     images = parse_json_value(value, [])
     if not isinstance(images, list):
         return []
-    return [text(item) for item in images]
+    return [text(item) for item in images if text(item)]
 
 
 def parse_price(value: Any) -> float | None:
@@ -264,15 +264,11 @@ def eligibility_errors(product: ProductRow) -> list[str]:
         else:
             reasons.append("Listing 数据不完整（缺少" + "、".join(missing_listing) + "）")
 
-    missing_images = [
-        str(index + 1)
-        for index in range(IMAGE_COUNT)
-        if index >= len(product.images) or not product.images[index]
-    ]
-    if len(missing_images) == IMAGE_COUNT:
+    image_count = len(product.images)
+    if image_count == 0:
         reasons.append("没有图片链接")
-    elif missing_images:
-        reasons.append("图片链接不完整（缺少第" + "、".join(missing_images) + "张）")
+    elif image_count > IMAGE_COUNT:
+        reasons.append(f"图片链接超过 {IMAGE_COUNT} 张（当前 {image_count} 张）")
 
     raw = product.raw
     required_fields = (
@@ -531,6 +527,12 @@ def write_template(
         raise ValueError(
             f"单个上传文件最多写入 {MAX_ROWS_PER_UPLOAD_FILE} 条数据，当前 {len(products)} 条"
         )
+    for product in products:
+        if not 1 <= len(product.images) <= IMAGE_COUNT:
+            raise ValueError(
+                f"商品 {text(product.raw.get('msku'))} 图片链接数量必须为 "
+                f"1-{IMAGE_COUNT} 张，当前 {len(product.images)} 张"
+            )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     if template_path.resolve() == output_path.resolve():
         raise ValueError("输出文件不能覆盖模板文件")

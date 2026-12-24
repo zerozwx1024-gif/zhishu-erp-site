@@ -1,5 +1,5 @@
 export const RESTOCK_READY_HOURS = 3
-export const RESTOCK_READY_RESULTS = new Set(['已上传'])
+export const RESTOCK_READY_RESULTS = new Set(['success'])
 export const RESTOCK_TEST_SUCCESS_RESULTS = new Set([
   'success',
   '成功',
@@ -125,12 +125,13 @@ export function buildRestockCondition(row, nowValue = Date.now()) {
     }
   }
 
-  const uploadResult = text(row?.upload_result)
+  const rawUploadResult = text(row?.upload_result)
+  const uploadResult = rawUploadResult.toLowerCase()
   if (!RESTOCK_READY_RESULTS.has(uploadResult)) {
     return {
       label: '等待上传亚马逊后台',
       type: 'info',
-      detail: `上传结果：${uploadResult || '未上传'}`,
+      detail: `上传结果：${rawUploadResult || '未上传'}`,
     }
   }
   const uploadTime = parseDateTime(row?.upload_time)

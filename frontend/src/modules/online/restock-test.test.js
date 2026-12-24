@@ -103,7 +103,7 @@ describe('restock test condition', () => {
           upload_store: '开',
           restock_test: '开',
           restock_test_result: 'idle',
-          upload_result: '已上传',
+          upload_result: 'success',
           upload_time: '2026-11-05 10:30:00',
         },
         now,
@@ -115,7 +115,7 @@ describe('restock test condition', () => {
           upload_store: '开',
           restock_test: '开',
           restock_test_result: 'idle',
-          upload_result: '已上传',
+          upload_result: 'success',
           upload_time: '2026-11-05 08:30:00',
         },
         now,
@@ -131,6 +131,18 @@ describe('restock test condition', () => {
         now,
       ).label,
     ).toBe('可以测试')
+    expect(
+      buildRestockCondition(
+        {
+          upload_store: '开',
+          restock_test: '开',
+          restock_test_result: 'idle',
+          upload_result: '已上传',
+          upload_time: '2026-11-05 08:30:00',
+        },
+        now,
+      ).label,
+    ).toBe('等待上传亚马逊后台')
   })
 })
 

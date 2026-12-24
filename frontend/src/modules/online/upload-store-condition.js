@@ -136,8 +136,11 @@ export function buildUploadStoreCondition(
       `Listing 数据不完整（缺少${missing.join("、")}）`,
     );
   }
-  if (imageCount(row) === 0) {
+  const images = imageCount(row);
+  if (images === 0) {
     reasons.push("没有图片链接");
+  } else if (images > 9) {
+    reasons.push(`图片链接超过 9 张（当前 ${images} 张）`);
   }
 
   return {
