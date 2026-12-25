@@ -291,7 +291,8 @@ describe("RPA summary", () => {
     expect(failedFeedback.state).toBe(
       RPA_FEEDBACK_STATES.MANUAL,
     );
-    expect(failedFeedback.detail).toContain("搜索不到MSKU");
+    expect(failedFeedback.detail).toBe("发补货测试失败且未获取ASIN");
+    expect(failedFeedback.detail).not.toContain("搜索不到MSKU");
     expect(
       rpaSummaryFeedbackLabel(failedFeedback),
     ).toBe("人工介入");

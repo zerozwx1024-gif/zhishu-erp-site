@@ -39,6 +39,7 @@ describe("upload video condition", () => {
     expect(missing.allowed).toBe(false);
     expect(missing.reason).toContain("品牌");
     expect(missing.reason).toContain("英文核心关键词");
+    expect(missing.reason).toBe("缺少品牌、英文核心关键词");
     expect(
       uploadVideoCondition(
         readyRow({

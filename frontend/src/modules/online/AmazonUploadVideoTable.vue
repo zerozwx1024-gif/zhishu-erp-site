@@ -468,10 +468,10 @@ const uploadVideoColumnWidthDefaults = {
   image_scrape: 90,
   video_link: 140,
   restock_result: 90,
-  condition: 300,
+  condition: 270,
   upload_switch: 100,
-  data_adjust: 100,
-  upload_condition: 300,
+  data_adjust: 70,
+  upload_condition: 270,
   upload_result: 180,
   failure_reason: 200,
   reupload: 90,
@@ -878,7 +878,7 @@ onMounted(async () => {
       <el-table-column
         v-if="isUploadVideoColumnVisible('condition')"
         label="自动开启条件"
-        width="300"
+        width="270"
         :fixed="isUploadVideoColumnFixed('condition')"
       >
         <template #default="{ row }">
@@ -937,7 +937,7 @@ onMounted(async () => {
       <el-table-column
         v-if="canUpdateUploadVideo && isUploadVideoColumnVisible('data_adjust')"
         label="数据调整"
-        width="100"
+        width="70"
         align="center"
         :fixed="isUploadVideoColumnFixed('data_adjust')"
       >
@@ -955,7 +955,7 @@ onMounted(async () => {
       <el-table-column
         v-if="isUploadVideoColumnVisible('upload_condition')"
         label="上传视频条件"
-        width="300"
+        width="270"
         :fixed="isUploadVideoColumnFixed('upload_condition')"
       >
         <template #default="{ row }">

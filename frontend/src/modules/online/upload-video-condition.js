@@ -75,7 +75,7 @@ export function uploadVideoCondition(row) {
     return {
       allowed: false,
       permanent: false,
-      reason: `上传视频前置数据缺失（缺少${missing.join("、")}）`,
+      reason: `缺少${missing.join("、")}`,
     };
   }
   return autoOpen;

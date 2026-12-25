@@ -164,13 +164,10 @@ export function adOpenPrerequisite(row) {
       row?.restock_test_result,
     );
     if (restockResult.type === "danger" && restockResult.hasValue) {
-      const reason = String(row?.restock_test_error || "").trim();
       return {
         label: "发补货测试失败",
         type: "danger",
-        detail: reason
-          ? `发补货测试失败，未获取 ASIN：${reason}`
-          : "发补货测试失败，未获取 ASIN",
+        detail: "发补货测试失败且未获取ASIN",
       };
     }
     return {

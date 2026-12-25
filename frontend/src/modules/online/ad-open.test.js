@@ -274,7 +274,8 @@ describe("ad-open helpers", () => {
       label: "发补货测试失败",
       type: "danger",
     });
-    expect(failed.detail).toContain("搜索不到MSKU");
+    expect(failed.detail).toBe("发补货测试失败且未获取ASIN");
+    expect(failed.detail).not.toContain("搜索不到MSKU");
 
     row.restock_test_asin = "B0TESTASIN";
     const waiting = buildAdOpenCondition(row, autoPick, "campaign-id");

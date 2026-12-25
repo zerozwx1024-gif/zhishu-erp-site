@@ -7642,9 +7642,7 @@ def upload_video_condition(
             missing_video_fields.append("英文核心关键词")
         if missing_video_fields:
             reasons.append(
-                "上传视频前置数据缺失（缺少"
-                + "、".join(missing_video_fields)
-                + "）"
+                "缺少" + "、".join(missing_video_fields)
             )
     prerequisite_reason = ad_open_prerequisite_reason(row)
     if prerequisite_reason:

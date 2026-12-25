@@ -1196,6 +1196,10 @@ class RpaFeedbackHistoryTests(SimpleTestCase):
         self.assertFalse(missing_video_fields["allowed"])
         self.assertIn("品牌", missing_video_fields["reason"])
         self.assertIn("英文核心关键词", missing_video_fields["reason"])
+        self.assertEqual(
+            missing_video_fields["reason"],
+            "缺少品牌、英文核心关键词",
+        )
         self.assertTrue(closed_without_product_inputs["allowed"])
         self.assertIn("新品没有视频来源", new_product["reason"])
 
