@@ -115,6 +115,15 @@ PRODUCT_REVISION_TABLES = (
 )
 PRODUCT_REVISION_CACHE_SECONDS = 0.5
 PRODUCT_REVISION_STREAM_SECONDS = 45
+RPA_CLAIM_TABLE_NAMES = frozenset(
+    {
+        "erp_amazon_rpa_ad_open_claim",
+        "erp_amazon_rpa_capture_claim",
+        "erp_amazon_rpa_upload_claim",
+        "erp_amazon_rpa_upload_video_claim",
+        "erp_amazon_rpa_restock_test_claim",
+    }
+)
 _PRODUCT_REVISION_LOCK = Lock()
 _PRODUCT_REVISION_CACHE = {"revision": "", "expires_at": 0.0}
 ONLINE_COMPONENT_VIEW_PERMISSIONS = {
@@ -4381,6 +4390,35 @@ def make_content_hash(brand: str, title: str, bullets: list[str]) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def clear_rpa_claim_rows(
+    cursor,
+    table_name: str,
+    where_sql: str,
+    params: tuple = (),
+) -> int:
+    """后台重置或重新排队后，立即释放对应 RPA 领取记录。"""
+
+    if table_name not in RPA_CLAIM_TABLE_NAMES:
+        raise ValueError(f"不支持的 RPA claim 表: {table_name}")
+    cursor.execute(
+        """
+        SELECT 1
+        FROM information_schema.TABLES
+        WHERE TABLE_SCHEMA=DATABASE()
+          AND TABLE_NAME=%s
+        LIMIT 1
+        """,
+        (table_name,),
+    )
+    if not cursor.fetchone():
+        return 0
+    cursor.execute(
+        f"DELETE FROM {table_name} WHERE {where_sql}",
+        params,
+    )
+    return int(cursor.rowcount or 0)
+
+
 def ensure_listing_job(
     cursor,
     product_id: int,
@@ -4426,6 +4464,12 @@ def ensure_listing_job(
             """,
             (now, sample_listing_id, now, job["id"]),
         )
+        clear_rpa_claim_rows(
+            cursor,
+            "erp_amazon_rpa_capture_claim",
+            "job_id=%s",
+            (job["id"],),
+        )
         return 1
 
     cursor.execute(
@@ -4455,6 +4499,20 @@ def cancel_stale_sample_jobs(cursor, product_id: int, active_keys: list[tuple[st
             """,
             (now, now, product_id),
         )
+        clear_rpa_claim_rows(
+            cursor,
+            "erp_amazon_rpa_capture_claim",
+            """
+            job_id IN (
+                SELECT id
+                FROM erp_amazon_listing_job
+                WHERE product_id=%s
+                  AND job_type='sample_content'
+                  AND status='cancelled'
+            )
+            """,
+            (product_id,),
+        )
         return
     placeholders = ", ".join(["(%s, %s)"] * len(active_keys))
     params = [now, now, product_id]
@@ -4469,6 +4527,20 @@ def cancel_stale_sample_jobs(cursor, product_id: int, active_keys: list[tuple[st
           AND (marketplace, asin) NOT IN ({placeholders})
         """,
         params,
+    )
+    clear_rpa_claim_rows(
+        cursor,
+        "erp_amazon_rpa_capture_claim",
+        """
+        job_id IN (
+            SELECT id
+            FROM erp_amazon_listing_job
+            WHERE product_id=%s
+              AND job_type='sample_content'
+              AND status='cancelled'
+        )
+        """,
+        (product_id,),
     )
 
 
@@ -4776,6 +4848,20 @@ def sync_own_gallery_job(
               AND status IN ('pending', 'running')
             """,
             (now, now, product_id),
+        )
+        clear_rpa_claim_rows(
+            cursor,
+            "erp_amazon_rpa_capture_claim",
+            """
+            job_id IN (
+                SELECT id
+                FROM erp_amazon_listing_job
+                WHERE product_id=%s
+                  AND job_type='own_gallery'
+                  AND status='cancelled'
+            )
+            """,
+            (product_id,),
         )
         if not preserve_inactive_data:
             cursor.execute(
@@ -7764,6 +7850,12 @@ def reset_product_upload(
                 """,
                 (product_id,),
             )
+            clear_rpa_claim_rows(
+                cursor,
+                "erp_amazon_rpa_upload_claim",
+                "product_id=%s",
+                (product_id,),
+            )
             if audit_callback:
                 audit_callback(cursor)
         connection.commit()
@@ -7815,6 +7907,12 @@ def reset_product_upload_video(
                     upload_video_time=NULL
                 WHERE id=%s
                 """,
+                (product_id,),
+            )
+            clear_rpa_claim_rows(
+                cursor,
+                "erp_amazon_rpa_upload_video_claim",
+                "product_id=%s",
                 (product_id,),
             )
             if audit_callback:
@@ -8025,6 +8123,12 @@ def save_product_ad_open_feedback(
                 """,
                 params,
             )
+            clear_rpa_claim_rows(
+                cursor,
+                "erp_amazon_rpa_ad_open_claim",
+                "product_id=%s",
+                (product_id,),
+            )
             if audit_callback:
                 audit_callback(cursor)
         connection.commit()
@@ -8135,6 +8239,12 @@ def reset_product_ad_open_feedback(
                 """,
                 (now, product_id),
             )
+            clear_rpa_claim_rows(
+                cursor,
+                "erp_amazon_rpa_ad_open_claim",
+                "product_id=%s",
+                (product_id,),
+            )
             if audit_callback:
                 audit_callback(cursor)
         connection.commit()
@@ -8182,7 +8292,8 @@ def reset_product_restock_test(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT id, restock_test_result, restock_test_link_status
+                SELECT id, store, msku,
+                       restock_test_result, restock_test_link_status
                 FROM erp_amazon_product
                 WHERE id=%s
                 FOR UPDATE
@@ -8206,6 +8317,15 @@ def reset_product_restock_test(
                 WHERE id=%s
                 """,
                 (product_id,),
+            )
+            clear_rpa_claim_rows(
+                cursor,
+                "erp_amazon_rpa_restock_test_claim",
+                "store=%s AND msku=%s",
+                (
+                    str(product.get("store") or "").strip(),
+                    str(product.get("msku") or "").strip(),
+                ),
             )
             sync_upload_video_switch(cursor, product_id)
             if audit_callback:
@@ -8398,6 +8518,20 @@ def save_product_upload_data(
                     """,
                     (now, now, product_id),
                 )
+                clear_rpa_claim_rows(
+                    cursor,
+                    "erp_amazon_rpa_capture_claim",
+                    """
+                    job_id IN (
+                        SELECT id
+                        FROM erp_amazon_listing_job
+                        WHERE product_id=%s
+                          AND job_type='own_gallery'
+                          AND status='cancelled'
+                    )
+                    """,
+                    (product_id,),
+                )
             else:
                 original_link = text_value(payload.get("original_link"))
                 original_asin, original_country = parse_original_amazon_link(
@@ -8414,6 +8548,20 @@ def save_product_upload_data(
                       AND NOT (asin=%s AND marketplace=%s)
                     """,
                     (now, now, product_id, original_asin, marketplace),
+                )
+                clear_rpa_claim_rows(
+                    cursor,
+                    "erp_amazon_rpa_capture_claim",
+                    """
+                    job_id IN (
+                        SELECT id
+                        FROM erp_amazon_listing_job
+                        WHERE product_id=%s
+                          AND job_type='own_gallery'
+                          AND status='cancelled'
+                    )
+                    """,
+                    (product_id,),
                 )
                 cursor.execute(
                     """
@@ -8436,6 +8584,12 @@ def save_product_upload_data(
                         WHERE id=%s
                         """,
                         (now, now, job["id"]),
+                    )
+                    clear_rpa_claim_rows(
+                        cursor,
+                        "erp_amazon_rpa_capture_claim",
+                        "job_id=%s",
+                        (job["id"],),
                     )
                 else:
                     cursor.execute(
@@ -8582,6 +8736,18 @@ def save_product_upload_data(
                     now,
                     product_id,
                 ),
+            )
+            clear_rpa_claim_rows(
+                cursor,
+                "erp_amazon_rpa_upload_claim",
+                "product_id=%s",
+                (product_id,),
+            )
+            clear_rpa_claim_rows(
+                cursor,
+                "erp_amazon_rpa_upload_video_claim",
+                "product_id=%s",
+                (product_id,),
             )
             if audit_callback:
                 audit_callback(cursor)
@@ -9327,6 +9493,34 @@ def save_product_summary_data(
                 force_image_refresh=regenerate_worker_images,
                 preserve_inactive_data=True,
             )
+            if (
+                upload_result_reset
+                or reset_worker_listing
+                or reset_rpa_upload
+            ):
+                clear_rpa_claim_rows(
+                    cursor,
+                    "erp_amazon_rpa_upload_claim",
+                    "product_id=%s",
+                    (product_id,),
+                )
+            if reset_rpa_upload_video:
+                clear_rpa_claim_rows(
+                    cursor,
+                    "erp_amazon_rpa_upload_video_claim",
+                    "product_id=%s",
+                    (product_id,),
+                )
+            if restock_changed:
+                clear_rpa_claim_rows(
+                    cursor,
+                    "erp_amazon_rpa_restock_test_claim",
+                    "store=%s AND msku=%s",
+                    (
+                        normalize_cell(row.get("store")),
+                        normalize_cell(row.get("msku")),
+                    ),
+                )
             sync_upload_video_switch(cursor, product_id, now)
             if audit_callback:
                 audit_callback(cursor)

@@ -28,7 +28,9 @@ from services.amazon.amazon_import_service import (
     build_row,
     call_free_translate_text,
     complete_listing_title_lengths,
+    clear_rpa_claim_rows,
     delete_product_summary,
+    ensure_listing_job,
     ensure_listing_bullet_emojis,
     get_amazon_product_filter_facets,
     get_amazon_product_revision,
@@ -131,6 +133,74 @@ class RestockTestRuleTests(SimpleTestCase):
 
 
 class OnlineProductUpdateRuleTests(SimpleTestCase):
+    def test_clear_rpa_claim_rows_deletes_registered_claim(self):
+        cursor = MagicMock()
+        cursor.fetchone.return_value = {"exists": 1}
+        cursor.rowcount = 3
+
+        deleted = clear_rpa_claim_rows(
+            cursor,
+            "erp_amazon_rpa_upload_claim",
+            "product_id=%s",
+            (42,),
+        )
+
+        self.assertEqual(deleted, 3)
+        self.assertIn(
+            "information_schema.TABLES",
+            cursor.execute.call_args_list[0].args[0],
+        )
+        delete_call = cursor.execute.call_args_list[1]
+        self.assertIn(
+            "DELETE FROM erp_amazon_rpa_upload_claim",
+            delete_call.args[0],
+        )
+        self.assertEqual(delete_call.args[1], (42,))
+
+    def test_clear_rpa_claim_rows_skips_missing_claim_table(self):
+        cursor = MagicMock()
+        cursor.fetchone.return_value = None
+
+        deleted = clear_rpa_claim_rows(
+            cursor,
+            "erp_amazon_rpa_ad_open_claim",
+            "product_id=%s",
+            (42,),
+        )
+
+        self.assertEqual(deleted, 0)
+        self.assertEqual(cursor.execute.call_count, 1)
+
+    def test_requeued_capture_job_clears_stale_claim(self):
+        cursor = MagicMock()
+        cursor.fetchone.side_effect = [
+            {
+                "id": 77,
+                "status": "failed",
+                "finished_at": None,
+            },
+            {"exists": 1},
+        ]
+        cursor.rowcount = 1
+
+        created = ensure_listing_job(
+            cursor,
+            product_id=12,
+            job_type="own_gallery",
+            asin="B012345678",
+            marketplace="sa",
+            sample_listing_id=None,
+            now=datetime(2026, 12, 24, 21, 0, 0),
+        )
+
+        self.assertEqual(created, 1)
+        self.assertTrue(
+            any(
+                "DELETE FROM erp_amazon_rpa_capture_claim" in call.args[0]
+                for call in cursor.execute.call_args_list
+            )
+        )
+
     @patch(
         "services.amazon.amazon_import_service.sync_upload_video_switch"
     )
@@ -143,6 +213,8 @@ class OnlineProductUpdateRuleTests(SimpleTestCase):
         cursor = MagicMock()
         cursor.fetchone.return_value = {
             "id": 201,
+            "store": "lontime",
+            "msku": "MSKU-201",
             "restock_test_result": "success",
             "restock_test_link_status": "success",
         }
@@ -156,6 +228,18 @@ class OnlineProductUpdateRuleTests(SimpleTestCase):
         update_sql = cursor.execute.call_args_list[1].args[0]
         self.assertIn("restock_test_asin=''", update_sql)
         self.assertIn("restock_test_result=''", update_sql)
+        self.assertTrue(
+            any(
+                "DELETE FROM erp_amazon_rpa_restock_test_claim" in call.args[0]
+                for call in cursor.execute.call_args_list
+            )
+        )
+        delete_call = next(
+            call
+            for call in cursor.execute.call_args_list
+            if "DELETE FROM erp_amazon_rpa_restock_test_claim" in call.args[0]
+        )
+        self.assertEqual(delete_call.args[1], ("lontime", "MSKU-201"))
         connection.commit.assert_called_once()
 
     @patch("services.amazon.amazon_import_service.connect_db")
@@ -233,6 +317,12 @@ class OnlineProductUpdateRuleTests(SimpleTestCase):
         self.assertIn("sp_auto_pick_feedback=''", update_sql)
         self.assertIn("sb_video_feedback=''", update_sql)
         self.assertNotIn("sd_audience_feedback=''", update_sql)
+        self.assertTrue(
+            any(
+                "DELETE FROM erp_amazon_rpa_ad_open_claim" in call.args[0]
+                for call in cursor.execute.call_args_list
+            )
+        )
         connection.commit.assert_called_once()
 
     @patch("services.amazon.amazon_import_service.connect_db")
