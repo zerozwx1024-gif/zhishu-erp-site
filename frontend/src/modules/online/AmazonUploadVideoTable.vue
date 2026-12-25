@@ -468,7 +468,7 @@ const uploadVideoColumnWidthDefaults = {
   image_scrape: 90,
   video_link: 140,
   restock_result: 90,
-  condition: 150,
+  condition: 300,
   upload_switch: 100,
   data_adjust: 100,
   upload_condition: 300,
@@ -562,19 +562,15 @@ function uploadVideoExportValue(row, column) {
     restock_result: restockResultLabel(row),
     condition: autoCondition.allowed
       ? "已满足"
-      : autoCondition.permanent
-        ? "无法开启"
-        : "未满足",
+      : autoCondition.reason,
     upload_switch: row.upload_video,
     data_adjust: "",
     upload_condition:
-      row.upload_video === "开"
-        ? condition.allowed
-          ? "可上传"
-          : condition.reason
+      row.upload_video !== "开"
+        ? "开关未开启"
         : condition.allowed
-          ? "待开启"
-          : condition.reason,
+          ? "可以上传"
+          : `不可以上传：${condition.reason}`,
     upload_result: uploadVideoRecordMeta(row).label,
     failure_reason: businessResultFailureReason(row, "uploadVideo"),
   }[column.key] ?? row[column.key];
@@ -882,29 +878,36 @@ onMounted(async () => {
       <el-table-column
         v-if="isUploadVideoColumnVisible('condition')"
         label="自动开启条件"
-        width="140"
-        align="center"
+        width="300"
         :fixed="isUploadVideoColumnFixed('condition')"
       >
         <template #default="{ row }">
-          <el-tag
-            :type="
-              resolvedVideoAutoOpenCondition(row).allowed
-                ? 'success'
-                : resolvedVideoAutoOpenCondition(row).permanent
-                  ? 'warning'
-                  : 'info'
-            "
-            effect="plain"
-          >
-            {{
-              resolvedVideoAutoOpenCondition(row).allowed
-                ? "已满足"
-                : resolvedVideoAutoOpenCondition(row).permanent
-                  ? "无法开启"
-                  : "未满足"
-            }}
-          </el-tag>
+          <div class="upload-video-condition">
+            <el-tag
+              :type="
+                resolvedVideoAutoOpenCondition(row).allowed
+                  ? 'success'
+                  : resolvedVideoAutoOpenCondition(row).permanent
+                    ? 'warning'
+                    : 'info'
+              "
+              effect="plain"
+            >
+              {{
+                resolvedVideoAutoOpenCondition(row).allowed
+                  ? "已满足"
+                  : resolvedVideoAutoOpenCondition(row).permanent
+                    ? "无法开启"
+                    : "未满足"
+              }}
+            </el-tag>
+            <AmazonUploadStoreCell
+              v-if="!resolvedVideoAutoOpenCondition(row).allowed"
+              class="upload-video-condition-reason"
+              :text="resolvedVideoAutoOpenCondition(row).reason"
+              :width="520"
+            />
+          </div>
         </template>
       </el-table-column>
       <el-table-column
@@ -970,19 +973,13 @@ onMounted(async () => {
               {{
                 row.upload_video === "开"
                   ? resolvedVideoCondition(row).allowed
-                    ? "可上传"
-                    : resolvedVideoCondition(row).permanent
-                      ? "无法上传"
-                      : "不可上传"
-                  : resolvedVideoCondition(row).allowed
-                    ? "待开启"
-                    : resolvedVideoCondition(row).permanent
-                      ? "无法开启"
-                      : "未满足"
+                    ? "可以上传"
+                    : "不可以上传"
+                  : "开关未开启"
               }}
             </el-tag>
             <AmazonUploadStoreCell
-              v-if="!resolvedVideoCondition(row).allowed"
+              v-if="row.upload_video === '开' && !resolvedVideoCondition(row).allowed"
               class="upload-video-condition-reason"
               :text="resolvedVideoCondition(row).reason"
               :width="520"
