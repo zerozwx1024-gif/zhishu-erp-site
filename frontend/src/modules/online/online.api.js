@@ -368,6 +368,14 @@ export function updateAmazonProductUploadVideoSwitch(productId, value) {
   )
 }
 
+export function updateAmazonProductUploadVideoData(productId, payload) {
+  return http.post(
+    onlinePath(`/amazon-products/${productId}/upload-video-data/`),
+    payload,
+    { timeout: 30000 },
+  )
+}
+
 export function resetAmazonProductUploadVideo(productId) {
   return http.post(
     onlinePath(`/amazon-products/${productId}/reset-upload-video/`),

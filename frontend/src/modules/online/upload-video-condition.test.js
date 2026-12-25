@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { uploadVideoCondition } from "./upload-video-condition";
+import {
+  uploadVideoAutoOpenCondition,
+  uploadVideoCondition,
+} from "./upload-video-condition";
 
 function readyRow(overrides = {}) {
   return {
@@ -21,6 +24,11 @@ describe("upload video condition", () => {
       permanent: false,
       reason: "",
     });
+    expect(
+      uploadVideoAutoOpenCondition(
+        readyRow({ upload_video: "开" }),
+      ).allowed,
+    ).toBe(true);
   });
 
   it("requires brand and English keyword after the switch is open", () => {

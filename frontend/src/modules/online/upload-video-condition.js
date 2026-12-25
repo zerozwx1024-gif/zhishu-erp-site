@@ -6,7 +6,7 @@ function text(value) {
     : String(value).trim();
 }
 
-export function uploadVideoCondition(row) {
+export function uploadVideoAutoOpenCondition(row) {
   if (row.product_type !== "老品") {
     return {
       allowed: false,
@@ -48,16 +48,6 @@ export function uploadVideoCondition(row) {
       }[row.image_scrape_status] || "原链接抓取尚未完成",
     );
   }
-  if (text(row.upload_video) === "开") {
-    const missing = [];
-    if (!text(row.brand)) missing.push("品牌");
-    if (!text(row.english_keyword)) missing.push("英文核心关键词");
-    if (missing.length) {
-      reasons.push(
-        `上传视频前置数据缺失（缺少${missing.join("、")}）`,
-      );
-    }
-  }
   const prerequisite = adOpenPrerequisite(row);
   if (prerequisite) {
     return {
@@ -71,4 +61,22 @@ export function uploadVideoCondition(row) {
     permanent: false,
     reason: reasons.join("；"),
   };
+}
+
+export function uploadVideoCondition(row) {
+  const autoOpen = uploadVideoAutoOpenCondition(row);
+  if (!autoOpen.allowed || text(row.upload_video) !== "开") {
+    return autoOpen;
+  }
+  const missing = [];
+  if (!text(row.brand)) missing.push("品牌");
+  if (!text(row.english_keyword)) missing.push("英文核心关键词");
+  if (missing.length) {
+    return {
+      allowed: false,
+      permanent: false,
+      reason: `上传视频前置数据缺失（缺少${missing.join("、")}）`,
+    };
+  }
+  return autoOpen;
 }

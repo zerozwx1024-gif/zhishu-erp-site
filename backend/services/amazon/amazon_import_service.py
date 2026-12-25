@@ -7816,6 +7816,71 @@ def save_product_upload_video_switch(
     }
 
 
+def save_product_upload_video_data(
+    product_id: int,
+    payload: dict,
+    audit_callback=None,
+) -> dict:
+    """上传视频表的数据调整只允许修改英文核心关键词和品牌。"""
+
+    if not isinstance(payload, dict):
+        raise ImportValidationError("上传视频调整数据格式错误")
+    allowed_fields = {"brand", "english_keyword"}
+    unknown_fields = sorted(set(payload) - allowed_fields)
+    if unknown_fields:
+        raise ImportValidationError(
+            "上传视频数据调整只允许修改英文核心关键词和品牌"
+        )
+    missing_fields = sorted(allowed_fields - set(payload))
+    if missing_fields:
+        raise ImportValidationError("请同时提交英文核心关键词和品牌")
+    brand = normalize_cell(payload.get("brand"))
+    english_keyword = normalize_cell(payload.get("english_keyword"))
+    if not brand:
+        raise ImportValidationError("品牌不能为空")
+    if len(brand) > 100:
+        raise ImportValidationError("品牌不能超过 100 个字符")
+    if not english_keyword:
+        raise ImportValidationError("英文核心关键词不能为空")
+    if len(english_keyword) > 500:
+        raise ImportValidationError("英文核心关键词不能超过 500 个字符")
+
+    now = datetime.now()
+    connection = connect_db()
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT id FROM erp_amazon_product WHERE id=%s FOR UPDATE",
+                (product_id,),
+            )
+            if not cursor.fetchone():
+                raise ImportValidationError("商品不存在或已被删除", 404)
+            cursor.execute(
+                """
+                UPDATE erp_amazon_product
+                SET brand=%s,
+                    english_keyword=%s,
+                    updated_at=%s
+                WHERE id=%s
+                """,
+                (brand, english_keyword, now, product_id),
+            )
+            if audit_callback:
+                audit_callback(cursor)
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+    return {
+        "id": product_id,
+        "brand": brand,
+        "english_keyword": english_keyword,
+        "updated_at": now.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
+
 def reset_product_upload(
     product_id: int,
     audit_callback=None,
@@ -12124,6 +12189,33 @@ class Handler(BaseHTTPRequestHandler):
                         "amazon_product",
                         raw_product_id,
                         detail=value,
+                    ),
+                )
+                self._send_json(200, result)
+                return
+
+            if path.startswith("/api/amazon-products/") and path.endswith("/upload-video-data/"):
+                operator = require_component_permission(
+                    self,
+                    "upload-video",
+                    "online.upload_video.update",
+                )
+                raw_product_id = path[
+                    len("/api/amazon-products/") : -len("/upload-video-data/")
+                ].strip("/")
+                if not raw_product_id.isdigit():
+                    raise ImportValidationError("商品 ID 格式错误")
+                payload = read_json_body(self, "未收到上传视频调整数据")
+                result = save_product_upload_video_data(
+                    int(raw_product_id),
+                    payload,
+                    lambda cursor: enqueue_online_audit(
+                        cursor,
+                        self,
+                        operator,
+                        "online_upload_video_data_update",
+                        "amazon_product",
+                        raw_product_id,
                     ),
                 )
                 self._send_json(200, result)

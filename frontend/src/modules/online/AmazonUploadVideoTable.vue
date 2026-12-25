@@ -24,7 +24,10 @@ import {
 } from "./online-business-result";
 import { onlineStatusMeta } from "./online.status";
 import { ONLINE_ACTIONS } from "./online.permissions";
-import { uploadVideoCondition } from "./upload-video-condition";
+import {
+  uploadVideoAutoOpenCondition,
+  uploadVideoCondition,
+} from "./upload-video-condition";
 import {
   restockResultFilterCode as restockResultFilterCodeValue,
   restockResultMeta,
@@ -38,6 +41,7 @@ import {
   fetchAllAmazonProductPages,
   fetchAmazonProductFilterOptions,
   resetAmazonProductUploadVideo,
+  updateAmazonProductUploadVideoData,
   updateAmazonProductUploadVideoSwitch,
 } from "./online.api";
 import { useAuthStore } from "@/modules/auth/auth.store";
@@ -68,6 +72,13 @@ const searchText = ref("");
 const batchSearchApplied = ref("");
 const switchLoading = reactive({});
 const resetLoading = reactive({});
+const adjustDialogVisible = ref(false);
+const adjustProduct = ref(null);
+const adjustSaving = ref(false);
+const adjustForm = reactive({
+  englishKeyword: "",
+  brand: "",
+});
 
 const filterConfig = productFilterConfig([
   { key: "productType", label: "新/老品", width: "90px" },
@@ -196,6 +207,21 @@ function imageScrapeLabel(value) {
   );
 }
 
+const videoAutoOpenConditionCache = computed(() => {
+  const cache = new Map();
+  for (const row of props.products) {
+    cache.set(row.id, uploadVideoAutoOpenCondition(row));
+  }
+  return cache;
+});
+
+function resolvedVideoAutoOpenCondition(row) {
+  return (
+    videoAutoOpenConditionCache.value.get(row.id) ||
+    uploadVideoAutoOpenCondition(row)
+  );
+}
+
 const videoConditionCache = computed(() => {
   const cache = new Map();
   for (const row of props.products) {
@@ -228,7 +254,7 @@ function originalLinkOf(row) {
 
 async function beforeUploadVideoChange(row) {
   if (row.upload_video === "开") return true;
-  const check = resolvedVideoCondition(row);
+  const check = resolvedVideoAutoOpenCondition(row);
   if (!check.allowed) {
     ElMessage.warning(`当前数据不可上传视频：${check.reason}`);
     return false;
@@ -256,6 +282,52 @@ async function changeUploadVideo(row, value) {
     );
   } finally {
     delete switchLoading[row.id];
+  }
+}
+
+function openUploadVideoAdjust(row) {
+  if (!canUpdateUploadVideo.value) return;
+  adjustProduct.value = row;
+  adjustForm.englishKeyword = text(row.english_keyword);
+  adjustForm.brand = text(row.brand);
+  adjustDialogVisible.value = true;
+}
+
+async function saveUploadVideoAdjust() {
+  if (!canUpdateUploadVideo.value) return;
+  const row = adjustProduct.value;
+  if (!row || adjustSaving.value) return;
+  const englishKeyword = text(adjustForm.englishKeyword);
+  const brand = text(adjustForm.brand);
+  if (!englishKeyword) {
+    ElMessage.warning("英文核心关键词不能为空");
+    return;
+  }
+  if (!brand) {
+    ElMessage.warning("品牌不能为空");
+    return;
+  }
+
+  adjustSaving.value = true;
+  try {
+    const payload = {
+      english_keyword: englishKeyword,
+      brand,
+    };
+    await updateAmazonProductUploadVideoData(row.id, payload);
+    row.english_keyword = englishKeyword;
+    row.brand = brand;
+    adjustDialogVisible.value = false;
+    ElMessage.success("上传视频数据已保存");
+    emit("refresh");
+  } catch (error) {
+    ElMessage.error(
+      error?.response?.data?.detail ||
+        error?.message ||
+        "保存上传视频数据失败",
+    );
+  } finally {
+    adjustSaving.value = false;
   }
 }
 
@@ -363,6 +435,8 @@ const uploadVideoColumnOptions = [
   { key: "restock_result", label: "发补货结果" },
   { key: "condition", label: "自动开启条件" },
   { key: "upload_switch", label: "上传视频开关" },
+  { key: "data_adjust", label: "数据调整" },
+  { key: "upload_condition", label: "上传视频条件" },
   { key: "upload_result", label: "上传视频结果" },
   { key: "failure_reason", label: "失败原因" },
   { key: "reupload", label: "重试" },
@@ -394,8 +468,10 @@ const uploadVideoColumnWidthDefaults = {
   image_scrape: 90,
   video_link: 140,
   restock_result: 90,
-  condition: 300,
+  condition: 150,
   upload_switch: 100,
+  data_adjust: 100,
+  upload_condition: 300,
   upload_result: 180,
   failure_reason: 200,
   reupload: 90,
@@ -435,6 +511,23 @@ if (
   );
   setUploadVideoColumnOrder(migratedOrder);
 }
+if (
+  Array.isArray(storedUploadVideoPreferences.columnOrder) &&
+  (!storedUploadVideoPreferences.columnOrder.includes("data_adjust") ||
+    !storedUploadVideoPreferences.columnOrder.includes("upload_condition"))
+) {
+  const migratedOrder = uploadVideoColumnOrder.value.filter(
+    (key) => !["data_adjust", "upload_condition"].includes(key),
+  );
+  const switchIndex = migratedOrder.indexOf("upload_switch");
+  migratedOrder.splice(
+    switchIndex >= 0 ? switchIndex + 1 : migratedOrder.length,
+    0,
+    "data_adjust",
+    "upload_condition",
+  );
+  setUploadVideoColumnOrder(migratedOrder);
+}
 
 const tableRef = ref(null);
 watch(
@@ -459,6 +552,7 @@ watch(
 
 function uploadVideoExportValue(row, column) {
   const condition = resolvedVideoCondition(row);
+  const autoCondition = resolvedVideoAutoOpenCondition(row);
   return {
     date_time: formatDateOnly(row.date_time),
     asin: row.restock_test_asin,
@@ -466,10 +560,21 @@ function uploadVideoExportValue(row, column) {
     image_scrape: imageScrapeLabel(row.image_scrape_status),
     video_link: row.m3u8_url,
     restock_result: restockResultLabel(row),
-    condition: condition.allowed
+    condition: autoCondition.allowed
       ? "已满足"
-      : condition.reason,
+      : autoCondition.permanent
+        ? "无法开启"
+        : "未满足",
     upload_switch: row.upload_video,
+    data_adjust: "",
+    upload_condition:
+      row.upload_video === "开"
+        ? condition.allowed
+          ? "可上传"
+          : condition.reason
+        : condition.allowed
+          ? "待开启"
+          : condition.reason,
     upload_result: uploadVideoRecordMeta(row).label,
     failure_reason: businessResultFailureReason(row, "uploadVideo"),
   }[column.key] ?? row[column.key];
@@ -777,36 +882,29 @@ onMounted(async () => {
       <el-table-column
         v-if="isUploadVideoColumnVisible('condition')"
         label="自动开启条件"
-        width="300"
+        width="140"
+        align="center"
         :fixed="isUploadVideoColumnFixed('condition')"
       >
         <template #default="{ row }">
-          <div class="upload-video-condition">
-            <el-tag
-              :type="
-                resolvedVideoCondition(row).allowed
-                  ? 'success'
-                  : resolvedVideoCondition(row).permanent
-                    ? 'warning'
-                    : 'info'
-              "
-              effect="plain"
-            >
-              {{
-                resolvedVideoCondition(row).allowed
-                  ? "已满足"
-                  : resolvedVideoCondition(row).permanent
-                    ? "无法开启"
-                    : "未满足"
-              }}
-            </el-tag>
-            <AmazonUploadStoreCell
-              v-if="!resolvedVideoCondition(row).allowed"
-              class="upload-video-condition-reason"
-              :text="resolvedVideoCondition(row).reason"
-              :width="520"
-            />
-          </div>
+          <el-tag
+            :type="
+              resolvedVideoAutoOpenCondition(row).allowed
+                ? 'success'
+                : resolvedVideoAutoOpenCondition(row).permanent
+                  ? 'warning'
+                  : 'info'
+            "
+            effect="plain"
+          >
+            {{
+              resolvedVideoAutoOpenCondition(row).allowed
+                ? "已满足"
+                : resolvedVideoAutoOpenCondition(row).permanent
+                  ? "无法开启"
+                  : "未满足"
+            }}
+          </el-tag>
         </template>
       </el-table-column>
       <el-table-column
@@ -824,13 +922,72 @@ onMounted(async () => {
               Boolean(switchLoading[row.id]) ||
                 !canUpdateUploadVideo ||
                 (row.upload_video !== '开' &&
-                  !resolvedVideoCondition(row).allowed)
+                  !resolvedVideoAutoOpenCondition(row).allowed)
             "
             :before-change="() => beforeUploadVideoChange(row)"
             size="small"
             style="--el-switch-on-color: #3f9c5a"
             @change="(value) => changeUploadVideo(row, value)"
           />
+        </template>
+      </el-table-column>
+      <el-table-column
+        v-if="canUpdateUploadVideo && isUploadVideoColumnVisible('data_adjust')"
+        label="数据调整"
+        width="100"
+        align="center"
+        :fixed="isUploadVideoColumnFixed('data_adjust')"
+      >
+        <template #default="{ row }">
+          <el-button
+            link
+            type="primary"
+            size="small"
+            @click="openUploadVideoAdjust(row)"
+          >
+            调整
+          </el-button>
+        </template>
+      </el-table-column>
+      <el-table-column
+        v-if="isUploadVideoColumnVisible('upload_condition')"
+        label="上传视频条件"
+        width="300"
+        :fixed="isUploadVideoColumnFixed('upload_condition')"
+      >
+        <template #default="{ row }">
+          <div class="upload-video-condition">
+            <el-tag
+              :type="
+                resolvedVideoCondition(row).allowed
+                  ? 'success'
+                  : resolvedVideoCondition(row).permanent
+                    ? 'warning'
+                    : 'info'
+              "
+              effect="plain"
+            >
+              {{
+                row.upload_video === "开"
+                  ? resolvedVideoCondition(row).allowed
+                    ? "可上传"
+                    : resolvedVideoCondition(row).permanent
+                      ? "无法上传"
+                      : "不可上传"
+                  : resolvedVideoCondition(row).allowed
+                    ? "待开启"
+                    : resolvedVideoCondition(row).permanent
+                      ? "无法开启"
+                      : "未满足"
+              }}
+            </el-tag>
+            <AmazonUploadStoreCell
+              v-if="!resolvedVideoCondition(row).allowed"
+              class="upload-video-condition-reason"
+              :text="resolvedVideoCondition(row).reason"
+              :width="520"
+            />
+          </div>
         </template>
       </el-table-column>
       <el-table-column
@@ -888,6 +1045,45 @@ onMounted(async () => {
         class-name="online-table-flex-spacer"
       />
     </el-table>
+    <el-dialog
+      v-model="adjustDialogVisible"
+      :title="`数据调整 · ${adjustProduct?.msku || ''}`"
+      width="620px"
+      class="upload-video-adjust-dialog"
+      align-center
+      :close-on-click-modal="false"
+    >
+      <el-form label-width="120px" class="upload-video-adjust-form">
+        <el-form-item label="英文核心关键词" required>
+          <el-input
+            v-model="adjustForm.englishKeyword"
+            type="textarea"
+            :rows="3"
+            maxlength="500"
+            show-word-limit
+          />
+        </el-form-item>
+        <el-form-item label="品牌" required>
+          <el-input
+            v-model="adjustForm.brand"
+            maxlength="100"
+            show-word-limit
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="adjustDialogVisible = false">
+          取消
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="adjustSaving"
+          @click="saveUploadVideoAdjust"
+        >
+          保存调整
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -916,6 +1112,10 @@ onMounted(async () => {
   min-width: 0;
   flex: 1 1 auto;
   overflow: hidden;
+}
+
+.upload-video-adjust-form :deep(.el-form-item:last-child) {
+  margin-bottom: 0;
 }
 
 .upload-video-record-cell {

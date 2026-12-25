@@ -55,6 +55,7 @@ from services.amazon.amazon_import_service import (
     restock_test_can_reset,
     save_ai_listing_selection,
     save_product_upload_data,
+    save_product_upload_video_data,
     save_product_summary_data,
     save_product_ad_open_keywords,
     save_product_ad_open_switch,
@@ -200,6 +201,62 @@ class OnlineProductUpdateRuleTests(SimpleTestCase):
                 for call in cursor.execute.call_args_list
             )
         )
+
+    @patch("services.amazon.amazon_import_service.connect_db")
+    def test_upload_video_data_adjust_updates_only_keyword_and_brand(
+        self,
+        connect_db,
+    ):
+        cursor = MagicMock()
+        cursor.fetchone.return_value = {"id": 42}
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        connect_db.return_value = connection
+
+        result = save_product_upload_video_data(
+            42,
+            {
+                "english_keyword": "storage organizer",
+                "brand": "Demo",
+            },
+        )
+
+        update_sql = cursor.execute.call_args_list[1].args[0]
+        self.assertIn("brand=%s", update_sql)
+        self.assertIn("english_keyword=%s", update_sql)
+        self.assertIn("updated_at=%s", update_sql)
+        self.assertNotIn("upload_video_result", update_sql)
+        self.assertNotIn("restock_test_result", update_sql)
+        self.assertEqual(result["brand"], "Demo")
+        self.assertEqual(result["english_keyword"], "storage organizer")
+        connection.commit.assert_called_once()
+
+    def test_upload_video_data_adjust_rejects_other_or_empty_fields(self):
+        with self.assertRaisesRegex(
+            ImportValidationError,
+            "只允许修改英文核心关键词和品牌",
+        ):
+            save_product_upload_video_data(
+                42,
+                {
+                    "english_keyword": "fan",
+                    "brand": "Demo",
+                    "price": 10,
+                },
+            )
+        with self.assertRaisesRegex(ImportValidationError, "品牌不能为空"):
+            save_product_upload_video_data(
+                42,
+                {"english_keyword": "fan", "brand": ""},
+            )
+        with self.assertRaisesRegex(
+            ImportValidationError,
+            "英文核心关键词不能为空",
+        ):
+            save_product_upload_video_data(
+                42,
+                {"english_keyword": "", "brand": "Demo"},
+            )
 
     @patch(
         "services.amazon.amazon_import_service.sync_upload_video_switch"
