@@ -251,6 +251,7 @@ watch(
 
 function buildFilterQuery() {
   return {
+    ...columnFilterQuery.value,
     import_date: filterState.importDate || undefined,
     owner_name: filterState.ownerName || undefined,
     department: filterState.department || undefined,
@@ -526,6 +527,7 @@ function replaceFilterState(next) {
 
 function resetFilters() {
   Object.assign(filterState, emptyFilters());
+  clearColumnFilters();
   searchType.value = effectiveSearchOptions.value[0]?.value || "";
   searchText.value = "";
   batchSearchApplied.value = "";
@@ -658,12 +660,19 @@ const {
   defaultColumnControls,
   effectiveFilterConfig,
   effectiveSearchOptions,
+  columnFilterOptions,
+  columnFilterQuery,
+  clearColumnFilters,
   setColumnControls,
 } = useOnlineColumnControls({
   tableKey: "ad-open",
   columns: adOpenColumnOptions,
   filterConfig,
   searchOptions,
+  rows: () => props.products,
+  getValue: (row, key) =>
+    adOpenExportValue(row, { key }),
+  knownFilterOptions: () => filterOptions.value,
   filterState,
   searchType,
   searchText,
@@ -733,7 +742,7 @@ function loadExportRows(onProgress) {
     <AmazonListingFilterBar
       :filters="filterState"
       :filter-config="effectiveFilterConfig"
-      :options="filterOptions"
+      :options="columnFilterOptions"
       :search-options="effectiveSearchOptions"
       :search-type="searchType"
       :search-text="searchText"

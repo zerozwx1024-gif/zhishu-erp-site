@@ -105,8 +105,8 @@ export function buildColumnControlCapabilities(
     ...column,
     filterKey: filterKeyByColumn.get(column.key) || "",
     searchValue: searchValueByColumn.get(column.key) || "",
-    canFilter: filterKeyByColumn.has(column.key),
-    canSearch: searchValueByColumn.has(column.key),
+    canFilter: true,
+    canSearch: true,
   }))
 }
 
@@ -247,6 +247,9 @@ export function useOnlineColumnControls({
   columns,
   filterConfig,
   searchOptions,
+  rows,
+  getValue,
+  knownFilterOptions,
   filterState,
   searchType,
   searchText,
@@ -259,6 +262,7 @@ export function useOnlineColumnControls({
   const resolvedSearchOptions = computed(
     () => sourceValue(searchOptions) || [],
   )
+  const resolvedRows = computed(() => sourceValue(rows) || [])
   const columnControlColumns = computed(() =>
     buildColumnControlCapabilities(
       resolvedColumns.value,
@@ -283,9 +287,28 @@ export function useOnlineColumnControls({
         .filter((column) => column.filterKey)
         .map((column) => [column.filterKey, columnControls.value[column.key]]),
     )
-    return resolvedFilterConfig.value.filter(
+    const configured = resolvedFilterConfig.value.filter(
       (item) => modeByFilterKey.get(item.key) === COLUMN_CONTROL_MODES.FILTER,
     )
+    const explicitFilterColumns = new Set(
+      columnControlColumns.value
+        .filter((column) => column.filterKey)
+        .map((column) => column.key),
+    )
+    const fallback = columnControlColumns.value
+      .filter(
+        (column) =>
+          !explicitFilterColumns.has(column.key) &&
+          columnControls.value[column.key] === COLUMN_CONTROL_MODES.FILTER,
+      )
+      .map((column) => ({
+        key: `column:${column.key}`,
+        columnKey: column.key,
+        queryKey: column.key,
+        label: column.label,
+        generic: true,
+      }))
+    return [...configured, ...fallback]
   })
 
   const effectiveSearchOptions = computed(() => {
@@ -294,10 +317,65 @@ export function useOnlineColumnControls({
         .filter((column) => column.searchValue)
         .map((column) => [column.searchValue, columnControls.value[column.key]]),
     )
-    return resolvedSearchOptions.value.filter(
+    const configured = resolvedSearchOptions.value.filter(
       (item) => modeBySearchValue.get(item.value) === COLUMN_CONTROL_MODES.SEARCH,
     )
+    const explicitSearchColumns = new Set(
+      columnControlColumns.value
+        .filter((column) => column.searchValue)
+        .map((column) => column.key),
+    )
+    const fallback = columnControlColumns.value
+      .filter(
+        (column) =>
+          !explicitSearchColumns.has(column.key) &&
+          columnControls.value[column.key] === COLUMN_CONTROL_MODES.SEARCH,
+      )
+      .map((column) => ({
+        label: column.label,
+        value: column.key,
+        columnKey: column.key,
+        generic: true,
+      }))
+    return [...configured, ...fallback]
   })
+
+  const columnFilterOptions = computed(() => {
+    const result = {
+      ...(sourceValue(knownFilterOptions) || {}),
+    }
+    const rowList = resolvedRows.value
+    const valueReader =
+      typeof getValue === "function"
+        ? getValue
+        : (row, key) => row?.[key]
+    effectiveFilterConfig.value
+      .filter((item) => item.generic)
+      .forEach((item) => {
+        const values = new Set()
+        rowList.forEach((row) => {
+          const value = valueReader(row, item.columnKey)
+          const normalized = String(value ?? "").trim()
+          if (normalized) values.add(normalized)
+        })
+        result[item.key] = Array.from(values).sort((left, right) =>
+          left.localeCompare(right, "zh-CN", { numeric: true }),
+        )
+      })
+    return result
+  })
+
+  const columnFilterQuery = computed(() =>
+    Object.fromEntries(
+      effectiveFilterConfig.value
+        .filter((item) => item.generic)
+        .map((item) => [
+          item.queryKey || item.columnKey,
+          filterState[item.key],
+        ])
+        .filter(([, value]) => value !== "" && value != null),
+    ),
+  )
 
   function pruneInactiveControls() {
     const allowedFilters = new Set(
@@ -332,6 +410,14 @@ export function useOnlineColumnControls({
     setColumnControls(defaultColumnControls.value)
   }
 
+  function clearColumnFilters() {
+    effectiveFilterConfig.value
+      .filter((item) => item.generic)
+      .forEach((item) => {
+        filterState[item.key] = ""
+      })
+  }
+
   watch(
     [effectiveFilterConfig, effectiveSearchOptions],
     pruneInactiveControls,
@@ -356,7 +442,10 @@ export function useOnlineColumnControls({
     defaultColumnControls,
     effectiveFilterConfig,
     effectiveSearchOptions,
+    columnFilterOptions,
+    columnFilterQuery,
     setColumnControls,
     restoreDefaultColumnControls,
+    clearColumnFilters,
   }
 }

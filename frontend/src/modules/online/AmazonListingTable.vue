@@ -1262,12 +1262,18 @@ const {
   defaultColumnControls,
   effectiveFilterConfig,
   effectiveSearchOptions,
+  columnFilterOptions,
+  columnFilterQuery,
   setColumnControls,
 } = useOnlineColumnControls({
   tableKey: "temp-sheet",
   columns: listingColumnOptions,
   filterConfig: listingFilterConfig,
   searchOptions: listingSearchOptions,
+  rows: tableRows,
+  getValue: (row, key) =>
+    listingExportValue(row, { key }),
+  knownFilterOptions: () => filterOptions.value,
   filterState,
   searchType,
   searchText,
@@ -1399,6 +1405,7 @@ const filterSignature = computed(() =>
 function buildFilterQuery() {
   return Object.fromEntries(
     Object.entries({
+      ...columnFilterQuery.value,
       import_date: filterState.importDate || undefined,
       owner_name: filterState.ownerName || undefined,
       department: filterState.department || undefined,
@@ -1735,7 +1742,7 @@ async function applyListingSelection() {
     <AmazonListingFilterBar
       :filters="filterState"
       :filter-config="effectiveFilterConfig"
-      :options="filterOptions"
+      :options="columnFilterOptions"
       :search-options="effectiveSearchOptions"
       :search-type="searchType"
       :search-text="searchText"

@@ -5646,17 +5646,23 @@ def build_amazon_product_query(query: dict) -> dict:
         "store": "p.store",
         "country": "p.country",
         "product_name": "p.chinese_keyword",
+        "chinese_keyword": "p.chinese_keyword",
+        "english_keyword": "p.english_keyword",
         "product_type": "p.product_type",
+        "category_node": "p.category_node",
         "brand": "p.brand",
         "import_status": "p.import_status",
         "ai_listing": "p.ai_listing",
         "sample_status": "p.sample_scrape_status",
         "upload_store": "p.upload_store",
+        "upload_switch": "p.upload_store",
         "upload_video": "p.upload_video",
         "restock_test": "p.restock_test",
         "restock_link_status": "p.restock_test_link_status",
         "restock_test_result": "p.restock_test_result",
         "restock_storage_type": "p.restock_test_storage_type",
+        "restock_asin": "p.restock_test_asin",
+        "restock_fnsku": "p.restock_test_fnsku",
     }
     for key, column in exact_filters.items():
         value = query.get(key, [""])[0].strip()
@@ -5829,6 +5835,18 @@ def build_amazon_product_query(query: dict) -> dict:
         "owner_name": "p.owner_name",
         "country": "p.country",
         "product_name": "p.chinese_keyword",
+        "product_type": "p.product_type",
+        "ai_listing": "p.ai_listing",
+        "sample_status": "p.sample_scrape_status",
+        "upload_store": "p.upload_store",
+        "upload_switch": "p.upload_store",
+        "upload_video": "p.upload_video",
+        "restock_test": "p.restock_test",
+        "restock_link_status": "p.restock_test_link_status",
+        "restock_test_result": "p.restock_test_result",
+        "restock_storage_type": "p.restock_test_storage_type",
+        "restock_asin": "p.restock_test_asin",
+        "restock_fnsku": "p.restock_test_fnsku",
     }.get(search_field)
     search_text = query.get("search", [""])[0].strip()
     if search_field == "store_id" and search_text:

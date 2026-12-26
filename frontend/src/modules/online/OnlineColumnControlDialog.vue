@@ -392,13 +392,11 @@ watch(
               >
                 <el-radio
                   :value="COLUMN_CONTROL_MODES.FILTER"
-                  :disabled="!column.canFilter"
                 >
                   {{ COLUMN_CONTROL_LABELS.filter }}
                 </el-radio>
                 <el-radio
                   :value="COLUMN_CONTROL_MODES.SEARCH"
-                  :disabled="!column.canSearch"
                 >
                   {{ COLUMN_CONTROL_LABELS.search }}
                 </el-radio>

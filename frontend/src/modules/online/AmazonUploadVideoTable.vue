@@ -504,12 +504,18 @@ const {
   defaultColumnControls,
   effectiveFilterConfig,
   effectiveSearchOptions,
+  columnFilterOptions,
+  columnFilterQuery,
   setColumnControls,
 } = useOnlineColumnControls({
   tableKey: "upload-video",
   columns: uploadVideoColumnOptions,
   filterConfig,
   searchOptions,
+  rows: () => props.products,
+  getValue: (row, key) =>
+    uploadVideoExportValue(row, { key }),
+  knownFilterOptions: () => filterOptions.value,
   filterState,
   searchType,
   searchText,
@@ -620,6 +626,7 @@ watch(
 
 function buildFilterQuery() {
   return {
+    ...columnFilterQuery.value,
     import_date: filterState.importDate || undefined,
     owner_name: filterState.ownerName || undefined,
     department: filterState.department || undefined,
@@ -656,7 +663,7 @@ onMounted(async () => {
     <AmazonListingFilterBar
       :filters="filterState"
       :filter-config="effectiveFilterConfig"
-      :options="filterOptions"
+      :options="columnFilterOptions"
       :search-options="effectiveSearchOptions"
       :search-type="searchType"
       :search-text="searchText"

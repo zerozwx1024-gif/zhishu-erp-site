@@ -72,7 +72,7 @@ describe("online column controls", () => {
     })
   })
 
-  it("rejects unsupported roles and persists supported modes", () => {
+  it("allows every column to switch among all three modes", () => {
     const capabilities = buildColumnControlCapabilities(
       columns,
       filterConfig,
@@ -88,11 +88,58 @@ describe("online column controls", () => {
       capabilities,
       defaults,
     )
-    expect(normalized.date_time).toBe("filter")
+    expect(normalized.date_time).toBe("search")
     expect(normalized.brand).toBe("search")
     expect(normalized.upload_switch).toBe("filter")
     writeOnlineColumnControlModes("demo", normalized)
     expect(readOnlineColumnControlModes("demo")).toEqual(normalized)
+  })
+
+  it("creates a fallback filter control for a column without a preset mapping", () => {
+    const fallbackColumns = [
+      ...columns,
+      { key: "color", label: "颜色" },
+    ]
+    const filterState = reactive({})
+    const searchType = ref("")
+    const searchText = ref("")
+    const batchSearchApplied = ref("")
+    const controls = useOnlineColumnControls({
+      tableKey: "fallback",
+      columns: fallbackColumns,
+      filterConfig,
+      searchOptions,
+      rows: [
+        { color: "白色" },
+        { color: "黑色" },
+        { color: "白色" },
+      ],
+      getValue: (row, key) => row[key],
+      knownFilterOptions: () => ({}),
+      filterState,
+      searchType,
+      searchText,
+      batchSearchApplied,
+    })
+    controls.setColumnControls({
+      ...controls.defaultColumnControls.value,
+      color: "filter",
+    })
+
+    expect(
+      controls.effectiveFilterConfig.value.find(
+        (item) => item.columnKey === "color",
+      ),
+    ).toMatchObject({
+      key: "column:color",
+      generic: true,
+    })
+    expect(controls.columnFilterOptions.value["column:color"]).toEqual([
+      "白色",
+      "黑色",
+    ].sort((left, right) =>
+      left.localeCompare(right, "zh-CN", { numeric: true }),
+    ))
   })
 
   it("builds visible controls and clears removed filters", () => {

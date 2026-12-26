@@ -916,12 +916,19 @@ const {
   defaultColumnControls,
   effectiveFilterConfig,
   effectiveSearchOptions,
+  columnFilterOptions,
+  columnFilterQuery,
+  clearColumnFilters,
   setColumnControls,
 } = useOnlineColumnControls({
   tableKey: "rpa-summary",
   columns: rpaSummaryColumnOptions,
   filterConfig,
   searchOptions,
+  rows: () => props.rows,
+  getValue: (row, key) =>
+    rpaSummaryExportValue(row, { key }),
+  knownFilterOptions: () => filterOptions.value,
   filterState,
   searchType,
   searchText,
@@ -1011,6 +1018,7 @@ watch(
 
 function buildFilterQuery() {
   return {
+    ...columnFilterQuery.value,
     import_date: filterState.importDate || undefined,
     owner_name: filterState.ownerName || undefined,
     department: filterState.department || undefined,
@@ -1029,6 +1037,7 @@ watch(filterSignature, () => {
 
 function resetFilters() {
   Object.assign(filterState, productBaseFilterState());
+  clearColumnFilters();
   searchType.value = effectiveSearchOptions.value[0]?.value || "";
   searchText.value = "";
   batchSearchApplied.value = "";
@@ -1892,7 +1901,7 @@ onBeforeUnmount(() => {
     <AmazonListingFilterBar
       :filters="filterState"
       :filter-config="effectiveFilterConfig"
-      :options="filterOptions"
+      :options="columnFilterOptions"
       :search-options="effectiveSearchOptions"
       :search-type="searchType"
       :search-text="searchText"

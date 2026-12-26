@@ -577,6 +577,7 @@ function uploadResultFilterCode(label) {
 
 function buildFilterQuery() {
   return {
+    ...columnFilterQuery.value,
     import_date: filterState.importDate || undefined,
     owner_name: filterState.ownerName || undefined,
     department: filterState.department || undefined,
@@ -778,12 +779,18 @@ const {
   defaultColumnControls,
   effectiveFilterConfig,
   effectiveSearchOptions,
+  columnFilterOptions,
+  columnFilterQuery,
   setColumnControls,
 } = useOnlineColumnControls({
   tableKey: "upload-store",
   columns: uploadStoreDialogColumnOptions,
   filterConfig: uploadFilterConfig,
   searchOptions: uploadSearchOptions,
+  rows: pagedRows,
+  getValue: (row, key) =>
+    uploadStoreExportValue(row, { key }),
+  knownFilterOptions: () => filterOptions.value,
   filterState,
   searchType,
   searchText,
@@ -938,7 +945,7 @@ function loadExportRows(onProgress) {
   <div class="upload-store-sheet">
     <AmazonListingFilterBar
       :filters="filterState"
-      :options="filterOptions"
+      :options="columnFilterOptions"
       :filter-config="effectiveFilterConfig"
       :search-options="effectiveSearchOptions"
       :search-type="searchType"
