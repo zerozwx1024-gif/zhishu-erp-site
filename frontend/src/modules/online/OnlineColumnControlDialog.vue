@@ -517,11 +517,11 @@ watch(
 }
 
 .online-column-control-dialog__item {
-  display: flex;
+  display: grid;
   min-width: 0;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
   padding: 7px 10px;
   border: 1px solid #e6e9ee;
   border-radius: 5px;
@@ -538,11 +538,16 @@ watch(
 }
 
 .online-column-control-dialog__item :deep(.el-radio) {
-  margin-right: 6px;
+  margin-right: 4px;
 }
 
 .online-column-control-dialog__item :deep(.el-radio:last-child) {
   margin-right: 0;
+}
+
+.online-column-control-dialog__item :deep(.el-radio-group) {
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 
 .online-column-control-dialog__footer {
