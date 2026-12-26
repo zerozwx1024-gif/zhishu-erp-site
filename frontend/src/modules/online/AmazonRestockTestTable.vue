@@ -406,6 +406,7 @@ const {
 } = useOnlineColumnControls({
   tableKey: "restock-test",
   columns: restockColumnOptions,
+  columnOrder: restockColumnOrder,
   filterConfig,
   searchOptions,
   rows: () => props.products,

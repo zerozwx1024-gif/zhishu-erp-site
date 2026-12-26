@@ -923,6 +923,7 @@ const {
 } = useOnlineColumnControls({
   tableKey: "rpa-summary",
   columns: rpaSummaryColumnOptions,
+  columnOrder: summaryColumnOrder,
   filterConfig,
   searchOptions,
   rows: () => props.rows,

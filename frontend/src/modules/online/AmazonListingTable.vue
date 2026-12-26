@@ -1268,6 +1268,7 @@ const {
 } = useOnlineColumnControls({
   tableKey: "temp-sheet",
   columns: listingColumnOptions,
+  columnOrder: listingColumnOrder,
   filterConfig: listingFilterConfig,
   searchOptions: listingSearchOptions,
   rows: tableRows,

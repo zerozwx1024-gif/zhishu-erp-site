@@ -785,6 +785,7 @@ const {
 } = useOnlineColumnControls({
   tableKey: "upload-store",
   columns: uploadStoreDialogColumnOptions,
+  columnOrder: uploadStoreColumnOrder,
   filterConfig: uploadFilterConfig,
   searchOptions: uploadSearchOptions,
   rows: pagedRows,

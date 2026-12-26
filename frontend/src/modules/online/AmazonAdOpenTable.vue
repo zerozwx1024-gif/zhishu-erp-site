@@ -667,6 +667,7 @@ const {
 } = useOnlineColumnControls({
   tableKey: "ad-open",
   columns: adOpenColumnOptions,
+  columnOrder: adOpenColumnOrder,
   filterConfig,
   searchOptions,
   rows: () => props.products,

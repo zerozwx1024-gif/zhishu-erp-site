@@ -510,6 +510,7 @@ const {
 } = useOnlineColumnControls({
   tableKey: "upload-video",
   columns: uploadVideoColumnOptions,
+  columnOrder: uploadVideoColumnOrder,
   filterConfig,
   searchOptions,
   rows: () => props.products,

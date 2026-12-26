@@ -245,6 +245,7 @@ export function writeOnlineColumnControlTemplates(
 export function useOnlineColumnControls({
   tableKey,
   columns,
+  columnOrder,
   filterConfig,
   searchOptions,
   rows,
@@ -256,6 +257,9 @@ export function useOnlineColumnControls({
   batchSearchApplied,
 }) {
   const resolvedColumns = computed(() => sourceValue(columns) || [])
+  const resolvedColumnOrder = computed(
+    () => sourceValue(columnOrder) || [],
+  )
   const resolvedFilterConfig = computed(
     () => sourceValue(filterConfig) || [],
   )
@@ -280,6 +284,28 @@ export function useOnlineColumnControls({
       defaultColumnControls.value,
     ),
   )
+  const columnRank = computed(() => {
+    const ordered = resolvedColumnOrder.value.filter((key) =>
+      resolvedColumns.value.some((column) => column.key === key),
+    )
+    const ranks = new Map(
+      ordered.map((key, index) => [key, index]),
+    )
+    resolvedColumns.value.forEach((column) => {
+      if (!ranks.has(column.key)) ranks.set(column.key, ranks.size)
+    })
+    return ranks
+  })
+
+  function sortByColumnOrder(items, columnKeyOf) {
+    return [...items].sort(
+      (left, right) =>
+        (columnRank.value.get(columnKeyOf(left)) ??
+          Number.MAX_SAFE_INTEGER) -
+        (columnRank.value.get(columnKeyOf(right)) ??
+          Number.MAX_SAFE_INTEGER),
+    )
+  }
 
   const effectiveFilterConfig = computed(() => {
     const modeByFilterKey = new Map(
@@ -287,9 +313,21 @@ export function useOnlineColumnControls({
         .filter((column) => column.filterKey)
         .map((column) => [column.filterKey, columnControls.value[column.key]]),
     )
-    const configured = resolvedFilterConfig.value.filter(
-      (item) => modeByFilterKey.get(item.key) === COLUMN_CONTROL_MODES.FILTER,
+    const columnByFilterKey = new Map(
+      columnControlColumns.value
+        .filter((column) => column.filterKey)
+        .map((column) => [column.filterKey, column.key]),
     )
+    const configured = resolvedFilterConfig.value
+      .filter(
+        (item) =>
+          modeByFilterKey.get(item.key) === COLUMN_CONTROL_MODES.FILTER,
+      )
+      .map((item) => ({
+        ...item,
+        columnKey:
+          item.columnKey || columnByFilterKey.get(item.key) || "",
+      }))
     const explicitFilterColumns = new Set(
       columnControlColumns.value
         .filter((column) => column.filterKey)
@@ -308,7 +346,10 @@ export function useOnlineColumnControls({
         label: column.label,
         generic: true,
       }))
-    return [...configured, ...fallback]
+    return sortByColumnOrder(
+      [...configured, ...fallback],
+      (item) => item.columnKey,
+    )
   })
 
   const effectiveSearchOptions = computed(() => {
@@ -337,7 +378,10 @@ export function useOnlineColumnControls({
         columnKey: column.key,
         generic: true,
       }))
-    return [...configured, ...fallback]
+    return sortByColumnOrder(
+      [...configured, ...fallback],
+      (item) => item.columnKey,
+    )
   })
 
   const columnFilterOptions = computed(() => {
@@ -350,13 +394,16 @@ export function useOnlineColumnControls({
         ? getValue
         : (row, key) => row?.[key]
     effectiveFilterConfig.value
-      .filter((item) => item.generic)
+      .filter((item) => item.columnKey)
       .forEach((item) => {
+        if (Array.isArray(result[item.key]) && result[item.key].length) {
+          return
+        }
         const values = new Set()
         rowList.forEach((row) => {
           const value = valueReader(row, item.columnKey)
           const normalized = String(value ?? "").trim()
-          if (normalized) values.add(normalized)
+          if (normalized && normalized !== "-") values.add(normalized)
         })
         result[item.key] = Array.from(values).sort((left, right) =>
           left.localeCompare(right, "zh-CN", { numeric: true }),

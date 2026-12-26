@@ -142,6 +142,68 @@ describe("online column controls", () => {
     ))
   })
 
+  it("orders controls by the current table column order", () => {
+    const filterState = reactive({ importDate: "", store: "" })
+    const searchType = ref("msku")
+    const searchText = ref("")
+    const batchSearchApplied = ref("")
+    const controls = useOnlineColumnControls({
+      tableKey: "ordered",
+      columns,
+      columnOrder: ["store", "date_time", "msku", "brand"],
+      filterConfig,
+      searchOptions,
+      filterState,
+      searchType,
+      searchText,
+      batchSearchApplied,
+    })
+
+    expect(
+      controls.effectiveFilterConfig.value.map((item) => item.key),
+    ).toEqual(["store", "importDate"])
+    expect(
+      controls.effectiveSearchOptions.value.map((item) => item.value),
+    ).toEqual(["msku"])
+  })
+
+  it("fills explicit filter options from table rows when known options are empty", () => {
+    const filterState = reactive({})
+    const searchType = ref("")
+    const searchText = ref("")
+    const batchSearchApplied = ref("")
+    const controls = useOnlineColumnControls({
+      tableKey: "fallback-options",
+      columns,
+      columnOrder: columns.map((column) => column.key),
+      filterConfig,
+      searchOptions,
+      rows: [
+        { upload_switch: "开" },
+        { upload_switch: "关" },
+      ],
+      getValue: (row, key) => row[key],
+      knownFilterOptions: () => ({ uploadStore: [] }),
+      filterState,
+      searchType,
+      searchText,
+      batchSearchApplied,
+    })
+    controls.setColumnControls({
+      ...controls.defaultColumnControls.value,
+      upload_switch: "filter",
+    })
+    const uploadFilter = controls.effectiveFilterConfig.value.find(
+      (item) => item.key === "uploadStore",
+    )
+
+    expect(uploadFilter.columnKey).toBe("upload_switch")
+    expect(controls.columnFilterOptions.value.uploadStore).toEqual([
+      "关",
+      "开",
+    ])
+  })
+
   it("builds visible controls and clears removed filters", () => {
     const filterState = reactive({
       importDate: "2026-12-01",
