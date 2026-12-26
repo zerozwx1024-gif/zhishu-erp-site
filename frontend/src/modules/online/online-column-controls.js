@@ -1,6 +1,8 @@
 import { computed, ref, unref, watch } from "vue"
 
 const STORAGE_PREFIX = "erp:online-column-controls:v1:"
+const TEMPLATE_STORAGE_PREFIX = "erp:online-column-control-templates:v1:"
+const MAX_TEMPLATES_PER_TABLE = 30
 
 export const COLUMN_CONTROL_MODES = Object.freeze({
   FILTER: "filter",
@@ -151,6 +153,12 @@ function storageKey(tableKey) {
   return `${STORAGE_PREFIX}${String(tableKey || "").trim() || "default"}`
 }
 
+function templateStorageKey(userKey, templateKey) {
+  return `${TEMPLATE_STORAGE_PREFIX}${String(userKey || "anonymous")}:${
+    String(templateKey || "").trim() || "default"
+  }`
+}
+
 export function readOnlineColumnControlModes(tableKey) {
   if (typeof window === "undefined") return {}
   try {
@@ -166,6 +174,71 @@ export function writeOnlineColumnControlModes(tableKey, modes) {
   window.localStorage.setItem(
     storageKey(tableKey),
     JSON.stringify({ version: 1, modes: safeModes(modes) }),
+  )
+}
+
+export function columnControlTemplateSignature(controls = {}) {
+  const source = safeModes(controls)
+  return JSON.stringify(
+    Object.keys(source)
+      .sort()
+      .map((key) => [key, source[key]]),
+  )
+}
+
+function normalizeTemplate(template) {
+  const id = String(template?.id || "").trim()
+  const name = String(template?.name || "").trim().slice(0, 40)
+  if (!id || !name) return null
+  const controls = Object.fromEntries(
+    Object.entries(safeModes(template?.columnControls)).filter(([, mode]) =>
+      Object.values(COLUMN_CONTROL_MODES).includes(mode),
+    ),
+  )
+  return {
+    id,
+    name,
+    columnControls: controls,
+    updatedAt: String(template?.updatedAt || ""),
+  }
+}
+
+export function readOnlineColumnControlTemplates(userKey, templateKey) {
+  if (typeof window === "undefined") return []
+  try {
+    const value = JSON.parse(
+      window.localStorage.getItem(
+        templateStorageKey(userKey, templateKey),
+      ) || "[]",
+    )
+    if (!Array.isArray(value)) return []
+    const seenIds = new Set()
+    return value
+      .map(normalizeTemplate)
+      .filter((template) => {
+        if (!template || seenIds.has(template.id)) return false
+        seenIds.add(template.id)
+        return true
+      })
+      .slice(0, MAX_TEMPLATES_PER_TABLE)
+  } catch {
+    return []
+  }
+}
+
+export function writeOnlineColumnControlTemplates(
+  userKey,
+  templateKey,
+  templates,
+) {
+  if (typeof window === "undefined") return
+  const next = (Array.isArray(templates) ? templates : [])
+    .map(normalizeTemplate)
+    .filter(Boolean)
+    .slice(0, MAX_TEMPLATES_PER_TABLE)
+  window.localStorage.setItem(
+    templateStorageKey(userKey, templateKey),
+    JSON.stringify(next),
   )
 }
 

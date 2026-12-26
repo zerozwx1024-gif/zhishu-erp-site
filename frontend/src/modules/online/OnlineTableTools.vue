@@ -353,6 +353,7 @@ async function exportExcel(hiddenKeys = props.exportHiddenKeys) {
       :columns="columnControlColumns"
       :column-controls="columnControls"
       :default-column-controls="defaultColumnControls"
+      :template-key="templateKey"
       @save="saveColumnControls"
     />
     <OnlineColumnDialog

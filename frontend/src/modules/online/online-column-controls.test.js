@@ -6,10 +6,13 @@ import { reactive, ref } from "vue"
 import {
   buildColumnControlCapabilities,
   buildDefaultColumnControlModes,
+  columnControlTemplateSignature,
   normalizeColumnControlModes,
   readOnlineColumnControlModes,
+  readOnlineColumnControlTemplates,
   useOnlineColumnControls,
   writeOnlineColumnControlModes,
+  writeOnlineColumnControlTemplates,
 } from "./online-column-controls"
 
 const columns = [
@@ -132,5 +135,35 @@ describe("online column controls", () => {
     expect(searchType.value).toBe("brand")
     expect(searchText.value).toBe("")
     expect(batchSearchApplied.value).toBe("")
+  })
+
+  it("stores personal filter and search templates per user and table", () => {
+    const template = {
+      id: "template-1",
+      name: "日常运营",
+      columnControls: {
+        date_time: "filter",
+        msku: "search",
+        brand: "search",
+      },
+      updatedAt: "2026-12-26T15:00:00.000Z",
+    }
+    writeOnlineColumnControlTemplates("user-1", "rpa-summary", [template])
+
+    expect(
+      readOnlineColumnControlTemplates("user-1", "rpa-summary"),
+    ).toEqual([template])
+    expect(
+      readOnlineColumnControlTemplates("user-2", "rpa-summary"),
+    ).toEqual([])
+    expect(
+      columnControlTemplateSignature(template.columnControls),
+    ).toBe(
+      columnControlTemplateSignature({
+        brand: "search",
+        msku: "search",
+        date_time: "filter",
+      }),
+    )
   })
 })
