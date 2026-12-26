@@ -926,7 +926,7 @@ const {
   columnOrder: summaryColumnOrder,
   filterConfig,
   searchOptions,
-  rows: () => props.rows,
+  rows: () => props.products,
   getValue: (row, key) =>
     rpaSummaryExportValue(row, { key }),
   knownFilterOptions: () => filterOptions.value,

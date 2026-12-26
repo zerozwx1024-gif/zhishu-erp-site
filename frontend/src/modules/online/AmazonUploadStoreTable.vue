@@ -773,31 +773,6 @@ const uploadStoreDialogColumnOptions = [
     return column;
   });
 
-const {
-  columnControls,
-  columnControlColumns,
-  defaultColumnControls,
-  effectiveFilterConfig,
-  effectiveSearchOptions,
-  columnFilterOptions,
-  columnFilterQuery,
-  setColumnControls,
-} = useOnlineColumnControls({
-  tableKey: "upload-store",
-  columns: uploadStoreDialogColumnOptions,
-  columnOrder: uploadStoreColumnOrder,
-  filterConfig: uploadFilterConfig,
-  searchOptions: uploadSearchOptions,
-  rows: pagedRows,
-  getValue: (row, key) =>
-    uploadStoreExportValue(row, { key }),
-  knownFilterOptions: () => filterOptions.value,
-  filterState,
-  searchType,
-  searchText,
-  batchSearchApplied,
-});
-
 const uploadStoreColumnWidthDefaults = {
   id: 45,
   date_time: 85,
@@ -858,6 +833,31 @@ const {
 } = useOnlineTableColumns("upload-store", uploadStoreColumnOptions, {
   defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
   defaultColumnWidths: uploadStoreColumnWidthDefaults,
+});
+
+const {
+  columnControls,
+  columnControlColumns,
+  defaultColumnControls,
+  effectiveFilterConfig,
+  effectiveSearchOptions,
+  columnFilterOptions,
+  columnFilterQuery,
+  setColumnControls,
+} = useOnlineColumnControls({
+  tableKey: "upload-store",
+  columns: uploadStoreDialogColumnOptions,
+  columnOrder: uploadStoreColumnOrder,
+  filterConfig: uploadFilterConfig,
+  searchOptions: uploadSearchOptions,
+  rows: pagedRows,
+  getValue: (row, key) =>
+    uploadStoreExportValue(row, { key }),
+  knownFilterOptions: () => filterOptions.value,
+  filterState,
+  searchType,
+  searchText,
+  batchSearchApplied,
 });
 
 const storedUploadStorePreferences =
