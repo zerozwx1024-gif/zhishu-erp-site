@@ -34,6 +34,7 @@ import {
 } from "./ad-open";
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
+import { useOnlineColumnControls } from "./online-column-controls";
 import { useAuthStore } from "@/modules/auth/auth.store";
 import { formatDateTime } from "@/shared/utils/date";
 import { formatDateOnly } from "./online.date";
@@ -523,7 +524,7 @@ function replaceFilterState(next) {
 
 function resetFilters() {
   Object.assign(filterState, emptyFilters());
-  searchType.value = "msku";
+  searchType.value = effectiveSearchOptions.value[0]?.value || "";
   searchText.value = "";
   batchSearchApplied.value = "";
 }
@@ -649,6 +650,24 @@ const {
   },
 });
 
+const {
+  columnControls,
+  columnControlColumns,
+  defaultColumnControls,
+  effectiveFilterConfig,
+  effectiveSearchOptions,
+  setColumnControls,
+} = useOnlineColumnControls({
+  tableKey: "ad-open",
+  columns: adOpenColumnOptions,
+  filterConfig,
+  searchOptions,
+  filterState,
+  searchType,
+  searchText,
+  batchSearchApplied,
+});
+
 const tableRef = ref(null);
 watch(
   [
@@ -711,9 +730,9 @@ function loadExportRows(onProgress) {
   <div class="ad-open-sheet">
     <AmazonListingFilterBar
       :filters="filterState"
-      :filter-config="filterConfig"
+      :filter-config="effectiveFilterConfig"
       :options="filterOptions"
-      :search-options="searchOptions"
+      :search-options="effectiveSearchOptions"
       :search-type="searchType"
       :search-text="searchText"
       :batch-search-applied="batchSearchApplied"
@@ -732,6 +751,9 @@ function loadExportRows(onProgress) {
           v-model:right-pinned-keys="adOpenRightPinnedColumns"
           v-model:column-order="adOpenColumnOrder"
           v-model:column-widths="adOpenColumnWidths"
+          :column-controls="columnControls"
+          :column-control-columns="columnControlColumns"
+          :default-column-controls="defaultColumnControls"
           :default-pinned-keys="adOpenDefaultPinnedColumns"
           :default-right-pinned-keys="adOpenDefaultRightPinnedColumns"
           :default-column-order="adOpenDefaultColumnOrder"
@@ -744,6 +766,7 @@ function loadExportRows(onProgress) {
           template-key="ad-open"
           file-name="开广告"
           sheet-name="开广告"
+          @update:column-controls="setColumnControls"
         />
       </template>
     </AmazonListingFilterBar>

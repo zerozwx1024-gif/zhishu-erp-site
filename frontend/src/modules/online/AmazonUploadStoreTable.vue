@@ -26,6 +26,7 @@ import {
 } from "./online-business-result";
 import { onlineStatusMeta } from "./online.status";
 import { buildUploadStoreCondition } from "./upload-store-condition";
+import { useOnlineColumnControls } from "./online-column-controls";
 import {
   applyTableColumnOrder,
   readOnlineTableColumnPreferences,
@@ -605,7 +606,7 @@ function resetFilters() {
   Object.keys(filterState).forEach((key) => {
     filterState[key] = "";
   });
-  searchType.value = "msku";
+  searchType.value = effectiveSearchOptions.value[0]?.value || "";
   searchText.value = "";
   batchSearchApplied.value = "";
 }
@@ -769,6 +770,24 @@ const uploadStoreDialogColumnOptions = [
     return column;
   });
 
+const {
+  columnControls,
+  columnControlColumns,
+  defaultColumnControls,
+  effectiveFilterConfig,
+  effectiveSearchOptions,
+  setColumnControls,
+} = useOnlineColumnControls({
+  tableKey: "upload-store",
+  columns: uploadStoreDialogColumnOptions,
+  filterConfig: uploadFilterConfig,
+  searchOptions: uploadSearchOptions,
+  filterState,
+  searchType,
+  searchText,
+  batchSearchApplied,
+});
+
 const uploadStoreColumnWidthDefaults = {
   id: 45,
   date_time: 85,
@@ -918,8 +937,8 @@ function loadExportRows(onProgress) {
     <AmazonListingFilterBar
       :filters="filterState"
       :options="filterOptions"
-      :filter-config="uploadFilterConfig"
-      :search-options="uploadSearchOptions"
+      :filter-config="effectiveFilterConfig"
+      :search-options="effectiveSearchOptions"
       :search-type="searchType"
       :search-text="searchText"
       :batch-search-applied="batchSearchApplied"
@@ -938,6 +957,9 @@ function loadExportRows(onProgress) {
           v-model:right-pinned-keys="uploadStoreRightPinnedColumns"
           v-model:column-order="uploadStoreColumnOrder"
           v-model:column-widths="uploadStoreColumnWidths"
+          :column-controls="columnControls"
+          :column-control-columns="columnControlColumns"
+          :default-column-controls="defaultColumnControls"
           :default-pinned-keys="uploadStoreDefaultPinnedColumns"
           :default-right-pinned-keys="
             uploadStoreDefaultRightPinnedColumns
@@ -952,6 +974,7 @@ function loadExportRows(onProgress) {
           template-key="upload-store"
           file-name="上传店铺"
           sheet-name="上传店铺"
+          @update:column-controls="setColumnControls"
         />
       </template>
     </AmazonListingFilterBar>

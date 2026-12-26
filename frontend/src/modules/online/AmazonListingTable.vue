@@ -23,6 +23,7 @@ import { onlineStatusMeta } from "./online.status";
 import { ONLINE_ACTIONS } from "./online.permissions";
 import { manualListingEnabled } from "./product-flow-rules";
 import { listingBasicRequired } from "./rpa-product-edit";
+import { useOnlineColumnControls } from "./online-column-controls";
 import {
   fetchAiProviderBalance,
   fetchAllAmazonProductPages,
@@ -1255,6 +1256,23 @@ const filterState = reactive({
 const searchType = ref("msku");
 const searchText = ref("");
 const batchSearchApplied = ref("");
+const {
+  columnControls,
+  columnControlColumns,
+  defaultColumnControls,
+  effectiveFilterConfig,
+  effectiveSearchOptions,
+  setColumnControls,
+} = useOnlineColumnControls({
+  tableKey: "temp-sheet",
+  columns: listingColumnOptions,
+  filterConfig: listingFilterConfig,
+  searchOptions: listingSearchOptions,
+  filterState,
+  searchType,
+  searchText,
+  batchSearchApplied,
+});
 
 function handleSearchInput(value) {
   if (value) batchSearchApplied.value = "";
@@ -1427,7 +1445,7 @@ function resetFilters() {
   Object.keys(filterState).forEach((key) => {
     filterState[key] = "";
   });
-  searchType.value = "msku";
+  searchType.value = effectiveSearchOptions.value[0]?.value || "";
   batchSearchApplied.value = "";
   searchText.value = "";
 }
@@ -1716,9 +1734,9 @@ async function applyListingSelection() {
   <div class="ai-listing-sheet">
     <AmazonListingFilterBar
       :filters="filterState"
-      :filter-config="listingFilterConfig"
+      :filter-config="effectiveFilterConfig"
       :options="filterOptions"
-      :search-options="listingSearchOptions"
+      :search-options="effectiveSearchOptions"
       :search-type="searchType"
       :search-text="searchText"
       :batch-search-applied="batchSearchApplied"
@@ -1738,6 +1756,9 @@ async function applyListingSelection() {
             v-model:right-pinned-keys="listingRightPinnedColumns"
             v-model:column-order="listingColumnOrder"
             v-model:column-widths="listingColumnWidths"
+            :column-controls="columnControls"
+            :column-control-columns="columnControlColumns"
+            :default-column-controls="defaultColumnControls"
             :default-pinned-keys="listingDefaultPinnedColumns"
             :default-right-pinned-keys="
               listingDefaultRightPinnedColumns
@@ -1753,6 +1774,7 @@ async function applyListingSelection() {
             template-key="temp-sheet"
             file-name="AI-Listing生成"
             sheet-name="AI Listing 生成"
+            @update:column-controls="setColumnControls"
           />
         </div>
       </template>

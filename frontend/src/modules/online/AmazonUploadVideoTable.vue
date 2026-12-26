@@ -28,6 +28,7 @@ import {
   uploadVideoAutoOpenCondition,
   uploadVideoCondition,
 } from "./upload-video-condition";
+import { useOnlineColumnControls } from "./online-column-controls";
 import {
   restockResultFilterCode as restockResultFilterCodeValue,
   restockResultMeta,
@@ -370,7 +371,7 @@ function replaceFilterState(next) {
 
 function resetFilters() {
   Object.assign(filterState, emptyFilters());
-  searchType.value = "msku";
+  searchType.value = effectiveSearchOptions.value[0]?.value || "";
   searchText.value = "";
   batchSearchApplied.value = "";
 }
@@ -493,6 +494,23 @@ const {
 } = useOnlineTableColumns("upload-video", uploadVideoColumnOptions, {
   defaultPinnedKeys: ["id", "date_time", "msku", "owner_name"],
   defaultColumnWidths: uploadVideoColumnWidthDefaults,
+});
+const {
+  columnControls,
+  columnControlColumns,
+  defaultColumnControls,
+  effectiveFilterConfig,
+  effectiveSearchOptions,
+  setColumnControls,
+} = useOnlineColumnControls({
+  tableKey: "upload-video",
+  columns: uploadVideoColumnOptions,
+  filterConfig,
+  searchOptions,
+  filterState,
+  searchType,
+  searchText,
+  batchSearchApplied,
 });
 const storedUploadVideoPreferences =
   readOnlineTableColumnPreferences("upload-video");
@@ -634,9 +652,9 @@ onMounted(async () => {
   <div class="upload-video-sheet">
     <AmazonListingFilterBar
       :filters="filterState"
-      :filter-config="filterConfig"
+      :filter-config="effectiveFilterConfig"
       :options="filterOptions"
-      :search-options="searchOptions"
+      :search-options="effectiveSearchOptions"
       :search-type="searchType"
       :search-text="searchText"
       :batch-search-applied="batchSearchApplied"
@@ -655,6 +673,9 @@ onMounted(async () => {
           v-model:right-pinned-keys="uploadVideoRightPinnedColumns"
           v-model:column-order="uploadVideoColumnOrder"
           v-model:column-widths="uploadVideoColumnWidths"
+          :column-controls="columnControls"
+          :column-control-columns="columnControlColumns"
+          :default-column-controls="defaultColumnControls"
           :default-pinned-keys="uploadVideoDefaultPinnedColumns"
           :default-right-pinned-keys="
             uploadVideoDefaultRightPinnedColumns
@@ -669,6 +690,7 @@ onMounted(async () => {
           template-key="upload-video"
           file-name="上传视频"
           sheet-name="上传视频"
+          @update:column-controls="setColumnControls"
         />
       </template>
     </AmazonListingFilterBar>

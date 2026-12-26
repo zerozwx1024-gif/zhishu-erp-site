@@ -3,11 +3,13 @@ import {
   Download,
   Operation,
   ScaleToOriginal,
+  Search,
 } from "@element-plus/icons-vue"
 import { ElMessage } from "element-plus"
 import { ref } from "vue"
 
 import OnlineColumnDialog from "./OnlineColumnDialog.vue"
+import OnlineColumnControlDialog from "./OnlineColumnControlDialog.vue"
 import OnlineColumnWidthDialog from "./OnlineColumnWidthDialog.vue"
 import {
   expandExportColumns,
@@ -56,6 +58,18 @@ const props = defineProps({
     default: () => [],
   },
   columnWidths: {
+    type: Object,
+    default: () => ({}),
+  },
+  columnControls: {
+    type: Object,
+    default: () => ({}),
+  },
+  columnControlColumns: {
+    type: Array,
+    default: () => [],
+  },
+  defaultColumnControls: {
     type: Object,
     default: () => ({}),
   },
@@ -108,11 +122,13 @@ const emit = defineEmits([
   "update:rightPinnedKeys",
   "update:columnOrder",
   "update:columnWidths",
+  "update:columnControls",
 ])
 
 const columnDialogVisible = ref(false)
 const widthDialogVisible = ref(false)
 const exportDialogVisible = ref(false)
+const controlDialogVisible = ref(false)
 const exporting = ref(false)
 
 function safeFileName() {
@@ -160,6 +176,11 @@ function saveExportSettings({ hiddenKeys }) {
 function saveColumnWidths({ columnWidths }) {
   emit("update:columnWidths", columnWidths)
   widthDialogVisible.value = false
+}
+
+function saveColumnControls(columnControls) {
+  emit("update:columnControls", columnControls)
+  controlDialogVisible.value = false
 }
 
 async function exportExcel(hiddenKeys = props.exportHiddenKeys) {
@@ -294,6 +315,16 @@ async function exportExcel(hiddenKeys = props.exportHiddenKeys) {
         @click="exportDialogVisible = true"
       />
     </el-tooltip>
+    <el-tooltip content="筛选与搜索设置" placement="top">
+      <el-button
+        circle
+        size="small"
+        :icon="Search"
+        class="online-table-tools__button"
+        aria-label="筛选与搜索设置"
+        @click="controlDialogVisible = true"
+      />
+    </el-tooltip>
 
     <OnlineColumnDialog
       v-model="columnDialogVisible"
@@ -316,6 +347,13 @@ async function exportExcel(hiddenKeys = props.exportHiddenKeys) {
       :default-column-widths="defaultColumnWidths"
       :template-key="templateKey"
       @save="saveColumnWidths"
+    />
+    <OnlineColumnControlDialog
+      v-model="controlDialogVisible"
+      :columns="columnControlColumns"
+      :column-controls="columnControls"
+      :default-column-controls="defaultColumnControls"
+      @save="saveColumnControls"
     />
     <OnlineColumnDialog
       v-model="exportDialogVisible"

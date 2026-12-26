@@ -23,6 +23,7 @@ import { useAuthStore } from "@/modules/auth/auth.store";
 import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
 import OnlineTableTools from "./OnlineTableTools.vue";
 import RpaProductFullDataForm from "./RpaProductFullDataForm.vue";
+import { useOnlineColumnControls } from "./online-column-controls";
 import {
   productBaseFilterState,
   productFilterConfig,
@@ -902,6 +903,23 @@ const filterState = reactive(productBaseFilterState());
 const searchType = ref("msku");
 const searchText = ref("");
 const batchSearchApplied = ref("");
+const {
+  columnControls,
+  columnControlColumns,
+  defaultColumnControls,
+  effectiveFilterConfig,
+  effectiveSearchOptions,
+  setColumnControls,
+} = useOnlineColumnControls({
+  tableKey: "rpa-summary",
+  columns: rpaSummaryColumnOptions,
+  filterConfig,
+  searchOptions,
+  filterState,
+  searchType,
+  searchText,
+  batchSearchApplied,
+});
 const remoteFilterRows = ref(null);
 const importDropdownOptions = ref(null);
 const filterOptionCache = reactive(
@@ -1004,7 +1022,7 @@ watch(filterSignature, () => {
 
 function resetFilters() {
   Object.assign(filterState, productBaseFilterState());
-  searchType.value = "msku";
+  searchType.value = effectiveSearchOptions.value[0]?.value || "";
   searchText.value = "";
   batchSearchApplied.value = "";
 }
@@ -1866,9 +1884,9 @@ onBeforeUnmount(() => {
   <div class="rpa-summary-sheet">
     <AmazonListingFilterBar
       :filters="filterState"
-      :filter-config="filterConfig"
+      :filter-config="effectiveFilterConfig"
       :options="filterOptions"
-      :search-options="searchOptions"
+      :search-options="effectiveSearchOptions"
       :search-type="searchType"
       :search-text="searchText"
       :batch-search-applied="batchSearchApplied"
@@ -1887,6 +1905,9 @@ onBeforeUnmount(() => {
           v-model:right-pinned-keys="summaryRightPinnedColumns"
           v-model:column-order="summaryColumnOrder"
           v-model:column-widths="summaryColumnWidths"
+          :column-controls="columnControls"
+          :column-control-columns="columnControlColumns"
+          :default-column-controls="defaultColumnControls"
           :default-pinned-keys="summaryDefaultPinnedColumns"
           :default-right-pinned-keys="summaryDefaultRightPinnedColumns"
           :default-column-order="summaryDefaultColumnOrder"
@@ -1899,6 +1920,7 @@ onBeforeUnmount(() => {
           template-key="rpa-summary-compact-v6"
           file-name="全自动化总表"
           sheet-name="总表"
+          @update:column-controls="setColumnControls"
         />
       </template>
     </AmazonListingFilterBar>

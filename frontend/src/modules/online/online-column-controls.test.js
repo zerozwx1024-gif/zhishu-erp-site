@@ -1,0 +1,136 @@
+// @vitest-environment jsdom
+
+import { beforeEach, describe, expect, it } from "vitest"
+import { reactive, ref } from "vue"
+
+import {
+  buildColumnControlCapabilities,
+  buildDefaultColumnControlModes,
+  normalizeColumnControlModes,
+  readOnlineColumnControlModes,
+  useOnlineColumnControls,
+  writeOnlineColumnControlModes,
+} from "./online-column-controls"
+
+const columns = [
+  { key: "date_time", label: "导入日期" },
+  { key: "msku", label: "MSKU" },
+  { key: "store", label: "店铺" },
+  { key: "brand", label: "品牌" },
+  { key: "upload_switch", label: "上传开关" },
+]
+const filterConfig = [
+  { key: "importDate", label: "导入日期" },
+  { key: "store", label: "店铺" },
+  { key: "uploadStore", label: "上传开关" },
+]
+const searchOptions = [
+  { label: "MSKU", value: "msku" },
+  { label: "品牌", value: "brand" },
+]
+
+describe("online column controls", () => {
+  beforeEach(() => {
+    window.localStorage.clear()
+  })
+
+  it("uses the total table config as the temporary default", () => {
+    const capabilities = buildColumnControlCapabilities(
+      columns,
+      filterConfig,
+      searchOptions,
+    )
+    expect(buildDefaultColumnControlModes(capabilities)).toEqual({
+      date_time: "filter",
+      msku: "search",
+      store: "filter",
+      brand: "display",
+      upload_switch: "display",
+    })
+  })
+
+  it("maps extra filters to their real table columns", () => {
+    const capabilities = buildColumnControlCapabilities(
+      columns,
+      filterConfig,
+      searchOptions,
+    )
+    expect(
+      capabilities.find((column) => column.key === "upload_switch"),
+    ).toMatchObject({
+      canFilter: true,
+      filterKey: "uploadStore",
+    })
+    expect(
+      capabilities.find((column) => column.key === "brand"),
+    ).toMatchObject({
+      canSearch: true,
+      searchValue: "brand",
+    })
+  })
+
+  it("rejects unsupported roles and persists supported modes", () => {
+    const capabilities = buildColumnControlCapabilities(
+      columns,
+      filterConfig,
+      searchOptions,
+    )
+    const defaults = buildDefaultColumnControlModes(capabilities)
+    const normalized = normalizeColumnControlModes(
+      {
+        date_time: "search",
+        brand: "search",
+        upload_switch: "filter",
+      },
+      capabilities,
+      defaults,
+    )
+    expect(normalized.date_time).toBe("filter")
+    expect(normalized.brand).toBe("search")
+    expect(normalized.upload_switch).toBe("filter")
+    writeOnlineColumnControlModes("demo", normalized)
+    expect(readOnlineColumnControlModes("demo")).toEqual(normalized)
+  })
+
+  it("builds visible controls and clears removed filters", () => {
+    const filterState = reactive({
+      importDate: "2026-12-01",
+      store: "Demo",
+      uploadStore: "开",
+    })
+    const searchType = ref("msku")
+    const searchText = ref("SKU")
+    const batchSearchApplied = ref("SKU\nSKU-2")
+    const controls = useOnlineColumnControls({
+      tableKey: "demo",
+      columns,
+      filterConfig,
+      searchOptions,
+      filterState,
+      searchType,
+      searchText,
+      batchSearchApplied,
+    })
+
+    expect(controls.effectiveFilterConfig.value.map((item) => item.key)).toEqual([
+      "importDate",
+      "store",
+    ])
+    expect(
+      controls.effectiveSearchOptions.value.map((item) => item.value),
+    ).toEqual(["msku"])
+
+    controls.setColumnControls({
+      date_time: "display",
+      msku: "display",
+      store: "filter",
+      brand: "search",
+      upload_switch: "filter",
+    })
+    expect(filterState.importDate).toBe("")
+    expect(filterState.uploadStore).toBe("")
+    expect(searchType.value).toBe("brand")
+    expect(searchText.value).toBe("")
+    expect(batchSearchApplied.value).toBe("")
+  })
+})

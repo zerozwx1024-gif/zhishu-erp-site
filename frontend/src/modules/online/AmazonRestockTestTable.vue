@@ -18,6 +18,7 @@ import { productFilterConfig } from "./filter-config";
 import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
+import { useOnlineColumnControls } from "./online-column-controls";
 import { formatDateOnly } from "./online.date";
 import {
   businessResultFailureReason,
@@ -284,7 +285,7 @@ function replaceFilterState(next) {
 
 function resetFilters() {
   Object.assign(filterState, emptyFilters());
-  searchType.value = "msku";
+  searchType.value = effectiveSearchOptions.value[0]?.value || "";
   searchText.value = "";
   batchSearchApplied.value = "";
 }
@@ -387,6 +388,24 @@ const {
   defaultColumnWidths: restockColumnWidthDefaults,
 });
 
+const {
+  columnControls,
+  columnControlColumns,
+  defaultColumnControls,
+  effectiveFilterConfig,
+  effectiveSearchOptions,
+  setColumnControls,
+} = useOnlineColumnControls({
+  tableKey: "restock-test",
+  columns: restockColumnOptions,
+  filterConfig,
+  searchOptions,
+  filterState,
+  searchType,
+  searchText,
+  batchSearchApplied,
+});
+
 if (Array.isArray(storedRestockPreferences.columnOrder)) {
   const migratedOrder = [...restockColumnOrder.value];
   let changed = false;
@@ -472,9 +491,9 @@ onMounted(() => {
   <div class="restock-test-sheet">
     <AmazonListingFilterBar
       :filters="filterState"
-      :filter-config="filterConfig"
+      :filter-config="effectiveFilterConfig"
       :options="filterOptions"
-      :search-options="searchOptions"
+      :search-options="effectiveSearchOptions"
       :search-type="searchType"
       :search-text="searchText"
       :batch-search-applied="batchSearchApplied"
@@ -493,6 +512,9 @@ onMounted(() => {
           v-model:right-pinned-keys="restockRightPinnedColumns"
           v-model:column-order="restockColumnOrder"
           v-model:column-widths="restockColumnWidths"
+          :column-controls="columnControls"
+          :column-control-columns="columnControlColumns"
+          :default-column-controls="defaultColumnControls"
           :default-pinned-keys="restockDefaultPinnedColumns"
           :default-right-pinned-keys="restockDefaultRightPinnedColumns"
           :default-column-order="restockDefaultColumnOrder"
@@ -505,6 +527,7 @@ onMounted(() => {
           template-key="restock-test"
           file-name="发补货测试"
           sheet-name="发补货测试"
+          @update:column-controls="setColumnControls"
         />
       </template>
     </AmazonListingFilterBar>

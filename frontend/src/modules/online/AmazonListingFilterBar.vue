@@ -218,7 +218,10 @@ function removeFilter(key) {
             />
           </el-select>
         </template>
-        <div class="online-filter-search-group">
+        <div
+          v-if="searchOptions.length"
+          class="online-filter-search-group"
+        >
           <el-select
             :model-value="searchTypeDraft"
             size="small"
