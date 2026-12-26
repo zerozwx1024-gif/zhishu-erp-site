@@ -164,13 +164,6 @@ const hasTemplateChanges = computed(() => {
   )
 })
 
-function setMode(columnKey, mode) {
-  draftModes.value = {
-    ...draftModes.value,
-    [columnKey]: mode,
-  }
-}
-
 function restoreDefault() {
   selectedTemplateId.value = "default"
   applyModes(props.defaultColumnControls)
@@ -393,9 +386,9 @@ watch(
                 {{ column.label }}
               </span>
               <el-radio-group
-                :model-value="draftModes[column.key] || 'display'"
+                v-model="draftModes[column.key]"
+                :name="`column-control-${column.key}`"
                 size="small"
-                @update:model-value="setMode(column.key, $event)"
               >
                 <el-radio
                   :value="COLUMN_CONTROL_MODES.FILTER"
@@ -521,15 +514,16 @@ watch(
 
 .online-column-control-dialog__list {
   display: grid;
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
 }
 
 .online-column-control-dialog__item {
-  display: grid;
+  display: flex;
   min-width: 0;
-  grid-template-columns: minmax(130px, 1fr) auto;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
   padding: 7px 10px;
   border: 1px solid #e6e9ee;
   border-radius: 5px;
@@ -546,7 +540,7 @@ watch(
 }
 
 .online-column-control-dialog__item :deep(.el-radio) {
-  margin-right: 10px;
+  margin-right: 6px;
 }
 
 .online-column-control-dialog__item :deep(.el-radio:last-child) {
@@ -564,6 +558,12 @@ watch(
 .online-column-control-dialog__footer > div {
   display: flex;
   gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .online-column-control-dialog__list {
+    grid-template-columns: 1fr;
+  }
 }
 </style>
 

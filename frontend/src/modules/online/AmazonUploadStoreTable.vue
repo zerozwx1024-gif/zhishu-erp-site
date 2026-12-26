@@ -81,6 +81,8 @@ const uploadFilterConfig = productFilterConfig([
 ]);
 const uploadSearchOptions = [
   { label: "MSKU", value: "msku" },
+  { label: "中文核心关键词", value: "chinese_keyword" },
+  { label: "英文核心关键词", value: "english_keyword" },
   { label: "类目节点", value: "category_node" },
   { label: "品牌", value: "brand" },
 ];

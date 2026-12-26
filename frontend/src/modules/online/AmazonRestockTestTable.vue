@@ -96,6 +96,9 @@ const searchOptions = [
   { label: "MSKU", value: "msku" },
   { label: "ASIN", value: "asin" },
   { label: "FNSKU", value: "fnsku" },
+  { label: "中文核心关键词", value: "chinese_keyword" },
+  { label: "英文核心关键词", value: "english_keyword" },
+  { label: "品牌", value: "brand" },
 ];
 const filterGetters = {
   importDate: (row) => formatDateOnly(row.date_time),

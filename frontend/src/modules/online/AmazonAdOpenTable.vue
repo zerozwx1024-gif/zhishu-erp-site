@@ -174,6 +174,8 @@ const filterConfig = productFilterConfig();
 const searchOptions = [
   { label: "MSKU", value: "msku" },
   { label: "产品中文名", value: "chinese_keyword" },
+  { label: "英文核心关键词", value: "english_keyword" },
+  { label: "品牌", value: "brand" },
   { label: "ASIN", value: "asin" },
 ];
 const filterGetters = {

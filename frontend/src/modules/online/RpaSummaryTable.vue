@@ -898,7 +898,14 @@ function rpaSummaryExportValue(row, column) {
 
 const emit = defineEmits(["refresh", "filterChange"]);
 const filterConfig = productFilterConfig();
-const searchOptions = [{ label: "MSKU", value: "msku" }];
+const searchOptions = [
+  { label: "MSKU", value: "msku" },
+  { label: "中文核心关键词", value: "chinese_keyword" },
+  { label: "英文核心关键词", value: "english_keyword" },
+  { label: "品牌", value: "brand" },
+  { label: "ASIN", value: "asin" },
+  { label: "FNSKU", value: "fnsku" },
+];
 const filterState = reactive(productBaseFilterState());
 const searchType = ref("msku");
 const searchText = ref("");
