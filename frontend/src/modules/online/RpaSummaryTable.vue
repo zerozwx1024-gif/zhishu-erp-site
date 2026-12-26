@@ -910,31 +910,6 @@ const filterState = reactive(productBaseFilterState());
 const searchType = ref("msku");
 const searchText = ref("");
 const batchSearchApplied = ref("");
-const {
-  columnControls,
-  columnControlColumns,
-  defaultColumnControls,
-  effectiveFilterConfig,
-  effectiveSearchOptions,
-  columnFilterOptions,
-  columnFilterQuery,
-  clearColumnFilters,
-  setColumnControls,
-} = useOnlineColumnControls({
-  tableKey: "rpa-summary",
-  columns: rpaSummaryColumnOptions,
-  columnOrder: summaryColumnOrder,
-  filterConfig,
-  searchOptions,
-  rows: () => props.products,
-  getValue: (row, key) =>
-    rpaSummaryExportValue(row, { key }),
-  knownFilterOptions: () => filterOptions.value,
-  filterState,
-  searchType,
-  searchText,
-  batchSearchApplied,
-});
 const remoteFilterRows = ref(null);
 const importDropdownOptions = ref(null);
 const filterOptionCache = reactive(
@@ -1243,6 +1218,32 @@ function buildSummaryRow(row, nowValue = now.value) {
 const rows = computed(() =>
   props.products.map((row) => buildSummaryRow(row)),
 );
+
+const {
+  columnControls,
+  columnControlColumns,
+  defaultColumnControls,
+  effectiveFilterConfig,
+  effectiveSearchOptions,
+  columnFilterOptions,
+  columnFilterQuery,
+  clearColumnFilters,
+  setColumnControls,
+} = useOnlineColumnControls({
+  tableKey: "rpa-summary",
+  columns: rpaSummaryColumnOptions,
+  columnOrder: summaryColumnOrder,
+  filterConfig,
+  searchOptions,
+  rows,
+  getValue: (row, key) =>
+    rpaSummaryExportValue(row, { key }),
+  knownFilterOptions: () => filterOptions.value,
+  filterState,
+  searchType,
+  searchText,
+  batchSearchApplied,
+});
 
 const tableRef = ref(null);
 watch(
