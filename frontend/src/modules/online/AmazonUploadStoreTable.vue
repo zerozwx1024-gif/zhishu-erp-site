@@ -19,6 +19,24 @@ import {
   uploadStoreColumnWidthDefaults,
   uploadStoreDialogColumnOptions,
 } from "./amazon-upload-store-columns";
+import {
+  bulletOf,
+  bulletsOf,
+  currencyOf,
+  detailHtml,
+  imageOf,
+  imageScrapeMeta,
+  keywordsOf,
+  normalizeNumber,
+  numberText,
+  originalLinkOf,
+  priceOf,
+  stWordsOf,
+  text,
+  titleOf,
+  uploadImages,
+  uploadListing,
+} from "./amazon-upload-store-view";
 import { productFilterConfig } from "./filter-config";
 import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
 import BusinessFailureReasonCell from "./BusinessFailureReasonCell.vue";
@@ -30,7 +48,6 @@ import {
   businessResultFailureReason,
   businessResultMeta,
 } from "./online-business-result";
-import { onlineStatusMeta } from "./online.status";
 import { buildUploadStoreCondition } from "./upload-store-condition";
 import { useOnlineColumnControls } from "./online-column-controls";
 import {
@@ -190,73 +207,6 @@ const adjustListingBulletsText = computed({
     );
   },
 });
-function text(value) {
-  return value === null || value === undefined ? "" : String(value).trim();
-}
-
-function uploadListing(row) {
-  return row.upload_listing || null;
-}
-
-function uploadImages(row) {
-  const images = row.image_links;
-  return Array.isArray(images) ? images : [];
-}
-
-function bulletsOf(listing) {
-  if (!listing) return [];
-  if (Array.isArray(listing.points)) return listing.points;
-  if (Array.isArray(listing.bullets)) return listing.bullets;
-  return [];
-}
-
-function titleOf(row) {
-  return text(uploadListing(row)?.title);
-}
-
-function bulletOf(row, index) {
-  return text(bulletsOf(uploadListing(row))[index]);
-}
-
-function keywordsOf(row) {
-  const raw = uploadListing(row)?.keywords;
-  if (Array.isArray(raw)) {
-    return raw.map((item) => text(item)).filter(Boolean);
-  }
-  if (typeof raw === "string") {
-    return raw
-      .split(/\r?\n|、|，|,/)
-      .map((item) => text(item))
-      .filter(Boolean);
-  }
-  return [];
-}
-
-function stWordsOf(row) {
-  return keywordsOf(row).join("、");
-}
-
-function numberText(value) {
-  return value === null || value === undefined ? "" : String(value);
-}
-
-function originalLinkOf(row) {
-  const asin = text(row.original_asin);
-  if (!asin) return "";
-  const country = text(row.original_country);
-  const domain = country === "沙特"
-    ? "amazon.sa"
-    : country === "阿联酋"
-      ? "amazon.ae"
-      : country === "美国"
-        ? "amazon.com"
-        : "";
-  return domain ? `https://www.${domain}/dp/${asin}` : asin;
-}
-
-function imageScrapeMeta(row) {
-  return onlineStatusMeta(row.image_scrape_status);
-}
 
 function openAdjustDialog(row) {
   if (!canUpdateUpload.value) return;
@@ -284,16 +234,6 @@ function openAdjustDialog(row) {
   );
   adjustForm.listingKeywords = keywordsOf(row).join("、");
   adjustDialogVisible.value = true;
-}
-
-function normalizeNumber(value, label) {
-  const raw = text(value);
-  if (!raw) return null;
-  const numeric = Number(raw);
-  if (!Number.isFinite(numeric) || numeric < 0) {
-    throw new Error(`${label}必须是大于或等于 0 的数字`);
-  }
-  return numeric;
 }
 
 async function saveAdjustData() {
@@ -444,34 +384,6 @@ async function resetUpload(row) {
   } finally {
     delete resetUploadLoadingIds[row.id];
   }
-}
-
-function currencyOf(row) {
-  const country = text(row.country).toUpperCase();
-  if (country.includes("沙特") || country === "SA") return "SAR";
-  if (country.includes("阿联酋") || country === "AE") return "AED";
-  return "";
-}
-
-function priceOf(row) {
-  if (row.price === null || row.price === undefined || row.price === "") {
-    return "";
-  }
-  const value = Number(row.price);
-  return Number.isFinite(value) ? value.toFixed(2) : text(row.price);
-}
-
-function detailHtml(row) {
-  if (!uploadListing(row)) return "";
-  return Array.from(
-    { length: 5 },
-    (_, index) => `<p>${bulletOf(row, index)}</p>`,
-  ).join("<p><br></p>");
-}
-
-function imageOf(row, index) {
-  const images = uploadImages(row);
-  return text(images[index]);
 }
 
 const uploadConditionCache = computed(() => {
