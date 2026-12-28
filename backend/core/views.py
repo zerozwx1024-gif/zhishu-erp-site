@@ -196,13 +196,34 @@ class LoginView(APIView):
                 password_matches = False
             if not password_matches:
                 if account:
+                    if (
+                        account.failed_login_count
+                        and (
+                            account.failed_login_window_started_at is None
+                            or (
+                                now - account.failed_login_window_started_at
+                            ).total_seconds()
+                            >= max(
+                                1,
+                                settings.LOGIN_FAILURE_WINDOW_MINUTES,
+                            )
+                            * 60
+                        )
+                    ):
+                        account.failed_login_count = 0
+                    if account.failed_login_count == 0:
+                        account.failed_login_window_started_at = now
                     account.failed_login_count += 1
-                    update_fields = ["failed_login_count"]
+                    update_fields = [
+                        "failed_login_count",
+                        "failed_login_window_started_at",
+                    ]
                     if account.failed_login_count >= settings.LOGIN_MAX_ATTEMPTS:
                         account.locked_until = now + timedelta(
                             minutes=settings.LOGIN_LOCKOUT_MINUTES
                         )
                         account.failed_login_count = 0
+                        account.failed_login_window_started_at = None
                         update_fields.append("locked_until")
                     account.save(update_fields=update_fields)
                     record_audit(
@@ -245,6 +266,7 @@ class LoginView(APIView):
                 )
             account.last_login_at = now
             account.failed_login_count = 0
+            account.failed_login_window_started_at = None
             account.locked_until = None
             password_update_fields = []
             if not account.password_ciphertext:
@@ -258,6 +280,7 @@ class LoginView(APIView):
                     "last_login_at",
                     "last_login_ip",
                     "failed_login_count",
+                    "failed_login_window_started_at",
                     "locked_until",
                     *password_update_fields,
                 ]

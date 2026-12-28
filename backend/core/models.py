@@ -163,6 +163,9 @@ class Account(models.Model):
     must_change_password = models.BooleanField("必须修改密码", default=False)
     token_version = models.PositiveIntegerField("凭证版本", default=0)
     failed_login_count = models.PositiveIntegerField("连续登录失败次数", default=0)
+    failed_login_window_started_at = models.DateTimeField(
+        "登录失败计数窗口开始时间", null=True, blank=True
+    )
     locked_until = models.DateTimeField("自动锁定截止时间", null=True, blank=True)
     last_login_at = models.DateTimeField("最后登录时间", null=True, blank=True)
     last_login_ip = models.GenericIPAddressField("最后登录IP", null=True, blank=True)

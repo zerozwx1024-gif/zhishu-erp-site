@@ -477,6 +477,7 @@ class AccountSerializer(serializers.ModelSerializer):
             instance.set_password(password)
             instance.must_change_password = False
             instance.failed_login_count = 0
+            instance.failed_login_window_started_at = None
             instance.locked_until = None
             instance.save(
                 update_fields=[
@@ -487,6 +488,7 @@ class AccountSerializer(serializers.ModelSerializer):
                     "must_change_password",
                     "token_version",
                     "failed_login_count",
+                    "failed_login_window_started_at",
                     "locked_until",
                     "updated_at",
                 ]

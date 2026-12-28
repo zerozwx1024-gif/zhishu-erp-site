@@ -1,3 +1,4 @@
+from datetime import timedelta
 from io import StringIO
 from unittest.mock import patch
 
@@ -8,6 +9,7 @@ from django.db.migrations.executor import MigrationExecutor
 from django.db.utils import DatabaseError
 from django.test import SimpleTestCase, TransactionTestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -591,6 +593,85 @@ class AuthenticationTests(APITestCase):
             locked.status_code,
             status.HTTP_429_TOO_MANY_REQUESTS,
         )
+
+    def test_failures_inside_thirty_minute_window_lock_account(self):
+        self.account.failed_login_count = 4
+        self.account.failed_login_window_started_at = (
+            timezone.now() - timedelta(minutes=29)
+        )
+        self.account.save(
+            update_fields=[
+                "failed_login_count",
+                "failed_login_window_started_at",
+            ]
+        )
+
+        failed = self.client.post(
+            "/api/auth/login/",
+            {"username": "login-user", "password": "wrong-password"},
+            format="json",
+        )
+
+        self.assertEqual(
+            failed.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+        self.account.refresh_from_db()
+        self.assertIsNotNone(self.account.locked_until)
+        self.assertGreater(self.account.locked_until, timezone.now())
+        self.assertEqual(self.account.failed_login_count, 0)
+        self.assertIsNone(self.account.failed_login_window_started_at)
+
+    def test_failed_login_window_expires_after_thirty_minutes(self):
+        self.account.failed_login_count = 4
+        self.account.failed_login_window_started_at = (
+            timezone.now() - timedelta(minutes=31)
+        )
+        self.account.save(
+            update_fields=[
+                "failed_login_count",
+                "failed_login_window_started_at",
+            ]
+        )
+
+        failed = self.client.post(
+            "/api/auth/login/",
+            {"username": "login-user", "password": "wrong-password"},
+            format="json",
+        )
+
+        self.assertEqual(
+            failed.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+        self.account.refresh_from_db()
+        self.assertIsNone(self.account.locked_until)
+        self.assertEqual(self.account.failed_login_count, 1)
+        self.assertIsNotNone(self.account.failed_login_window_started_at)
+
+    def test_successful_login_clears_failure_window(self):
+        self.account.failed_login_count = 4
+        self.account.failed_login_window_started_at = (
+            timezone.now() - timedelta(minutes=5)
+        )
+        self.account.save(
+            update_fields=[
+                "failed_login_count",
+                "failed_login_window_started_at",
+            ]
+        )
+
+        logged_in = self.client.post(
+            "/api/auth/login/",
+            {"username": "login-user", "password": "StrongPass123!"},
+            format="json",
+        )
+
+        self.assertEqual(logged_in.status_code, status.HTTP_200_OK)
+        self.account.refresh_from_db()
+        self.assertIsNone(self.account.locked_until)
+        self.assertEqual(self.account.failed_login_count, 0)
+        self.assertIsNone(self.account.failed_login_window_started_at)
 
     @override_settings(
         LOGIN_IP_MAX_ATTEMPTS=2,

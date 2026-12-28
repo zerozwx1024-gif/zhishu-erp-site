@@ -62,6 +62,7 @@ class AccountAdmin(admin.ModelAdmin):
         "password_updated_at",
         "token_version",
         "failed_login_count",
+        "failed_login_window_started_at",
         "locked_until",
         "created_at",
         "updated_at",
