@@ -238,6 +238,35 @@ describe("online table column preferences", () => {
     ])
   })
 
+  it("applies changed code default widths even when current widths were saved", async () => {
+    const columns = [
+      { key: "id", label: "ID" },
+      { key: "msku", label: "MSKU" },
+    ]
+    const first = useOnlineTableColumns("changed-defaults", columns, {
+      defaultColumnWidths: { id: 72, msku: 220 },
+    })
+    first.setHiddenKeys(["id"])
+    first.setColumnOrder(["msku", "id"])
+    first.setColumnWidths({ msku: 310 })
+    await nextTick()
+    expect(
+      readOnlineTableColumnPreferences("changed-defaults").columnWidths,
+    ).toEqual({ msku: 310 })
+
+    const deployed = useOnlineTableColumns(
+      "changed-defaults",
+      columns,
+      {
+        defaultColumnWidths: { id: 72, msku: 240 },
+      },
+    )
+
+    expect(deployed.columnWidths.value).toEqual({ id: 72, msku: 240 })
+    expect(deployed.hiddenKeys.value).toEqual(["id"])
+    expect(deployed.columnOrder.value).toEqual(["msku", "id"])
+  })
+
   it("migrates saved widths once to new table defaults", () => {
     localStorage.setItem(
       "erp:online-table-columns:v1:width-migration",

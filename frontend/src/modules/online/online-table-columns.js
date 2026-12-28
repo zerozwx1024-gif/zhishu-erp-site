@@ -19,6 +19,39 @@ function storageKey(tableKey) {
   return `${STORAGE_PREFIX}${String(tableKey || "").trim()}`
 }
 
+function defaultWidthSignatureKey(tableKey) {
+  return `${storageKey(tableKey)}:default-widths`
+}
+
+function widthsSignature(widths) {
+  return JSON.stringify(
+    Object.keys(widths)
+      .sort()
+      .map((key) => [key, widths[key]]),
+  )
+}
+
+function readDefaultWidthSignature(tableKey) {
+  if (typeof window === "undefined") return ""
+  try {
+    return window.localStorage.getItem(defaultWidthSignatureKey(tableKey)) || ""
+  } catch {
+    return ""
+  }
+}
+
+function rememberDefaultWidthSignature(tableKey, signature) {
+  if (typeof window === "undefined") return
+  try {
+    window.localStorage.setItem(
+      defaultWidthSignatureKey(tableKey),
+      signature,
+    )
+  } catch {
+    reportLocalPreferenceWriteFailure()
+  }
+}
+
 export function readOnlineTableColumnPreferences(tableKey) {
   if (typeof window === "undefined") {
     return {
@@ -104,10 +137,23 @@ export function useOnlineTableColumns(
     defaultColumnWidths,
     columns,
   )
+  const resolvedDefaultWidthSignature = widthsSignature(
+    resolvedDefaultColumnWidths,
+  )
+  const storedDefaultWidthSignature =
+    readDefaultWidthSignature(tableKey)
+  const defaultsChanged =
+    Boolean(storedDefaultWidthSignature) &&
+    storedDefaultWidthSignature !== resolvedDefaultWidthSignature
   const migratedColumnWidths =
-    preferences.version >= CURRENT_STORAGE_VERSION
+    preferences.version >= CURRENT_STORAGE_VERSION &&
+    !defaultsChanged
       ? { ...preferences.columnWidths }
       : {}
+  rememberDefaultWidthSignature(
+    tableKey,
+    resolvedDefaultWidthSignature,
+  )
   if (preferences.version < 3) {
     for (const [key, migration] of Object.entries(columnWidthMigrations)) {
       const current = normalizeOnlineColumnWidth(migratedColumnWidths[key])
