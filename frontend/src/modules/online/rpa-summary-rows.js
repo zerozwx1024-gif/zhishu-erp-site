@@ -23,8 +23,8 @@ export function switchKey(row, task) {
   return `${row.id}:${task.key}`;
 }
 
-export function summaryListingPoints(row) {
-  const listing = rpaSummaryListing(row);
+export function summaryListingPoints(row = {}) {
+  const listing = rpaSummaryListing(row || {});
   const points = Array.isArray(listing.bullets)
     ? listing.bullets
     : Array.isArray(listing.points)
@@ -33,40 +33,40 @@ export function summaryListingPoints(row) {
   return Array.from({ length: 5 }, (_, index) => text(points[index]));
 }
 
-export function summaryListingKeywords(row) {
-  const listing = rpaSummaryListing(row);
+export function summaryListingKeywords(row = {}) {
+  const listing = rpaSummaryListing(row || {});
   return Array.isArray(listing.keywords)
     ? listing.keywords.map(text).filter(Boolean).join("、")
     : text(listing.keywords);
 }
 
 export function listingPoints(listing) {
-  const points = Array.isArray(listing.bullets)
+  const points = Array.isArray(listing?.bullets)
     ? listing.bullets
-    : Array.isArray(listing.points)
+    : Array.isArray(listing?.points)
       ? listing.points
       : [];
   return Array.from({ length: 5 }, (_, index) => text(points[index]));
 }
 
 export function listingKeywords(listing) {
-  const keywords = Array.isArray(listing.keywords)
+  const keywords = Array.isArray(listing?.keywords)
     ? listing.keywords
-    : text(listing.keywords).split(/\r?\n/);
+    : text(listing?.keywords).split(/\r?\n/);
   return keywords.map(text).filter(Boolean).join("、");
 }
 
-export function imageLinks(row) {
-  const images = rpaSummaryImages(row);
+export function imageLinks(row = {}) {
+  const images = rpaSummaryImages(row || {});
   return Array.from({ length: 9 }, (_, index) => text(images[index]));
 }
 
 export function overallFeedbackLabel(value) {
-  return value.replace(/\(\d+\/\d+\)$/, "");
+  return String(value ?? "").replace(/\(\d+\/\d+\)$/, "");
 }
 
 export function countEnabledAdTasks(
-  row,
+  row = {},
   taskSwitchValue = rpaTaskSwitch,
 ) {
   return adColumnTasks.filter(
@@ -77,7 +77,7 @@ export function countEnabledAdTasks(
 }
 
 export function adSwitchSummaryForRow(
-  row,
+  row = {},
   taskSwitchValue = rpaTaskSwitch,
 ) {
   const enabledCount = countEnabledAdTasks(row, taskSwitchValue);
@@ -87,24 +87,25 @@ export function adSwitchSummaryForRow(
 }
 
 export function adFeedbackLabelForRow(
-  row,
+  row = {},
   task,
   taskSwitchValue = rpaTaskSwitch,
 ) {
   return (
-    row.feedbackValues?.[task.key] ||
+    row?.feedbackValues?.[task.key] ||
     (taskSwitchValue(row, task) === "开" ? "等待运行" : "未开启")
   );
 }
 
 export function buildRpaSummaryRow(
-  row,
+  row = {},
   nowValue,
   taskSwitchValue = rpaTaskSwitch,
 ) {
-  const effectiveRow = { ...row };
+  const safeRow = row || {};
+  const effectiveRow = { ...safeRow };
   RPA_SUMMARY_TASKS.forEach((task) => {
-    effectiveRow[task.switchField] = taskSwitchValue(row, task);
+    effectiveRow[task.switchField] = taskSwitchValue(safeRow, task);
   });
   const feedbacks = Object.fromEntries(
     RPA_SUMMARY_TASKS.map((task) => [
@@ -121,7 +122,7 @@ export function buildRpaSummaryRow(
       ),
     ]),
   );
-  const listing = rpaSummaryListing(row);
+  const listing = rpaSummaryListing(safeRow);
   const overallFeedback =
     rpaSummaryOverallFeedback(feedbackValues);
   const adFeedbackValues = Object.fromEntries(
@@ -137,12 +138,12 @@ export function buildRpaSummaryRow(
     ? rpaSummaryOverallFeedback(adFeedbackValues, enabledAdTasks)
     : "未开启";
   return {
-    ...row,
-    importDate: formatDateOnly(row.date_time),
+    ...safeRow,
+    importDate: formatDateOnly(safeRow.date_time),
     listingTitle: text(listing.title),
     listingPoints: listingPoints(listing),
     listingKeywords: listingKeywords(listing),
-    imageLinks: imageLinks(row),
+    imageLinks: imageLinks(safeRow),
     feedbacks,
     feedbackValues,
     overallFeedback,
@@ -151,44 +152,46 @@ export function buildRpaSummaryRow(
 }
 
 export function buildRpaSummaryExportValue(
-  row,
-  column,
+  row = {},
+  column = {},
   taskSwitchValue = rpaTaskSwitch,
 ) {
-  if (column.key.startsWith("listing_point:")) {
-    return summaryListingPoints(row)[
-      Number(column.key.split(":")[1]) - 1
+  const safeRow = row || {};
+  const key = String(column?.key || "");
+  if (key.startsWith("listing_point:")) {
+    return summaryListingPoints(safeRow)[
+      Number(key.split(":")[1]) - 1
     ];
   }
-  if (column.key.startsWith("image:")) {
-    return imageLinks(row)[Number(column.key.split(":")[1]) - 1];
+  if (key.startsWith("image:")) {
+    return imageLinks(safeRow)[Number(key.split(":")[1]) - 1];
   }
-  if (column.key === "switch:sb_video") {
+  if (key === "switch:sb_video") {
     return "暂不允许填写";
   }
-  if (column.key.startsWith("switch:")) {
+  if (key.startsWith("switch:")) {
     const task = RPA_SUMMARY_TASKS.find(
-      (item) => `switch:${item.key}` === column.key,
+      (item) => `switch:${item.key}` === key,
     );
-    return task ? taskSwitchValue(row, task) : "";
+    return task ? taskSwitchValue(safeRow, task) : "";
   }
-  if (column.key.startsWith("feedback:")) {
+  if (key.startsWith("feedback:")) {
     const task = RPA_SUMMARY_TASKS.find(
-      (item) => `feedback:${item.key}` === column.key,
+      (item) => `feedback:${item.key}` === key,
     );
-    return task ? row.feedbackValues?.[task.key] || "" : "";
+    return task ? safeRow.feedbackValues?.[task.key] || "" : "";
   }
-  if (column.key === "ad_feedback") {
-    return row.adOverallFeedback || "未开启";
+  if (key === "ad_feedback") {
+    return safeRow.adOverallFeedback || "未开启";
   }
   return {
-    import_date: formatDateOnly(row.date_time),
-    listing_title: text(rpaSummaryListing(row).title),
-    listing_keywords: summaryListingKeywords(row),
-    restock_asin: row.restock_test_asin,
-    restock_fnsku: row.restock_test_fnsku,
-    restock_storage: row.restock_test_storage_type,
-    overall_feedback: overallFeedbackLabel(row.overallFeedback || ""),
+    import_date: formatDateOnly(safeRow.date_time),
+    listing_title: text(rpaSummaryListing(safeRow).title),
+    listing_keywords: summaryListingKeywords(safeRow),
+    restock_asin: safeRow.restock_test_asin,
+    restock_fnsku: safeRow.restock_test_fnsku,
+    restock_storage: safeRow.restock_test_storage_type,
+    overall_feedback: overallFeedbackLabel(safeRow.overallFeedback || ""),
     actions: "编辑/删除",
-  }[column.key] ?? row[column.key];
+  }[key] ?? safeRow[key];
 }

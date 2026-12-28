@@ -6,7 +6,7 @@ import {
 export const adCampaigns = AD_OPEN_CAMPAIGNS;
 
 export const adAdvancedColumnsEnabled = AD_OPEN_CAMPAIGNS.some(
-  (campaign) => campaign.key === "sb_video" && !campaign.disabled,
+  (campaign) => campaign.key === "sbVideo" && !campaign.disabled,
 );
 
 export function adOpenCampaignColumnLabel(campaign, kind) {

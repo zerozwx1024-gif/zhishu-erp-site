@@ -161,7 +161,8 @@ export const rpaSummaryDialogColumns = rpaSummaryColumnOptions.filter(
   (column) => column.key !== "ad_switch",
 );
 
-function buildFullDataColumn(option) {
+export function buildFullDataColumn(option) {
+  if (!option?.key) return null;
   if (option.key === "actions") return null;
   if (option.key === "id") {
     return { ...option, readonly: true, readonlySource: "id" };
@@ -224,7 +225,7 @@ function buildFullDataColumn(option) {
   if (option.key.startsWith("switch:")) {
     const taskKey = option.key.split(":")[1];
     const task = RPA_SUMMARY_TASKS.find((item) => item.key === taskKey);
-    if (taskKey === "sb_video") {
+    if (taskKey === "sbVideo") {
       return {
         ...option,
         readonly: true,

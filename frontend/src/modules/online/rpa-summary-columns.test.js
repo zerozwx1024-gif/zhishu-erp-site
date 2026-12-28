@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   adColumnTasks,
   adSummaryTasks,
+  buildFullDataColumn,
   coreSummaryTasks,
   defaultSummaryColumnOrder,
   imageLinkFieldNames,
@@ -79,7 +80,10 @@ describe("RPA summary column metadata", () => {
     expect(byKey.has("image_links_editor")).toBe(true);
     expect(byKey.has("listing_point:2")).toBe(false);
     expect(byKey.has("image:2")).toBe(false);
-    expect(byKey.has("switch:sbVideo")).toBe(false);
+    expect(byKey.get("switch:sbVideo")).toMatchObject({
+      readonly: true,
+      literalValue: "暂不允许填写",
+    });
   });
 
   it("keeps unified edit columns and form field boundaries stable", () => {
@@ -138,5 +142,14 @@ describe("RPA summary column metadata", () => {
       "id",
       "actions",
     ]);
+  });
+
+  it("keeps the disabled SB-video column projection readonly by task key", () => {
+    expect(buildFullDataColumn({ key: "switch:sbVideo" })).toMatchObject({
+      key: "switch:sbVideo",
+      readonly: true,
+      literalValue: "暂不允许填写",
+    });
+    expect(buildFullDataColumn(null)).toBeNull();
   });
 });

@@ -190,4 +190,21 @@ describe("RPA summary row projections", () => {
       ),
     ).toBe("运行成功");
   });
+
+  it("accepts empty row projections without throwing", () => {
+    expect(summaryListingPoints()).toEqual(["", "", "", "", ""]);
+    expect(summaryListingKeywords()).toBe("");
+    expect(listingPoints()).toEqual(["", "", "", "", ""]);
+    expect(listingKeywords()).toBe("");
+    expect(imageLinks()).toHaveLength(9);
+    expect(overallFeedbackLabel(null)).toBe("");
+    expect(buildRpaSummaryRow()).toMatchObject({
+      listingTitle: "",
+      listingKeywords: "",
+      imageLinks: Array(9).fill(""),
+    });
+    expect(buildRpaSummaryExportValue()).toBe(
+      undefined,
+    );
+  });
 });
