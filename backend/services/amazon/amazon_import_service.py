@@ -5681,30 +5681,40 @@ def build_amazon_product_query(query: dict) -> dict:
     }
     for task_key, label in feedback_query.items():
         if task_key == "restockTest":
-            ready_condition = """
+            pending_result = """
                 p.restock_test='开'
                 AND (
                     p.restock_test_result IS NULL
                     OR TRIM(p.restock_test_result)=''
                     OR LOWER(TRIM(p.restock_test_result)) IN ('idle', 'assigned')
                 )
-                AND UPPER(TRIM(COALESCE(p.restock_test_asin, '')))
-                    REGEXP '^B[A-Z0-9]{9}$'
+            """
+            upload_success = """
+                (
+                    LOWER(TRIM(COALESCE(p.upload_result, '')))='success'
+                    OR LOWER(TRIM(COALESCE(p.upload_result, '')))
+                        LIKE 'success %%'
+                    OR TRIM(COALESCE(p.upload_result, '')) LIKE '已上传%%'
+                    OR TRIM(COALESCE(p.upload_result, '')) LIKE '上传成功%%'
+                )
+            """
+            manual_condition = f"""
+                {pending_result}
                 AND (
-                    p.upload_store='关'
+                    (
+                        TRIM(COALESCE(p.import_status, ''))<>''
+                        AND TRIM(p.import_status)<>'可导入'
+                    )
                     OR (
                         p.upload_store='开'
-                        AND (
-                            LOWER(TRIM(COALESCE(p.upload_result, '')))='success'
-                            OR LOWER(TRIM(COALESCE(p.upload_result, '')))
-                                LIKE 'success %%'
-                            OR TRIM(COALESCE(p.upload_result, '')) LIKE '已上传%%'
-                            OR TRIM(COALESCE(p.upload_result, '')) LIKE '上传成功%%'
-                        )
-                        AND p.upload_time IS NOT NULL
-                        AND p.upload_time <= DATE_SUB(NOW(), INTERVAL 3 HOUR)
+                        AND {upload_success}
+                        AND p.upload_time IS NULL
                     )
                 )
+            """
+            waiting_condition = f"""
+                {pending_result}
+                AND NOT ({manual_condition})
             """
             if label == "运行成功":
                 add_feedback_clause(
@@ -5720,16 +5730,9 @@ def build_amazon_product_query(query: dict) -> dict:
                     "OR TRIM(COALESCE(p.restock_test_result, '')) LIKE '测试失败%%')"
                 )
             elif label == "等待运行":
-                add_feedback_clause(f"({ready_condition})")
+                add_feedback_clause(f"({waiting_condition})")
             elif label == "人工介入":
-                add_feedback_clause(
-                    "p.restock_test='开' "
-                    "AND (p.restock_test_result IS NULL "
-                    "OR TRIM(p.restock_test_result)='' "
-                    "OR LOWER(TRIM(p.restock_test_result)) "
-                    "IN ('idle', 'assigned')) "
-                    f"AND NOT ({ready_condition})"
-                )
+                add_feedback_clause(f"({manual_condition})")
         elif task_key == "uploadVideo":
             success = (
                 "LOWER(TRIM(COALESCE(p.upload_video_result, ''))) "

@@ -1759,9 +1759,9 @@ class PromptTemplateTests(SimpleTestCase):
         )
 
         self.assertIn("p.restock_test='开'", built["where_sql"])
-        self.assertIn("p.restock_test_asin", built["where_sql"])
-        self.assertIn("INTERVAL 3 HOUR", built["where_sql"])
-        self.assertIn("upload_time <=", built["where_sql"])
+        self.assertIn("p.restock_test_result IS NULL", built["where_sql"])
+        self.assertIn("p.upload_store='开'", built["where_sql"])
+        self.assertNotIn("p.restock_test_asin", built["where_sql"])
         formatted = built["where_sql"] % tuple(built["params"])
         self.assertIn("LIKE 'success %'", formatted)
 
