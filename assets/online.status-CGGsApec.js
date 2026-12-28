@@ -1,0 +1,1 @@
+var e={idle:`info`,pending:`warning`,running:`warning`,success:`success`,partial:`warning`,failed:`danger`},t={idle:`未开始`,pending:`等待中`,running:`进行中`,success:`成功`,partial:`部分成功`,failed:`失败`};function n(n){let r=function(e){let t=String(e??``).trim().toLocaleLowerCase();return!t||t===`null`?`idle`:t}(n);return{label:t[r]||r,type:e[r]||`info`}}export{n as t};
