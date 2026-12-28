@@ -302,7 +302,7 @@ describe("OnlineColumnDialog characterization", () => {
     ).toHaveBeenCalledWith("exports", "characterization-table")
 
     state.toggleColumn(columns[1], false)
-    const created = await state.addTemplate()
+    const created = await state.saveExportTemplate()
 
     expect(created).toMatchObject({
       id: "101",
@@ -331,6 +331,32 @@ describe("OnlineColumnDialog characterization", () => {
       )[0].name,
     ).toBe("个人导出模板")
     state.applyAndSave()
+    expect(wrapper.emitted("save")?.at(-1)).toEqual([
+      {
+        hiddenKeys: ["msku"],
+        pinnedKeys: [],
+        rightPinnedKeys: [],
+        columnOrder: [],
+      },
+    ])
+    wrapper.unmount()
+  })
+
+  it("exports the selected fields without forcing a personal template prompt", async () => {
+    const wrapper = mountColumnDialog({
+      mode: "export",
+      exportPresets: [{ id: "preset-1", name: "系统导出预设", keys: ["id"] }],
+    })
+    await wrapper.setProps({ modelValue: true })
+    await flushPromises()
+    const state = wrapper.vm.$.setupState
+    state.toggleColumn(columns[1], false)
+    box.prompt.mockClear()
+
+    await state.save()
+
+    expect(box.prompt).not.toHaveBeenCalled()
+    expect(templateApi.createOnlinePreferenceTemplate).not.toHaveBeenCalled()
     expect(wrapper.emitted("save")?.at(-1)).toEqual([
       {
         hiddenKeys: ["msku"],

@@ -423,6 +423,14 @@ async function updateSelectedTemplate() {
   }
 }
 
+async function saveExportTemplate() {
+  if (props.mode !== "export" || !props.templateKey) return null
+  if (selectedUserTemplate.value && hasTemplateChanges.value) {
+    return updateSelectedTemplate()
+  }
+  return addTemplate()
+}
+
 async function deleteTemplate(template) {
   try {
     await ElMessageBox.confirm(
@@ -688,7 +696,7 @@ async function save() {
   }
 
   if (
-    props.mode === "columns" &&
+    props.mode !== "export" &&
     props.templateKey &&
     hasTemplateChanges.value
   ) {
@@ -739,8 +747,18 @@ async function save() {
         :templates="userTemplates"
         :presets="mode === 'export' ? exportPresets : []"
         :note="templateNote"
+        :can-create="
+          mode === 'export' &&
+            (!selectedUserTemplate || hasTemplateChanges)
+        "
+        :create-label="
+          selectedUserTemplate && hasTemplateChanges
+            ? '更新模板'
+            : '保存为模板'
+        "
         :can-delete="Boolean(selectedUserTemplate)"
         @change="handleTemplateChange"
+        @create="saveExportTemplate"
         @delete="deleteTemplate"
       />
 
