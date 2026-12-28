@@ -203,4 +203,92 @@ describe("OnlineTableView characterization", () => {
     )
     wrapper.unmount()
   })
+
+  it("pauses, resumes and disposes async table retry timers with its lifecycle", async () => {
+    const wrapper = mountView([{ id: 1, msku: "A" }])
+    await flushPromises()
+    const registry =
+      wrapper.vm.$.setupState.asyncTableRetryRegistry
+    const first = vi.fn()
+    const second = vi.fn()
+    const third = vi.fn()
+    const fourth = vi.fn()
+    vi.useFakeTimers()
+    try {
+      registry.schedule({ retry: first })
+      await vi.advanceTimersByTimeAsync(599)
+      expect(first).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(first).toHaveBeenCalledTimes(1)
+
+      registry.schedule({ retry: second })
+      registry.pause()
+      await vi.advanceTimersByTimeAsync(1200)
+      expect(second).not.toHaveBeenCalled()
+
+      registry.schedule({ retry: third })
+      registry.resume()
+      await vi.advanceTimersByTimeAsync(599)
+      expect(second).not.toHaveBeenCalled()
+      expect(third).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(second).toHaveBeenCalledTimes(1)
+      expect(third).toHaveBeenCalledTimes(1)
+
+      registry.schedule({ retry: fourth })
+      registry.dispose()
+      await vi.advanceTimersByTimeAsync(600)
+      expect(fourth).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+      wrapper.unmount()
+    }
+  })
+
+  it("backs off revision-stream reconnects and resets after a valid revision", async () => {
+    const wrapper = mountView([{ id: 1, msku: "A" }])
+    await flushPromises()
+    const state = wrapper.vm.$.setupState
+    state.stopProductRevisionStream()
+    api.watchAmazonProductRevisions.mockReset()
+    api.watchAmazonProductRevisions.mockRejectedValue(
+      new Error("offline"),
+    )
+    vi.useFakeTimers()
+    try {
+      await state.connectProductRevisionStream()
+      const delays = [
+        800,
+        1600,
+        3200,
+        6400,
+        12800,
+        25600,
+        30000,
+        30000,
+      ]
+      let expectedCalls = 1
+      expect(api.watchAmazonProductRevisions).toHaveBeenCalledTimes(
+        expectedCalls,
+      )
+      for (const delay of delays) {
+        await vi.advanceTimersByTimeAsync(delay - 1)
+        expect(api.watchAmazonProductRevisions).toHaveBeenCalledTimes(
+          expectedCalls,
+        )
+        await vi.advanceTimersByTimeAsync(1)
+        expectedCalls += 1
+        expect(api.watchAmazonProductRevisions).toHaveBeenCalledTimes(
+          expectedCalls,
+        )
+      }
+
+      state.applyProductRevision("revision-after-reconnect")
+      expect(state.productRevisionReconnectAttempt).toBe(0)
+    } finally {
+      state.stopProductRevisionStream()
+      vi.useRealTimers()
+      wrapper.unmount()
+    }
+  })
 })

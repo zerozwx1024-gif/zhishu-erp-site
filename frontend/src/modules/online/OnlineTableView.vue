@@ -46,6 +46,58 @@ import {
 import OnlineTableAsyncError from "./OnlineTableAsyncError.vue";
 import OnlineTableAsyncLoading from "./OnlineTableAsyncLoading.vue";
 
+function createAsyncTableRetryRegistry() {
+  const timers = new Map();
+  let pending = [];
+  let paused = false;
+  let disposed = false;
+
+  function schedule(entry) {
+    if (disposed) return;
+    if (paused) {
+      pending.push(entry);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      timers.delete(timer);
+      if (disposed) return;
+      if (paused) {
+        pending.push(entry);
+        return;
+      }
+      entry.retry();
+    }, 600);
+    timers.set(timer, entry);
+  }
+
+  return {
+    schedule,
+    pause() {
+      if (paused || disposed) return;
+      paused = true;
+      for (const [timer, entry] of timers) {
+        window.clearTimeout(timer);
+        pending.push(entry);
+      }
+      timers.clear();
+    },
+    resume() {
+      if (!paused || disposed) return;
+      paused = false;
+      for (const entry of pending.splice(0)) schedule(entry);
+    },
+    dispose() {
+      disposed = true;
+      paused = false;
+      for (const timer of timers.keys()) window.clearTimeout(timer);
+      timers.clear();
+      pending = [];
+    },
+  };
+}
+
+const asyncTableRetryRegistry = createAsyncTableRetryRegistry();
+
 function asyncOnlineTable(loader) {
   return defineAsyncComponent({
     loader,
@@ -54,7 +106,9 @@ function asyncOnlineTable(loader) {
     delay: 0,
     onError(error, retry, fail, attempts) {
       if (attempts <= 2) {
-        window.setTimeout(retry, 600);
+        asyncTableRetryRegistry.schedule({
+          retry: () => retry(),
+        });
       } else {
         fail();
       }
@@ -165,6 +219,7 @@ const TEXT_FILTER_QUERY_DELAY_MS = 0;
 const SELECT_FILTER_QUERY_DELAY_MS = 0;
 const FIRST_RENDER_ROWS = 30;
 const PRODUCT_REVISION_RECONNECT_MS = 800;
+const PRODUCT_REVISION_RECONNECT_MAX_MS = 30_000;
 let filterReloadTimer = null;
 let importRequestSequence = 0;
 let lastProductResponseSignature = "";
@@ -173,6 +228,7 @@ let adConfigsPromise = null;
 let activeProductRequestController = null;
 let productRevisionRequestController = null;
 let productRevisionReconnectTimer = null;
+let productRevisionReconnectAttempt = 0;
 let productRevisionRefreshTimer = null;
 let productRevisionStreamRunning = false;
 let productRevisionInitialized = false;
@@ -375,6 +431,7 @@ onMounted(() => {
 });
 
 onActivated(() => {
+  asyncTableRetryRegistry.resume();
   const wasActive = componentActive.value;
   componentActive.value = true;
   if (!wasActive && activeSheet.value?.key !== "rpa-charts") {
@@ -384,11 +441,13 @@ onActivated(() => {
 });
 
 onDeactivated(() => {
+  asyncTableRetryRegistry.pause();
   stopProductRevisionStream();
   componentActive.value = false;
 });
 
 onBeforeUnmount(() => {
+  asyncTableRetryRegistry.dispose();
   cancelScheduledImport();
   activeProductRequestController?.abort();
   activeProductRequestController = null;
@@ -758,6 +817,7 @@ function refreshForProductRevision() {
 function applyProductRevision(revision) {
   const value = String(revision || "").trim();
   if (!value) return;
+  productRevisionReconnectAttempt = 0;
   if (!productRevisionInitialized) {
     lastProductRevision = value;
     productRevision.value = value;
@@ -802,10 +862,16 @@ async function connectProductRevisionStream() {
     document.visibilityState !== "hidden" &&
     !productRevisionReconnectTimer
   ) {
+    const exponent = Math.min(productRevisionReconnectAttempt, 6);
+    const reconnectDelay = Math.min(
+      PRODUCT_REVISION_RECONNECT_MS * 2 ** exponent,
+      PRODUCT_REVISION_RECONNECT_MAX_MS,
+    );
+    productRevisionReconnectAttempt += 1;
     productRevisionReconnectTimer = setTimeout(() => {
       productRevisionReconnectTimer = null;
       void connectProductRevisionStream();
-    }, PRODUCT_REVISION_RECONNECT_MS);
+    }, reconnectDelay);
   }
 }
 
