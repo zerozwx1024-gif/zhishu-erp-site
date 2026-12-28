@@ -756,8 +756,9 @@ def rebuild_data_sheet(workbook):
         cell.fill = copy(HELPER_FILL)
         cell.protection = Protection(locked=True)
 
-    sheet.protection.sheet = True
-    sheet.protection.deleteRows = False
+    # Keep the data sheet unprotected so rows can be pasted, inserted and
+    # deleted just like Amazon's own upload templates.
+    sheet.protection.sheet = False
 
     for column in ["J", "K", "L", "N", "O", "P", "Q", "R"]:
         add_validation(
@@ -1209,15 +1210,6 @@ def rebuild_data_sheet(workbook):
         None,
         border=ERROR_BORDER,
     )
-    for column in ["AR", "AS", "AT", "AU", "AV", "AW", "AX"]:
-        add_conditional(
-            sheet,
-            f"{column}{FIRST_ROW}:{column}{MAX_ROW}",
-            f'AND(LEN(TRIM({column}{FIRST_ROW}))>0,'
-            f'COUNTIF($AR{FIRST_ROW}:$AX{FIRST_ROW},{column}{FIRST_ROW})>1)',
-            None,
-            border=ERROR_BORDER,
-        )
     add_prompt_validation(
         sheet,
         "C",

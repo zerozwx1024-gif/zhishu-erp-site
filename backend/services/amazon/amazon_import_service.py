@@ -4263,7 +4263,6 @@ def validate_row(
         or (ai_listing == "开" and source == "样本ASIN处抓取")
     )
     if validate_sample_asins:
-        seen_sample_asins = set()
         for slot in row["sample_asin_slots"]:
             asin = slot["asin"]
             if not is_valid_asin(asin):
@@ -4271,9 +4270,6 @@ def validate_row(
                     f"样本ASIN{slot['sample_index']}",
                     "ASIN应为10位且以B开头",
                 )
-            if asin in seen_sample_asins:
-                add("样本ASIN", "样本ASIN不能重复")
-            seen_sample_asins.add(asin)
 
     if row["group_name"] and row["group_name"] not in ALLOWED_GROUPS:
         add("组名", "组名必须从下拉选项中选择")
@@ -4608,6 +4604,56 @@ def refresh_product_sample_stats(
                     "marketplace": sample["marketplace"],
                 }
             )
+    active_sample_pairs = {
+        (
+            normalize_cell(sample.get("marketplace")).lower(),
+            normalize_cell(sample.get("asin")).upper(),
+        )
+        for sample in sample_rows
+        if sample.get("source_type") == "asin"
+    }
+    cursor.execute(
+        """
+        SELECT sample_asins_json
+        FROM erp_amazon_product
+        WHERE id=%s
+        """,
+        (product_id,),
+    )
+    product_sample = cursor.fetchone() or {}
+    try:
+        stored_sample_asins = json.loads(
+            product_sample.get("sample_asins_json") or "[]"
+        )
+    except (TypeError, ValueError):
+        stored_sample_asins = []
+    preserved_sample_asins = []
+    if isinstance(stored_sample_asins, list):
+        for slot in stored_sample_asins:
+            if not isinstance(slot, dict):
+                continue
+            try:
+                sample_index = int(slot.get("sample_index") or 0)
+            except (TypeError, ValueError):
+                continue
+            asin = normalize_cell(slot.get("asin")).upper()
+            marketplace = normalize_cell(slot.get("marketplace")).lower()
+            if not sample_index or not asin:
+                continue
+            if (marketplace, asin) not in active_sample_pairs:
+                continue
+            preserved_sample_asins.append(
+                {
+                    "sample_index": sample_index,
+                    "asin": asin,
+                    "marketplace": marketplace,
+                }
+            )
+    if preserved_sample_asins:
+        preserved_sample_asins.sort(
+            key=lambda item: item["sample_index"]
+        )
+        sample_asins = preserved_sample_asins
 
     cursor.execute(
         """
@@ -5113,7 +5159,6 @@ def save_product_sample_source(
             for sample_index, _letter, marketplace in SAMPLE_ASIN_SLOTS
         }
         seen_indexes = set()
-        seen_asins = set()
         raw_slots = payload.get("sample_asins")
         if not isinstance(raw_slots, list) or not raw_slots:
             raise ImportValidationError("请至少填写 1 个样本 ASIN")
@@ -5134,10 +5179,7 @@ def save_product_sample_source(
                 )
             if sample_index in seen_indexes:
                 raise ImportValidationError(f"样本 ASIN{sample_index} 重复填写")
-            if asin in seen_asins:
-                raise ImportValidationError("样本 ASIN 不能重复")
             seen_indexes.add(sample_index)
-            seen_asins.add(asin)
             slots.append(
                 {
                     "sample_index": sample_index,
@@ -9319,7 +9361,6 @@ def build_product_edit_row(product: dict, payload: dict) -> dict:
             raw_slots = []
     slots = []
     seen_indexes = set()
-    seen_asins = set()
     for item in raw_slots:
         if not isinstance(item, dict):
             raise ImportValidationError("样本 ASIN 格式错误")
@@ -9335,10 +9376,7 @@ def build_product_edit_row(product: dict, payload: dict) -> dict:
             raise ImportValidationError("样本 ASIN 序号超出允许范围")
         if sample_index in seen_indexes:
             raise ImportValidationError(f"样本 ASIN{sample_index} 重复填写")
-        if asin in seen_asins:
-            raise ImportValidationError("样本 ASIN 不能重复")
         seen_indexes.add(sample_index)
-        seen_asins.add(asin)
         slots.append(
             {
                 "sample_index": sample_index,

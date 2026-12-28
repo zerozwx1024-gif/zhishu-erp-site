@@ -1,3 +1,5 @@
+import json
+from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 
@@ -219,8 +221,15 @@ class ImportTemplateTests(SimpleTestCase):
                 "FFF3F4F6",
             )
             self.assertTrue(sheet[f"{column}5"].protection.locked)
-        self.assertTrue(sheet.protection.sheet)
-        self.assertFalse(sheet.protection.deleteRows)
+        self.assertFalse(sheet.protection.sheet)
+        duplicate_sample_asin_rules = [
+            rule
+            for rules in sheet.conditional_formatting._cf_rules.values()
+            for rule in rules
+            if rule.formula
+            and "COUNTIF($AR5:$AX5" in str(rule.formula[0])
+        ]
+        self.assertEqual(duplicate_sample_asin_rules, [])
         self.assertEqual(sheet["S5"].fill.fgColor.rgb, "FF202124")
         self.assertTrue(sheet["S5"].protection.locked)
         self.assertEqual(sheet["S5"].font.color.rgb, "FFFFFFFF")
@@ -417,6 +426,98 @@ class ImportTemplateTests(SimpleTestCase):
         ]:
             row[field] = "填写内容"
         self.assertEqual(import_service.validate_row(row), [])
+
+    def test_duplicate_sample_asins_are_allowed(self):
+        sample_asins = [
+            {"sample_index": 1, "asin": "B012345678", "marketplace": "com"},
+            {"sample_index": 2, "asin": "B012345678", "marketplace": "com"},
+            {"sample_index": 4, "asin": "B012345678", "marketplace": "sa"},
+        ]
+        row = self.base_row(
+            ai_listing="开",
+            sample_source="样本ASIN处抓取",
+            chinese_keyword="中文",
+            english_keyword="keyword",
+            brand="X spring",
+        )
+        row["sample_asin_slots"] = sample_asins
+        self.assertEqual(import_service.validate_row(row), [])
+
+        edit_row = import_service.build_product_edit_row(
+            {},
+            {
+                "ai_listing": "开",
+                "sample_source": "样本ASIN处抓取",
+                "sample_asins": sample_asins,
+            },
+        )
+        self.assertEqual(edit_row["sample_asins"], sample_asins)
+        self.assertEqual(edit_row["sample_asin_slots"], sample_asins)
+
+    def test_refresh_sample_stats_preserves_duplicate_slot_indexes(self):
+        sample_asins = [
+            {"sample_index": 1, "asin": "B012345678", "marketplace": "com"},
+            {"sample_index": 2, "asin": "B012345678", "marketplace": "com"},
+            {"sample_index": 4, "asin": "B012345678", "marketplace": "sa"},
+        ]
+
+        class FakeCursor:
+            def __init__(self):
+                self.calls = []
+
+            def execute(self, sql, params=None):
+                self.calls.append((sql, params))
+
+            def fetchone(self):
+                sql = self.calls[-1][0]
+                if "SELECT COUNT(*) AS total" in sql:
+                    return {"total": 2, "success_count": 2}
+                if "SELECT sample_asins_json" in sql:
+                    return {"sample_asins_json": json.dumps(sample_asins)}
+                if "SELECT SUM(status='pending')" in sql:
+                    return {"pending_count": 0, "running_count": 0}
+                if "SELECT error_message" in sql:
+                    return None
+                raise AssertionError(sql)
+
+            def fetchall(self):
+                return [
+                    {
+                        "sample_index": 2,
+                        "source_type": "asin",
+                        "capture_source": "worker",
+                        "marketplace": "com",
+                        "asin": "B012345678",
+                        "brand": "Brand",
+                        "title": "Title",
+                        "bullets_json": "[]",
+                        "status": "success",
+                        "error_message": "",
+                    },
+                    {
+                        "sample_index": 4,
+                        "source_type": "asin",
+                        "capture_source": "worker",
+                        "marketplace": "sa",
+                        "asin": "B012345678",
+                        "brand": "Brand",
+                        "title": "Title",
+                        "bullets_json": "[]",
+                        "status": "success",
+                        "error_message": "",
+                    },
+                ]
+
+        cursor = FakeCursor()
+        import_service.refresh_product_sample_stats(
+            cursor,
+            1,
+            datetime(2026, 12, 28, 20, 0, 0),
+        )
+
+        update_sql, update_params = cursor.calls[-1]
+        self.assertIn("UPDATE erp_amazon_product", update_sql)
+        self.assertEqual(json.loads(update_params[5]), sample_asins)
 
     def test_manual_listing_requires_ai_off_and_upload_on(self):
         row = self.base_row(

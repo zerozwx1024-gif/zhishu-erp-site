@@ -787,7 +787,7 @@ describe("rpa product edit validation", () => {
     ).toEqual({})
   })
 
-  it("rejects invalid ASINs and duplicate sample ASINs", () => {
+  it("rejects invalid ASINs but allows duplicate sample ASINs", () => {
     const invalid = aiAsinForm({ sample_asin_1: "A123456789" })
     expect(validateProductEditForm(invalid).sample_asin_1).toContain("B 开头")
 
@@ -795,9 +795,11 @@ describe("rpa product edit validation", () => {
       sample_asin_1: "B012345678",
       sample_asin_2: "B012345678",
     })
-    expect(validateProductEditForm(duplicate).sample_source).toContain(
-      "不能重复",
-    )
+    expect(validateProductEditForm(duplicate)).toEqual({})
+    expect(buildProductEditPayload(duplicate).sample_asins).toEqual([
+      { sample_index: 1, asin: "B012345678", marketplace: "com" },
+      { sample_index: 2, asin: "B012345678", marketplace: "com" },
+    ])
   })
 })
 

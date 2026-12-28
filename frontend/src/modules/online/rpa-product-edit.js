@@ -1056,11 +1056,6 @@ function setRequiredError(errors, field, label) {
   errors[field] = errors[field] || `${label}不能为空`
 }
 
-function sameAsin(values) {
-  const normalized = values.map(text).filter(Boolean)
-  return new Set(normalized).size !== normalized.length
-}
-
 export function validateProductEditForm(form = {}) {
   const normalized = applyProductEditCausality({ ...form })
   const errors = {}
@@ -1130,8 +1125,6 @@ export function validateProductEditForm(form = {}) {
       const asins = RPA_SAMPLE_ASIN_SLOTS.map((slot) => normalized[slot.field])
       if (!asins.some((asin) => text(asin))) {
         errors.sample_source = "ASIN 抓取时至少填写 1 个样本 ASIN"
-      } else if (sameAsin(asins)) {
-        errors.sample_source = "样本 ASIN 不能重复"
       }
       for (const slot of RPA_SAMPLE_ASIN_SLOTS) {
         const asin = text(normalized[slot.field]).toUpperCase()

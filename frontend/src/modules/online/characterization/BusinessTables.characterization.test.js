@@ -467,6 +467,28 @@ describe("business table characterization", () => {
     wrapper.unmount()
   })
 
+  it("saves duplicate sample ASIN slots from the listing sample dialog", async () => {
+    const row = { id: 88 }
+    api.updateAmazonProductSampleSource.mockResolvedValueOnce({ data: {} })
+    const wrapper = mountTable(AmazonListingTable, [row])
+    const state = wrapper.vm.$.setupState
+
+    state.openSampleDialog(row)
+    state.sampleForm.source = "样本ASIN处抓取"
+    state.sampleForm.asins[1] = "b012345678"
+    state.sampleForm.asins[2] = "B012345678"
+    await state.saveSampleSource()
+
+    expect(api.updateAmazonProductSampleSource).toHaveBeenCalledWith(88, {
+      sample_source: "样本ASIN处抓取",
+      sample_asins: [
+        { sample_index: 1, asin: "B012345678" },
+        { sample_index: 2, asin: "B012345678" },
+      ],
+    })
+    wrapper.unmount()
+  })
+
   it("uses the captured Summary template as the default filter and search controls", () => {
     const wrapper = mountTable(RpaSummaryTable)
     const columnControls = wrapper.vm.$.setupState.columnControls

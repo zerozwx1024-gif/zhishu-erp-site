@@ -443,7 +443,6 @@ async function saveSampleSource() {
 
   const payload = { sample_source: sampleForm.source };
   if (sampleForm.source === "样本ASIN处抓取") {
-    const seen = new Set();
     const sampleAsins = [];
     for (const slot of sampleSlots) {
       const asin = String(sampleForm.asins[slot.index] || "")
@@ -454,11 +453,6 @@ async function saveSampleSource() {
         ElMessage.warning(`样本 ASIN${slot.index} 应为10位且以 B 开头`);
         return;
       }
-      if (seen.has(asin)) {
-        ElMessage.warning(`样本 ASIN ${asin} 重复填写`);
-        return;
-      }
-      seen.add(asin);
       sampleAsins.push({ sample_index: slot.index, asin });
     }
     if (!sampleAsins.length) {
