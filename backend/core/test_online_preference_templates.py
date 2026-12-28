@@ -75,6 +75,23 @@ class OnlinePreferenceTemplateApiTests(APITestCase):
             OnlinePreferenceTemplate.objects.filter(pk=template_id).exists()
         )
 
+        exported = self.client.post(
+            self.URL,
+            self._payload(
+                template_type="exports",
+                name="个人导出模板",
+                config={
+                    "hiddenKeys": ["brand"],
+                    "pinnedKeys": [],
+                    "rightPinnedKeys": [],
+                    "columnOrder": [],
+                },
+            ),
+            format="json",
+        )
+        self.assertEqual(exported.status_code, 201, exported.data)
+        self.assertEqual(exported.data["template_type"], "exports")
+
     def test_accounts_are_isolated_for_list_read_update_and_delete(self):
         own = OnlinePreferenceTemplate.objects.create(
             account=self.other,

@@ -1,4 +1,5 @@
 const TEMPLATE_STORAGE_PREFIX = "erp:online-column-templates:v1:"
+const EXPORT_TEMPLATE_STORAGE_PREFIX = "erp:online-export-templates:v1:"
 const MAX_TEMPLATES_PER_TABLE = 30
 
 function normalizeKeys(value) {
@@ -6,8 +7,8 @@ function normalizeKeys(value) {
   return [...new Set(value.map((item) => String(item || "").trim()).filter(Boolean))]
 }
 
-function storageKey(userKey, templateKey) {
-  return `${TEMPLATE_STORAGE_PREFIX}${String(userKey || "anonymous")}:${String(
+function storageKey(prefix, userKey, templateKey) {
+  return `${prefix}${String(userKey || "anonymous")}:${String(
     templateKey || "default",
   )}`
 }
@@ -27,11 +28,11 @@ function normalizeTemplate(template) {
   }
 }
 
-export function readOnlineColumnTemplates(userKey, templateKey) {
+function readTemplates(prefix, userKey, templateKey) {
   if (typeof window === "undefined") return []
   try {
     const value = JSON.parse(
-      window.localStorage.getItem(storageKey(userKey, templateKey)) || "[]",
+      window.localStorage.getItem(storageKey(prefix, userKey, templateKey)) || "[]",
     )
     if (!Array.isArray(value)) return []
     const seenIds = new Set()
@@ -48,7 +49,16 @@ export function readOnlineColumnTemplates(userKey, templateKey) {
   }
 }
 
-export function writeOnlineColumnTemplates(
+export function readOnlineColumnTemplates(userKey, templateKey) {
+  return readTemplates(TEMPLATE_STORAGE_PREFIX, userKey, templateKey)
+}
+
+export function readOnlineColumnExportTemplates(userKey, templateKey) {
+  return readTemplates(EXPORT_TEMPLATE_STORAGE_PREFIX, userKey, templateKey)
+}
+
+function writeTemplates(
+  prefix,
   userKey,
   templateKey,
   templates,
@@ -59,7 +69,28 @@ export function writeOnlineColumnTemplates(
     .filter(Boolean)
     .slice(0, MAX_TEMPLATES_PER_TABLE)
   window.localStorage.setItem(
-    storageKey(userKey, templateKey),
+    storageKey(prefix, userKey, templateKey),
     JSON.stringify(next),
+  )
+}
+
+export function writeOnlineColumnTemplates(
+  userKey,
+  templateKey,
+  templates,
+) {
+  writeTemplates(TEMPLATE_STORAGE_PREFIX, userKey, templateKey, templates)
+}
+
+export function writeOnlineColumnExportTemplates(
+  userKey,
+  templateKey,
+  templates,
+) {
+  writeTemplates(
+    EXPORT_TEMPLATE_STORAGE_PREFIX,
+    userKey,
+    templateKey,
+    templates,
   )
 }

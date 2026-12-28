@@ -50,6 +50,7 @@ function setSyncMarker(templateType, userKey, tableKey) {
 
 export function useAccountPreferenceTemplates({
   templateType,
+  getTemplateType,
   getTableKey,
   getUserKey,
   normalizeRemote,
@@ -61,9 +62,13 @@ export function useAccountPreferenceTemplates({
   const templates = ref([])
   const loading = ref(false)
 
+  function resolvedTemplateType() {
+    return getTemplateType ? getTemplateType() : templateType
+  }
+
   function scope() {
     return {
-      template_type: templateType,
+      template_type: resolvedTemplateType(),
       table_key: getTableKey(),
       user_key: getUserKey(),
     }
@@ -95,13 +100,19 @@ export function useAccountPreferenceTemplates({
     loading.value = true
     try {
       const response = await fetchOnlinePreferenceTemplates(
-        templateType,
+        current.template_type,
         current.table_key,
       )
       let remote = (Array.isArray(response.data) ? response.data : []).map(
         normalizeRemote,
       )
-      if (!hasSyncMarker(templateType, current.user_key, current.table_key)) {
+      if (
+        !hasSyncMarker(
+          current.template_type,
+          current.user_key,
+          current.table_key,
+        )
+      ) {
         for (const legacy of cached) {
           const duplicate = remote.some(
             (template) =>
@@ -109,7 +120,7 @@ export function useAccountPreferenceTemplates({
           )
           if (!duplicate) {
             const created = await createOnlinePreferenceTemplate({
-              template_type: templateType,
+              template_type: current.template_type,
               table_key: current.table_key,
               name: legacy.name,
               config: toConfig(legacy),
@@ -117,7 +128,11 @@ export function useAccountPreferenceTemplates({
             remote.push(normalizeRemote(created.data))
           }
         }
-        setSyncMarker(templateType, current.user_key, current.table_key)
+        setSyncMarker(
+          current.template_type,
+          current.user_key,
+          current.table_key,
+        )
       }
       templates.value = remote
       writeCacheQuietly(remote)
@@ -130,7 +145,7 @@ export function useAccountPreferenceTemplates({
   async function create(template) {
     const current = scope()
     const response = await createOnlinePreferenceTemplate({
-      template_type: templateType,
+      template_type: resolvedTemplateType(),
       table_key: current.table_key,
       name: template.name,
       config: toConfig(template),

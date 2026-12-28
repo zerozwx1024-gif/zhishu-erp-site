@@ -593,7 +593,10 @@ class OnlinePreferenceTemplateSerializer(serializers.ModelSerializer):
         template_type = self.initial_data.get("template_type")
         if self.instance:
             template_type = self.instance.template_type
-        if template_type == OnlinePreferenceTemplate.TemplateType.COLUMNS:
+        if template_type in {
+            OnlinePreferenceTemplate.TemplateType.COLUMNS,
+            OnlinePreferenceTemplate.TemplateType.EXPORTS,
+        }:
             if set(value) - self.COLUMN_LIST_FIELDS:
                 raise serializers.ValidationError("列模板包含不支持的配置项")
             return {

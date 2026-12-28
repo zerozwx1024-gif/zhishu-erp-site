@@ -309,6 +309,7 @@ class TranslationCache(models.Model):
 class OnlinePreferenceTemplate(models.Model):
     class TemplateType(models.TextChoices):
         COLUMNS = "columns", "列配置"
+        EXPORTS = "exports", "导出列配置"
         CONTROLS = "controls", "筛选搜索控制"
         WIDTHS = "widths", "列宽"
 

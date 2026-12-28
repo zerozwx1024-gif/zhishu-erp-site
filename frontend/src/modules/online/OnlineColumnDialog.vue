@@ -8,7 +8,9 @@ import { computed, ref, watch } from "vue"
 import { useAuthStore } from "@/modules/auth/auth.store"
 import OnlineTemplatePicker from "./OnlineTemplatePicker.vue"
 import {
+  readOnlineColumnExportTemplates,
   readOnlineColumnTemplates,
+  writeOnlineColumnExportTemplates,
   writeOnlineColumnTemplates,
 } from "./online-column-templates"
 import {
@@ -112,14 +114,21 @@ const {
   update: updateAccountTemplate,
   remove: removeAccountTemplate,
 } = useAccountPreferenceTemplates({
-  templateType: "columns",
+  getTemplateType: () =>
+    props.mode === "export" ? "exports" : "columns",
   getTableKey: () => props.templateKey,
   getUserKey: () => templateUserKey.value,
   normalizeRemote: normalizeRemoteTemplate,
   normalizeLocal: normalizeLocalTemplate,
   toConfig: columnTemplateConfig,
-  readCache: readOnlineColumnTemplates,
-  writeCache: writeOnlineColumnTemplates,
+  readCache: (userKey, tableKey) =>
+    props.mode === "export"
+      ? readOnlineColumnExportTemplates(userKey, tableKey)
+      : readOnlineColumnTemplates(userKey, tableKey),
+  writeCache: (userKey, tableKey, templates) =>
+    props.mode === "export"
+      ? writeOnlineColumnExportTemplates(userKey, tableKey, templates)
+      : writeOnlineColumnTemplates(userKey, tableKey, templates),
 })
 const selectedUserTemplate = computed(() =>
   userTemplates.value.find(
@@ -193,6 +202,14 @@ function columnConfigSignature(config = {}) {
 }
 
 function defaultTemplateConfig() {
+  if (props.mode === "export") {
+    return {
+      hiddenKeys: [],
+      pinnedKeys: [],
+      rightPinnedKeys: [],
+      columnOrder: [],
+    }
+  }
   return {
     hiddenKeys: [],
     pinnedKeys: props.defaultPinnedKeys,
@@ -207,24 +224,48 @@ function defaultTemplateConfig() {
 }
 
 function normalizeLocalTemplate(template) {
+  const config = resolveColumnConfig(template || {})
   return {
     id: String(template?.id || ""),
     name: String(template?.name || ""),
-    ...resolveColumnConfig(template || {}),
+    ...(props.mode === "export"
+      ? {
+          hiddenKeys: config.hiddenKeys,
+          pinnedKeys: [],
+          rightPinnedKeys: [],
+          columnOrder: [],
+        }
+      : config),
     updatedAt: String(template?.updatedAt || ""),
   }
 }
 
 function normalizeRemoteTemplate(template) {
+  const config = resolveColumnConfig(template?.config || {})
   return {
     id: String(template?.id || ""),
     name: String(template?.name || ""),
-    ...resolveColumnConfig(template?.config || {}),
+    ...(props.mode === "export"
+      ? {
+          hiddenKeys: config.hiddenKeys,
+          pinnedKeys: [],
+          rightPinnedKeys: [],
+          columnOrder: [],
+        }
+      : config),
     updatedAt: String(template?.updated_at || ""),
   }
 }
 
 function currentTemplateConfig() {
+  if (props.mode === "export") {
+    return {
+      hiddenKeys: [...draftHiddenKeys.value],
+      pinnedKeys: [],
+      rightPinnedKeys: [],
+      columnOrder: [],
+    }
+  }
   return {
     hiddenKeys: [...draftHiddenKeys.value],
     pinnedKeys: [...draftPinnedKeys.value],
@@ -234,11 +275,19 @@ function currentTemplateConfig() {
 }
 
 function columnTemplateConfig(template) {
+  if (props.mode === "export") {
+    return {
+      hiddenKeys: [...(template?.hiddenKeys || [])],
+      pinnedKeys: [],
+      rightPinnedKeys: [],
+      columnOrder: [],
+    }
+  }
   return resolveColumnConfig(template || {})
 }
 
 async function loadUserTemplates() {
-  if (props.mode !== "columns" || !props.templateKey) {
+  if (!props.templateKey) {
     userTemplates.value = []
     return
   }
@@ -252,7 +301,7 @@ async function loadUserTemplates() {
 }
 
 const hasTemplateChanges = computed(() => {
-  if (props.mode !== "columns" || !props.templateKey) return false
+  if (!props.templateKey) return false
   const baseline =
     selectedUserTemplate.value || defaultTemplateConfig()
   return (
@@ -295,7 +344,12 @@ function handleTemplateChange(templateId) {
 }
 
 async function addTemplate() {
-  if (props.mode !== "columns" || !props.templateKey) return null
+  if (
+    !["columns", "export"].includes(props.mode) ||
+    !props.templateKey
+  ) {
+    return null
+  }
   if (!selectedColumns.value.length) {
     ElMessage.warning("至少保留一个字段")
     return null
@@ -306,8 +360,10 @@ async function addTemplate() {
   }
   try {
     const { value } = await ElMessageBox.prompt(
-      "请输入模板名称，当前字段、顺序和固定方式会一起保存。",
-      "新增列配置模板",
+      props.mode === "export"
+        ? "请输入模板名称，当前选择的导出字段会一起保存。"
+        : "请输入模板名称，当前字段、顺序和固定方式会一起保存。",
+      props.mode === "export" ? "新增个人导出模板" : "新增列配置模板",
       {
         confirmButtonText: "保存模板",
         cancelButtonText: "取消",
@@ -683,7 +739,7 @@ async function save() {
         :templates="userTemplates"
         :presets="mode === 'export' ? exportPresets : []"
         :note="templateNote"
-        :can-delete="mode === 'columns' && Boolean(selectedUserTemplate)"
+        :can-delete="Boolean(selectedUserTemplate)"
         @change="handleTemplateChange"
         @delete="deleteTemplate"
       />

@@ -287,4 +287,58 @@ describe("OnlineColumnDialog characterization", () => {
     expect(message.error).toHaveBeenCalledWith("服务器保存失败")
     wrapper.unmount()
   })
+
+  it("saves and reloads personal export templates through the account API", async () => {
+    box.prompt.mockResolvedValueOnce({ value: "个人导出模板" })
+    const wrapper = mountColumnDialog({
+      mode: "export",
+      exportPresets: [{ id: "preset-1", name: "系统导出预设", keys: ["id"] }],
+    })
+    await wrapper.setProps({ modelValue: true })
+    await flushPromises()
+    const state = wrapper.vm.$.setupState
+    expect(
+      templateApi.fetchOnlinePreferenceTemplates,
+    ).toHaveBeenCalledWith("exports", "characterization-table")
+
+    state.toggleColumn(columns[1], false)
+    const created = await state.addTemplate()
+
+    expect(created).toMatchObject({
+      id: "101",
+      name: "个人导出模板",
+      hiddenKeys: ["msku"],
+      pinnedKeys: [],
+      rightPinnedKeys: [],
+      columnOrder: [],
+    })
+    expect(templateApi.createOnlinePreferenceTemplate).toHaveBeenCalledWith({
+      template_type: "exports",
+      table_key: "characterization-table",
+      name: "个人导出模板",
+      config: {
+        hiddenKeys: ["msku"],
+        pinnedKeys: [],
+        rightPinnedKeys: [],
+        columnOrder: [],
+      },
+    })
+    expect(
+      JSON.parse(
+        localStorage.getItem(
+          "erp:online-export-templates:v1:77:characterization-table",
+        ),
+      )[0].name,
+    ).toBe("个人导出模板")
+    state.applyAndSave()
+    expect(wrapper.emitted("save")?.at(-1)).toEqual([
+      {
+        hiddenKeys: ["msku"],
+        pinnedKeys: [],
+        rightPinnedKeys: [],
+        columnOrder: [],
+      },
+    ])
+    wrapper.unmount()
+  })
 })
