@@ -511,6 +511,9 @@ async function submitAdOpenReset() {
     ElMessage.error(
       error?.response?.data?.detail || "重新生成操作失败",
     );
+    // A multi-campaign reset is not atomic. Refresh from the server after a
+    // partial failure so the table cannot keep showing stale pre-reset values.
+    emit("refresh");
   } finally {
     delete resetLoading[row.id];
     resetSaving.value = false;

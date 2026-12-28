@@ -4,7 +4,7 @@
  * Locks current behavior of AmazonListingTable, RpaSummaryTable,
  * AmazonUploadStoreTable, AmazonAdOpenTable and AmazonUploadVideoTable:
  * rendered root/empty form, exposed column order, optimistic updates and
- * the present partial-reset failure behavior.
+ * server refresh after a partial AdOpen reset failure.
  */
 
 import { shallowMount } from "@vue/test-utils"
@@ -391,7 +391,7 @@ describe("business table characterization", () => {
     wrapper.unmount()
   })
 
-  it("locks the current AdOpen partial-failure behavior: no refresh is emitted", async () => {
+  it("requests a server refresh after an AdOpen partial-reset failure", async () => {
     const [first, second] = AD_OPEN_CAMPAIGNS.filter(
       (campaign) => !campaign.disabled,
     )
@@ -421,7 +421,7 @@ describe("business table characterization", () => {
     ])
     expect(row[first.feedbackField]).toBe("failed-one")
     expect(row[second.feedbackField]).toBe("failed-two")
-    expect(wrapper.emitted("refresh")).toBeUndefined()
+    expect(wrapper.emitted("refresh")).toHaveLength(1)
     expect(message.error).toHaveBeenCalledWith("重新生成操作失败")
     wrapper.unmount()
   })
