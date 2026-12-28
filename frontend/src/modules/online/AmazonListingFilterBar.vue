@@ -18,6 +18,10 @@ const props = defineProps({
     type: String,
     default: 'msku',
   },
+  searchMode: {
+    type: String,
+    default: 'fuzzy',
+  },
   searchText: {
     type: String,
     default: '',
@@ -54,6 +58,7 @@ const props = defineProps({
 
 const emit = defineEmits([
   'update:searchType',
+  'update:searchMode',
   'update:searchText',
   'update:batchSearchApplied',
   'update:filters',
@@ -64,7 +69,12 @@ const emit = defineEmits([
 const visible = ref(false)
 const draft = ref('')
 const searchTypeDraft = ref(props.searchType)
+const searchModeDraft = ref(props.searchMode)
 const searchTextDraft = ref(props.searchText)
+const searchModeOptions = [
+  { label: '模糊搜索', value: 'fuzzy' },
+  { label: '精准搜索', value: 'exact' },
+]
 function parseBatchKeywords(value) {
   return String(value || '')
     .split(/\r?\n/)
@@ -87,12 +97,15 @@ const activeFilterChips = computed(() => {
         : String(props.filters[item.key]),
     }))
   if (props.searchType && props.searchText.trim()) {
+    const searchModeLabel =
+      searchModeDraft.value === 'exact' ? '精准搜索' : '模糊搜索'
     chips.push({
       key: '__search',
-      label:
+      label: `${searchModeLabel}·${
         props.searchOptions.find(
           (option) => option.value === props.searchType,
-        )?.label || '搜索',
+        )?.label || '搜索'
+      }`,
       value: props.searchText.trim(),
     })
   }
@@ -116,9 +129,10 @@ const placeholder = computed(() => {
 })
 
 watch(
-  [() => props.searchType, () => props.searchText],
-  ([searchType, searchText]) => {
+  [() => props.searchType, () => props.searchMode, () => props.searchText],
+  ([searchType, searchMode, searchText]) => {
     searchTypeDraft.value = searchType
+    searchModeDraft.value = searchMode
     searchTextDraft.value = searchText
   },
   { immediate: true },
@@ -136,6 +150,7 @@ function handleSearchInput(value) {
 
 function applySearch() {
   emit('update:searchType', searchTypeDraft.value)
+  emit('update:searchMode', searchModeDraft.value)
   emit('update:searchText', searchTextDraft.value)
   emit('searchInput', searchTextDraft.value)
 }
@@ -160,6 +175,7 @@ function resetFilters() {
   visible.value = false
   draft.value = ''
   searchTypeDraft.value = props.searchOptions[0]?.value || props.searchType
+  searchModeDraft.value = 'fuzzy'
   searchTextDraft.value = ''
   emit('reset')
 }
@@ -198,6 +214,7 @@ function removeFilter(key) {
             clearable
             size="small"
             class="online-filter-control"
+            popper-class="online-filter-select-popper"
             @update:model-value="updateFilter(item.key, $event)"
           />
           <el-select
@@ -226,10 +243,25 @@ function removeFilter(key) {
             :model-value="searchTypeDraft"
             size="small"
             class="online-filter-search-type"
+            popper-class="online-filter-select-popper"
             @update:model-value="searchTypeDraft = $event"
           >
             <el-option
               v-for="option in searchOptions"
+              :key="option.value"
+              :label="option.label"
+              :value="option.value"
+            />
+          </el-select>
+          <el-select
+            :model-value="searchModeDraft"
+            size="small"
+            class="online-filter-search-mode"
+            popper-class="online-filter-select-popper"
+            @update:model-value="searchModeDraft = $event"
+          >
+            <el-option
+              v-for="option in searchModeOptions"
               :key="option.value"
               :label="option.label"
               :value="option.value"
@@ -266,7 +298,7 @@ function removeFilter(key) {
                     type="textarea"
                     :rows="10"
                     resize="none"
-                    :placeholder="`精确搜索，一行一项，最多支持${MAX_BATCH_SEARCH_LINES}行`"
+                    :placeholder="`${searchModeDraft === 'exact' ? '精准匹配' : '模糊匹配'}，一行一项，最多支持${MAX_BATCH_SEARCH_LINES}行`"
                   />
                   <div class="online-filter-batch-search__footer">
                     <el-button size="small" @click="draft = ''">
@@ -410,6 +442,17 @@ function removeFilter(key) {
   min-width: 0;
 }
 
+.search-wrapper :deep(.el-input__inner),
+.search-wrapper :deep(.el-select__selected-item),
+.search-wrapper :deep(.el-select__placeholder) {
+  font-size: 12px;
+}
+
+.search-wrapper :deep(.el-select__caret) {
+  width: 12px;
+  font-size: 12px;
+}
+
 .online-filter-search-type {
   flex: none;
   width: 90px;
@@ -418,6 +461,16 @@ function removeFilter(key) {
 .online-filter-search-type :deep(.el-select__wrapper) {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
+}
+
+.online-filter-search-mode {
+  flex: none;
+  width: 84px;
+  margin-left: -1px;
+}
+
+.online-filter-search-mode :deep(.el-select__wrapper) {
+  border-radius: 0;
 }
 
 .online-filter-search-box {
@@ -557,6 +610,14 @@ function removeFilter(key) {
   min-height: 200px;
   font-size: 12px;
   line-height: 1.6;
+}
+
+:global(.online-filter-select-popper) {
+  min-width: 108px;
+}
+
+:global(.online-filter-select-popper .el-select-dropdown__item) {
+  min-width: 108px;
 }
 
 .online-filter-batch-search__footer {

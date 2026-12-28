@@ -76,6 +76,7 @@ const filterOptionsLoadFailed = ref(false);
 const filterOptionsLoading = ref(false);
 const filterState = reactive(emptyFilters());
 const searchType = ref("msku");
+const searchMode = ref("fuzzy");
 const searchText = ref("");
 const batchSearchApplied = ref("");
 const switchLoading = reactive({});
@@ -161,6 +162,7 @@ const filterSignature = computed(() =>
   JSON.stringify({
     ...filterState,
     searchType: searchType.value,
+    searchMode: searchMode.value,
     searchText: searchText.value,
     batchSearchApplied: batchSearchApplied.value,
   }),
@@ -382,6 +384,7 @@ function replaceFilterState(next) {
 function resetFilters() {
   Object.assign(filterState, emptyFilters());
   searchType.value = effectiveSearchOptions.value[0]?.value || "";
+  searchMode.value = "fuzzy";
   searchText.value = "";
   batchSearchApplied.value = "";
 }
@@ -548,6 +551,7 @@ function buildFilterQuery() {
     m3u8_status: filterState.m3u8Status || undefined,
     restock_test_result:
       restockResultFilterCode(filterState.restockResult) || undefined,
+    search_mode: searchMode.value,
     search_field: searchType.value,
     search: searchText.value.trim() || undefined,
     batch_search: batchSearchApplied.value.trim() || undefined,
@@ -584,9 +588,11 @@ onMounted(loadFilterRows);
       :options="columnFilterOptions"
       :search-options="effectiveSearchOptions"
       :search-type="searchType"
+      :search-mode="searchMode"
       :search-text="searchText"
       :batch-search-applied="batchSearchApplied"
       @update:search-type="searchType = $event"
+      @update:search-mode="searchMode = $event"
       @update:search-text="searchText = $event"
       @update:batch-search-applied="batchSearchApplied = $event"
       @update:filters="replaceFilterState"

@@ -324,6 +324,28 @@ describe("business table characterization", () => {
     video.unmount()
   })
 
+  it("defaults every table search to fuzzy and forwards exact mode", () => {
+    for (const Component of [
+      AmazonListingTable,
+      RpaSummaryTable,
+      AmazonUploadStoreTable,
+      AmazonAdOpenTable,
+      AmazonUploadVideoTable,
+    ]) {
+      const wrapper = mountTable(Component)
+      const state = wrapper.vm.$.setupState
+
+      expect(state.searchMode).toBe("fuzzy")
+      state.searchType = "msku"
+      state.searchText = "MSKU-001"
+      expect(state.buildFilterQuery().search_mode).toBe("fuzzy")
+
+      state.searchMode = "exact"
+      expect(state.buildFilterQuery().search_mode).toBe("exact")
+      wrapper.unmount()
+    }
+  })
+
   it("commits and rolls back AmazonListingTable AI-switch optimistic state", async () => {
     const row = {
       id: 11,

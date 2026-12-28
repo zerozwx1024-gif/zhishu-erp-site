@@ -1711,6 +1711,35 @@ class PromptTemplateTests(SimpleTestCase):
             ["Alice", "Store A", "%ABC%"],
         )
 
+    def test_exact_search_uses_equality_for_search_and_batch(self):
+        built = build_amazon_product_query(
+            {
+                "search_field": ["msku"],
+                "search": ["MSKU-001"],
+                "batch_search": ["MSKU-002\nMSKU-003"],
+                "search_mode": ["exact"],
+            }
+        )
+
+        self.assertIn("p.msku = %s", built["where_sql"])
+        self.assertIn("p.msku = %s OR p.msku = %s", built["where_sql"])
+        self.assertEqual(
+            built["params"],
+            ["MSKU-001", "MSKU-002", "MSKU-003"],
+        )
+
+    def test_exact_search_uses_equality_for_store_id_lookup(self):
+        built = build_amazon_product_query(
+            {
+                "search_field": ["store_id"],
+                "search": ["3205703656445860"],
+                "search_mode": ["exact"],
+            }
+        )
+
+        self.assertIn("adc.store_id = %s", built["where_sql"])
+        self.assertEqual(built["params"], ["3205703656445860"])
+
     def test_ad_open_query_supports_store_id_asin_and_country(self):
         built = build_amazon_product_query(
             {

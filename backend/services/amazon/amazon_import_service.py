@@ -6010,6 +6010,10 @@ def build_amazon_product_query(query: dict) -> dict:
     elif listing_data in {"无", "未确认"}:
         product_clauses.append(f"NOT ({listing_data_sql})")
 
+    search_mode = (
+        query.get("search_mode", ["fuzzy"])[0].strip().lower()
+    )
+    exact_search = search_mode == "exact"
     search_field = query.get("search_field", ["msku"])[0]
     search_column = {
         "msku": "p.msku",
@@ -6038,19 +6042,25 @@ def build_amazon_product_query(query: dict) -> dict:
     }.get(search_field)
     search_text = query.get("search", [""])[0].strip()
     if search_field == "store_id" and search_text:
+        operator = "=" if exact_search else "LIKE"
         product_clauses.append(
-            """
+            f"""
             EXISTS (
                 SELECT 1
                 FROM erp_lingxing_ad_config adc
-                WHERE adc.store_name=p.store AND adc.store_id LIKE %s
+                WHERE adc.store_name=p.store AND adc.store_id {operator} %s
             )
             """
         )
-        product_params.append(f"%{search_text}%")
+        product_params.append(
+            search_text if exact_search else f"%{search_text}%"
+        )
     elif search_column and search_text:
-        product_clauses.append(f"{search_column} LIKE %s")
-        product_params.append(f"%{search_text}%")
+        operator = "=" if exact_search else "LIKE"
+        product_clauses.append(f"{search_column} {operator} %s")
+        product_params.append(
+            search_text if exact_search else f"%{search_text}%"
+        )
     batch_search = query.get("batch_search", [""])[0]
     batch_keywords = [
         item.strip()
@@ -6059,16 +6069,17 @@ def build_amazon_product_query(query: dict) -> dict:
     ][:MAX_BATCH_SEARCH_KEYWORDS]
     if batch_keywords:
         if search_field == "store_id":
+            operator = "=" if exact_search else "LIKE"
             product_clauses.append(
                 "("
                 + " OR ".join(
                     [
-                        """
+                        f"""
                         EXISTS (
                             SELECT 1
                             FROM erp_lingxing_ad_config adc
                             WHERE adc.store_name=p.store
-                              AND adc.store_id LIKE %s
+                              AND adc.store_id {operator} %s
                         )
                         """
                     ]
@@ -6077,17 +6088,23 @@ def build_amazon_product_query(query: dict) -> dict:
                 + ")"
             )
             product_params.extend(
-                f"%{item}%" for item in batch_keywords
+                item if exact_search else f"%{item}%"
+                for item in batch_keywords
             )
         elif search_column:
+            operator = "=" if exact_search else "LIKE"
             product_clauses.append(
                 "("
                 + " OR ".join(
-                    [f"{search_column} LIKE %s"] * len(batch_keywords)
+                    [f"{search_column} {operator} %s"]
+                    * len(batch_keywords)
                 )
                 + ")"
             )
-            product_params.extend(f"%{item}%" for item in batch_keywords)
+            product_params.extend(
+                item if exact_search else f"%{item}%"
+                for item in batch_keywords
+            )
 
     product_where = (
         " WHERE " + " AND ".join(product_clauses)

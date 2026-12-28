@@ -776,6 +776,7 @@ const filterState = reactive({
 });
 
 const searchType = ref("msku");
+const searchMode = ref("fuzzy");
 const searchText = ref("");
 const batchSearchApplied = ref("");
 const {
@@ -920,6 +921,7 @@ const filterSignature = computed(() =>
   JSON.stringify({
     ...filterState,
     searchType: searchType.value,
+    searchMode: searchMode.value,
     searchText: searchText.value,
     batchSearchApplied: batchSearchApplied.value,
   }),
@@ -942,6 +944,7 @@ function buildFilterQuery() {
       task_status:
         onlineStatusFilterCode(filterState.taskStatus) || undefined,
       listing_data: filterState.listingData || undefined,
+      search_mode: searchMode.value,
       search_field: searchType.value,
       search: searchText.value.trim() || undefined,
       batch_search: batchSearchApplied.value.trim() || undefined,
@@ -976,6 +979,7 @@ function resetFilters() {
     filterState[key] = "";
   });
   searchType.value = effectiveSearchOptions.value[0]?.value || "";
+  searchMode.value = "fuzzy";
   batchSearchApplied.value = "";
   searchText.value = "";
 }
@@ -1268,9 +1272,11 @@ async function applyListingSelection() {
       :options="columnFilterOptions"
       :search-options="effectiveSearchOptions"
       :search-type="searchType"
+      :search-mode="searchMode"
       :search-text="searchText"
       :batch-search-applied="batchSearchApplied"
       @update:search-type="searchType = $event"
+      @update:search-mode="searchMode = $event"
       @update:search-text="searchText = $event"
       @update:batch-search-applied="batchSearchApplied = $event"
       @update:filters="replaceFilterState"

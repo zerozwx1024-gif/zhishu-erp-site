@@ -237,6 +237,7 @@ const searchOptions = [
 ];
 const filterState = reactive(productBaseFilterState());
 const searchType = ref("msku");
+const searchMode = ref("fuzzy");
 const searchText = ref("");
 const batchSearchApplied = ref("");
 const remoteFilterRows = ref(null);
@@ -305,6 +306,7 @@ const filterSignature = computed(() =>
   JSON.stringify({
     ...filterState,
     searchType: searchType.value,
+    searchMode: searchMode.value,
     searchText: searchText.value,
     batchSearchApplied: batchSearchApplied.value,
   }),
@@ -332,6 +334,7 @@ function buildFilterQuery() {
     group_name: filterState.groupName || undefined,
     store: filterState.store || undefined,
     country: filterState.country || undefined,
+    search_mode: searchMode.value,
     search_field: searchType.value,
     search: searchText.value.trim() || undefined,
     batch_search: batchSearchApplied.value.trim() || undefined,
@@ -346,6 +349,7 @@ function resetFilters() {
   Object.assign(filterState, productBaseFilterState());
   clearColumnFilters();
   searchType.value = effectiveSearchOptions.value[0]?.value || "";
+  searchMode.value = "fuzzy";
   searchText.value = "";
   batchSearchApplied.value = "";
 }
@@ -1166,9 +1170,11 @@ onBeforeUnmount(() => {
       :options="columnFilterOptions"
       :search-options="effectiveSearchOptions"
       :search-type="searchType"
+      :search-mode="searchMode"
       :search-text="searchText"
       :batch-search-applied="batchSearchApplied"
       @update:search-type="searchType = $event"
+      @update:search-mode="searchMode = $event"
       @update:search-text="searchText = $event"
       @update:batch-search-applied="batchSearchApplied = $event"
       @update:filters="(next) => Object.assign(filterState, next)"
