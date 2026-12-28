@@ -1,0 +1,142 @@
+#!/bin/bash
+set -uo pipefail
+
+IP_ADDRESS="101.200.165.68"
+TLS_ROOT="/etc/zhishu-erp/tls/ip"
+CURRENT_LINK="$TLS_ROOT/current"
+ENV_FILE="/opt/zhishu-erp/backend/.env"
+CHECK_LOG="/var/log/zhishu-ip-cert-check.jsonl"
+ALERT_LOG="/var/log/zhishu-ip-cert-alerts.jsonl"
+ALERT_THRESHOLD_SECONDS=$((48 * 60 * 60))
+
+issues=()
+add_issue() {
+  issues+=("$1")
+}
+
+cert_file="$CURRENT_LINK/cert.pem"
+fingerprint=""
+not_before=""
+not_after=""
+not_before_epoch=0
+not_after_epoch=0
+remaining_seconds=0
+days_remaining=0
+
+if [[ ! -r "$cert_file" ]]; then
+  add_issue "deployed IP certificate is missing"
+elif ! openssl x509 -in "$cert_file" -noout >/dev/null 2>&1; then
+  add_issue "deployed IP certificate is not valid PEM"
+else
+  fingerprint="$(
+    openssl x509 -in "$cert_file" -noout -fingerprint -sha256 |
+      cut -d= -f2 |
+      tr -d ':' |
+      tr '[:upper:]' '[:lower:]'
+  )"
+  not_before="$(openssl x509 -in "$cert_file" -noout -startdate | cut -d= -f2-)"
+  not_after="$(openssl x509 -in "$cert_file" -noout -enddate | cut -d= -f2-)"
+  not_before_epoch="$(date -u -d "$not_before" +%s 2>/dev/null || printf '0')"
+  not_after_epoch="$(date -u -d "$not_after" +%s 2>/dev/null || printf '0')"
+  now="$(date -u +%s)"
+
+  if ((not_before_epoch == 0 || not_after_epoch == 0)); then
+    add_issue "certificate validity dates could not be parsed"
+  else
+    remaining_seconds=$((not_after_epoch - now))
+    if ((remaining_seconds < 0)); then
+      days_remaining=$((remaining_seconds / 86400))
+    else
+      days_remaining=$((remaining_seconds / 86400))
+    fi
+
+    if ((now < not_before_epoch)); then
+      add_issue "certificate is not valid yet"
+    fi
+    if ((remaining_seconds <= 0)); then
+      add_issue "certificate has expired"
+    elif ((remaining_seconds < ALERT_THRESHOLD_SECONDS)); then
+      add_issue "certificate expires in less than 48 hours (${remaining_seconds}s remaining)"
+    fi
+  fi
+
+  if ! openssl x509 -in "$cert_file" -noout -checkip "$IP_ADDRESS" >/dev/null 2>&1; then
+    add_issue "deployed certificate does not contain IP SAN $IP_ADDRESS"
+  fi
+
+  served_fingerprint="$(
+    echo |
+      timeout 8 openssl s_client -connect 127.0.0.1:443 -noservername 2>/dev/null |
+      openssl x509 -noout -fingerprint -sha256 2>/dev/null |
+      cut -d= -f2 |
+      tr -d ':' |
+      tr '[:upper:]' '[:lower:]'
+  )"
+  if [[ -z "$served_fingerprint" ]]; then
+    add_issue "could not read the HTTPS certificate served by nginx"
+  elif [[ "$served_fingerprint" != "$fingerprint" ]]; then
+    add_issue "nginx is serving a certificate different from the deployed IP certificate"
+  fi
+fi
+
+status="ok"
+if [[ "${#issues[@]}" -gt 0 ]]; then
+  status="alert"
+fi
+
+issues_json="$(
+  printf '%s\n' "${issues[@]}" |
+    python3 -c 'import json,sys; print(json.dumps([line.rstrip("\n") for line in sys.stdin if line.rstrip("\n")], ensure_ascii=False))'
+)"
+timestamp="$(date --iso-8601=seconds)"
+payload="$(
+  STATUS="$status" TIMESTAMP="$timestamp" IP_ADDRESS="$IP_ADDRESS" \
+    FINGERPRINT="$fingerprint" NOT_BEFORE="$not_before" NOT_AFTER="$not_after" \
+    REMAINING_SECONDS="$remaining_seconds" DAYS_REMAINING="$days_remaining" \
+    ISSUES_JSON="$issues_json" \
+    python3 -c '
+import json
+import os
+
+print(json.dumps({
+    "timestamp": os.environ["TIMESTAMP"],
+    "status": os.environ["STATUS"],
+    "ip_address": os.environ["IP_ADDRESS"],
+    "fingerprint_sha256": os.environ.get("FINGERPRINT") or None,
+    "not_before": os.environ.get("NOT_BEFORE") or None,
+    "not_after": os.environ.get("NOT_AFTER") or None,
+    "remaining_seconds": int(os.environ.get("REMAINING_SECONDS") or 0),
+    "days_remaining": int(os.environ.get("DAYS_REMAINING") or 0),
+    "issues": json.loads(os.environ["ISSUES_JSON"]),
+}, ensure_ascii=False))
+'
+)"
+
+printf '%s\n' "$payload" >> "$CHECK_LOG"
+printf '%s\n' "$payload"
+
+if [[ "$status" != "ok" ]]; then
+  printf '%s\n' "$payload" >> "$ALERT_LOG"
+  logger -t zhishu-ip-cert-check -p daemon.err -- "$payload" 2>/dev/null || true
+
+  webhook="${ZHISHU_ALERT_WEBHOOK_URL:-}"
+  if [[ -z "$webhook" && -r "$ENV_FILE" ]]; then
+    set -a
+    # shellcheck disable=SC1090
+    source "$ENV_FILE"
+    set +a
+    webhook="${ZHISHU_ALERT_WEBHOOK_URL:-}"
+  fi
+
+  if [[ -n "$webhook" ]]; then
+    if ! curl -fsS --max-time 10 \
+      -H 'Content-Type: application/json' \
+      -d "$payload" \
+      "$webhook" >/dev/null; then
+      logger -t zhishu-ip-cert-check -p daemon.err -- "certificate alert webhook delivery failed" 2>/dev/null || true
+    fi
+  fi
+  exit 1
+fi
+
+exit 0

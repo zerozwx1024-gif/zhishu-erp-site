@@ -6,7 +6,7 @@ virtual environment managed by systemd.
 ## Production endpoints
 
 - GitHub Pages: `https://zerozwx1024-gif.github.io/zhishu-erp-site/`
-- API: `https://101.200.165.68.sslip.io/api/`
+- API: `https://101.200.165.68/api/`
 - Source and published frontend: `https://github.com/zerozwx1024-gif/zhishu-erp-site`
 
 ## Paths
@@ -57,16 +57,50 @@ permanently strand a task.
 
 ## HTTPS
 
-The production hostname uses the DNS-only `sslip.io` name mapped to the
-server's public IPv4 address. Certbot manages the certificate and renewal:
+The primary API endpoint uses the server's public IPv4 address directly:
+`https://101.200.165.68/api/`. Let's Encrypt issues a short-lived certificate
+whose critical subjectAltName is `IP Address:101.200.165.68`; browsers
+therefore validate the IP connection without a certificate warning.
+
+`acme.sh` is installed at `/root/.acme.sh/acme.sh`. It uses the Let's Encrypt
+`shortlived` profile, an EC-384 account/domain key, HTTP-01 webroot validation
+under `/var/www/zhishu-erp-acme`, and a renewal window three days before
+expiry. Let's Encrypt's renewal-info window may ask for renewal earlier.
+
+`zhishu-ip-cert-renew.timer` invokes `acme.sh --cron` at 00:20, 06:20, 12:20
+and 18:20 with a randomized delay. After a successful renewal, acme.sh calls
+`/usr/local/sbin/zhishu-ip-cert-deploy`. The deploy script:
+
+1. validates the leaf certificate, private key match, IP SAN, full chain and
+   trust against the system CA bundle;
+2. refuses to deploy a certificate with less than 48 hours remaining;
+3. copies validated material into an immutable version directory;
+4. atomically switches `/etc/zhishu-erp/tls/ip/current`;
+5. runs `nginx -t`, reloads Nginx and confirms the served certificate
+   fingerprint;
+6. restores the previous certificate link if validation, reload or served
+   certificate verification fails.
+
+Manual checks are available through:
 
 ```bash
-certbot --nginx \
-  -d 101.200.165.68.sslip.io \
-  --agree-tos \
-  --register-unsafely-without-email \
-  --redirect
+systemctl start zhishu-ip-cert-renew.service
+systemctl start zhishu-ip-cert-check.service
+journalctl -u zhishu-ip-cert-renew.service
+journalctl -u zhishu-ip-cert-check.service
+tail -n 20 /var/log/zhishu-ip-cert-check.jsonl
 ```
+
+The daily check records expiry state and fails its systemd unit when fewer
+than 48 hours remain, when the certificate is missing/invalid, or when Nginx
+serves a different fingerprint. Alerts are appended to
+`/var/log/zhishu-ip-cert-alerts.jsonl`, logged at error priority and sent to
+`ZHISHU_ALERT_WEBHOOK_URL` when that variable is present in
+`/opt/zhishu-erp/backend/.env` or the service environment.
+
+The legacy `101.200.165.68.sslip.io` virtual host and its existing Certbot
+certificate remain as a migration fallback. New frontend builds use the IP
+endpoint only.
 
 ## Update
 
@@ -128,6 +162,10 @@ guards reduce failure risk but do not provide high availability:
 - The health JSONL file is rotated weekly with eight compressed generations.
 - The check covers services, HTTP health, MySQL, Redis, disk, memory and backup
   freshness.
+- `zhishu-ip-cert-renew.timer` checks short-lived IP certificate renewal four
+  times daily and uses the validated, rollback-capable deployment script.
+- `zhishu-ip-cert-check.timer` checks certificate expiry and the certificate
+  actually served by Nginx every day; a remote webhook is sent when configured.
 - `zhishu-restore-check.timer` restores the latest backup into a temporary
   isolated MySQL container every Sunday at 03:30 and verifies it has the
   expected tables.

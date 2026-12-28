@@ -7,9 +7,15 @@ DEPLOY_DIR="$(cd "$SOURCE_DIR/.." && pwd)"
 install -m 0755 "$SOURCE_DIR/zhishu-erp-backup" /usr/local/sbin/zhishu-erp-backup
 install -m 0755 "$SOURCE_DIR/zhishu-erp-health-check" /usr/local/sbin/zhishu-erp-health-check
 install -m 0755 "$SOURCE_DIR/zhishu-erp-restore-check" /usr/local/sbin/zhishu-erp-restore-check
+install -m 0755 "$SOURCE_DIR/zhishu-ip-cert-deploy" /usr/local/sbin/zhishu-ip-cert-deploy
+install -m 0755 "$SOURCE_DIR/zhishu-ip-cert-renew" /usr/local/sbin/zhishu-ip-cert-renew
+install -m 0755 "$SOURCE_DIR/zhishu-ip-cert-check" /usr/local/sbin/zhishu-ip-cert-check
 install -m 0644 \
   "$SOURCE_DIR/logrotate-zhishu-erp-health" \
   /etc/logrotate.d/zhishu-erp-health
+install -m 0644 \
+  "$SOURCE_DIR/logrotate-zhishu-ip-cert" \
+  /etc/logrotate.d/zhishu-ip-cert
 
 install -m 0644 \
   "$DEPLOY_DIR/systemd/zhishu-health-check.service" \
@@ -23,6 +29,22 @@ install -m 0644 \
 install -m 0644 \
   "$DEPLOY_DIR/systemd/zhishu-restore-check.timer" \
   /etc/systemd/system/zhishu-restore-check.timer
+install -m 0644 \
+  "$DEPLOY_DIR/systemd/zhishu-ip-cert-renew.service" \
+  /etc/systemd/system/zhishu-ip-cert-renew.service
+install -m 0644 \
+  "$DEPLOY_DIR/systemd/zhishu-ip-cert-renew.timer" \
+  /etc/systemd/system/zhishu-ip-cert-renew.timer
+install -m 0644 \
+  "$DEPLOY_DIR/systemd/zhishu-ip-cert-check.service" \
+  /etc/systemd/system/zhishu-ip-cert-check.service
+install -m 0644 \
+  "$DEPLOY_DIR/systemd/zhishu-ip-cert-check.timer" \
+  /etc/systemd/system/zhishu-ip-cert-check.timer
 
 systemctl daemon-reload
-systemctl enable --now zhishu-health-check.timer zhishu-restore-check.timer
+systemctl enable --now \
+  zhishu-health-check.timer \
+  zhishu-restore-check.timer \
+  zhishu-ip-cert-renew.timer \
+  zhishu-ip-cert-check.timer

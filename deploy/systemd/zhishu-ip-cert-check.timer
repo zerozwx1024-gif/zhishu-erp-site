@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily certificate expiry check for the Zhishu ERP IP certificate
+
+[Timer]
+OnCalendar=*-*-* 08:30:00
+RandomizedDelaySec=5min
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,209 @@
+#!/bin/bash
+set -Eeuo pipefail
+
+IP_ADDRESS="101.200.165.68"
+ACME_HOME="/root/.acme.sh"
+SOURCE_DIR="${1:-$ACME_HOME/${IP_ADDRESS}_ecc}"
+TLS_ROOT="/etc/zhishu-erp/tls/ip"
+RELEASES_DIR="$TLS_ROOT/releases"
+CURRENT_LINK="$TLS_ROOT/current"
+SYSTEM_CA_BUNDLE="/etc/ssl/certs/ca-certificates.crt"
+MIN_DEPLOY_REMAINING_SECONDS=$((48 * 60 * 60))
+
+log() {
+  local level="$1"
+  shift
+  printf '%s zhishu-ip-cert-deploy: %s\n' "$level" "$*" >&2
+  logger -t zhishu-ip-cert-deploy -p "daemon.${level,,}" -- "$*" 2>/dev/null || true
+}
+
+fail() {
+  log "err" "$*"
+  exit 1
+}
+
+[[ "$(id -u)" -eq 0 ]] || fail "must run as root"
+command -v openssl >/dev/null || fail "openssl is required"
+command -v nginx >/dev/null || fail "nginx is required"
+command -v systemctl >/dev/null || fail "systemctl is required"
+
+CERT_SOURCE="$SOURCE_DIR/cert.pem"
+KEY_SOURCE="$SOURCE_DIR/key.pem"
+CA_SOURCE="$SOURCE_DIR/ca.pem"
+FULLCHAIN_SOURCE="$SOURCE_DIR/fullchain.pem"
+
+# acme.sh uses .cer for both the leaf certificate and the CA chain.
+[[ -s "$SOURCE_DIR/${IP_ADDRESS}.cer" ]] && CERT_SOURCE="$SOURCE_DIR/${IP_ADDRESS}.cer"
+[[ -s "$SOURCE_DIR/${IP_ADDRESS}.key" ]] && KEY_SOURCE="$SOURCE_DIR/${IP_ADDRESS}.key"
+[[ -s "$SOURCE_DIR/ca.cer" ]] && CA_SOURCE="$SOURCE_DIR/ca.cer"
+[[ -s "$SOURCE_DIR/fullchain.cer" ]] && FULLCHAIN_SOURCE="$SOURCE_DIR/fullchain.cer"
+
+for source_file in "$CERT_SOURCE" "$KEY_SOURCE" "$FULLCHAIN_SOURCE"; do
+  [[ -s "$source_file" ]] || fail "missing certificate material: $source_file"
+done
+
+umask 077
+install -d -m 0755 "$TLS_ROOT" "$RELEASES_DIR"
+STAGING_DIR="$(mktemp -d "$TLS_ROOT/.staging.XXXXXX")"
+cleanup_staging() {
+  if [[ -n "${STAGING_DIR:-}" && -d "$STAGING_DIR" && "$STAGING_DIR" == "$TLS_ROOT"/.staging.* ]]; then
+    rm -rf -- "$STAGING_DIR"
+  fi
+}
+trap cleanup_staging EXIT
+
+install -m 0644 "$CERT_SOURCE" "$STAGING_DIR/cert.pem"
+install -m 0600 "$KEY_SOURCE" "$STAGING_DIR/key.pem"
+install -m 0644 "$FULLCHAIN_SOURCE" "$STAGING_DIR/fullchain.pem"
+if [[ -s "${CA_SOURCE:-}" ]]; then
+  install -m 0644 "$CA_SOURCE" "$STAGING_DIR/ca.pem"
+fi
+
+CERT="$STAGING_DIR/cert.pem"
+KEY="$STAGING_DIR/key.pem"
+FULLCHAIN="$STAGING_DIR/fullchain.pem"
+
+openssl x509 -in "$CERT" -noout >/dev/null 2>&1 || fail "candidate leaf certificate is not valid PEM"
+openssl pkey -in "$KEY" -noout -check >/dev/null 2>&1 || fail "candidate private key is invalid"
+
+cert_key_hash="$(
+  openssl x509 -in "$CERT" -pubkey -noout |
+    openssl pkey -pubin -outform DER 2>/dev/null |
+    sha256sum |
+    awk '{print $1}'
+)"
+private_key_hash="$(
+  openssl pkey -in "$KEY" -pubout -outform DER 2>/dev/null |
+    sha256sum |
+    awk '{print $1}'
+)"
+[[ "$cert_key_hash" == "$private_key_hash" ]] || fail "candidate certificate and private key do not match"
+
+openssl x509 -in "$CERT" -noout -checkip "$IP_ADDRESS" >/dev/null 2>&1 ||
+  fail "candidate certificate does not contain IP SAN $IP_ADDRESS"
+
+first_fullchain_fingerprint="$(
+  openssl x509 -in "$FULLCHAIN" -noout -fingerprint -sha256 2>/dev/null |
+    cut -d= -f2
+)"
+leaf_fingerprint="$(openssl x509 -in "$CERT" -noout -fingerprint -sha256 | cut -d= -f2)"
+[[ -n "$leaf_fingerprint" && "$first_fullchain_fingerprint" == "$leaf_fingerprint" ]] ||
+  fail "fullchain.pem does not start with the candidate leaf certificate"
+
+chain_certificate_count="$(grep -c '^-----BEGIN CERTIFICATE-----' "$FULLCHAIN" || true)"
+[[ "$chain_certificate_count" -ge 2 ]] || fail "fullchain.pem does not contain an issuer chain"
+
+verify_args=(-CAfile "$SYSTEM_CA_BUNDLE")
+if [[ -s "$STAGING_DIR/ca.pem" ]]; then
+  verify_args+=(-untrusted "$STAGING_DIR/ca.pem")
+fi
+openssl verify "${verify_args[@]}" "$CERT" >/dev/null 2>&1 ||
+  fail "candidate certificate does not chain to the system trust store"
+
+not_before_raw="$(openssl x509 -in "$CERT" -noout -startdate | cut -d= -f2-)"
+not_after_raw="$(openssl x509 -in "$CERT" -noout -enddate | cut -d= -f2-)"
+not_before="$(date -u -d "$not_before_raw" +%s)"
+not_after="$(date -u -d "$not_after_raw" +%s)"
+now="$(date -u +%s)"
+
+((not_before <= now + 300)) || fail "candidate certificate is not valid yet"
+((not_after > now)) || fail "candidate certificate has expired"
+remaining=$((not_after - now))
+((remaining >= MIN_DEPLOY_REMAINING_SECONDS)) ||
+  fail "candidate certificate has less than 48 hours remaining"
+
+fingerprint_compact="${leaf_fingerprint//:/}"
+fingerprint_compact="${fingerprint_compact,,}"
+
+current_fingerprint=""
+if [[ -r "$CURRENT_LINK/cert.pem" ]]; then
+  current_fingerprint="$(
+    openssl x509 -in "$CURRENT_LINK/cert.pem" -noout -fingerprint -sha256 2>/dev/null |
+      cut -d= -f2 |
+      tr -d ':'
+  )"
+  current_fingerprint="${current_fingerprint,,}"
+fi
+
+served_fingerprint() {
+  echo |
+    timeout 8 openssl s_client -connect 127.0.0.1:443 -noservername 2>/dev/null |
+    openssl x509 -noout -fingerprint -sha256 2>/dev/null |
+    cut -d= -f2 |
+    tr -d ':'
+}
+
+if [[ "$current_fingerprint" == "$fingerprint_compact" ]]; then
+  nginx -t >/dev/null 2>&1 || fail "current certificate matches, but nginx configuration is invalid"
+  served_now="$(served_fingerprint || true)"
+  if [[ "${served_now,,}" == "$fingerprint_compact" ]]; then
+    log "info" "certificate $fingerprint_compact is already deployed and served"
+    exit 0
+  fi
+  systemctl reload nginx || fail "certificate matches, but nginx reload failed"
+  sleep 1
+  served_now="$(served_fingerprint || true)"
+  [[ "${served_now,,}" == "$fingerprint_compact" ]] ||
+    fail "nginx did not begin serving the expected certificate"
+  log "info" "reloaded nginx to serve already-deployed certificate $fingerprint_compact"
+  exit 0
+fi
+
+release_name="${fingerprint_compact:0:16}-$(date -u +%Y%m%dT%H%M%SZ)"
+release_dir="$RELEASES_DIR/$release_name"
+mv -- "$STAGING_DIR" "$release_dir"
+STAGING_DIR=""
+
+old_target=""
+if [[ -L "$CURRENT_LINK" ]]; then
+  old_target="$(readlink "$CURRENT_LINK")"
+fi
+
+switch_current() {
+  local target="$1"
+  local temporary_link="$TLS_ROOT/.current.$$"
+  rm -f -- "$temporary_link"
+  ln -s -- "$target" "$temporary_link"
+  mv -Tf -- "$temporary_link" "$CURRENT_LINK"
+}
+
+rollback_current() {
+  if [[ -n "$old_target" ]]; then
+    switch_current "$old_target"
+  else
+    rm -f -- "$CURRENT_LINK"
+  fi
+}
+
+switch_current "releases/$release_name" || {
+  log "err" "failed to switch current certificate link"
+  exit 1
+}
+
+if ! nginx -t >/dev/null 2>&1; then
+  rollback_current
+  fail "nginx configuration test failed; restored the previous certificate link"
+fi
+
+if ! systemctl reload nginx; then
+  rollback_current
+  systemctl reload nginx >/dev/null 2>&1 || true
+  fail "nginx reload failed; restored the previous certificate link"
+fi
+
+served_after_reload=""
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  served_after_reload="$(served_fingerprint || true)"
+  [[ "${served_after_reload,,}" == "$fingerprint_compact" ]] && break
+  sleep 1
+done
+
+if [[ "${served_after_reload,,}" != "$fingerprint_compact" ]]; then
+  rollback_current
+  systemctl reload nginx >/dev/null 2>&1 || true
+  fail "nginx did not serve the validated certificate; restored the previous certificate link"
+fi
+
+log "info" "deployed IP certificate ${fingerprint_compact:0:16} valid until $not_after_raw"
+printf 'status=deployed\nfingerprint_sha256=%s\nnot_before=%s\nnot_after=%s\nrelease=%s\n' \
+  "$fingerprint_compact" "$not_before_raw" "$not_after_raw" "$release_name"

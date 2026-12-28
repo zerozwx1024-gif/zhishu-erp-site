@@ -1,0 +1,11 @@
+[Unit]
+Description=Check and renew the Zhishu ERP IP certificate
+
+[Timer]
+OnCalendar=*-*-* 00,06,12,18:20:00
+RandomizedDelaySec=15min
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

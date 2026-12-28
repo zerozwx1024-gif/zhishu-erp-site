@@ -1,0 +1,9 @@
+[Unit]
+Description=Check Zhishu ERP IP certificate expiry and nginx deployment
+After=nginx.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/zhishu-ip-cert-check
+Nice=10
+NoNewPrivileges=true

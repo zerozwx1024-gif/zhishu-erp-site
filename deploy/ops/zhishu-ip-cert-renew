@@ -1,0 +1,30 @@
+#!/bin/bash
+set -uo pipefail
+
+ACME_HOME="/root/.acme.sh"
+ACME_SH="$ACME_HOME/acme.sh"
+
+log() {
+  local level="$1"
+  shift
+  printf '%s zhishu-ip-cert-renew: %s\n' "$level" "$*" >&2
+  logger -t zhishu-ip-cert-renew -p "daemon.${level,,}" -- "$*" 2>/dev/null || true
+}
+
+if [[ ! -x "$ACME_SH" ]]; then
+  log "err" "acme.sh is missing at $ACME_SH"
+  exit 1
+fi
+
+set +e
+"$ACME_SH" --cron --home "$ACME_HOME"
+status=$?
+set -e
+
+if [[ "$status" -ne 0 ]]; then
+  log "err" "acme.sh renewal check failed with exit code $status; installed certificate was left untouched"
+  exit "$status"
+fi
+
+log "info" "acme.sh renewal check completed"
+exit 0
