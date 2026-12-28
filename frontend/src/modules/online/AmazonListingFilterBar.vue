@@ -207,7 +207,6 @@ function removeFilter(key) {
             v-if="item.type === 'date'"
             :model-value="filters[item.key]"
             :placeholder="item.label"
-            style="width: 90px"
             type="date"
             value-format="YYYY-MM-DD"
             format="YYYY-MM-DD"
@@ -221,7 +220,6 @@ function removeFilter(key) {
             v-else
             :model-value="filters[item.key]"
             :placeholder="item.label"
-            style="width: 90px"
             clearable
             size="small"
             class="online-filter-control"
@@ -411,6 +409,10 @@ function removeFilter(key) {
   gap: 6px;
 }
 
+.online-filter-controls :deep(.online-filter-control) {
+  width: 120px !important;
+}
+
 .operate-wrapper {
   display: flex;
   flex: 1 1 180px;
@@ -531,10 +533,15 @@ function removeFilter(key) {
 }
 
 .online-filter-reset {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
   margin-left: 2px;
   padding: 0 12px;
   background: #f5f7fa;
   border-color: #e4e7ed;
+  line-height: 1;
 }
 
 .filter-section {

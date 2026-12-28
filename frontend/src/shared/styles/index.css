@@ -818,6 +818,7 @@ select {
   overflow: hidden;
   text-align: left !important;
   text-overflow: ellipsis;
+  vertical-align: middle;
   white-space: nowrap;
 }
 
