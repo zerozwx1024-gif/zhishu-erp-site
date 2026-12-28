@@ -34,6 +34,23 @@ if VENV_SITE_PACKAGES.exists():
 import pymysql
 from pymysql.cursors import DictCursor
 
+if __package__:
+    from .amazon_value_normalization import (
+        is_valid_asin_value,
+        normalize_asin_value_impl,
+        normalize_cell_value,
+        to_decimal_value,
+        to_int_value,
+    )
+else:
+    from amazon_value_normalization import (
+        is_valid_asin_value,
+        normalize_asin_value_impl,
+        normalize_cell_value,
+        to_decimal_value,
+        to_int_value,
+    )
+
 try:
     from .amazon_rate_limiter import (
         RateLimiterUnavailable,
@@ -2816,45 +2833,23 @@ def ensure_column(cursor, table_name: str, column_name: str, definition: str) ->
 
 
 def normalize_cell(value):
-    if value is None:
-        return ""
-    if isinstance(value, datetime):
-        return value.strftime("%Y-%m-%d %H:%M:%S")
-    if isinstance(value, date):
-        return value.strftime("%Y-%m-%d")
-    if isinstance(value, Decimal):
-        return str(value)
-    if isinstance(value, float) and value.is_integer():
-        return str(int(value))
-    return str(value).strip()
+    return normalize_cell_value(value)
 
 
 def to_decimal(value: str):
-    if value == "":
-        return None
-    try:
-        return Decimal(value.replace(",", ""))
-    except (InvalidOperation, ValueError):
-        return None
+    return to_decimal_value(value)
 
 
 def to_int(value: str):
-    if value == "":
-        return None
-    try:
-        number = Decimal(value.replace(",", ""))
-        return int(number)
-    except (InvalidOperation, ValueError):
-        return None
+    return to_int_value(value)
 
 
 def is_valid_asin(value: str) -> bool:
-    return len(value) == 10 and value.startswith("B")
+    return is_valid_asin_value(value)
 
 
 def normalize_asin_value(value) -> str:
-    asin = str(value or "").strip().upper()
-    return asin if is_valid_asin(asin) else ""
+    return normalize_asin_value_impl(value)
 
 
 def query_int(query: dict, key: str, default: int, minimum: int, maximum: int) -> int:
