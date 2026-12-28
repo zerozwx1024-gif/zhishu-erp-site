@@ -88,7 +88,7 @@ const templateNote = computed(() => {
   if (selectedUserTemplate.value) {
     return `个人筛选搜索模板：${selectedUserTemplate.value.name}`
   }
-  return "临时默认模板：沿用总表当前配置"
+  return "系统默认筛选搜索模板"
 })
 
 const filteredGroups = computed(() => {
@@ -397,7 +397,7 @@ watch(
       <OnlineTemplatePicker
         v-model="selectedTemplateId"
         class="online-column-control-dialog__template"
-        default-label="临时默认模板"
+        default-label="默认模板"
         :templates="userTemplates"
         :note="templateNote"
         can-create
@@ -408,7 +408,7 @@ watch(
       />
 
       <div class="online-column-control-dialog__hint">
-        临时默认模板沿用总表当前配置：基础条件作为筛选，MSKU 作为搜索。
+        默认模板使用当前表格预设的筛选与搜索配置。
         “仅显示”只展示数据，不提供筛选、搜索或修改数据的入口。
       </div>
 

@@ -38,7 +38,7 @@ describe("online column controls", () => {
     window.localStorage.clear()
   })
 
-  it("uses the total table config as the temporary default", () => {
+  it("uses the total table config as the default template", () => {
     const capabilities = buildColumnControlCapabilities(
       columns,
       filterConfig,
