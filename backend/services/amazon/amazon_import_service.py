@@ -5670,6 +5670,196 @@ def build_amazon_product_query(query: dict) -> dict:
             product_clauses.append(f"{column}=%s")
             product_params.append(value)
 
+    def add_feedback_clause(condition: str, params=()):
+        product_clauses.append(condition)
+        product_params.extend(params)
+
+    feedback_query = {
+        key[len("feedback:") :]: values[0].strip()
+        for key, values in query.items()
+        if key.startswith("feedback:") and values and values[0].strip()
+    }
+    for task_key, label in feedback_query.items():
+        if task_key == "restockTest":
+            ready_condition = """
+                p.restock_test='开'
+                AND (
+                    p.restock_test_result IS NULL
+                    OR TRIM(p.restock_test_result)=''
+                    OR LOWER(TRIM(p.restock_test_result)) IN ('idle', 'assigned')
+                )
+                AND UPPER(TRIM(COALESCE(p.restock_test_asin, '')))
+                    REGEXP '^B[A-Z0-9]{9}$'
+                AND (
+                    p.upload_store='关'
+                    OR (
+                        p.upload_store='开'
+                        AND (
+                            LOWER(TRIM(COALESCE(p.upload_result, '')))='success'
+                            OR LOWER(TRIM(COALESCE(p.upload_result, '')))
+                                LIKE 'success %%'
+                            OR TRIM(COALESCE(p.upload_result, '')) LIKE '已上传%%'
+                            OR TRIM(COALESCE(p.upload_result, '')) LIKE '上传成功%%'
+                        )
+                        AND p.upload_time IS NOT NULL
+                        AND p.upload_time <= DATE_SUB(NOW(), INTERVAL 3 HOUR)
+                    )
+                )
+            """
+            if label == "运行成功":
+                add_feedback_clause(
+                    "(LOWER(TRIM(COALESCE(p.restock_test_result, ''))) "
+                    "IN ('success', '成功', '测试成功') "
+                    "OR TRIM(COALESCE(p.restock_test_result, '')) LIKE '成功%%' "
+                    "OR TRIM(COALESCE(p.restock_test_result, '')) LIKE '测试成功%%')"
+                )
+            elif label == "运行失败":
+                add_feedback_clause(
+                    "(LOWER(TRIM(COALESCE(p.restock_test_result, '')))='failed' "
+                    "OR TRIM(COALESCE(p.restock_test_result, '')) LIKE '失败%%' "
+                    "OR TRIM(COALESCE(p.restock_test_result, '')) LIKE '测试失败%%')"
+                )
+            elif label == "等待运行":
+                add_feedback_clause(f"({ready_condition})")
+            elif label == "人工介入":
+                add_feedback_clause(
+                    "p.restock_test='开' "
+                    "AND (p.restock_test_result IS NULL "
+                    "OR TRIM(p.restock_test_result)='' "
+                    "OR LOWER(TRIM(p.restock_test_result)) "
+                    "IN ('idle', 'assigned')) "
+                    f"AND NOT ({ready_condition})"
+                )
+        elif task_key == "uploadVideo":
+            success = (
+                "LOWER(TRIM(COALESCE(p.upload_video_result, ''))) "
+                "IN ('已上传', '上传成功', 'success') "
+                "OR TRIM(COALESCE(p.upload_video_result, '')) LIKE '已上传%%'"
+            )
+            failed = (
+                "LOWER(TRIM(COALESCE(p.upload_video_result, '')))='failed' "
+                "OR TRIM(COALESCE(p.upload_video_result, '')) LIKE '上传失败%%'"
+            )
+            if label == "运行成功":
+                add_feedback_clause(f"({success})")
+            elif label == "运行失败":
+                add_feedback_clause(f"({failed})")
+            elif label == "人工介入":
+                add_feedback_clause(
+                    "p.upload_video='开' AND "
+                    "(TRIM(COALESCE(p.brand, ''))='' "
+                    "OR TRIM(COALESCE(p.english_keyword, ''))='')"
+                )
+            elif label == "等待运行":
+                add_feedback_clause(
+                    "p.upload_video='开' "
+                    "AND TRIM(COALESCE(p.brand, ''))<>'' "
+                    "AND TRIM(COALESCE(p.english_keyword, ''))<>'' "
+                    f"AND NOT ({success}) AND NOT ({failed})"
+                )
+        elif task_key == "uploadStore":
+            success = (
+                "LOWER(TRIM(COALESCE(p.upload_result, ''))) "
+                "IN ('success', '已上传', '上传成功') "
+                "OR TRIM(COALESCE(p.upload_result, '')) LIKE '已上传%%'"
+            )
+            failed = (
+                "LOWER(TRIM(COALESCE(p.upload_result, '')))='failed' "
+                "OR TRIM(COALESCE(p.upload_result, '')) LIKE '上传失败%%'"
+            )
+            if label == "运行成功":
+                add_feedback_clause(f"({success})")
+            elif label == "运行失败":
+                add_feedback_clause(f"({failed})")
+            elif label == "等待运行":
+                add_feedback_clause(
+                    "p.upload_store='开' AND NOT "
+                    f"({success}) AND NOT ({failed})"
+                )
+            elif label == "人工介入":
+                add_feedback_clause(
+                    "p.upload_store='开' AND "
+                    "(p.upload_listing_json IS NULL "
+                    "OR TRIM(COALESCE(p.upload_listing_json, '')) "
+                    "IN ('', 'null', '{}') "
+                    "OR TRIM(COALESCE(p.category_node, ''))='' "
+                    "OR TRIM(COALESCE(p.brand, ''))='' "
+                    "OR p.price IS NULL)"
+                )
+        elif task_key == "aiListing":
+            selected = (
+                "p.ai_listing_selected_json IS NOT NULL "
+                "AND TRIM(COALESCE(p.ai_listing_selected_json, '')) "
+                "NOT IN ('', 'null', '{}')"
+            )
+            if label == "运行成功":
+                add_feedback_clause(f"p.ai_listing='开' AND ({selected})")
+            elif label == "运行失败":
+                add_feedback_clause(
+                    "p.ai_listing='开' "
+                    "AND LOWER(TRIM(COALESCE(p.sample_scrape_status, '')))"
+                    " <> 'failed' AND g.status='failed'"
+                )
+            elif label == "人工介入":
+                add_feedback_clause(
+                    "p.ai_listing='开' AND NOT "
+                    f"({selected}) AND ("
+                    "LOWER(TRIM(COALESCE(p.sample_scrape_status, '')))='failed'"
+                    " OR g.status='success' OR ("
+                    "p.ai_listing_candidates_json IS NOT NULL AND "
+                    "TRIM(COALESCE(p.ai_listing_candidates_json, '')) "
+                    "NOT IN ('', 'null', '[]', '{}')))"
+                )
+            elif label == "等待运行":
+                add_feedback_clause(
+                    "p.ai_listing='开' AND NOT "
+                    f"({selected}) "
+                    "AND LOWER(TRIM(COALESCE(p.sample_scrape_status, '')))"
+                    " <> 'failed' AND COALESCE(g.status, '') "
+                    "NOT IN ('failed', 'success', 'pending', 'running') "
+                    "AND (p.ai_listing_candidates_json IS NULL "
+                    "OR TRIM(COALESCE(p.ai_listing_candidates_json, '')) "
+                    "IN ('', 'null', '[]', '{}'))"
+                )
+        elif task_key in {
+            "spAutoPick",
+            "spManualAsin",
+            "spManualKeyword",
+            "sbVideo",
+            "sdAsin",
+            "sdAudience",
+        }:
+            field = {
+                "spAutoPick": "sp_auto_pick",
+                "spManualAsin": "sp_manual_asin",
+                "spManualKeyword": "sp_manual_keyword",
+                "sbVideo": "sb_video",
+                "sdAsin": "sd_asin",
+                "sdAudience": "sd_audience",
+            }[task_key]
+            column = f"p.{field}_feedback"
+            switch_column = f"p.{field}"
+            if label == "运行成功":
+                add_feedback_clause(
+                    f"(LOWER(TRIM(COALESCE({column}, ''))) "
+                    "IN ('success', '成功', '完成', '已创建') "
+                    f"OR {column} LIKE '%%成功%%')"
+                )
+            elif label == "运行失败":
+                add_feedback_clause(
+                    f"({column} LIKE '%%失败%%' OR {column} LIKE '%%错误%%')"
+                )
+            elif label == "等待运行":
+                add_feedback_clause(
+                    f"{switch_column}='开' AND "
+                    f"TRIM(COALESCE({column}, ''))=''"
+                )
+            elif label == "人工介入":
+                add_feedback_clause(
+                    f"{switch_column}='开' AND "
+                    "TRIM(COALESCE(p.chinese_keyword, ''))=''"
+                )
+
     for key, column in AD_OPEN_RESULT_FILTER_FIELDS.items():
         value = query.get(key, [""])[0].strip()
         if not value:

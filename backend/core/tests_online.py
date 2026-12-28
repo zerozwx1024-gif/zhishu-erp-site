@@ -1753,6 +1753,18 @@ class PromptTemplateTests(SimpleTestCase):
         )
         self.assertEqual(built["params"], [])
 
+    def test_summary_feedback_filter_maps_waiting_restock_rows(self):
+        built = build_amazon_product_query(
+            {"feedback:restockTest": ["等待运行"]}
+        )
+
+        self.assertIn("p.restock_test='开'", built["where_sql"])
+        self.assertIn("p.restock_test_asin", built["where_sql"])
+        self.assertIn("INTERVAL 3 HOUR", built["where_sql"])
+        self.assertIn("upload_time <=", built["where_sql"])
+        formatted = built["where_sql"] % tuple(built["params"])
+        self.assertIn("LIKE 'success %'", formatted)
+
     def test_batch_search_caps_keywords_at_one_thousand(self):
         built = build_amazon_product_query(
             {
