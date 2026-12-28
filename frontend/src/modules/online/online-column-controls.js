@@ -1,4 +1,5 @@
 import { computed, ref, unref, watch } from "vue"
+import { reportLocalPreferenceWriteFailure } from "./local-preference-feedback"
 
 const STORAGE_PREFIX = "erp:online-column-controls:v1:"
 const TEMPLATE_STORAGE_PREFIX = "erp:online-column-control-templates:v1:"
@@ -448,7 +449,11 @@ export function useOnlineColumnControls({
       defaultColumnControls.value,
     )
     if (persist) {
-      writeOnlineColumnControlModes(tableKey, columnControls.value)
+      try {
+        writeOnlineColumnControlModes(tableKey, columnControls.value)
+      } catch {
+        reportLocalPreferenceWriteFailure()
+      }
     }
     pruneInactiveControls()
   }

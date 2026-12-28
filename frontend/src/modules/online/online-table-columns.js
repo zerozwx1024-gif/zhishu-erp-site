@@ -5,6 +5,7 @@ import {
   normalizeColumnWidthMap,
   normalizeOnlineColumnWidth,
 } from "./online-column-widths"
+import { reportLocalPreferenceWriteFailure } from "./local-preference-feedback"
 
 const STORAGE_PREFIX = "erp:online-table-columns:v1:"
 
@@ -189,19 +190,23 @@ export function useOnlineTableColumns(
       nextRightPinnedKeys,
       nextColumnOrder,
     ]) => {
-      writeOnlineTableColumnPreferences(
-        tableKey,
-        nextHiddenKeys,
-        nextExportHiddenKeys,
-        nextPinnedKeys.filter(
-          (key) => !nextHiddenKeys.includes(key),
-        ),
-        nextRightPinnedKeys.filter(
-          (key) => !nextHiddenKeys.includes(key),
-        ),
-        nextColumnOrder,
-        persistedColumnWidths.value,
-      )
+      try {
+        writeOnlineTableColumnPreferences(
+          tableKey,
+          nextHiddenKeys,
+          nextExportHiddenKeys,
+          nextPinnedKeys.filter(
+            (key) => !nextHiddenKeys.includes(key),
+          ),
+          nextRightPinnedKeys.filter(
+            (key) => !nextHiddenKeys.includes(key),
+          ),
+          nextColumnOrder,
+          persistedColumnWidths.value,
+        )
+      } catch {
+        reportLocalPreferenceWriteFailure()
+      }
     },
     { deep: true },
   )

@@ -23,6 +23,7 @@ import {
   canRunOnlineAutoRefresh,
   shouldRefreshParentSheet,
 } from "./online-auto-refresh";
+import { reportLocalPreferenceWriteFailure } from "./local-preference-feedback";
 import { onlineTables } from "./online.config";
 import { ONLINE_PERMISSIONS } from "./online.permissions";
 import {
@@ -250,7 +251,7 @@ function persistSheetPagination() {
       JSON.stringify(paginationBySheet),
     );
   } catch {
-    // Session storage is optional; keep the in-memory state when unavailable.
+    reportLocalPreferenceWriteFailure();
   }
 }
 

@@ -226,4 +226,28 @@ describe("OnlineColumnDialog characterization", () => {
     })
     wrapper.unmount()
   })
+
+  it("does not claim a personal template was saved when browser storage fails", async () => {
+    box.prompt.mockResolvedValueOnce({ value: "无法保存的模板" })
+    const wrapper = mountColumnDialog()
+    await wrapper.setProps({ modelValue: true })
+    await flushPromises()
+    const state = wrapper.vm.$.setupState
+    const setItem = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new DOMException("quota exceeded", "QuotaExceededError")
+      })
+
+    const template = await state.addTemplate()
+
+    expect(template).toBeNull()
+    expect(state.userTemplates).toEqual([])
+    expect(message.success).not.toHaveBeenCalled()
+    expect(message.warning).toHaveBeenCalledWith(
+      expect.objectContaining({ grouping: true }),
+    )
+    setItem.mockRestore()
+    wrapper.unmount()
+  })
 })

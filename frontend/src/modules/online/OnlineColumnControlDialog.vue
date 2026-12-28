@@ -13,6 +13,7 @@ import {
   readOnlineColumnControlTemplates,
   writeOnlineColumnControlTemplates,
 } from "./online-column-controls"
+import { reportLocalPreferenceWriteFailure } from "./local-preference-feedback"
 import {
   onlineColumnGroups,
   onlineColumnGroupRank,
@@ -131,12 +132,18 @@ function loadUserTemplates() {
 }
 
 function saveUserTemplates(nextTemplates) {
-  userTemplates.value = nextTemplates
-  writeOnlineColumnControlTemplates(
-    templateUserKey.value,
-    props.templateKey,
-    nextTemplates,
-  )
+  try {
+    writeOnlineColumnControlTemplates(
+      templateUserKey.value,
+      props.templateKey,
+      nextTemplates,
+    )
+    userTemplates.value = nextTemplates
+    return true
+  } catch {
+    reportLocalPreferenceWriteFailure()
+    return false
+  }
 }
 
 function matchingUserTemplate(controls = currentTemplateControls()) {
@@ -223,7 +230,9 @@ async function addTemplate() {
       columnControls: currentTemplateControls(),
       updatedAt: new Date().toISOString(),
     }
-    saveUserTemplates([...userTemplates.value, template])
+    if (!saveUserTemplates([...userTemplates.value, template])) {
+      return null
+    }
     selectedTemplateId.value = template.id
     ElMessage.success(`模板“${name}”已保存`)
     return template
@@ -237,7 +246,7 @@ async function addTemplate() {
 function updateSelectedTemplate() {
   const template = selectedUserTemplate.value
   if (!template) return false
-  saveUserTemplates(
+  const saved = saveUserTemplates(
     userTemplates.value.map((item) =>
       item.id === template.id
         ? {
@@ -248,6 +257,7 @@ function updateSelectedTemplate() {
         : item,
     ),
   )
+  if (!saved) return false
   ElMessage.success(`模板“${template.name}”已更新`)
   return true
 }
@@ -267,9 +277,10 @@ async function deleteTemplate(template) {
     return
   }
   const wasSelected = selectedTemplateId.value === template.id
-  saveUserTemplates(
+  const saved = saveUserTemplates(
     userTemplates.value.filter((item) => item.id !== template.id),
   )
+  if (!saved) return
   if (wasSelected) {
     restoreDefault()
     emit("save", currentTemplateControls())

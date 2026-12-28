@@ -11,6 +11,7 @@ import {
   readOnlineColumnTemplates,
   writeOnlineColumnTemplates,
 } from "./online-column-templates"
+import { reportLocalPreferenceWriteFailure } from "./local-preference-feedback"
 import {
   onlineColumnGroups,
   onlineColumnGroupRank,
@@ -198,12 +199,18 @@ function loadUserTemplates() {
 }
 
 function saveUserTemplates(nextTemplates) {
-  userTemplates.value = nextTemplates
-  writeOnlineColumnTemplates(
-    templateUserKey.value,
-    props.templateKey,
-    nextTemplates,
-  )
+  try {
+    writeOnlineColumnTemplates(
+      templateUserKey.value,
+      props.templateKey,
+      nextTemplates,
+    )
+    userTemplates.value = nextTemplates
+    return true
+  } catch {
+    reportLocalPreferenceWriteFailure()
+    return false
+  }
 }
 
 function currentTemplateConfig() {
@@ -304,7 +311,9 @@ async function addTemplate() {
       ...currentTemplateConfig(),
       updatedAt: new Date().toISOString(),
     }
-    saveUserTemplates([...userTemplates.value, template])
+    if (!saveUserTemplates([...userTemplates.value, template])) {
+      return null
+    }
     selectedTemplateId.value = template.id
     ElMessage.success(`模板“${name}”已保存`)
     return template
@@ -322,7 +331,7 @@ function updateSelectedTemplate() {
     ElMessage.warning("至少保留一个字段")
     return false
   }
-  saveUserTemplates(
+  const saved = saveUserTemplates(
     userTemplates.value.map((item) =>
       item.id === template.id
         ? {
@@ -333,6 +342,7 @@ function updateSelectedTemplate() {
         : item,
     ),
   )
+  if (!saved) return false
   ElMessage.success(`模板“${template.name}”已更新`)
   return true
 }
@@ -355,9 +365,10 @@ async function deleteTemplate(template) {
   }
 
   const wasSelected = selectedTemplateId.value === template.id
-  saveUserTemplates(
+  const saved = saveUserTemplates(
     userTemplates.value.filter((item) => item.id !== template.id),
   )
+  if (!saved) return
   if (wasSelected) {
     selectedTemplateId.value = "default"
     restoreDefault()

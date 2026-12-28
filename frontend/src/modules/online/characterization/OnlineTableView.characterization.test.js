@@ -7,6 +7,7 @@
 
 import { defineComponent, nextTick } from "vue"
 import { flushPromises, mount } from "@vue/test-utils"
+import { ElMessage } from "element-plus"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const api = vi.hoisted(() => ({
@@ -290,5 +291,29 @@ describe("OnlineTableView characterization", () => {
       vi.useRealTimers()
       wrapper.unmount()
     }
+  })
+
+  it("reports a session pagination write failure without losing in-memory pagination", async () => {
+    const wrapper = mountView([{ id: 1, msku: "A" }])
+    await flushPromises()
+    const state = wrapper.vm.$.setupState
+    const warning = vi
+      .spyOn(ElMessage, "warning")
+      .mockImplementation(() => {})
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("storage disabled", "SecurityError")
+    })
+
+    expect(() => state.rememberSheetPagination("temp-sheet")).not.toThrow()
+    expect(state.paginationBySheet["temp-sheet"]).toMatchObject({
+      currentPage: 1,
+      pageSize: 50,
+    })
+    expect(warning).toHaveBeenCalledWith(
+      expect.objectContaining({ grouping: true }),
+    )
+    warning.mockRestore()
+    vi.restoreAllMocks()
+    wrapper.unmount()
   })
 })
