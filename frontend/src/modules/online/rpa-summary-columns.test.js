@@ -6,6 +6,7 @@ import {
   coreSummaryTasks,
   defaultSummaryColumnOrder,
   imageLinkFieldNames,
+  keepGroupedAdColumnAfterCoreSwitches,
   MANUAL_LISTING_FIELD_NAMES,
   rpaFullDataColumns,
   rpaSummaryColumnOptions,
@@ -112,5 +113,30 @@ describe("RPA summary column metadata", () => {
       "feedback:aiListing": 120,
       actions: 90,
     });
+  });
+
+  it("keeps the ad switch grouped after the last core switch", () => {
+    expect(
+      keepGroupedAdColumnAfterCoreSwitches([
+        "id",
+        "switch:aiListing",
+        "msku",
+        "ad_switch",
+        "switch:uploadStore",
+        "actions",
+      ]),
+    ).toEqual([
+      "id",
+      "switch:aiListing",
+      "msku",
+      "switch:uploadStore",
+      "ad_switch",
+      "actions",
+    ]);
+    expect(keepGroupedAdColumnAfterCoreSwitches(["id", "actions"])).toEqual([
+      "ad_switch",
+      "id",
+      "actions",
+    ]);
   });
 });

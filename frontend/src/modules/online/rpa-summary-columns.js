@@ -625,3 +625,17 @@ export const summaryColumnWidthDefaults = {
     ]),
   ),
 };
+
+export function keepGroupedAdColumnAfterCoreSwitches(keys = []) {
+  const normalized = keys.filter((key) => key !== "ad_switch");
+  const coreSwitchKeys = new Set(
+    coreSummaryTasks.map((task) => `switch:${task.key}`),
+  );
+  const insertAfter = normalized.reduce(
+    (lastIndex, key, index) =>
+      coreSwitchKeys.has(key) ? index : lastIndex,
+    -1,
+  );
+  normalized.splice(insertAfter + 1, 0, "ad_switch");
+  return normalized;
+}

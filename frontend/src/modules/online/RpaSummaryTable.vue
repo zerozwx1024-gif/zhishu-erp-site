@@ -81,11 +81,6 @@ import {
 import {
   RPA_SUMMARY_TASKS,
   rpaSummaryFeedbackClass,
-  rpaSummaryFeedbackLabel,
-  rpaSummaryImages,
-  rpaSummaryListing,
-  rpaSummaryOverallFeedback,
-  rpaTaskFeedback,
   rpaTaskSwitch,
 } from "./rpa-summary";
 import {
@@ -96,6 +91,7 @@ import {
   defaultSummaryColumnOrder,
   imageLinkFieldNames,
   imageLinksEditorField,
+  keepGroupedAdColumnAfterCoreSwitches,
   listingPointsEditorField,
   rpaSummaryColumnOptions,
   rpaUnifiedBaseColumns,
@@ -106,6 +102,16 @@ import {
   summarySwitchColumnLabel,
   videoSummaryTasks,
 } from "./rpa-summary-columns";
+import {
+  adFeedbackLabelForRow,
+  adSwitchSummaryForRow,
+  buildRpaSummaryExportValue,
+  buildRpaSummaryRow,
+  countEnabledAdTasks,
+  overallFeedbackLabel,
+  switchKey,
+  text,
+} from "./rpa-summary-rows";
 import {
   applyTableColumnOrder,
   readOnlineTableColumnPreferences,
@@ -158,20 +164,6 @@ if (
     "product_type",
   );
   setSummaryColumnOrder(migratedOrder);
-}
-
-function keepGroupedAdColumnAfterCoreSwitches(keys = []) {
-  const normalized = keys.filter((key) => key !== "ad_switch");
-  const coreSwitchKeys = new Set(
-    coreSummaryTasks.map((task) => `switch:${task.key}`),
-  );
-  const insertAfter = normalized.reduce(
-    (lastIndex, key, index) =>
-      coreSwitchKeys.has(key) ? index : lastIndex,
-    -1,
-  );
-  normalized.splice(insertAfter + 1, 0, "ad_switch");
-  return normalized;
 }
 
 watch(
@@ -232,62 +224,6 @@ const visibleSummaryVideoTasks = computed(() =>
 const adFeedbackVisible = computed(() =>
   isSummaryColumnVisible("ad_feedback"),
 );
-
-function summaryListingPoints(row) {
-  const listing = rpaSummaryListing(row);
-  const points = Array.isArray(listing.bullets)
-    ? listing.bullets
-    : Array.isArray(listing.points)
-      ? listing.points
-      : [];
-  return Array.from({ length: 5 }, (_, index) => text(points[index]));
-}
-
-function summaryListingKeywords(row) {
-  const listing = rpaSummaryListing(row);
-  return Array.isArray(listing.keywords)
-    ? listing.keywords.map(text).filter(Boolean).join("、")
-    : text(listing.keywords);
-}
-
-function rpaSummaryExportValue(row, column) {
-  if (column.key.startsWith("listing_point:")) {
-    return summaryListingPoints(row)[
-      Number(column.key.split(":")[1]) - 1
-    ];
-  }
-  if (column.key.startsWith("image:")) {
-    return imageLink(row, Number(column.key.split(":")[1]) - 1);
-  }
-  if (column.key === "switch:sb_video") {
-    return "暂不允许填写";
-  }
-  if (column.key.startsWith("switch:")) {
-    const task = RPA_SUMMARY_TASKS.find(
-      (item) => `switch:${item.key}` === column.key,
-    );
-    return task ? taskSwitchValue(row, task) : "";
-  }
-  if (column.key.startsWith("feedback:")) {
-    const task = RPA_SUMMARY_TASKS.find(
-      (item) => `feedback:${item.key}` === column.key,
-    );
-    return task ? row.feedbackValues?.[task.key] || "" : "";
-  }
-  if (column.key === "ad_feedback") {
-    return row.adOverallFeedback || "未开启";
-  }
-  return {
-    import_date: formatDateOnly(row.date_time),
-    listing_title: text(rpaSummaryListing(row).title),
-    listing_keywords: summaryListingKeywords(row),
-    restock_asin: row.restock_test_asin,
-    restock_fnsku: row.restock_test_fnsku,
-    restock_storage: row.restock_test_storage_type,
-    overall_feedback: overallFeedbackLabel(row.overallFeedback || ""),
-    actions: "编辑/删除",
-  }[column.key] ?? row[column.key];
-}
 
 const emit = defineEmits(["refresh", "filterChange"]);
 const filterConfig = productFilterConfig();
@@ -444,22 +380,32 @@ async function loadFilterRows() {
   }
 }
 
-function text(value) {
-  return value === null || value === undefined
-    ? ""
-    : String(value).trim();
-}
-
-function switchKey(row, task) {
-  return `${row.id}:${task.key}`;
-}
-
 function taskSwitchValue(row, task) {
   const key = switchKey(row, task);
   if (Object.prototype.hasOwnProperty.call(switchOverrides, key)) {
     return switchOverrides[key];
   }
   return rpaTaskSwitch(row, task);
+}
+
+function rpaSummaryExportValue(row, column) {
+  return buildRpaSummaryExportValue(row, column, taskSwitchValue);
+}
+
+function adEnabledCount(row) {
+  return countEnabledAdTasks(row, taskSwitchValue);
+}
+
+function adSwitchSummary(row) {
+  return adSwitchSummaryForRow(row, taskSwitchValue);
+}
+
+function adFeedbackLabel(row, task) {
+  return adFeedbackLabelForRow(row, task, taskSwitchValue);
+}
+
+function buildSummaryRow(row, nowValue = now.value) {
+  return buildRpaSummaryRow(row, nowValue, taskSwitchValue);
 }
 
 function taskSwitchDisabled(task) {
@@ -476,49 +422,6 @@ function taskSwitchDisabled(task) {
           ? ONLINE_ACTIONS.uploadVideoUpdate
           : ONLINE_ACTIONS.adOpenUpdate;
   return !auth.hasPermission(permission);
-}
-
-function adEnabledCount(row) {
-  return adColumnTasks.filter(
-    (task) =>
-      !task.campaign?.disabled &&
-      taskSwitchValue(row, task) === "开",
-  ).length;
-}
-
-function adSwitchSummary(row) {
-  const enabledCount = adEnabledCount(row);
-  return enabledCount
-    ? `开 ${enabledCount}/${adColumnTasks.length}`
-    : "关";
-}
-
-function adFeedbackLabel(row, task) {
-  return (
-    row.feedbackValues?.[task.key] ||
-    (taskSwitchValue(row, task) === "开" ? "等待运行" : "未开启")
-  );
-}
-
-function listingPoints(listing) {
-  const points = Array.isArray(listing.bullets)
-    ? listing.bullets
-    : Array.isArray(listing.points)
-      ? listing.points
-      : [];
-  return Array.from({ length: 5 }, (_, index) => text(points[index]));
-}
-
-function listingKeywords(listing) {
-  const keywords = Array.isArray(listing.keywords)
-    ? listing.keywords
-    : text(listing.keywords).split(/\r?\n/);
-  return keywords.map(text).filter(Boolean).join("、");
-}
-
-function imageLinks(row) {
-  const images = rpaSummaryImages(row);
-  return Array.from({ length: 9 }, (_, index) => text(images[index]));
 }
 
 async function beforeTaskSwitchChange(row, task) {
@@ -574,55 +477,6 @@ async function changeTaskSwitch(row, task, enabled) {
   } finally {
     delete switchLoading[key];
   }
-}
-
-function buildSummaryRow(row, nowValue = now.value) {
-  const effectiveRow = { ...row };
-  RPA_SUMMARY_TASKS.forEach((task) => {
-    effectiveRow[task.switchField] = taskSwitchValue(row, task);
-  });
-  const feedbacks = Object.fromEntries(
-    RPA_SUMMARY_TASKS.map((task) => [
-      task.key,
-      rpaTaskFeedback(effectiveRow, task, nowValue),
-    ]),
-  );
-  const feedbackValues = Object.fromEntries(
-    RPA_SUMMARY_TASKS.map((task) => [
-      task.key,
-      rpaSummaryFeedbackLabel(
-        feedbacks[task.key],
-        effectiveRow[task.switchField] === "开",
-      ),
-    ]),
-  );
-  const listing = rpaSummaryListing(row);
-  const overallFeedback =
-    rpaSummaryOverallFeedback(feedbackValues);
-  const adFeedbackValues = Object.fromEntries(
-    adSummaryTasks.map((task) => [
-      task.key,
-      feedbackValues[task.key],
-    ]),
-  );
-  const enabledAdTasks = adSummaryTasks.filter(
-    (task) => effectiveRow[task.switchField] === "开",
-  );
-  const adOverallFeedback = enabledAdTasks.length
-    ? rpaSummaryOverallFeedback(adFeedbackValues, enabledAdTasks)
-    : "未开启";
-  return {
-    ...row,
-    importDate: formatDateOnly(row.date_time),
-    listingTitle: text(listing.title),
-    listingPoints: listingPoints(listing),
-    listingKeywords: listingKeywords(listing),
-    imageLinks: imageLinks(row),
-    feedbacks,
-    feedbackValues,
-    overallFeedback,
-    adOverallFeedback,
-  };
 }
 
 const rows = computed(() =>
@@ -1262,10 +1116,6 @@ function feedbackIcon(label) {
 
 function overallFeedbackClass(value) {
   return feedbackClass(overallFeedbackLabel(value));
-}
-
-function overallFeedbackLabel(value) {
-  return value.replace(/\(\d+\/\d+\)$/, "");
 }
 
 function overallFeedbackIcon(value) {
