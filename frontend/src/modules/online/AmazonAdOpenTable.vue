@@ -29,11 +29,14 @@ import {
   adOpenColumnWidthDefaults,
   adOpenDefaultColumnOrderSeed,
 } from "./amazon-ad-open-columns";
+import {
+  adOpenCampaignResultOptions,
+  adOpenTimeText,
+} from "./amazon-ad-open-presentation";
 import { productFilterConfig } from "./filter-config";
 import {
   adCampaignId,
   adOpenFeedbackMeta,
-  adOpenFeedbackTime,
   adOpenKeywordsText,
   adStoreId,
   buildAdConfigLookup,
@@ -44,7 +47,6 @@ import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
 import { useOnlineColumnControls } from "./online-column-controls";
 import { useAuthStore } from "@/modules/auth/auth.store";
-import { formatDateTime } from "@/shared/utils/date";
 import { formatDateOnly } from "./online.date";
 import {
   adOpenCampaignFeedbackMeta,
@@ -90,42 +92,6 @@ const canEditAdKeywords = computed(() =>
 const canResetAdOpen = computed(() =>
   auth.hasPermission(ONLINE_ACTIONS.adOpenReset),
 );
-function adOpenTimeText(value, format = "MM-DD HH:mm") {
-  const raw = String(value || "").trim();
-  if (!raw) return "";
-  const formatted = formatDateTime(raw, format);
-  return formatted === "-" ? raw : formatted;
-}
-
-function adOpenCampaignResultOptions(row) {
-  return adCampaigns.map((campaign) => {
-    const sourceMeta = adOpenCampaignFeedbackMeta(row, campaign);
-    const time = adOpenFeedbackTime(row, campaign);
-    if (!sourceMeta.hasValue) {
-      return {
-        campaign,
-        label: campaign.disabled ? "禁用" : "未创建",
-        reason: "",
-        type: "info",
-        hasValue: false,
-        time,
-      };
-    }
-    if (sourceMeta.type === "success") {
-      return { ...sourceMeta, campaign, label: "创建成功", time };
-    }
-    if (sourceMeta.type === "danger") {
-      return {
-        ...sourceMeta,
-        campaign,
-        label: "创建失败",
-        reason: sourceMeta.reason || "未提供具体原因",
-        time,
-      };
-    }
-    return { ...sourceMeta, campaign, time };
-  });
-}
 
 function adOpenResultIcon(type) {
   return {
