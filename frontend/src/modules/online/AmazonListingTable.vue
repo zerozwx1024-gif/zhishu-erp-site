@@ -15,6 +15,7 @@ import {
 
 import { useAuthStore } from "@/modules/auth/auth.store";
 import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
+import OnlineFilterOptionsNotice from "./OnlineFilterOptionsNotice.vue";
 import OnlineTableTools from "./OnlineTableTools.vue";
 import { productFilterConfig } from "./filter-config";
 import { buildFacetedFilterOptions } from "./filter-facets";
@@ -96,6 +97,8 @@ const canViewListing = computed(() =>
 );
 const validationConfig = ref(DEFAULT_LISTING_VALIDATION_CONFIG);
 const remoteFilterRows = shallowRef(null);
+const filterOptionsLoadFailed = ref(false);
+const filterOptionsLoading = ref(false);
 const promptPreviewCache = reactive({});
 const promptPreviewLoading = reactive({});
 const localState = ref({});
@@ -184,10 +187,16 @@ async function loadValidationConfig() {
 }
 
 async function loadFilterRows() {
+  if (filterOptionsLoading.value) return;
+  filterOptionsLoading.value = true;
   try {
     remoteFilterRows.value = await fetchAmazonProductFilterOptions();
+    filterOptionsLoadFailed.value = false;
   } catch {
     remoteFilterRows.value = null;
+    filterOptionsLoadFailed.value = true;
+  } finally {
+    filterOptionsLoading.value = false;
   }
 }
 
@@ -1755,6 +1764,13 @@ async function applyListingSelection() {
       @search-input="handleSearchInput"
       @reset="resetFilters"
     >
+      <template #filter-options-error>
+        <OnlineFilterOptionsNotice
+          v-if="filterOptionsLoadFailed"
+          :loading="filterOptionsLoading"
+          @retry="loadFilterRows"
+        />
+      </template>
       <template #actions>
         <div class="listing-toolbar-actions">
           <OnlineTableTools

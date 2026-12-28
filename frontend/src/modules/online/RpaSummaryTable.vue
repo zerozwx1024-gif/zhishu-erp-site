@@ -21,6 +21,7 @@ import {
 
 import { useAuthStore } from "@/modules/auth/auth.store";
 import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
+import OnlineFilterOptionsNotice from "./OnlineFilterOptionsNotice.vue";
 import OnlineTableTools from "./OnlineTableTools.vue";
 import RpaProductFullDataForm from "./RpaProductFullDataForm.vue";
 import { useOnlineColumnControls } from "./online-column-controls";
@@ -911,6 +912,8 @@ const searchType = ref("msku");
 const searchText = ref("");
 const batchSearchApplied = ref("");
 const remoteFilterRows = ref(null);
+const filterOptionsLoadFailed = ref(false);
+const filterOptionsLoading = ref(false);
 const importDropdownOptions = ref(null);
 const filterOptionCache = reactive(
   Object.fromEntries(
@@ -1030,9 +1033,24 @@ onMounted(async () => {
   ]);
   remoteFilterRows.value =
     filterResult.status === "fulfilled" ? filterResult.value : null;
+  filterOptionsLoadFailed.value = filterResult.status === "rejected";
   importDropdownOptions.value =
     dropdownResult.status === "fulfilled" ? dropdownResult.value : null;
 });
+
+async function loadFilterRows() {
+  if (filterOptionsLoading.value) return;
+  filterOptionsLoading.value = true;
+  try {
+    remoteFilterRows.value = await fetchAmazonProductFilterOptions();
+    filterOptionsLoadFailed.value = false;
+  } catch {
+    remoteFilterRows.value = null;
+    filterOptionsLoadFailed.value = true;
+  } finally {
+    filterOptionsLoading.value = false;
+  }
+}
 
 function text(value) {
   return value === null || value === undefined
@@ -1915,6 +1933,13 @@ onBeforeUnmount(() => {
       @search-input="handleSearchInput"
       @reset="resetFilters"
     >
+      <template #filter-options-error>
+        <OnlineFilterOptionsNotice
+          v-if="filterOptionsLoadFailed"
+          :loading="filterOptionsLoading"
+          @retry="loadFilterRows"
+        />
+      </template>
       <template #actions>
         <OnlineTableTools
           v-model:hidden-keys="summaryHiddenColumns"

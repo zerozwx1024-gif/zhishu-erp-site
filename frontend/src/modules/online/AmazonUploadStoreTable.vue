@@ -12,6 +12,7 @@ import {
 
 import { useAuthStore } from "@/modules/auth/auth.store";
 import AmazonListingFilterBar from "./AmazonListingFilterBar.vue";
+import OnlineFilterOptionsNotice from "./OnlineFilterOptionsNotice.vue";
 import OnlineTableTools from "./OnlineTableTools.vue";
 import { productFilterConfig } from "./filter-config";
 import AmazonUploadStoreCell from "./AmazonUploadStoreCell.vue";
@@ -108,12 +109,20 @@ const filterOptionCache = reactive(
   ),
 );
 const remoteFilterRows = shallowRef(null);
+const filterOptionsLoadFailed = ref(false);
+const filterOptionsLoading = ref(false);
 
 async function loadFilterRows() {
+  if (filterOptionsLoading.value) return;
+  filterOptionsLoading.value = true;
   try {
     remoteFilterRows.value = await fetchAmazonProductFilterOptions();
+    filterOptionsLoadFailed.value = false;
   } catch {
     remoteFilterRows.value = null;
+    filterOptionsLoadFailed.value = true;
+  } finally {
+    filterOptionsLoading.value = false;
   }
 }
 
@@ -959,6 +968,13 @@ function loadExportRows(onProgress) {
       @search-input="handleSearchInput"
       @reset="resetFilters"
     >
+      <template #filter-options-error>
+        <OnlineFilterOptionsNotice
+          v-if="filterOptionsLoadFailed"
+          :loading="filterOptionsLoading"
+          @retry="loadFilterRows"
+        />
+      </template>
       <template #actions>
         <OnlineTableTools
           v-model:hidden-keys="uploadStoreHiddenColumns"

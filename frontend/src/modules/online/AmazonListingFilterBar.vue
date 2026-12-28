@@ -339,6 +339,7 @@ function removeFilter(key) {
         </button>
       </div>
     </div>
+    <slot name="filter-options-error" />
     <div
       v-if="$slots.actions"
       class="operate-wrapper online-filter-actions"

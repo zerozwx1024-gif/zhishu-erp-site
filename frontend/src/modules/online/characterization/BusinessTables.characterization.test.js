@@ -7,7 +7,7 @@
  * server refresh after a partial AdOpen reset failure.
  */
 
-import { shallowMount } from "@vue/test-utils"
+import { flushPromises, mount, shallowMount } from "@vue/test-utils"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const message = vi.hoisted(() => ({
@@ -60,9 +60,11 @@ vi.mock("@/modules/auth/auth.store", () => ({
 }))
 
 import AmazonAdOpenTable from "../AmazonAdOpenTable.vue"
+import AmazonListingFilterBar from "../AmazonListingFilterBar.vue"
 import AmazonListingTable from "../AmazonListingTable.vue"
 import AmazonUploadStoreTable from "../AmazonUploadStoreTable.vue"
 import AmazonUploadVideoTable from "../AmazonUploadVideoTable.vue"
+import OnlineFilterOptionsNotice from "../OnlineFilterOptionsNotice.vue"
 import RpaSummaryTable from "../RpaSummaryTable.vue"
 import { AD_OPEN_CAMPAIGNS } from "../ad-open"
 
@@ -350,6 +352,58 @@ describe("business table characterization", () => {
     expect(state.localState[11].ai_listing).toBe("开")
     wrapper.unmount()
   })
+
+  it("renders the filter-options notice and emits retry once per click", async () => {
+    const wrapper = mount(OnlineFilterOptionsNotice)
+    expect(wrapper.text()).toContain("筛选项未完整加载")
+    await wrapper.get("button").trigger("click")
+    expect(wrapper.emitted("retry")).toHaveLength(1)
+
+    await wrapper.setProps({ loading: true })
+    expect(wrapper.get("button").attributes("disabled")).toBeDefined()
+    expect(wrapper.text()).toContain("正在重试")
+    wrapper.unmount()
+  })
+
+  it.each([
+    ["AmazonListingTable", AmazonListingTable, null],
+    ["RpaSummaryTable", RpaSummaryTable, null],
+    ["AmazonUploadStoreTable", AmazonUploadStoreTable, null],
+    ["AmazonAdOpenTable", AmazonAdOpenTable, []],
+    ["AmazonUploadVideoTable", AmazonUploadVideoTable, []],
+  ])(
+    "%s exposes a non-blocking retry notice after filter options fail",
+    async (_name, Component, expectedFailedRows) => {
+      const wrapper = mountTable(Component)
+      await flushPromises()
+      const state = wrapper.vm.$.setupState
+      api.fetchAmazonProductFilterOptions.mockRejectedValue(
+        new Error("filter options unavailable"),
+      )
+
+      await state.loadFilterRows()
+
+      expect(state.filterOptionsLoadFailed).toBe(true)
+      expect(state.filterOptionsLoading).toBe(false)
+      expect(state.remoteFilterRows).toEqual(expectedFailedRows)
+      const slotNames = Object.keys(
+        wrapper.findComponent(AmazonListingFilterBar).vm.$slots,
+      )
+      expect(slotNames).toContain("filter-options-error")
+
+      api.fetchAmazonProductFilterOptions.mockResolvedValue([
+        { owner_name: "张三" },
+      ])
+      await state.loadFilterRows()
+
+      expect(state.filterOptionsLoadFailed).toBe(false)
+      expect(state.filterOptionsLoading).toBe(false)
+      expect(state.remoteFilterRows).toEqual([
+        { owner_name: "张三" },
+      ])
+      wrapper.unmount()
+    },
+  )
 
   it("keeps UploadStore and UploadVideo optimistic row mutation and rollback semantics", async () => {
     const uploadRow = { id: 21, upload_store: "开" }
