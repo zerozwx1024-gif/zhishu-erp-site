@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { reactive, ref } from "vue"
 
 import {
+  DEFAULT_TABLE_COLUMN_CONTROLS,
   buildColumnControlCapabilities,
   buildDefaultColumnControlModes,
   columnControlTemplateSignature,
@@ -50,6 +51,52 @@ describe("online column controls", () => {
       brand: "display",
       upload_switch: "display",
     })
+  })
+
+  it("uses the captured per-table defaults instead of legacy storage", () => {
+    const capabilities = buildColumnControlCapabilities(
+      columns,
+      filterConfig,
+      searchOptions,
+    )
+    expect(
+      buildDefaultColumnControlModes(capabilities, "temp-sheet"),
+    ).toEqual({
+      date_time: "filter",
+      msku: "search",
+      store: "filter",
+      brand: "display",
+      upload_switch: "display",
+    })
+    expect(
+      DEFAULT_TABLE_COLUMN_CONTROLS["ad-open"]["switch:spManualKeyword"],
+    ).toBe("filter")
+    localStorage.setItem(
+      "erp:online-column-controls:v1:temp-sheet",
+      JSON.stringify({
+        version: 1,
+        modes: {
+          msku: "display",
+          date_time: "display",
+        },
+      }),
+    )
+    const filterState = reactive({ importDate: "", store: "" })
+    const searchType = ref("msku")
+    const searchText = ref("")
+    const batchSearchApplied = ref("")
+    const controls = useOnlineColumnControls({
+      tableKey: "temp-sheet",
+      columns,
+      filterConfig,
+      searchOptions,
+      filterState,
+      searchType,
+      searchText,
+      batchSearchApplied,
+    })
+    expect(controls.columnControls.value.msku).toBe("search")
+    expect(controls.columnControls.value.date_time).toBe("filter")
   })
 
   it("maps extra filters to their real table columns", () => {

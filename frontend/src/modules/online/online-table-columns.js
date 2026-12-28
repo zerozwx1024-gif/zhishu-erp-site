@@ -8,6 +8,7 @@ import {
 import { reportLocalPreferenceWriteFailure } from "./local-preference-feedback"
 
 const STORAGE_PREFIX = "erp:online-table-columns:v1:"
+const CURRENT_STORAGE_VERSION = 4
 
 function normalizeKeys(value) {
   if (!Array.isArray(value)) return []
@@ -75,7 +76,7 @@ export function writeOnlineTableColumnPreferences(
   window.localStorage.setItem(
     storageKey(tableKey),
     JSON.stringify({
-      version: 3,
+      version: CURRENT_STORAGE_VERSION,
       hiddenKeys: normalizeKeys(hiddenKeys),
       exportHiddenKeys: normalizeKeys(exportHiddenKeys),
       pinnedKeys: normalizeKeys(pinnedKeys),
@@ -103,7 +104,10 @@ export function useOnlineTableColumns(
     defaultColumnWidths,
     columns,
   )
-  const migratedColumnWidths = { ...preferences.columnWidths }
+  const migratedColumnWidths =
+    preferences.version >= CURRENT_STORAGE_VERSION
+      ? { ...preferences.columnWidths }
+      : {}
   if (preferences.version < 3) {
     for (const [key, migration] of Object.entries(columnWidthMigrations)) {
       const current = normalizeOnlineColumnWidth(migratedColumnWidths[key])

@@ -31,7 +31,7 @@ describe("online table column preferences", () => {
     )
 
     expect(readOnlineTableColumnPreferences("upload-store")).toEqual({
-      version: 3,
+      version: 4,
       hiddenKeys: ["id", "owner_name"],
       exportHiddenKeys: ["category_node"],
       pinnedKeys: ["msku", "store"],
@@ -197,6 +197,45 @@ describe("online table column preferences", () => {
     expect(
       readOnlineTableColumnPreferences("width-defaults").columnWidths,
     ).toEqual({ msku: 310 })
+  })
+
+  it("drops legacy cached widths while preserving legacy column layout", () => {
+    localStorage.setItem(
+      "erp:online-table-columns:v1:legacy-widths",
+      JSON.stringify({
+        version: 3,
+        hiddenKeys: ["store"],
+        exportHiddenKeys: [],
+        pinnedKeys: ["msku"],
+        rightPinnedKeys: [],
+        columnOrder: ["msku", "id", "store"],
+        columnWidths: { msku: 310 },
+      }),
+    )
+    const tableColumns = useOnlineTableColumns(
+      "legacy-widths",
+      [
+        { key: "id", label: "ID" },
+        { key: "msku", label: "MSKU" },
+        { key: "store", label: "店铺" },
+      ],
+      {
+        defaultColumnWidths: { id: 72, msku: 220, store: 140 },
+      },
+    )
+
+    expect(tableColumns.columnWidths.value).toEqual({
+      id: 72,
+      msku: 220,
+      store: 140,
+    })
+    expect(tableColumns.hiddenKeys.value).toEqual(["store"])
+    expect(tableColumns.pinnedKeys.value).toEqual(["msku"])
+    expect(tableColumns.columnOrder.value).toEqual([
+      "msku",
+      "id",
+      "store",
+    ])
   })
 
   it("migrates saved widths once to new table defaults", () => {

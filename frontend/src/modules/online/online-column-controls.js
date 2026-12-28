@@ -1,7 +1,7 @@
 import { computed, ref, unref, watch } from "vue"
 import { reportLocalPreferenceWriteFailure } from "./local-preference-feedback"
 
-const STORAGE_PREFIX = "erp:online-column-controls:v1:"
+const STORAGE_PREFIX = "erp:online-column-controls:v2:"
 const TEMPLATE_STORAGE_PREFIX = "erp:online-column-control-templates:v1:"
 const MAX_TEMPLATES_PER_TABLE = 30
 
@@ -27,6 +27,221 @@ const DEFAULT_FILTER_COLUMNS = new Set([
   "country",
 ])
 const DEFAULT_SEARCH_COLUMNS = new Set(["msku"])
+
+export const DEFAULT_TABLE_COLUMN_CONTROLS = Object.freeze({
+  "temp-sheet": {
+    id: "display",
+    msku: "search",
+    brand: "display",
+    store: "filter",
+    country: "filter",
+    decision: "display",
+    confirmed: "filter",
+    date_time: "filter",
+    ai_listing: "filter",
+    department: "filter",
+    group_name: "filter",
+    owner_name: "filter",
+    product_type: "filter",
+    sample_source: "display",
+    sample_status: "filter",
+    "attribute:size": "display",
+    prompt_preview: "display",
+    result_preview: "display",
+    sample_preview: "display",
+    "attribute:color": "display",
+    "attribute:other": "display",
+    "attribute:power": "display",
+    chinese_keyword: "search",
+    english_keyword: "search",
+    result_selection: "display",
+    generation_status: "filter",
+    "attribute:capacity": "display",
+    "attribute:quantity": "display",
+    "attribute:product_weight": "display",
+  },
+  "rpa-summary-compact-v6": {
+    id: "display",
+    msku: "search",
+    size: "display",
+    brand: "display",
+    color: "display",
+    other: "display",
+    power: "display",
+    price: "display",
+    store: "filter",
+    actions: "display",
+    country: "filter",
+    "image:1": "display",
+    "image:2": "display",
+    "image:3": "display",
+    "image:4": "display",
+    "image:5": "display",
+    "image:6": "display",
+    "image:7": "display",
+    "image:8": "display",
+    "image:9": "display",
+    capacity: "display",
+    quantity: "display",
+    weight_g: "display",
+    width_cm: "display",
+    ad_switch: "display",
+    height_cm: "display",
+    length_cm: "display",
+    department: "filter",
+    group_name: "filter",
+    owner_name: "filter",
+    ad_feedback: "filter",
+    import_date: "filter",
+    product_type: "filter",
+    restock_asin: "display",
+    category_node: "display",
+    listing_title: "display",
+    restock_fnsku: "display",
+    "switch:sdAsin": "display",
+    product_weight: "display",
+    "switch:sbVideo": "display",
+    chinese_keyword: "search",
+    english_keyword: "search",
+    "listing_point:1": "display",
+    "listing_point:2": "display",
+    "listing_point:3": "display",
+    "listing_point:4": "display",
+    "listing_point:5": "display",
+    restock_storage: "display",
+    listing_keywords: "display",
+    overall_feedback: "filter",
+    "switch:aiListing": "display",
+    "switch:sdAudience": "display",
+    "switch:spAutoPick": "display",
+    "feedback:aiListing": "filter",
+    "switch:restockTest": "display",
+    "switch:uploadStore": "display",
+    "switch:uploadVideo": "display",
+    "switch:spManualAsin": "display",
+    "feedback:restockTest": "filter",
+    "feedback:uploadStore": "filter",
+    "feedback:uploadVideo": "filter",
+    "switch:spManualKeyword": "display",
+  },
+  "upload-store": {
+    id: "display",
+    msku: "search",
+    brand: "display",
+    price: "display",
+    store: "filter",
+    title: "display",
+    detail: "display",
+    country: "filter",
+    "image:1": "display",
+    "image:2": "display",
+    "image:3": "display",
+    "image:4": "display",
+    "image:5": "display",
+    "image:6": "display",
+    "image:7": "display",
+    "image:8": "display",
+    "image:9": "display",
+    "bullet:1": "display",
+    "bullet:2": "display",
+    "bullet:3": "display",
+    "bullet:4": "display",
+    "bullet:5": "display",
+    currency: "display",
+    reupload: "display",
+    st_words: "display",
+    weight_g: "display",
+    width_cm: "display",
+    date_time: "filter",
+    height_cm: "display",
+    length_cm: "display",
+    department: "filter",
+    group_name: "filter",
+    owner_name: "filter",
+    data_adjust: "display",
+    image_error: "display",
+    upload_file: "search",
+    image_scrape: "filter",
+    product_type: "filter",
+    category_node: "display",
+    upload_result: "filter",
+    upload_switch: "filter",
+    failure_reason: "display",
+    upload_condition: "filter",
+  },
+  "restock-test": {
+    id: "display",
+    asin: "search",
+    msku: "search",
+    fnsku: "search",
+    store: "filter",
+    retest: "display",
+    country: "filter",
+    date_time: "filter",
+    department: "filter",
+    group_name: "filter",
+    owner_name: "filter",
+    link_status: "filter",
+    storage_type: "filter",
+    failure_reason: "display",
+    restock_result: "filter",
+    restock_switch: "filter",
+    restock_condition: "filter",
+  },
+  "ad-open": {
+    id: "display",
+    asin: "search",
+    msku: "search",
+    brand: "display",
+    reset: "display",
+    store: "filter",
+    result: "display",
+    country: "filter",
+    keywords: "display",
+    date_time: "filter",
+    department: "filter",
+    group_name: "filter",
+    owner_name: "filter",
+    "switch:sdAsin": "filter",
+    "switch:sbVideo": "display",
+    chinese_keyword: "search",
+    "condition:sdAsin": "filter",
+    "condition:sbVideo": "display",
+    "switch:sdAudience": "filter",
+    "switch:spAutoPick": "filter",
+    "switch:spManualAsin": "filter",
+    "condition:sdAudience": "filter",
+    "condition:spAutoPick": "filter",
+    "condition:spManualAsin": "filter",
+    "switch:spManualKeyword": "filter",
+    "condition:spManualKeyword": "filter",
+  },
+  "upload-video": {
+    id: "display",
+    asin: "search",
+    msku: "search",
+    brand: "display",
+    store: "filter",
+    country: "filter",
+    reupload: "display",
+    condition: "filter",
+    date_time: "filter",
+    department: "filter",
+    group_name: "filter",
+    owner_name: "filter",
+    video_link: "display",
+    data_adjust: "display",
+    image_scrape: "filter",
+    product_type: "filter",
+    original_link: "display",
+    upload_result: "filter",
+    upload_switch: "filter",
+    failure_reason: "display",
+    restock_result: "filter",
+    english_keyword: "search",
+    upload_condition: "filter",
+  },
+})
 
 const FILTER_COLUMN_CANDIDATES = {
   importDate: ["import_date", "date_time"],
@@ -111,9 +326,30 @@ export function buildColumnControlCapabilities(
   }))
 }
 
-export function buildDefaultColumnControlModes(capabilities = []) {
+export function buildDefaultColumnControlModes(
+  capabilities = [],
+  tableKey = "",
+) {
+  const configuredDefaults =
+    DEFAULT_TABLE_COLUMN_CONTROLS[String(tableKey || "").trim()] || {}
   return Object.fromEntries(
     capabilities.map((column) => {
+      const configured = configuredDefaults[column.key]
+      if (
+        configured === COLUMN_CONTROL_MODES.FILTER &&
+        column.canFilter
+      ) {
+        return [column.key, configured]
+      }
+      if (
+        configured === COLUMN_CONTROL_MODES.SEARCH &&
+        column.canSearch
+      ) {
+        return [column.key, configured]
+      }
+      if (configured === COLUMN_CONTROL_MODES.DISPLAY) {
+        return [column.key, configured]
+      }
       if (column.canFilter && DEFAULT_FILTER_COLUMNS.has(column.key)) {
         return [column.key, COLUMN_CONTROL_MODES.FILTER]
       }
@@ -276,7 +512,10 @@ export function useOnlineColumnControls({
     ),
   )
   const defaultColumnControls = computed(() =>
-    buildDefaultColumnControlModes(columnControlColumns.value),
+    buildDefaultColumnControlModes(
+      columnControlColumns.value,
+      tableKey,
+    ),
   )
   const columnControls = ref(
     normalizeColumnControlModes(
