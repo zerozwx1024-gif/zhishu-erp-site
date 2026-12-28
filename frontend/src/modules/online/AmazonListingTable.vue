@@ -33,6 +33,11 @@ import {
   rowSamples,
   sampleSourceLabel,
 } from "./amazon-listing-flow";
+import {
+  createAmazonListingPresenter,
+  listingExportExpansions,
+  listingPoints,
+} from "./amazon-listing-presentation";
 import { productFilterConfig } from "./filter-config";
 import { buildFacetedFilterOptions } from "./filter-facets";
 import { mergeFilterState } from "./filter-state";
@@ -117,6 +122,12 @@ const filterOptionsLoadFailed = ref(false);
 const filterOptionsLoading = ref(false);
 const promptPreviewCache = reactive({});
 const promptPreviewLoading = reactive({});
+const { listingExportValue, promptSections } = createAmazonListingPresenter({
+  getDecision,
+  selectionCellState,
+  getPromptSource: (row) =>
+    promptPreviewCache[row.id] ?? row.ai_listing_prompt,
+});
 const localState = ref({});
 const samplePreview = ref({});
 const tableRef = ref(null);
@@ -274,29 +285,6 @@ const visibleProductAttributeColumns = computed(() =>
     isListingColumnVisible(`attribute:${column.prop}`),
   ),
 );
-
-function listingExportValue(row, column) {
-  if (column.key.startsWith("attribute:")) {
-    return row[column.key.slice("attribute:".length)];
-  }
-  return {
-    date_time: formatDateOnly(row.date_time),
-    sample_status: onlineStatusMeta(row.sample_scrape_status).label,
-    sample_preview: rowSamples(row)
-      .map((sample) => sample.title || sample.brand || sample.asin)
-      .filter(Boolean)
-      .join("\n"),
-    sample_source: productSampleSourceLabel(row),
-    decision: getDecision(row).reason,
-    prompt_preview: promptSections(row)
-      .map((section) => `${section.label}\n${section.text}`)
-      .join("\n\n"),
-    generation_status: generationStatusMeta(row).label,
-    result_selection: selectionCellState(row).label,
-    result_preview: displayListing(row)?.title || "",
-    confirmed: listingDataLabel(row),
-  }[column.key] ?? row[column.key];
-}
 
 function enrichListingProduct(product) {
   const preview = samplePreview.value[product.id] || {};
@@ -646,24 +634,6 @@ function handleSelectionAction(row) {
   }
 }
 
-const promptSectionMeta = [
-  ["learning", "竞品学习"],
-  ["title", "标题生成"],
-  ["bullets", "五点生成"],
-  ["keywords", "关键词生成"],
-];
-
-function promptObject(row) {
-  const raw = promptPreviewCache[row.id] ?? row.ai_listing_prompt;
-  if (!raw) return null;
-  if (typeof raw === "object") return raw;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
-
 async function loadPromptPreview(row) {
   if (
     !row?.id ||
@@ -681,63 +651,6 @@ async function loadPromptPreview(row) {
     promptPreviewLoading[row.id] = false;
   }
 }
-
-function promptSections(row) {
-  const prompt = promptObject(row);
-  if (!prompt || typeof prompt !== "object") return [];
-  return promptSectionMeta
-    .map(([key, label]) => ({
-      key,
-      label,
-      text: String(prompt[key] || "")
-        .replace(/\n{3,}/g, "\n\n")
-        .trim(),
-    }))
-    .filter((section) => section.text);
-}
-
-function listingPoints(listing) {
-  if (!listing) return [];
-  if (Array.isArray(listing.points)) return listing.points;
-  if (Array.isArray(listing.bullets)) return listing.bullets;
-  return [];
-}
-
-function previewKeywordsText(listing) {
-  const keywords = listing?.keywords;
-  if (Array.isArray(keywords)) {
-    return keywords
-      .map((keyword) => String(keyword || "").trim())
-      .filter(Boolean)
-      .join("\n");
-  }
-  return String(keywords || "")
-    .split(/\r?\n|、|，|,/)
-    .map((keyword) => keyword.trim())
-    .filter(Boolean)
-    .join("\n");
-}
-
-const listingExportExpansions = {
-  result_preview: [
-    {
-      key: "title",
-      label: "标题",
-      getValue: (row) => displayListing(row)?.title || "",
-    },
-    ...Array.from({ length: 5 }, (_, index) => ({
-      key: `point_${index + 1}`,
-      label: `五点${index + 1}`,
-      getValue: (row) =>
-        listingPoints(displayListing(row))[index] || "",
-    })),
-    {
-      key: "keywords",
-      label: "ST",
-      getValue: (row) => previewKeywordsText(displayListing(row)),
-    },
-  ],
-};
 
 const sampleTranslations = reactive({});
 const sampleTranslationStates = reactive({});
