@@ -240,20 +240,6 @@ function removeFilter(key) {
           class="online-filter-search-group"
         >
           <el-select
-            :model-value="searchTypeDraft"
-            size="small"
-            class="online-filter-search-type"
-            popper-class="online-filter-select-popper"
-            @update:model-value="searchTypeDraft = $event"
-          >
-            <el-option
-              v-for="option in searchOptions"
-              :key="option.value"
-              :label="option.label"
-              :value="option.value"
-            />
-          </el-select>
-          <el-select
             :model-value="searchModeDraft"
             size="small"
             class="online-filter-search-mode"
@@ -262,6 +248,20 @@ function removeFilter(key) {
           >
             <el-option
               v-for="option in searchModeOptions"
+              :key="option.value"
+              :label="option.label"
+              :value="option.value"
+            />
+          </el-select>
+          <el-select
+            :model-value="searchTypeDraft"
+            size="small"
+            class="online-filter-search-type"
+            popper-class="online-filter-select-popper"
+            @update:model-value="searchTypeDraft = $event"
+          >
+            <el-option
+              v-for="option in searchOptions"
               :key="option.value"
               :label="option.label"
               :value="option.value"
@@ -442,10 +442,15 @@ function removeFilter(key) {
   min-width: 0;
 }
 
-.search-wrapper :deep(.el-input__inner),
 .search-wrapper :deep(.el-select__selected-item),
 .search-wrapper :deep(.el-select__placeholder) {
   font-size: 12px;
+}
+
+.search-wrapper :deep(.el-input__inner),
+.search-wrapper :deep(.el-date-editor .el-input__inner),
+.search-wrapper :deep(.el-date-editor .el-input__inner::placeholder) {
+  font-size: 12px !important;
 }
 
 .search-wrapper :deep(.el-select__caret) {
@@ -453,23 +458,23 @@ function removeFilter(key) {
   font-size: 12px;
 }
 
-.online-filter-search-type {
+.online-filter-search-mode {
   flex: none;
-  width: 90px;
+  width: 84px;
 }
 
-.online-filter-search-type :deep(.el-select__wrapper) {
+.online-filter-search-mode :deep(.el-select__wrapper) {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
 
-.online-filter-search-mode {
+.online-filter-search-type {
   flex: none;
-  width: 84px;
+  width: 90px;
   margin-left: -1px;
 }
 
-.online-filter-search-mode :deep(.el-select__wrapper) {
+.online-filter-search-type :deep(.el-select__wrapper) {
   border-radius: 0;
 }
 
@@ -527,7 +532,7 @@ function removeFilter(key) {
 
 .online-filter-reset {
   margin-left: 2px;
-  padding: 0 8px;
+  padding: 0 12px;
   background: #f5f7fa;
   border-color: #e4e7ed;
 }
@@ -613,11 +618,11 @@ function removeFilter(key) {
 }
 
 :global(.online-filter-select-popper) {
-  min-width: 108px;
+  min-width: 100px !important;
 }
 
 :global(.online-filter-select-popper .el-select-dropdown__item) {
-  min-width: 108px;
+  min-width: 100px;
 }
 
 .online-filter-batch-search__footer {
