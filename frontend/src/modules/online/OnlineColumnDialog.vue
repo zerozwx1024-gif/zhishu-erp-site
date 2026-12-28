@@ -26,6 +26,15 @@ import {
   removeOrderKey,
   toggleAllColumnSelection,
 } from "./online-table-columns"
+import {
+  columnConfigSignature as buildColumnConfigSignature,
+  columnTemplateConfig as buildColumnTemplateConfig,
+  createDefaultTemplateConfig,
+  currentTemplateConfig as buildCurrentTemplateConfig,
+  matchingUserTemplate as findMatchingUserTemplate,
+  normalizeColumnTemplate,
+  resolveColumnConfig as resolveColumnTemplateConfig,
+} from "./online-column-template-model"
 
 const props = defineProps({
   modelValue: {
@@ -159,28 +168,63 @@ function allColumnKeys() {
 }
 
 function resolveColumnConfig(config = {}) {
-  const allKeys = allColumnKeys()
-  const hidden = new Set(config.hiddenKeys || [])
-  const pinned = new Set(config.pinnedKeys || [])
-  const rightPinned = new Set(config.rightPinnedKeys || [])
-  const hiddenKeys = allKeys.filter((key) => hidden.has(key))
-  const pinnedKeys = allKeys.filter(
-    (key) => pinned.has(key) && !hidden.has(key),
+  return resolveColumnTemplateConfig(props.columns, config)
+}
+
+function columnConfigSignature(config = {}) {
+  return buildColumnConfigSignature(props.columns, config)
+}
+
+function defaultTemplateConfig() {
+  return createDefaultTemplateConfig(props.columns, {
+    mode: props.mode,
+    defaultPinnedKeys: props.defaultPinnedKeys,
+    defaultRightPinnedKeys: props.defaultRightPinnedKeys,
+    defaultColumnOrder: props.defaultColumnOrder,
+  })
+}
+
+function normalizeLocalTemplate(template) {
+  return normalizeColumnTemplate(template, {
+    columns: props.columns,
+    mode: props.mode,
+    source: "local",
+  })
+}
+
+function normalizeRemoteTemplate(template) {
+  return normalizeColumnTemplate(template, {
+    columns: props.columns,
+    mode: props.mode,
+    source: "remote",
+  })
+}
+
+function currentTemplateConfig() {
+  return buildCurrentTemplateConfig(
+    {
+      hiddenKeys: draftHiddenKeys.value,
+      pinnedKeys: draftPinnedKeys.value,
+      rightPinnedKeys: draftRightPinnedKeys.value,
+      columnOrder: draftColumnOrder.value,
+    },
+    { mode: props.mode },
   )
-  const rightPinnedKeys = allKeys.filter(
-    (key) =>
-      rightPinned.has(key) &&
-      !hidden.has(key) &&
-      !pinnedKeys.includes(key),
+}
+
+function columnTemplateConfig(template) {
+  return buildColumnTemplateConfig(template, {
+    columns: props.columns,
+    mode: props.mode,
+  })
+}
+
+function matchingUserTemplate(config) {
+  return findMatchingUserTemplate(
+    userTemplates.value,
+    props.columns,
+    config,
   )
-  const order = Array.isArray(config.columnOrder)
-    ? config.columnOrder
-    : []
-  const columnOrder = [
-    ...order.filter((key) => allKeys.includes(key)),
-    ...allKeys.filter((key) => !order.includes(key)),
-  ]
-  return { hiddenKeys, pinnedKeys, rightPinnedKeys, columnOrder }
 }
 
 function applyColumnConfig(config = {}) {
@@ -189,101 +233,6 @@ function applyColumnConfig(config = {}) {
   draftPinnedKeys.value = resolved.pinnedKeys
   draftRightPinnedKeys.value = resolved.rightPinnedKeys
   draftColumnOrder.value = resolved.columnOrder
-}
-
-function columnConfigSignature(config = {}) {
-  const resolved = resolveColumnConfig(config)
-  return JSON.stringify([
-    resolved.hiddenKeys,
-    resolved.pinnedKeys,
-    resolved.rightPinnedKeys,
-    resolved.columnOrder,
-  ])
-}
-
-function defaultTemplateConfig() {
-  if (props.mode === "export") {
-    return {
-      hiddenKeys: [],
-      pinnedKeys: [],
-      rightPinnedKeys: [],
-      columnOrder: [],
-    }
-  }
-  return {
-    hiddenKeys: [],
-    pinnedKeys: props.defaultPinnedKeys,
-    rightPinnedKeys: props.defaultRightPinnedKeys,
-    columnOrder: [
-      ...props.defaultColumnOrder,
-      ...allColumnKeys().filter(
-        (key) => !props.defaultColumnOrder.includes(key),
-      ),
-    ],
-  }
-}
-
-function normalizeLocalTemplate(template) {
-  const config = resolveColumnConfig(template || {})
-  return {
-    id: String(template?.id || ""),
-    name: String(template?.name || ""),
-    ...(props.mode === "export"
-      ? {
-          hiddenKeys: config.hiddenKeys,
-          pinnedKeys: [],
-          rightPinnedKeys: [],
-          columnOrder: [],
-        }
-      : config),
-    updatedAt: String(template?.updatedAt || ""),
-  }
-}
-
-function normalizeRemoteTemplate(template) {
-  const config = resolveColumnConfig(template?.config || {})
-  return {
-    id: String(template?.id || ""),
-    name: String(template?.name || ""),
-    ...(props.mode === "export"
-      ? {
-          hiddenKeys: config.hiddenKeys,
-          pinnedKeys: [],
-          rightPinnedKeys: [],
-          columnOrder: [],
-        }
-      : config),
-    updatedAt: String(template?.updated_at || ""),
-  }
-}
-
-function currentTemplateConfig() {
-  if (props.mode === "export") {
-    return {
-      hiddenKeys: [...draftHiddenKeys.value],
-      pinnedKeys: [],
-      rightPinnedKeys: [],
-      columnOrder: [],
-    }
-  }
-  return {
-    hiddenKeys: [...draftHiddenKeys.value],
-    pinnedKeys: [...draftPinnedKeys.value],
-    rightPinnedKeys: [...draftRightPinnedKeys.value],
-    columnOrder: [...draftColumnOrder.value],
-  }
-}
-
-function columnTemplateConfig(template) {
-  if (props.mode === "export") {
-    return {
-      hiddenKeys: [...(template?.hiddenKeys || [])],
-      pinnedKeys: [],
-      rightPinnedKeys: [],
-      columnOrder: [],
-    }
-  }
-  return resolveColumnConfig(template || {})
 }
 
 async function loadUserTemplates() {
@@ -309,13 +258,6 @@ const hasTemplateChanges = computed(() => {
     columnConfigSignature(baseline)
   )
 })
-
-function matchingUserTemplate(config) {
-  const signature = columnConfigSignature(config)
-  return userTemplates.value.find(
-    (template) => columnConfigSignature(template) === signature,
-  )
-}
 
 function handleTemplateChange(templateId) {
   if (templateId === "default") {
