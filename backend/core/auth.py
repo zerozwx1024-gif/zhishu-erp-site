@@ -1,4 +1,5 @@
 import hashlib
+import ipaddress
 
 from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
@@ -35,12 +36,59 @@ def create_account_token(account):
     )
 
 
+def _parse_ip_address(value):
+    try:
+        return ipaddress.ip_address(str(value or "").strip())
+    except ValueError:
+        return None
+
+
+def _trusted_proxy_networks():
+    configured = getattr(
+        settings,
+        "TRUSTED_PROXY_IPS",
+        ("127.0.0.1", "::1"),
+    )
+    if isinstance(configured, str):
+        configured = configured.split(",")
+    networks = []
+    for value in configured:
+        try:
+            networks.append(
+                ipaddress.ip_network(str(value).strip(), strict=False)
+            )
+        except ValueError:
+            continue
+    return tuple(networks)
+
+
+def _is_trusted_proxy(address, networks):
+    return any(
+        address.version == network.version and address in network
+        for network in networks
+    )
+
+
 def get_client_ip(request):
-    if getattr(settings, "TRUST_PROXY_HEADERS", False):
-        forwarded = request.META.get("HTTP_X_FORWARDED_FOR")
-        if forwarded:
-            return forwarded.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR")
+    remote_address = request.META.get("REMOTE_ADDR")
+    if not getattr(settings, "TRUST_PROXY_HEADERS", False):
+        return remote_address
+    remote_ip = _parse_ip_address(remote_address)
+    if remote_ip is None:
+        return remote_address
+    networks = _trusted_proxy_networks()
+    if not _is_trusted_proxy(remote_ip, networks):
+        return remote_address
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR")
+    if not forwarded:
+        return str(remote_ip)
+    for candidate in reversed(str(forwarded).split(",")):
+        candidate_ip = _parse_ip_address(candidate)
+        if candidate_ip is None:
+            continue
+        if not _is_trusted_proxy(candidate_ip, networks):
+            return str(candidate_ip)
+    return str(remote_ip)
 
 
 class AccountTokenAuthentication(BaseAuthentication):

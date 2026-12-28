@@ -7,13 +7,19 @@ from django.core.management import call_command
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.db.utils import DatabaseError
-from django.test import SimpleTestCase, TransactionTestCase, override_settings
+from django.test import (
+    RequestFactory,
+    SimpleTestCase,
+    TransactionTestCase,
+    override_settings,
+)
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from .audit import flush_audit_outbox
+from .auth import get_client_ip
 from .models import (
     Account,
     AuditLog,
@@ -52,6 +58,62 @@ class HealthApiTests(SimpleTestCase):
         )
         self.assertEqual(response.data["status"], "error")
         self.assertEqual(response.data["database"]["status"], "error")
+
+
+class ClientIpResolutionTests(SimpleTestCase):
+    def make_request(self, remote_address, forwarded_for=None):
+        extra = {"REMOTE_ADDR": remote_address}
+        if forwarded_for is not None:
+            extra["HTTP_X_FORWARDED_FOR"] = forwarded_for
+        return RequestFactory().get("/", **extra)
+
+    @override_settings(TRUST_PROXY_HEADERS=False)
+    def test_forwarded_header_is_ignored_when_proxy_headers_are_disabled(self):
+        request = self.make_request("127.0.0.1", "203.0.113.10")
+        self.assertEqual(get_client_ip(request), "127.0.0.1")
+
+    @override_settings(
+        TRUST_PROXY_HEADERS=True,
+        TRUSTED_PROXY_IPS=["127.0.0.1", "::1"],
+    )
+    def test_trusted_proxy_uses_forwarded_client_address(self):
+        request = self.make_request("127.0.0.1", "203.0.113.10")
+        self.assertEqual(get_client_ip(request), "203.0.113.10")
+
+    @override_settings(
+        TRUST_PROXY_HEADERS=True,
+        TRUSTED_PROXY_IPS=["127.0.0.1", "::1"],
+    )
+    def test_forwarded_chain_uses_rightmost_untrusted_address(self):
+        request = self.make_request(
+            "127.0.0.1",
+            "198.51.100.99, 203.0.113.10",
+        )
+        self.assertEqual(get_client_ip(request), "203.0.113.10")
+
+    @override_settings(
+        TRUST_PROXY_HEADERS=True,
+        TRUSTED_PROXY_IPS=["127.0.0.1", "::1"],
+    )
+    def test_untrusted_peer_cannot_spoof_forwarded_address(self):
+        request = self.make_request("198.51.100.20", "203.0.113.10")
+        self.assertEqual(get_client_ip(request), "198.51.100.20")
+
+    @override_settings(
+        TRUST_PROXY_HEADERS=True,
+        TRUSTED_PROXY_IPS=["10.0.0.0/8"],
+    )
+    def test_trusted_proxy_cidr_is_supported(self):
+        request = self.make_request("10.20.30.40", "203.0.113.10")
+        self.assertEqual(get_client_ip(request), "203.0.113.10")
+
+    @override_settings(
+        TRUST_PROXY_HEADERS=True,
+        TRUSTED_PROXY_IPS=["127.0.0.1", "::1"],
+    )
+    def test_malformed_forwarded_header_falls_back_to_proxy_address(self):
+        request = self.make_request("127.0.0.1", "not-an-ip")
+        self.assertEqual(get_client_ip(request), "127.0.0.1")
 
 
 class PaginationTests(SimpleTestCase):
@@ -593,6 +655,29 @@ class AuthenticationTests(APITestCase):
             locked.status_code,
             status.HTTP_429_TOO_MANY_REQUESTS,
         )
+
+    @override_settings(
+        TRUST_PROXY_HEADERS=True,
+        TRUSTED_PROXY_IPS=["127.0.0.1", "::1"],
+    )
+    def test_login_records_forwarded_client_ip(self):
+        logged_in = self.client.post(
+            "/api/auth/login/",
+            {"username": "login-user", "password": "StrongPass123!"},
+            format="json",
+            REMOTE_ADDR="127.0.0.1",
+            HTTP_X_FORWARDED_FOR="203.0.113.42",
+        )
+
+        self.assertEqual(logged_in.status_code, status.HTTP_200_OK)
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.last_login_ip, "203.0.113.42")
+        audit_event = AuditOutboxEvent.objects.get(
+            action="login_success",
+            resource_type="account",
+            resource_id=str(self.account.pk),
+        )
+        self.assertEqual(audit_event.ip_address, "203.0.113.42")
 
     def test_failures_inside_thirty_minute_window_lock_account(self):
         self.account.failed_login_count = 4
