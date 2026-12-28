@@ -1,0 +1,428 @@
+// @vitest-environment jsdom
+
+/**
+ * Locks current behavior of AmazonListingTable, RpaSummaryTable,
+ * AmazonUploadStoreTable, AmazonAdOpenTable and AmazonUploadVideoTable:
+ * rendered root/empty form, exposed column order, optimistic updates and
+ * the present partial-reset failure behavior.
+ */
+
+import { shallowMount } from "@vue/test-utils"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+const message = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+  warning: vi.fn(),
+}))
+
+const api = vi.hoisted(() => ({
+  deleteAmazonProductSummary: vi.fn(),
+  fetchAiProviderBalance: vi.fn(),
+  fetchAllAmazonProductPages: vi.fn(),
+  fetchAmazonImportDropdownOptions: vi.fn(),
+  fetchAmazonListingValidationConfig: vi.fn(),
+  fetchAmazonProductFilterOptions: vi.fn(),
+  fetchAmazonProductPrompt: vi.fn(),
+  resetAmazonProductAdOpenFeedback: vi.fn(),
+  resetAmazonProductRestockTest: vi.fn(),
+  resetAmazonProductUpload: vi.fn(),
+  resetAmazonProductUploadVideo: vi.fn(),
+  retryAmazonListing: vi.fn(),
+  selectAmazonListing: vi.fn(),
+  updateAmazonProductAdOpenKeywords: vi.fn(),
+  updateAmazonProductAdOpenSwitch: vi.fn(),
+  updateAmazonProductAiListing: vi.fn(),
+  updateAmazonProductRestockTest: vi.fn(),
+  updateAmazonProductSampleSource: vi.fn(),
+  updateAmazonProductSummary: vi.fn(),
+  updateAmazonProductUploadData: vi.fn(),
+  updateAmazonProductUploadStore: vi.fn(),
+  updateAmazonProductUploadVideoData: vi.fn(),
+  updateAmazonProductUploadVideoSwitch: vi.fn(),
+}))
+
+vi.mock("element-plus", async (importOriginal) => ({
+  ...(await importOriginal()),
+  ElMessage: message,
+  ElMessageBox: {
+    confirm: vi.fn(() => Promise.resolve()),
+    prompt: vi.fn(),
+  },
+}))
+
+vi.mock("../online.api", () => api)
+
+vi.mock("@/modules/auth/auth.store", () => ({
+  useAuthStore: () => ({
+    hasPermission: () => true,
+  }),
+}))
+
+import AmazonAdOpenTable from "../AmazonAdOpenTable.vue"
+import AmazonListingTable from "../AmazonListingTable.vue"
+import AmazonUploadStoreTable from "../AmazonUploadStoreTable.vue"
+import AmazonUploadVideoTable from "../AmazonUploadVideoTable.vue"
+import RpaSummaryTable from "../RpaSummaryTable.vue"
+import { AD_OPEN_CAMPAIGNS } from "../ad-open"
+
+function mountTable(Component, products = []) {
+  return shallowMount(Component, {
+    props: {
+      products,
+      totalRows: products.length,
+      currentPage: 1,
+      pageSize: 20,
+      adConfigs: [],
+    },
+    global: {
+      directives: {
+        "online-row-selection": {},
+        "online-column-resize": {},
+      },
+    },
+  })
+}
+
+function columnProjection(columns) {
+  const normalize = (column) => ({
+    key: column.key || column.prop || "",
+    label: column.label || "",
+  })
+  return {
+    count: columns.length,
+    first: columns.slice(0, 3).map(normalize),
+    last: columns.slice(-3).map(normalize),
+  }
+}
+
+describe("business table characterization", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    api.fetchAiProviderBalance.mockResolvedValue({ data: {} })
+    api.fetchAllAmazonProductPages.mockResolvedValue({ rows: [] })
+    api.fetchAmazonImportDropdownOptions.mockResolvedValue({ data: {} })
+    api.fetchAmazonListingValidationConfig.mockResolvedValue({ data: {} })
+    api.fetchAmazonProductFilterOptions.mockResolvedValue([])
+    api.fetchAmazonProductPrompt.mockResolvedValue({ data: {} })
+  })
+
+  it("keeps empty-table roots and column boundary snapshots for all five tables", () => {
+    const listing = mountTable(AmazonListingTable)
+    const summary = mountTable(RpaSummaryTable)
+    const upload = mountTable(AmazonUploadStoreTable)
+    const adOpen = mountTable(AmazonAdOpenTable)
+    const video = mountTable(AmazonUploadVideoTable)
+
+    expect({
+      listing: columnProjection(
+        listing.vm.$.setupState.listingColumnOptions,
+      ),
+      summary: columnProjection(
+        summary.vm.$.setupState.rpaSummaryColumnOptions,
+      ),
+      upload: columnProjection(
+        upload.vm.$.setupState.uploadStoreColumnOptions,
+      ),
+      adOpen: columnProjection(
+        adOpen.vm.$.setupState.adOpenColumnOptions,
+      ),
+      video: columnProjection(
+        video.vm.$.setupState.uploadVideoColumnOptions,
+      ),
+      roots: {
+        listing: listing.classes(),
+        summary: summary.classes(),
+        upload: upload.classes(),
+        adOpen: adOpen.classes(),
+        video: video.classes(),
+      },
+    }).toMatchInlineSnapshot(`
+      {
+        "adOpen": {
+          "count": 26,
+          "first": [
+            {
+              "key": "id",
+              "label": "ID",
+            },
+            {
+              "key": "date_time",
+              "label": "导入日期",
+            },
+            {
+              "key": "msku",
+              "label": "MSKU",
+            },
+          ],
+          "last": [
+            {
+              "key": "condition:sbVideo",
+              "label": "SB-视频-固定-反馈",
+            },
+            {
+              "key": "result",
+              "label": "广告创建结果",
+            },
+            {
+              "key": "reset",
+              "label": "重试",
+            },
+          ],
+        },
+        "listing": {
+          "count": 29,
+          "first": [
+            {
+              "key": "id",
+              "label": "ID",
+            },
+            {
+              "key": "date_time",
+              "label": "导入日期",
+            },
+            {
+              "key": "msku",
+              "label": "MSKU",
+            },
+          ],
+          "last": [
+            {
+              "key": "result_selection",
+              "label": "结果选择",
+            },
+            {
+              "key": "result_preview",
+              "label": "结果预览",
+            },
+            {
+              "key": "confirmed",
+              "label": "确认结果",
+            },
+          ],
+        },
+        "roots": {
+          "adOpen": [
+            "ad-open-sheet",
+          ],
+          "listing": [
+            "ai-listing-sheet",
+          ],
+          "summary": [
+            "rpa-summary-sheet",
+          ],
+          "upload": [
+            "upload-store-sheet",
+          ],
+          "video": [
+            "upload-video-sheet",
+          ],
+        },
+        "summary": {
+          "count": 62,
+          "first": [
+            {
+              "key": "id",
+              "label": "ID",
+            },
+            {
+              "key": "import_date",
+              "label": "导入日期",
+            },
+            {
+              "key": "msku",
+              "label": "MSKU",
+            },
+          ],
+          "last": [
+            {
+              "key": "restock_fnsku",
+              "label": "FNSKU",
+            },
+            {
+              "key": "restock_storage",
+              "label": "仓储类型",
+            },
+            {
+              "key": "actions",
+              "label": "操作",
+            },
+          ],
+        },
+        "upload": {
+          "count": 43,
+          "first": [
+            {
+              "key": "id",
+              "label": "ID",
+            },
+            {
+              "key": "date_time",
+              "label": "导入日期",
+            },
+            {
+              "key": "msku",
+              "label": "MSKU",
+            },
+          ],
+          "last": [
+            {
+              "key": "upload_result",
+              "label": "上传结果",
+            },
+            {
+              "key": "failure_reason",
+              "label": "失败原因",
+            },
+            {
+              "key": "reupload",
+              "label": "重试",
+            },
+          ],
+        },
+        "video": {
+          "count": 23,
+          "first": [
+            {
+              "key": "id",
+              "label": "ID",
+            },
+            {
+              "key": "date_time",
+              "label": "导入日期",
+            },
+            {
+              "key": "msku",
+              "label": "MSKU",
+            },
+          ],
+          "last": [
+            {
+              "key": "upload_result",
+              "label": "上传视频结果",
+            },
+            {
+              "key": "failure_reason",
+              "label": "失败原因",
+            },
+            {
+              "key": "reupload",
+              "label": "重试",
+            },
+          ],
+        },
+      }
+    `)
+
+    listing.unmount()
+    summary.unmount()
+    upload.unmount()
+    adOpen.unmount()
+    video.unmount()
+  })
+
+  it("commits and rolls back AmazonListingTable AI-switch optimistic state", async () => {
+    const row = {
+      id: 11,
+      ai_listing: "关",
+      sample_source: "直接提供样本数据",
+      has_manual_sample: true,
+    }
+    const wrapper = mountTable(AmazonListingTable, [row])
+    const state = wrapper.vm.$.setupState
+
+    api.updateAmazonProductAiListing.mockResolvedValueOnce({
+      data: { ai_listing: "开", ai_tasks_queued: 2 },
+    })
+    await state.changeAiListing(row, "开")
+    expect(state.localState[11]).toMatchObject({
+      ai_listing: "开",
+      ai_listing_task_status: "pending",
+      _ai_listing_saving: false,
+    })
+    expect(wrapper.emitted("refresh")).toHaveLength(1)
+
+    api.updateAmazonProductAiListing.mockRejectedValueOnce(
+      new Error("network down"),
+    )
+    await state.changeAiListing(row, "关")
+    expect(state.localState[11].ai_listing).toBe("开")
+    wrapper.unmount()
+  })
+
+  it("keeps UploadStore and UploadVideo optimistic row mutation and rollback semantics", async () => {
+    const uploadRow = { id: 21, upload_store: "开" }
+    const upload = mountTable(AmazonUploadStoreTable, [uploadRow])
+    api.updateAmazonProductUploadStore.mockRejectedValueOnce(
+      new Error("upload failed"),
+    )
+    await upload.vm.$.setupState.changeUploadStore(uploadRow, false)
+    expect(uploadRow.upload_store).toBe("开")
+    expect(uploadRow._upload_store_saving).toBe(false)
+
+    const videoRow = { id: 22, upload_video: "关" }
+    const video = mountTable(AmazonUploadVideoTable, [videoRow])
+    api.updateAmazonProductUploadVideoSwitch.mockRejectedValueOnce(
+      new Error("video failed"),
+    )
+    await video.vm.$.setupState.changeUploadVideo(videoRow, true)
+    expect(videoRow.upload_video).toBe("关")
+    expect(video.emitted("refresh")).toBeUndefined()
+
+    upload.unmount()
+    video.unmount()
+  })
+
+  it("dispatches the Summary task switch to the kind-specific current API", async () => {
+    const row = { id: 31, ai_listing: "关" }
+    const wrapper = mountTable(RpaSummaryTable, [row])
+    const task = {
+      key: "aiListing",
+      kind: "aiListing",
+      label: "AI Listing",
+      switchField: "ai_listing",
+    }
+    api.updateAmazonProductAiListing.mockResolvedValueOnce({ data: {} })
+
+    await wrapper.vm.$.setupState.changeTaskSwitch(row, task, true)
+
+    expect(api.updateAmazonProductAiListing).toHaveBeenCalledWith(31, "开")
+    wrapper.unmount()
+  })
+
+  it("locks the current AdOpen partial-failure behavior: no refresh is emitted", async () => {
+    const [first, second] = AD_OPEN_CAMPAIGNS.filter(
+      (campaign) => !campaign.disabled,
+    )
+    const row = {
+      id: 41,
+      [first.feedbackField]: "failed-one",
+      [first.feedbackTimeField]: "2026-01-01 00:00:00",
+      [second.feedbackField]: "failed-two",
+      [second.feedbackTimeField]: "2026-01-01 00:00:00",
+    }
+    const wrapper = mountTable(AmazonAdOpenTable, [row])
+    const state = wrapper.vm.$.setupState
+    state.resetProduct = row
+    state.resetCampaignTypes = [
+      first.campaignType,
+      second.campaignType,
+    ]
+    api.resetAmazonProductAdOpenFeedback
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error("second reset failed"))
+
+    await state.submitAdOpenReset()
+
+    expect(api.resetAmazonProductAdOpenFeedback.mock.calls).toEqual([
+      [41, [first.campaignType]],
+      [41, [second.campaignType]],
+    ])
+    expect(row[first.feedbackField]).toBe("failed-one")
+    expect(row[second.feedbackField]).toBe("failed-two")
+    expect(wrapper.emitted("refresh")).toBeUndefined()
+    expect(message.error).toHaveBeenCalledWith("重新生成操作失败")
+    wrapper.unmount()
+  })
+})

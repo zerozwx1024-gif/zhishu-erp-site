@@ -1,0 +1,172 @@
+// @vitest-environment jsdom
+
+/**
+ * Locks the current load, fallback, dirty-state and save behavior of
+ * AiPromptConfigView.vue.  The saved server payload is treated as authoritative.
+ */
+
+import { flushPromises, shallowMount } from "@vue/test-utils"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+const message = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+  warning: vi.fn(),
+}))
+
+const api = vi.hoisted(() => ({
+  fetchAiPromptConfig: vi.fn(),
+  previewAiPromptConfig: vi.fn(),
+  saveAiPromptConfig: vi.fn(),
+}))
+
+vi.mock("element-plus", async (importOriginal) => ({
+  ...(await importOriginal()),
+  ElMessage: message,
+  ElMessageBox: {
+    confirm: vi.fn(() => Promise.resolve()),
+  },
+}))
+
+vi.mock("../prompt-config.api", () => api)
+
+import AiPromptConfigView from "./AiPromptConfigView.vue"
+
+function mountView() {
+  return shallowMount(AiPromptConfigView)
+}
+
+describe("AiPromptConfigView characterization", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it("renders fallback metadata and an empty clean form when the API returns no fields", async () => {
+    api.fetchAiPromptConfig.mockResolvedValueOnce({ data: {} })
+    const wrapper = mountView()
+    await flushPromises()
+    const state = wrapper.vm.$.setupState
+
+    expect({
+      root: wrapper.classes(),
+      activeTab: state.activeTab,
+      activeStage: state.activeStage,
+      stages: state.stageMeta.map((stage) => stage.key),
+      providers: state.aiProviderCatalog.map((provider) => provider.value),
+      dirty: state.isDirty,
+      form: {
+        banned_words: state.form.banned_words,
+        listing_prompt_schema: state.form.listing_prompt_schema,
+        provider: state.form.ai_model_config.provider,
+        model: state.form.ai_model_config.model,
+      },
+    }).toMatchInlineSnapshot(`
+      {
+        "activeStage": "learning",
+        "activeTab": "model",
+        "dirty": false,
+        "form": {
+          "banned_words": "",
+          "listing_prompt_schema": null,
+          "model": "deepseek-flash",
+          "provider": "deepseek",
+        },
+        "providers": [
+          "deepseek",
+        ],
+        "root": [
+          "page",
+          "prompt-config-page",
+          "el-loading-parent--relative",
+        ],
+        "stages": [
+          "learning",
+          "title",
+          "bullets",
+          "keywords",
+        ],
+      }
+    `)
+    wrapper.unmount()
+  })
+
+  it("skips saving a clean form and posts the exact current payload once dirty", async () => {
+    api.fetchAiPromptConfig.mockResolvedValueOnce({
+      data: {
+        ai_model_config: {
+          value: {
+            provider: "deepseek",
+            model: "deepseek-v4-pro",
+            reasoning_effort: "max",
+            extra_body: { thinking: { type: "enabled" } },
+            api_keys: [" key-a ", "key-a", "key-b"],
+          },
+        },
+      },
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    const state = wrapper.vm.$.setupState
+
+    await state.saveConfig()
+    expect(api.saveAiPromptConfig).not.toHaveBeenCalled()
+
+    state.form.banned_words = "badword"
+    state.form.ai_model_config.api_keys = []
+    await state.saveConfig()
+    expect(api.saveAiPromptConfig).not.toHaveBeenCalled()
+
+    state.form.ai_model_config.api_keys = [" key-a ", "key-a", "key-b"]
+    api.saveAiPromptConfig.mockResolvedValueOnce({ data: {} })
+    await state.saveConfig()
+
+    expect(api.saveAiPromptConfig).toHaveBeenCalledTimes(1)
+    expect(api.saveAiPromptConfig).toHaveBeenCalledWith({
+      banned_words: "badword",
+      banned_brands: "",
+      marketplace_compliance_guidance: "",
+      marketplace_prohibited_content: "",
+      listing_prompt_schema: null,
+      ai_model_config: {
+        provider: "deepseek",
+        model: "deepseek-v4-pro",
+        reasoning_effort: "max",
+        extra_body: { thinking: { type: "enabled" } },
+        api_keys: ["key-a", "key-b"],
+      },
+    })
+    expect(state.isDirty).toBe(false)
+    wrapper.unmount()
+  })
+
+  it("keeps the local form and dirty state when saving fails", async () => {
+    api.fetchAiPromptConfig.mockResolvedValueOnce({
+      data: {
+        banned_words: { value: "old" },
+        ai_model_config: {
+          value: {
+            provider: "deepseek",
+            model: "deepseek-flash",
+            reasoning_effort: "high",
+            extra_body: {},
+            api_keys: ["key-a"],
+          },
+        },
+      },
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    const state = wrapper.vm.$.setupState
+    state.form.banned_words = "unsaved"
+    api.saveAiPromptConfig.mockRejectedValueOnce(
+      new Error("save failed"),
+    )
+
+    await state.saveConfig()
+
+    expect(state.form.banned_words).toBe("unsaved")
+    expect(state.isDirty).toBe(true)
+    expect(message.error).toHaveBeenCalledWith("save failed")
+    wrapper.unmount()
+  })
+})
