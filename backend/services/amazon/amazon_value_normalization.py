@@ -45,6 +45,6 @@ def is_valid_asin_value(value: str) -> bool:
     return len(value) == 10 and value.startswith("B")
 
 
-def normalize_asin_value_impl(value) -> str:
+def normalize_asin_value_impl(value, validator) -> str:
     asin = str(value or "").strip().upper()
-    return asin if is_valid_asin_value(asin) else ""
+    return asin if validator(asin) else ""

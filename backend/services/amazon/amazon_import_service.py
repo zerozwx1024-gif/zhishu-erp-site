@@ -2849,7 +2849,7 @@ def is_valid_asin(value: str) -> bool:
 
 
 def normalize_asin_value(value) -> str:
-    return normalize_asin_value_impl(value)
+    return normalize_asin_value_impl(value, is_valid_asin)
 
 
 def query_int(query: dict, key: str, default: int, minimum: int, maximum: int) -> int:
