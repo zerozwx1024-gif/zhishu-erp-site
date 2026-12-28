@@ -49,6 +49,7 @@ services:
         required: false
     environment: &backend-env
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is required}
+      PASSWORD_ENCRYPTION_KEY: ${PASSWORD_ENCRYPTION_KEY:-}
       DJANGO_DEBUG: "False"
       DJANGO_SECURE_SSL_REDIRECT: "False"
       DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}

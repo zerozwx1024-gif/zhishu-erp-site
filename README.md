@@ -65,6 +65,7 @@ Windows 下可直接双击 `start-all.cmd`，或执行：
 
 ```dotenv
 DJANGO_SECRET_KEY=<长随机字符串>
+PASSWORD_ENCRYPTION_KEY=<独立且长期固定的随机字符串>
 DB_PASSWORD=<数据库密码>
 AI_API_KEY=<需要 AI 功能时填写>
 ```
@@ -169,8 +170,19 @@ npm run dev
 
 ## 密码策略
 
-系统不再保存可逆密码，也不提供密码查看。管理员只能重置密码并一次性获得临时密码；
-用户使用临时密码登录后必须设置新密码。退出登录、密码修改和密码重置都会使旧 Token 失效。
+登录校验使用 Django 的单向密码哈希，不依赖可逆明文。为支持管理员在授权范围内向账号
+使用人交付密码，账号同时保存一份 Fernet 加密的 `password_ciphertext`。密文密钥取
+`PASSWORD_ENCRYPTION_KEY`；未配置时回退到 `DJANGO_SECRET_KEY`。生产环境应在产生
+密码密文前配置独立且长期稳定的 `PASSWORD_ENCRYPTION_KEY`，之后不能随意更换，否则已有
+密文将无法解密。历史账号若尚未启用密码查看，需要由管理员重新设置密码后才能查看。
+
+明文查看由 `account.reveal_password` 权限单独控制，前端隐藏不是数据边界；后端只在
+通过权限校验后解密，普通管理员不能查看超级管理员密码。响应禁止缓存，并记录
+`password_reveal` 审计事件（成功和解密失败均记录）。没有该权限的接口响应不会包含
+密文或明文。
+
+管理员仍可重置密码并一次性获得临时密码；用户使用临时密码登录后必须设置新密码。
+退出登录、密码修改和密码重置都会使旧 Token 失效。
 
 登录同时受账号锁定、账号/IP 组合限流和 IP 限流保护，限流参数见
 `backend/.env.example` 中的 `LOGIN_*` 配置。
@@ -223,6 +235,7 @@ python backend/manage.py run_audit_relay
 
 ```dotenv
 DJANGO_SECRET_KEY=<长随机字符串>
+PASSWORD_ENCRYPTION_KEY=<独立且长期固定的随机字符串>
 DB_PASSWORD=<数据库密码>
 MYSQL_ROOT_PASSWORD=<MySQL root 密码>
 AI_API_KEY=<可选>

@@ -45,6 +45,9 @@ chmod 700 "$release_root" "$release_dir"
 tar -czf "$release_dir/backend-before.tar.gz" \
   -C "$runtime" \
   --exclude='backend/.env' \
+  --exclude='backend/.env.before-*' \
+  --exclude='backend/.env.tmp' \
+  --exclude='backend/.t*' \
   --exclude='backend/.venv' \
   --exclude='backend/__pycache__' \
   --exclude='backend/**/__pycache__' \
