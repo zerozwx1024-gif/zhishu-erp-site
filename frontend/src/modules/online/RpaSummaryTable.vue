@@ -128,6 +128,7 @@ const props = defineProps({
     default: 0,
   },
 });
+const RPA_SUMMARY_TEMPLATE_KEY = "rpa-summary-compact-v6";
 const {
   hiddenKeys: summaryHiddenColumns,
   exportHiddenKeys: summaryExportHiddenColumns,
@@ -141,7 +142,7 @@ const {
   isVisible: isSummaryColumnVisible,
   fixedPosition: isSummaryColumnFixed,
   setColumnOrder: setSummaryColumnOrder,
-} = useOnlineTableColumns("rpa-summary-compact-v6", rpaSummaryColumnOptions, {
+} = useOnlineTableColumns(RPA_SUMMARY_TEMPLATE_KEY, rpaSummaryColumnOptions, {
   defaultPinnedKeys: ["id", "import_date", "msku", "owner_name"],
   defaultRightPinnedKeys: ["actions"],
   defaultColumnOrder: defaultSummaryColumnOrder,
@@ -149,7 +150,7 @@ const {
 });
 
 const storedSummaryPreferences =
-  readOnlineTableColumnPreferences("rpa-summary-compact-v6");
+  readOnlineTableColumnPreferences(RPA_SUMMARY_TEMPLATE_KEY);
 if (
   Array.isArray(storedSummaryPreferences.columnOrder) &&
   !storedSummaryPreferences.columnOrder.includes("product_type")
@@ -498,7 +499,7 @@ const {
   clearColumnFilters,
   setColumnControls,
 } = useOnlineColumnControls({
-  tableKey: "rpa-summary",
+  tableKey: RPA_SUMMARY_TEMPLATE_KEY,
   columns: rpaSummaryColumnOptions,
   columnOrder: summaryColumnOrder,
   filterConfig,
@@ -1208,7 +1209,7 @@ onBeforeUnmount(() => {
           :total-rows="totalRows"
           :get-value="rpaSummaryExportValue"
           :load-rows="loadExportRows"
-          template-key="rpa-summary-compact-v6"
+          :template-key="RPA_SUMMARY_TEMPLATE_KEY"
           file-name="全自动化总表"
           sheet-name="总表"
           @update:column-controls="setColumnControls"

@@ -467,6 +467,17 @@ describe("business table characterization", () => {
     wrapper.unmount()
   })
 
+  it("uses the captured Summary template as the default filter and search controls", () => {
+    const wrapper = mountTable(RpaSummaryTable)
+    const columnControls = wrapper.vm.$.setupState.columnControls
+
+    expect(columnControls.msku).toBe("search")
+    expect(columnControls.store).toBe("filter")
+    expect(columnControls.overall_feedback).toBe("filter")
+    expect(columnControls.brand).toBe("display")
+    wrapper.unmount()
+  })
+
   it("requests a server refresh after an AdOpen partial-reset failure", async () => {
     const [first, second] = AD_OPEN_CAMPAIGNS.filter(
       (campaign) => !campaign.disabled,
