@@ -11,7 +11,10 @@ import {
   readOnlineColumnTemplates,
   writeOnlineColumnTemplates,
 } from "./online-column-templates"
-import { reportLocalPreferenceWriteFailure } from "./local-preference-feedback"
+import {
+  accountTemplateErrorMessage,
+  useAccountPreferenceTemplates,
+} from "./online-account-templates"
 import {
   onlineColumnGroups,
   onlineColumnGroupRank,
@@ -88,7 +91,6 @@ const draftPinnedKeys = ref([])
 const draftRightPinnedKeys = ref([])
 const draftColumnOrder = ref([])
 const selectedTemplateId = ref("default")
-const userTemplates = ref([])
 
 const visible = computed({
   get: () => props.modelValue,
@@ -103,6 +105,22 @@ const templateUserKey = computed(() =>
       "anonymous",
   ),
 )
+const {
+  templates: userTemplates,
+  load: loadAccountTemplates,
+  create: createAccountTemplate,
+  update: updateAccountTemplate,
+  remove: removeAccountTemplate,
+} = useAccountPreferenceTemplates({
+  templateType: "columns",
+  getTableKey: () => props.templateKey,
+  getUserKey: () => templateUserKey.value,
+  normalizeRemote: normalizeRemoteTemplate,
+  normalizeLocal: normalizeLocalTemplate,
+  toConfig: columnTemplateConfig,
+  readCache: readOnlineColumnTemplates,
+  writeCache: writeOnlineColumnTemplates,
+})
 const selectedUserTemplate = computed(() =>
   userTemplates.value.find(
     (template) => template.id === selectedTemplateId.value,
@@ -188,28 +206,21 @@ function defaultTemplateConfig() {
   }
 }
 
-function loadUserTemplates() {
-  userTemplates.value =
-    props.mode === "columns" && props.templateKey
-      ? readOnlineColumnTemplates(
-          templateUserKey.value,
-          props.templateKey,
-        )
-      : []
+function normalizeLocalTemplate(template) {
+  return {
+    id: String(template?.id || ""),
+    name: String(template?.name || ""),
+    ...resolveColumnConfig(template || {}),
+    updatedAt: String(template?.updatedAt || ""),
+  }
 }
 
-function saveUserTemplates(nextTemplates) {
-  try {
-    writeOnlineColumnTemplates(
-      templateUserKey.value,
-      props.templateKey,
-      nextTemplates,
-    )
-    userTemplates.value = nextTemplates
-    return true
-  } catch {
-    reportLocalPreferenceWriteFailure()
-    return false
+function normalizeRemoteTemplate(template) {
+  return {
+    id: String(template?.id || ""),
+    name: String(template?.name || ""),
+    ...resolveColumnConfig(template?.config || {}),
+    updatedAt: String(template?.updated_at || ""),
   }
 }
 
@@ -219,6 +230,24 @@ function currentTemplateConfig() {
     pinnedKeys: [...draftPinnedKeys.value],
     rightPinnedKeys: [...draftRightPinnedKeys.value],
     columnOrder: [...draftColumnOrder.value],
+  }
+}
+
+function columnTemplateConfig(template) {
+  return resolveColumnConfig(template || {})
+}
+
+async function loadUserTemplates() {
+  if (props.mode !== "columns" || !props.templateKey) {
+    userTemplates.value = []
+    return
+  }
+  try {
+    await loadAccountTemplates()
+  } catch {
+    ElMessage.warning(
+      "个人模板同步失败，当前显示本机缓存，请稍后重试。",
+    )
   }
 }
 
@@ -302,49 +331,40 @@ async function addTemplate() {
     )
     const name = String(value || "").trim()
     const template = {
-      id:
-        globalThis.crypto?.randomUUID?.() ||
-        `template-${Date.now()}-${Math.random()
-          .toString(36)
-          .slice(2, 8)}`,
       name,
       ...currentTemplateConfig(),
-      updatedAt: new Date().toISOString(),
     }
-    if (!saveUserTemplates([...userTemplates.value, template])) {
-      return null
-    }
-    selectedTemplateId.value = template.id
+    const created = await createAccountTemplate(template)
+    selectedTemplateId.value = created.id
     ElMessage.success(`模板“${name}”已保存`)
-    return template
+    return created
   } catch (error) {
     if (error === "cancel" || error === "close") return null
-    ElMessage.error(error?.message || "新增模板失败")
+    ElMessage.error(accountTemplateErrorMessage(error, "新增模板失败"))
     return null
   }
 }
 
-function updateSelectedTemplate() {
+async function updateSelectedTemplate() {
   const template = selectedUserTemplate.value
   if (!template) return false
   if (!selectedColumns.value.length) {
     ElMessage.warning("至少保留一个字段")
     return false
   }
-  const saved = saveUserTemplates(
-    userTemplates.value.map((item) =>
-      item.id === template.id
-        ? {
-            ...item,
-            ...currentTemplateConfig(),
-            updatedAt: new Date().toISOString(),
-          }
-        : item,
-    ),
-  )
-  if (!saved) return false
-  ElMessage.success(`模板“${template.name}”已更新`)
-  return true
+  try {
+    await updateAccountTemplate({
+      ...template,
+      ...currentTemplateConfig(),
+    })
+    ElMessage.success(`模板“${template.name}”已更新`)
+    return true
+  } catch (error) {
+    ElMessage.error(
+      accountTemplateErrorMessage(error, "更新模板失败"),
+    )
+    return false
+  }
 }
 
 async function deleteTemplate(template) {
@@ -365,10 +385,14 @@ async function deleteTemplate(template) {
   }
 
   const wasSelected = selectedTemplateId.value === template.id
-  const saved = saveUserTemplates(
-    userTemplates.value.filter((item) => item.id !== template.id),
-  )
-  if (!saved) return
+  try {
+    await removeAccountTemplate(template)
+  } catch (error) {
+    ElMessage.error(
+      accountTemplateErrorMessage(error, "删除模板失败"),
+    )
+    return
+  }
   if (wasSelected) {
     selectedTemplateId.value = "default"
     restoreDefault()
@@ -379,11 +403,11 @@ async function deleteTemplate(template) {
 
 watch(
   () => props.modelValue,
-  (isVisible) => {
+  async (isVisible) => {
     if (!isVisible) return
     searchText.value = ""
     selectedSearchText.value = ""
-    loadUserTemplates()
+    const templateLoad = loadUserTemplates()
     const currentConfig = {
       hiddenKeys: props.hiddenKeys,
       pinnedKeys: props.pinnedKeys,
@@ -401,6 +425,15 @@ watch(
       selectedTemplateId.value = matchedTemplate?.id || "default"
       applyColumnConfig(currentConfig)
     }
+    const initialSelectedId = selectedTemplateId.value
+    await templateLoad
+    if (selectedTemplateId.value !== initialSelectedId) return
+    const remoteMatch =
+      props.mode === "columns" && props.templateKey
+        ? matchingUserTemplate(currentConfig)
+        : null
+    selectedTemplateId.value = remoteMatch?.id || "default"
+    if (remoteMatch) applyColumnConfig(currentConfig)
   },
   { immediate: true },
 )
@@ -619,7 +652,7 @@ async function save() {
         ElMessage.error(error?.message || "更新模板失败")
         return
       }
-      if (!updateSelectedTemplate()) return
+      if (!(await updateSelectedTemplate())) return
     } else {
       const template = await addTemplate()
       if (!template) return

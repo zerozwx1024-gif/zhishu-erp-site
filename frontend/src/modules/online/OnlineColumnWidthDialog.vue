@@ -17,6 +17,10 @@ import {
   readOnlineColumnWidthTemplates,
   writeOnlineColumnWidthTemplates,
 } from "./online-column-widths"
+import {
+  accountTemplateErrorMessage,
+  useAccountPreferenceTemplates,
+} from "./online-account-templates"
 
 const props = defineProps({
   modelValue: {
@@ -46,7 +50,6 @@ const auth = useAuthStore()
 const searchText = ref("")
 const draftWidths = ref({})
 const selectedTemplateId = ref("default")
-const userTemplates = ref([])
 
 const visible = computed({
   get: () => props.modelValue,
@@ -63,6 +66,22 @@ const templateUserKey = computed(() =>
 const normalizedDefaultWidths = computed(() =>
   normalizeColumnWidthMap(props.defaultColumnWidths, props.columns),
 )
+const {
+  templates: userTemplates,
+  load: loadAccountTemplates,
+  create: createAccountTemplate,
+  update: updateAccountTemplate,
+  remove: removeAccountTemplate,
+} = useAccountPreferenceTemplates({
+  templateType: "widths",
+  getTableKey: () => props.templateKey,
+  getUserKey: () => templateUserKey.value,
+  normalizeRemote: normalizeRemoteTemplate,
+  normalizeLocal: normalizeLocalTemplate,
+  toConfig: widthTemplateConfig,
+  readCache: readOnlineColumnWidthTemplates,
+  writeCache: writeOnlineColumnWidthTemplates,
+})
 const selectedUserTemplate = computed(() =>
   userTemplates.value.find(
     (template) => template.id === selectedTemplateId.value,
@@ -118,22 +137,46 @@ function currentTemplateWidths() {
   )
 }
 
-function loadUserTemplates() {
-  userTemplates.value = props.templateKey
-    ? readOnlineColumnWidthTemplates(
-        templateUserKey.value,
-        props.templateKey,
-      )
-    : []
+function normalizeLocalTemplate(template) {
+  return {
+    id: String(template?.id || ""),
+    name: String(template?.name || ""),
+    columnWidths: resolvedTemplateWidths(template),
+    updatedAt: String(template?.updatedAt || ""),
+  }
 }
 
-function saveUserTemplates(nextTemplates) {
-  userTemplates.value = nextTemplates
-  writeOnlineColumnWidthTemplates(
-    templateUserKey.value,
-    props.templateKey,
-    nextTemplates,
-  )
+function normalizeRemoteTemplate(template) {
+  return {
+    id: String(template?.id || ""),
+    name: String(template?.name || ""),
+    columnWidths: normalizeColumnWidthMap(
+      template?.config?.columnWidths,
+      props.columns,
+      normalizedDefaultWidths.value,
+    ),
+    updatedAt: String(template?.updated_at || ""),
+  }
+}
+
+function widthTemplateConfig(template) {
+  return {
+    columnWidths: resolvedTemplateWidths(template),
+  }
+}
+
+async function loadUserTemplates() {
+  if (!props.templateKey) {
+    userTemplates.value = []
+    return
+  }
+  try {
+    await loadAccountTemplates()
+  } catch {
+    ElMessage.warning(
+      "个人模板同步失败，当前显示本机缓存，请稍后重试。",
+    )
+  }
 }
 
 function matchingUserTemplate() {
@@ -198,42 +241,36 @@ async function addTemplate() {
     )
     const name = String(value || "").trim()
     const template = {
-      id:
-        globalThis.crypto?.randomUUID?.() ||
-        `width-template-${Date.now()}-${Math.random()
-          .toString(36)
-          .slice(2, 8)}`,
       name,
       columnWidths: currentTemplateWidths(),
-      updatedAt: new Date().toISOString(),
     }
-    saveUserTemplates([...userTemplates.value, template])
-    selectedTemplateId.value = template.id
+    const created = await createAccountTemplate(template)
+    selectedTemplateId.value = created.id
     ElMessage.success(`模板“${name}”已保存`)
-    return template
+    return created
   } catch (error) {
     if (error === "cancel" || error === "close") return null
-    ElMessage.error(error?.message || "新增模板失败")
+    ElMessage.error(accountTemplateErrorMessage(error, "新增模板失败"))
     return null
   }
 }
 
-function updateSelectedTemplate() {
+async function updateSelectedTemplate() {
   const template = selectedUserTemplate.value
   if (!template) return false
-  saveUserTemplates(
-    userTemplates.value.map((item) =>
-      item.id === template.id
-        ? {
-            ...item,
-            columnWidths: currentTemplateWidths(),
-            updatedAt: new Date().toISOString(),
-          }
-        : item,
-    ),
-  )
-  ElMessage.success(`模板“${template.name}”已更新`)
-  return true
+  try {
+    await updateAccountTemplate({
+      ...template,
+      columnWidths: currentTemplateWidths(),
+    })
+    ElMessage.success(`模板“${template.name}”已更新`)
+    return true
+  } catch (error) {
+    ElMessage.error(
+      accountTemplateErrorMessage(error, "更新模板失败"),
+    )
+    return false
+  }
 }
 
 async function deleteTemplate(template) {
@@ -251,9 +288,14 @@ async function deleteTemplate(template) {
     return
   }
   const wasSelected = selectedTemplateId.value === template.id
-  saveUserTemplates(
-    userTemplates.value.filter((item) => item.id !== template.id),
-  )
+  try {
+    await removeAccountTemplate(template)
+  } catch (error) {
+    ElMessage.error(
+      accountTemplateErrorMessage(error, "删除模板失败"),
+    )
+    return
+  }
   if (wasSelected) {
     selectedTemplateId.value = "default"
     applyWidths(normalizedDefaultWidths.value)
@@ -290,7 +332,7 @@ async function save() {
         ElMessage.error(error?.message || "更新模板失败")
         return
       }
-      if (!updateSelectedTemplate()) return
+      if (!(await updateSelectedTemplate())) return
     } else {
       const template = await addTemplate()
       if (!template) return
@@ -327,10 +369,10 @@ const filteredGroups = computed(() => {
 
 watch(
   () => props.modelValue,
-  (isVisible) => {
+  async (isVisible) => {
     if (!isVisible) return
     searchText.value = ""
-    loadUserTemplates()
+    const templateLoad = loadUserTemplates()
     const current = normalizeColumnWidthMap(
       props.columnWidths,
       props.columns,
@@ -339,6 +381,14 @@ watch(
     applyWidths(current)
     const matched = matchingUserTemplate()
     selectedTemplateId.value = matched?.id || "default"
+    const initialSelectedId = selectedTemplateId.value
+    await templateLoad
+    if (selectedTemplateId.value !== initialSelectedId) return
+    const remoteMatch = matchingUserTemplate(
+      currentTemplateWidths(),
+    )
+    selectedTemplateId.value = remoteMatch?.id || "default"
+    if (remoteMatch) applyWidths(resolvedTemplateWidths(remoteMatch))
   },
   { immediate: true },
 )

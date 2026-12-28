@@ -6,6 +6,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { confirm } = vi.hoisted(() => ({
   confirm: vi.fn(() => Promise.resolve("confirm")),
 }));
+const templateApi = vi.hoisted(() => ({
+  createOnlinePreferenceTemplate: vi.fn(),
+  deleteOnlinePreferenceTemplate: vi.fn(() => Promise.resolve({})),
+  fetchOnlinePreferenceTemplates: vi.fn(),
+  updateOnlinePreferenceTemplate: vi.fn(),
+}));
+
+vi.mock("./online.api", () => templateApi);
 
 vi.mock("element-plus", async (importOriginal) => {
   const actual = await importOriginal();
@@ -38,16 +46,15 @@ describe("OnlineColumnWidthDialog", () => {
   });
 
   it("applies the system defaults immediately after deleting the selected template", async () => {
-    localStorage.setItem(
-      "erp:online-column-width-templates:v1:test-user:restock",
-      JSON.stringify([
+    templateApi.fetchOnlinePreferenceTemplates.mockResolvedValue({
+      data: [
         {
-          id: "test-template",
+          id: 31,
           name: "测试",
-          columnWidths: { id: 100, msku: 100 },
+          config: { columnWidths: { id: 100, msku: 100 } },
         },
-      ]),
-    );
+      ],
+    });
     const wrapper = mount(OnlineColumnWidthDialog, {
       props: {
         modelValue: true,
@@ -57,7 +64,7 @@ describe("OnlineColumnWidthDialog", () => {
         ],
         columnWidths: { id: 100, msku: 100 },
         defaultColumnWidths: { id: 45, msku: 150 },
-        templateKey: "restock",
+        templateKey: "restock-test",
       },
       global: {
         stubs: {
@@ -72,6 +79,7 @@ describe("OnlineColumnWidthDialog", () => {
         },
       },
     });
+    await flushPromises();
 
     await wrapper
       .get(".online-template-picker__delete")
@@ -79,6 +87,7 @@ describe("OnlineColumnWidthDialog", () => {
     await flushPromises();
 
     expect(confirm).toHaveBeenCalledOnce();
+    expect(templateApi.deleteOnlinePreferenceTemplate).toHaveBeenCalledWith("31");
     expect(wrapper.emitted("save")).toEqual([
       [{ columnWidths: { id: 45, msku: 150 } }],
     ]);

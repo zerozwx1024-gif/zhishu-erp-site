@@ -1,3 +1,4 @@
+import math
 import re
 
 from django.contrib.auth.password_validation import validate_password
@@ -6,7 +7,15 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import serializers
 
-from .models import Account, AuditLog, Department, Organization, Role, User
+from .models import (
+    Account,
+    AuditLog,
+    Department,
+    OnlinePreferenceTemplate,
+    Organization,
+    Role,
+    User,
+)
 from .permissions import (
     ERP_PERMISSIONS,
     account_has_permission,
@@ -510,3 +519,121 @@ class AuditLogSerializer(serializers.ModelSerializer):
         model = AuditLog
         fields = "__all__"
         read_only_fields = tuple(field.name for field in AuditLog._meta.fields)
+
+
+class OnlinePreferenceTemplateSerializer(serializers.ModelSerializer):
+    ALLOWED_TABLE_KEYS = {
+        "temp-sheet",
+        "rpa-summary-compact-v6",
+        "upload-store",
+        "restock-test",
+        "ad-open",
+        "upload-video",
+    }
+    COLUMN_LIST_FIELDS = {
+        "hiddenKeys",
+        "pinnedKeys",
+        "rightPinnedKeys",
+        "columnOrder",
+    }
+    CONTROL_MODES = {"filter", "search", "display"}
+    MIN_WIDTH = 40
+    MAX_WIDTH = 1200
+
+    class Meta:
+        model = OnlinePreferenceTemplate
+        fields = [
+            "id",
+            "template_type",
+            "table_key",
+            "name",
+            "config",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["id", "created_at", "updated_at"]
+
+    def validate(self, attrs):
+        if self.instance:
+            for field in ("template_type", "table_key"):
+                if field in attrs and attrs[field] != getattr(self.instance, field):
+                    raise serializers.ValidationError(
+                        {field: "模板类型和表格标识创建后不能修改"}
+                    )
+        return attrs
+
+    def validate_name(self, value):
+        name = str(value or "").strip()
+        if not name:
+            raise serializers.ValidationError("模板名称不能为空")
+        if len(name) > 40:
+            raise serializers.ValidationError("模板名称不能超过 40 个字符")
+        return name
+
+    def validate_table_key(self, value):
+        table_key = str(value or "").strip()
+        if table_key not in self.ALLOWED_TABLE_KEYS:
+            raise serializers.ValidationError("不支持的表格标识")
+        return table_key
+
+    @staticmethod
+    def _validate_string_keys(value, label):
+        if not isinstance(value, list) or len(value) > 1000:
+            raise serializers.ValidationError(f"{label}必须是字符串数组")
+        normalized = []
+        for item in value:
+            if not isinstance(item, str) or len(item) > 128:
+                raise serializers.ValidationError(f"{label}包含无效字段")
+            normalized.append(item.strip())
+        return normalized
+
+    def validate_config(self, value):
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("模板配置必须是对象")
+        template_type = self.initial_data.get("template_type")
+        if self.instance:
+            template_type = self.instance.template_type
+        if template_type == OnlinePreferenceTemplate.TemplateType.COLUMNS:
+            if set(value) - self.COLUMN_LIST_FIELDS:
+                raise serializers.ValidationError("列模板包含不支持的配置项")
+            return {
+                key: self._validate_string_keys(value.get(key, []), key)
+                for key in self.COLUMN_LIST_FIELDS
+            }
+        if template_type == OnlinePreferenceTemplate.TemplateType.CONTROLS:
+            if set(value) != {"columnControls"}:
+                raise serializers.ValidationError("筛选搜索模板配置不完整")
+            controls = value.get("columnControls")
+            if not isinstance(controls, dict) or len(controls) > 1000:
+                raise serializers.ValidationError("筛选搜索配置无效")
+            normalized = {}
+            for key, mode in controls.items():
+                if (
+                    not isinstance(key, str)
+                    or not key.strip()
+                    or len(key) > 128
+                    or mode not in self.CONTROL_MODES
+                ):
+                    raise serializers.ValidationError("筛选搜索配置无效")
+                normalized[key.strip()] = mode
+            return {"columnControls": normalized}
+        if template_type == OnlinePreferenceTemplate.TemplateType.WIDTHS:
+            if set(value) != {"columnWidths"}:
+                raise serializers.ValidationError("列宽模板配置不完整")
+            widths = value.get("columnWidths")
+            if not isinstance(widths, dict) or len(widths) > 1000:
+                raise serializers.ValidationError("列宽配置无效")
+            normalized = {}
+            for key, width in widths.items():
+                if not isinstance(key, str) or not key.strip() or len(key) > 128:
+                    raise serializers.ValidationError("列宽配置无效")
+                if (
+                    isinstance(width, bool)
+                    or not isinstance(width, (int, float))
+                    or not math.isfinite(width)
+                    or not self.MIN_WIDTH <= width <= self.MAX_WIDTH
+                ):
+                    raise serializers.ValidationError("列宽超出允许范围")
+                normalized[key.strip()] = int(round(width))
+            return {"columnWidths": normalized}
+        raise serializers.ValidationError("不支持的模板类型")

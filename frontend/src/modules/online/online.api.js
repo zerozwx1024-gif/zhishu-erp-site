@@ -620,3 +620,27 @@ export function downloadAmazonListingExport(filters = {}) {
     timeout: 120000,
   })
 }
+
+export function fetchOnlinePreferenceTemplates(
+  templateType,
+  tableKey,
+) {
+  return http.get('/column-templates/', {
+    params: {
+      template_type: templateType,
+      table_key: tableKey,
+    },
+  })
+}
+
+export function createOnlinePreferenceTemplate(payload) {
+  return http.post('/column-templates/', payload)
+}
+
+export function updateOnlinePreferenceTemplate(id, payload) {
+  return http.patch(`/column-templates/${id}/`, payload)
+}
+
+export function deleteOnlinePreferenceTemplate(id) {
+  return http.delete(`/column-templates/${id}/`)
+}

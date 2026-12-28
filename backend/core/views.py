@@ -22,7 +22,15 @@ from .login_security import (
     login_rate_limit_retry_after,
     record_login_rate_failure,
 )
-from .models import Account, AuditLog, Department, Organization, Role, User
+from .models import (
+    Account,
+    AuditLog,
+    Department,
+    OnlinePreferenceTemplate,
+    Organization,
+    Role,
+    User,
+)
 from .pagination import StandardPagination
 from .password_vault import decrypt_password, encrypt_password
 from .permissions import (
@@ -35,6 +43,7 @@ from .serializers import (
     AccountSerializer,
     AuditLogSerializer,
     DepartmentSerializer,
+    OnlinePreferenceTemplateSerializer,
     OrganizationSerializer,
     RoleSerializer,
     UserSerializer,
@@ -643,3 +652,79 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
         if actor_id:
             queryset = queryset.filter(actor_id=actor_id)
         return queryset
+
+
+class OnlinePreferenceTemplateViewSet(viewsets.ModelViewSet):
+    serializer_class = OnlinePreferenceTemplateSerializer
+    permission_classes = [IsAuthenticated]
+    pagination_class = None
+    MAX_TEMPLATES_PER_SCOPE = 30
+
+    def get_queryset(self):
+        queryset = OnlinePreferenceTemplate.objects.filter(
+            account=self.request.user,
+        )
+        if self.action == "list":
+            template_type = str(
+                self.request.query_params.get("template_type") or ""
+            ).strip()
+            table_key = str(
+                self.request.query_params.get("table_key") or ""
+            ).strip()
+            if template_type not in OnlinePreferenceTemplate.TemplateType.values:
+                raise ValidationError({"template_type": "不支持的模板类型"})
+            if (
+                table_key
+                not in OnlinePreferenceTemplateSerializer.ALLOWED_TABLE_KEYS
+            ):
+                raise ValidationError({"table_key": "不支持的表格标识"})
+            queryset = queryset.filter(
+                template_type=template_type,
+                table_key=table_key,
+            )
+        return queryset
+
+    @staticmethod
+    def _lock_account(account):
+        Account.objects.select_for_update().get(pk=account.pk)
+
+    def perform_create(self, serializer):
+        with transaction.atomic():
+            self._lock_account(self.request.user)
+            values = serializer.validated_data
+            scope = {
+                "account": self.request.user,
+                "template_type": values["template_type"],
+                "table_key": values["table_key"],
+            }
+            if (
+                OnlinePreferenceTemplate.objects.filter(**scope).count()
+                >= self.MAX_TEMPLATES_PER_SCOPE
+            ):
+                raise ValidationError("当前表格最多保存 30 个个人模板")
+            if OnlinePreferenceTemplate.objects.filter(
+                **scope,
+                name__iexact=values["name"],
+            ).exists():
+                raise ValidationError({"name": "模板名称已存在"})
+            serializer.save(account=self.request.user)
+
+    def perform_update(self, serializer):
+        with transaction.atomic():
+            self._lock_account(self.request.user)
+            instance = serializer.instance
+            name = serializer.validated_data.get("name", instance.name)
+            duplicate = OnlinePreferenceTemplate.objects.filter(
+                account=self.request.user,
+                template_type=instance.template_type,
+                table_key=instance.table_key,
+                name__iexact=name,
+            ).exclude(pk=instance.pk)
+            if duplicate.exists():
+                raise ValidationError({"name": "模板名称已存在"})
+            serializer.save()
+
+    def perform_destroy(self, instance):
+        with transaction.atomic():
+            self._lock_account(self.request.user)
+            instance.delete()

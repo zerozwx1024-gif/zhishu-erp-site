@@ -4,6 +4,15 @@ import ElementPlus from "element-plus"
 import { mount } from "@vue/test-utils"
 import { describe, expect, it, vi } from "vitest"
 
+const templateApi = vi.hoisted(() => ({
+  createOnlinePreferenceTemplate: vi.fn(),
+  deleteOnlinePreferenceTemplate: vi.fn(),
+  fetchOnlinePreferenceTemplates: vi.fn(() => Promise.resolve({ data: [] })),
+  updateOnlinePreferenceTemplate: vi.fn(),
+}))
+
+vi.mock("./online.api", () => templateApi)
+
 vi.mock("@/modules/auth/auth.store", () => ({
   useAuthStore: () => ({
     account: { id: "test-user" },
@@ -14,6 +23,7 @@ import OnlineColumnControlDialog from "./OnlineColumnControlDialog.vue"
 
 describe("OnlineColumnControlDialog", () => {
   it("allows changing a display-only column to filter or search", async () => {
+    templateApi.fetchOnlinePreferenceTemplates.mockResolvedValue({ data: [] })
     const wrapper = mount(OnlineColumnControlDialog, {
       props: {
         modelValue: true,

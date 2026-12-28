@@ -20,6 +20,13 @@ const box = vi.hoisted(() => ({
   prompt: vi.fn(),
 }))
 
+const templateApi = vi.hoisted(() => ({
+  createOnlinePreferenceTemplate: vi.fn(),
+  deleteOnlinePreferenceTemplate: vi.fn(),
+  fetchOnlinePreferenceTemplates: vi.fn(),
+  updateOnlinePreferenceTemplate: vi.fn(),
+}))
+
 vi.mock("element-plus", async (importOriginal) => ({
   ...(await importOriginal()),
   ElMessage: message,
@@ -31,6 +38,8 @@ vi.mock("@/modules/auth/auth.store", () => ({
     account: { id: 77, username: "characterization-user" },
   }),
 }))
+
+vi.mock("../../online/online.api", () => templateApi)
 
 import OnlineColumnDialog from "../../online/OnlineColumnDialog.vue"
 import RolePermissionEditor from "./RolePermissionEditor.vue"
@@ -147,6 +156,28 @@ describe("OnlineColumnDialog characterization", () => {
   beforeEach(() => {
     localStorage.clear()
     vi.clearAllMocks()
+    templateApi.fetchOnlinePreferenceTemplates.mockResolvedValue({ data: [] })
+    templateApi.createOnlinePreferenceTemplate.mockImplementation(
+      async (payload) => ({
+        data: {
+          id: 101,
+          name: payload.name,
+          config: payload.config,
+          updated_at: "2026-12-28T01:02:03Z",
+        },
+      }),
+    )
+    templateApi.updateOnlinePreferenceTemplate.mockImplementation(
+      async (id, payload) => ({
+        data: {
+          id,
+          name: payload.name,
+          config: payload.config,
+          updated_at: "2026-12-28T01:02:03Z",
+        },
+      }),
+    )
+    templateApi.deleteOnlinePreferenceTemplate.mockResolvedValue({})
   })
 
   it("keeps defaults isolated in drafts until save emits the public payload", async () => {
@@ -200,7 +231,7 @@ describe("OnlineColumnDialog characterization", () => {
     wrapper.unmount()
   })
 
-  it("stores a personal template under the current account and table key", async () => {
+  it("stores a personal template through the account API and caches it locally", async () => {
     box.prompt.mockResolvedValueOnce({ value: "日常运营视图" })
     const wrapper = mountColumnDialog()
     await wrapper.setProps({ modelValue: true })
@@ -216,6 +247,17 @@ describe("OnlineColumnDialog characterization", () => {
       rightPinnedKeys: [],
       columnOrder: ["id", "msku", "owner"],
     })
+    expect(templateApi.createOnlinePreferenceTemplate).toHaveBeenCalledWith({
+      template_type: "columns",
+      table_key: "characterization-table",
+      name: "日常运营视图",
+      config: {
+        hiddenKeys: [],
+        pinnedKeys: ["id"],
+        rightPinnedKeys: [],
+        columnOrder: ["id", "msku", "owner"],
+      },
+    })
     const storageKey =
       "erp:online-column-templates:v1:77:characterization-table"
     const stored = JSON.parse(localStorage.getItem(storageKey))
@@ -227,27 +269,22 @@ describe("OnlineColumnDialog characterization", () => {
     wrapper.unmount()
   })
 
-  it("does not claim a personal template was saved when browser storage fails", async () => {
+  it("does not claim a personal template was saved when the account API fails", async () => {
     box.prompt.mockResolvedValueOnce({ value: "无法保存的模板" })
     const wrapper = mountColumnDialog()
     await wrapper.setProps({ modelValue: true })
     await flushPromises()
     const state = wrapper.vm.$.setupState
-    const setItem = vi
-      .spyOn(Storage.prototype, "setItem")
-      .mockImplementation(() => {
-        throw new DOMException("quota exceeded", "QuotaExceededError")
-      })
+    templateApi.createOnlinePreferenceTemplate.mockRejectedValueOnce({
+      response: { data: { detail: "服务器保存失败" } },
+    })
 
     const template = await state.addTemplate()
 
     expect(template).toBeNull()
     expect(state.userTemplates).toEqual([])
     expect(message.success).not.toHaveBeenCalled()
-    expect(message.warning).toHaveBeenCalledWith(
-      expect.objectContaining({ grouping: true }),
-    )
-    setItem.mockRestore()
+    expect(message.error).toHaveBeenCalledWith("服务器保存失败")
     wrapper.unmount()
   })
 })

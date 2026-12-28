@@ -304,3 +304,45 @@ class TranslationCache(models.Model):
         indexes = [
             models.Index(fields=["last_used_at"]),
         ]
+
+
+class OnlinePreferenceTemplate(models.Model):
+    class TemplateType(models.TextChoices):
+        COLUMNS = "columns", "列配置"
+        CONTROLS = "controls", "筛选搜索控制"
+        WIDTHS = "widths", "列宽"
+
+    account = models.ForeignKey(
+        Account,
+        verbose_name="所属账号",
+        on_delete=models.CASCADE,
+        related_name="online_preference_templates",
+    )
+    template_type = models.CharField(
+        "模板类型",
+        max_length=20,
+        choices=TemplateType.choices,
+    )
+    table_key = models.CharField("表格标识", max_length=64)
+    name = models.CharField("模板名称", max_length=40)
+    config = models.JSONField("模板配置", default=dict)
+    created_at = models.DateTimeField("创建时间", auto_now_add=True)
+    updated_at = models.DateTimeField("更新时间", auto_now=True)
+
+    class Meta:
+        db_table = "erp_online_preference_template"
+        verbose_name = "在线表个人模板"
+        verbose_name_plural = "在线表个人模板"
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["account", "template_type", "table_key", "name"],
+                name="uq_online_template_account_type_table_name",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["account", "template_type", "table_key"],
+                name="idx_online_template_scope",
+            ),
+        ]

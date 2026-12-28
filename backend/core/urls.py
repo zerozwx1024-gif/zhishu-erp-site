@@ -10,6 +10,7 @@ from .views import (
     LoginView,
     LogoutView,
     MeView,
+    OnlinePreferenceTemplateViewSet,
     OrganizationViewSet,
     RoleViewSet,
     UserViewSet,
@@ -24,6 +25,11 @@ router.register("users", UserViewSet, basename="user")
 router.register("roles", RoleViewSet, basename="role")
 router.register("accounts", AccountViewSet, basename="account")
 router.register("audit-logs", AuditLogViewSet, basename="audit-log")
+router.register(
+    "column-templates",
+    OnlinePreferenceTemplateViewSet,
+    basename="column-template",
+)
 
 urlpatterns = [
     path("health/", HealthView.as_view(), name="health"),
