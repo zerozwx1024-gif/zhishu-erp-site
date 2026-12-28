@@ -181,6 +181,51 @@ describe("online table column preferences", () => {
     expect(scheduleLayout).toHaveBeenCalledWith(true, true)
   })
 
+  it("lowers Element Plus minWidth when applying widths below 80px", async () => {
+    const columns = [
+      { key: "id", label: "ID" },
+      { key: "msku", label: "MSKU" },
+    ]
+    const state = [
+      { label: "ID", no: 0, width: 72, minWidth: 80, realWidth: 72 },
+      {
+        label: "MSKU",
+        no: 1,
+        width: 160,
+        minWidth: 160,
+        realWidth: 160,
+      },
+    ]
+    const tableRef = {
+      value: {
+        $el: { clientWidth: 150 },
+        store: {
+          scheduleLayout: vi.fn(),
+          states: { _columns: { value: state } },
+        },
+        doLayout: vi.fn(),
+      },
+    }
+
+    await applyTableColumnOrder(
+      tableRef,
+      columns,
+      ["id", "msku"],
+      { id: 45, msku: 150 },
+    )
+
+    expect(state[0]).toMatchObject({
+      width: 45,
+      minWidth: 45,
+      realWidth: null,
+    })
+    expect(state[1]).toMatchObject({
+      width: 150,
+      minWidth: 150,
+      realWidth: null,
+    })
+  })
+
   it("uses configured default widths and applies saved overrides", async () => {
     const columns = [
       { key: "id", label: "ID" },

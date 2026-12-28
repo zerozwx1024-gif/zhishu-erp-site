@@ -428,8 +428,12 @@ function applyColumnWidthsToState(table, columnState, columns, columnWidths) {
   let changed = false
   configured.forEach((item, index) => {
     const width = fittedWidths[index]
-    if (!width || Number(item.column.width) === width) return
+    if (!width) return
+    const widthChanged = Number(item.column.width) !== width
+    const minWidthChanged = Number(item.column.minWidth) !== width
+    if (!widthChanged && !minWidthChanged) return
     item.column.width = width
+    item.column.minWidth = width
     item.column.realWidth = null
     changed = true
   })
