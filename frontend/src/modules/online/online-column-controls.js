@@ -3,6 +3,8 @@ import { reportLocalPreferenceWriteFailure } from "./local-preference-feedback"
 
 const STORAGE_PREFIX = "erp:online-column-controls:v2:"
 const TEMPLATE_STORAGE_PREFIX = "erp:online-column-control-templates:v1:"
+const DEFAULT_SIGNATURE_STORAGE_PREFIX =
+  "erp:online-column-control-default-signature:v1:"
 const MAX_TEMPLATES_PER_TABLE = 30
 
 export const COLUMN_CONTROL_MODES = Object.freeze({
@@ -396,6 +398,46 @@ function templateStorageKey(userKey, templateKey) {
   }`
 }
 
+function defaultSignatureStorageKey(tableKey) {
+  return `${DEFAULT_SIGNATURE_STORAGE_PREFIX}${
+    String(tableKey || "").trim() || "default"
+  }`
+}
+
+function defaultControlsSignature(tableKey) {
+  const preset =
+    DEFAULT_TABLE_COLUMN_CONTROLS[String(tableKey || "").trim()] || {}
+  return JSON.stringify(
+    Object.keys(preset)
+      .sort()
+      .map((key) => [key, preset[key]]),
+  )
+}
+
+function storedDefaultSignature(tableKey) {
+  if (typeof window === "undefined") return ""
+  try {
+    return (
+      window.localStorage.getItem(defaultSignatureStorageKey(tableKey)) ||
+      ""
+    )
+  } catch {
+    return ""
+  }
+}
+
+function rememberDefaultSignature(tableKey, signature) {
+  if (typeof window === "undefined") return
+  try {
+    window.localStorage.setItem(
+      defaultSignatureStorageKey(tableKey),
+      signature,
+    )
+  } catch {
+    reportLocalPreferenceWriteFailure()
+  }
+}
+
 export function readOnlineColumnControlModes(tableKey) {
   if (typeof window === "undefined") return {}
   try {
@@ -517,9 +559,17 @@ export function useOnlineColumnControls({
       tableKey,
     ),
   )
+  const resolvedDefaultSignature = defaultControlsSignature(tableKey)
+  const persistedDefaultSignature = storedDefaultSignature(tableKey)
+  const usePersistedControls =
+    Boolean(persistedDefaultSignature) &&
+    persistedDefaultSignature === resolvedDefaultSignature
+  rememberDefaultSignature(tableKey, resolvedDefaultSignature)
   const columnControls = ref(
     normalizeColumnControlModes(
-      readOnlineColumnControlModes(tableKey),
+      usePersistedControls
+        ? readOnlineColumnControlModes(tableKey)
+        : {},
       columnControlColumns.value,
       defaultColumnControls.value,
     ),

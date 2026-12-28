@@ -99,6 +99,37 @@ describe("online column controls", () => {
     expect(controls.columnControls.value.date_time).toBe("filter")
   })
 
+  it("keeps explicit modes for the same defaults and resets after a default update", () => {
+    const filterState = reactive({ importDate: "", store: "" })
+    const searchType = ref("msku")
+    const searchText = ref("")
+    const batchSearchApplied = ref("")
+    const options = {
+      tableKey: "temp-sheet",
+      columns,
+      filterConfig,
+      searchOptions,
+      filterState,
+      searchType,
+      searchText,
+      batchSearchApplied,
+    }
+    const first = useOnlineColumnControls(options)
+    first.setColumnControls({
+      ...first.defaultColumnControls.value,
+      msku: "display",
+    })
+    const sameDefaults = useOnlineColumnControls(options)
+    expect(sameDefaults.columnControls.value.msku).toBe("display")
+
+    localStorage.setItem(
+      "erp:online-column-control-default-signature:v1:temp-sheet",
+      "stale-default-template",
+    )
+    const updatedDefaults = useOnlineColumnControls(options)
+    expect(updatedDefaults.columnControls.value.msku).toBe("search")
+  })
+
   it("maps extra filters to their real table columns", () => {
     const capabilities = buildColumnControlCapabilities(
       columns,
