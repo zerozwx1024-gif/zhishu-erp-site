@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  listingCharacterTagPasses,
   listingReviewCandidate,
   listingReviewCandidateState,
 } from "./amazon-listing-review"
@@ -50,5 +51,43 @@ describe("Amazon listing review state", () => {
     expect(
       listingReviewCandidateState("", { index: 1 }, null).state,
     ).toBe("idle")
+  })
+
+  it("uses character limits for header tags instead of content notices", () => {
+    const validation = {
+      valid: false,
+      hasErrors: false,
+      title: { length: 190 },
+      bullets: { totalCharacters: 1638 },
+      keywords: { totalCharacters: 453 },
+    }
+    const limits = {
+      title_min_chars: 170,
+      title_max_chars: 200,
+      bullet_total_min_chars: 1000,
+      bullet_total_max_chars: 2000,
+      st_total_min_chars: 200,
+      st_total_max_chars: 500,
+    }
+
+    expect(listingCharacterTagPasses(validation, limits)).toEqual({
+      title: true,
+      bullets: true,
+      keywords: true,
+    })
+    expect(
+      listingCharacterTagPasses(
+        {
+          title: { length: 201 },
+          bullets: { totalCharacters: 999 },
+          keywords: { totalCharacters: 501 },
+        },
+        limits,
+      ),
+    ).toEqual({
+      title: false,
+      bullets: false,
+      keywords: false,
+    })
   })
 })

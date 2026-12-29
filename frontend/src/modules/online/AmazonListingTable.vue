@@ -59,6 +59,7 @@ import {
 } from "./online.api";
 import { translateEnglishLines } from "./google-translate";
 import {
+  listingCharacterTagPasses,
   listingReviewCandidateState,
   LISTING_REVIEW_PENDING_STATUSES,
 } from "./amazon-listing-review";
@@ -1151,6 +1152,13 @@ function candidateReviewState(candidate) {
   );
 }
 
+function candidateCharacterTags(candidate) {
+  return listingCharacterTagPasses(
+    candidateValidation(candidate),
+    validationConfig.value.limits,
+  )
+}
+
 function openListingDialog(row) {
   dialogProduct.value = row;
   dialogVisible.value = true;
@@ -2028,7 +2036,7 @@ async function applyListingSelection() {
                 <strong>第 {{ candidate.index }} 份</strong>
                 <el-tag
                   :type="
-                    candidateValidation(candidate).title.valid
+                    candidateCharacterTags(candidate).title
                       ? 'success'
                       : 'warning'
                   "
@@ -2039,7 +2047,7 @@ async function applyListingSelection() {
                 </el-tag>
                 <el-tag
                   :type="
-                    candidateValidation(candidate).bullets.valid
+                    candidateCharacterTags(candidate).bullets
                       ? 'success'
                       : 'warning'
                   "
@@ -2051,7 +2059,7 @@ async function applyListingSelection() {
                 </el-tag>
                 <el-tag
                   :type="
-                    candidateValidation(candidate).keywords.valid
+                    candidateCharacterTags(candidate).keywords
                       ? 'success'
                       : 'warning'
                   "

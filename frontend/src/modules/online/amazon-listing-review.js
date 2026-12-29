@@ -42,3 +42,22 @@ export function listingReviewCandidateState(status, candidate, review) {
     title: "尚未审核",
   }
 }
+
+export function listingCharacterTagPasses(validation, limits) {
+  const titleMin = Number(limits?.title_min_chars || 0)
+  const titleMax = Number(limits?.title_max_chars || Number.MAX_SAFE_INTEGER)
+  const bulletMin = Number(limits?.bullet_total_min_chars || 0)
+  const bulletMax = Number(
+    limits?.bullet_total_max_chars || Number.MAX_SAFE_INTEGER,
+  )
+  const stMin = Number(limits?.st_total_min_chars || 0)
+  const stMax = Number(limits?.st_total_max_chars || Number.MAX_SAFE_INTEGER)
+  const titleLength = Number(validation?.title?.length || 0)
+  const bulletLength = Number(validation?.bullets?.totalCharacters || 0)
+  const stLength = Number(validation?.keywords?.totalCharacters || 0)
+  return {
+    title: titleLength >= titleMin && titleLength <= titleMax,
+    bullets: bulletLength >= bulletMin && bulletLength <= bulletMax,
+    keywords: stLength >= stMin && stLength <= stMax,
+  }
+}
