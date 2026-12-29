@@ -87,6 +87,7 @@ class AiListingReviewWorkerTests(SimpleTestCase):
             self.assertIn(expected_title, messages[0]["content"])
             self.assertNotIn(forbidden_title, messages[0]["content"])
             self.assertEqual(call.kwargs["model"], "gpt-6.3-astra")
+            self.assertEqual(call.kwargs["provider"], "chatgpt")
             self.assertEqual(
                 call.kwargs["api_base"],
                 "https://relay.example.com/v1",

@@ -3,6 +3,10 @@ from unittest.mock import patch
 from django.test import SimpleTestCase
 
 from services.amazon import amazon_import_service as service
+from services.amazon.ai_provider import (
+    provider_reasoning_effort,
+    token_limit_field,
+)
 from services.amazon.ai_model_config import (
     AI_PROVIDER_CATALOG,
     AI_REVIEW_MODEL_CONFIG_KEY,
@@ -14,6 +18,21 @@ from services.amazon.ai_model_config import (
 
 
 class AiModelConfigTests(SimpleTestCase):
+    def test_chatgpt_uses_max_completion_tokens_parameter(self):
+        self.assertEqual(
+            token_limit_field("chatgpt"),
+            "max_completion_tokens",
+        )
+        self.assertEqual(token_limit_field("deepseek"), "max_tokens")
+        self.assertEqual(
+            provider_reasoning_effort("chatgpt", "max"),
+            "xhigh",
+        )
+        self.assertEqual(
+            provider_reasoning_effort("deepseek", "max"),
+            "max",
+        )
+
     def test_catalog_exposes_chatgpt_and_astra_model(self):
         providers = {item["value"]: item for item in AI_PROVIDER_CATALOG}
 

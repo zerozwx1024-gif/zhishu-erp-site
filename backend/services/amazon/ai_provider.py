@@ -13,6 +13,25 @@ class AIProviderError(Exception):
 AI_MAX_TOKENS = max(1024, int(os.getenv("AI_MAX_TOKENS", "40000")))
 
 
+def token_limit_field(provider: str) -> str:
+    return (
+        "max_completion_tokens"
+        if str(provider or "").strip().lower() == "chatgpt"
+        else "max_tokens"
+    )
+
+
+def provider_reasoning_effort(provider: str, value: str) -> str:
+    normalized = str(value or "").strip().lower()
+    if str(provider or "").strip().lower() != "chatgpt":
+        return normalized
+    if normalized == "max":
+        return "xhigh"
+    if normalized in {"low", "medium", "high", "xhigh"}:
+        return normalized
+    return "high"
+
+
 def _stage_validation_closeness(validation: dict) -> float:
     issues = validation.get("issues")
     details = validation.get("details")
@@ -51,6 +70,7 @@ def call_ai_chat(
     api_base: str,
     api_key: str,
     model: str,
+    provider: str = "deepseek",
     reasoning_effort: str = "",
     extra_body: dict | None = None,
     proxy_url: str,
@@ -67,9 +87,10 @@ def call_ai_chat(
         "model": model,
         "messages": messages,
         "stream": False,
-        "temperature": 0.7,
-        "max_tokens": AI_MAX_TOKENS,
     }
+    if str(provider or "").strip().lower() != "chatgpt":
+        payload["temperature"] = 0.7
+    payload[token_limit_field(provider)] = AI_MAX_TOKENS
     thinking_type = (
         extra_body.get("thinking", {}).get("type")
         if isinstance(extra_body, dict)
@@ -79,7 +100,10 @@ def call_ai_chat(
         reasoning_effort in {"low", "high", "max"}
         and thinking_type != "disabled"
     ):
-        payload["reasoning_effort"] = reasoning_effort
+        payload["reasoning_effort"] = provider_reasoning_effort(
+            provider,
+            reasoning_effort,
+        )
     if isinstance(extra_body, dict):
         payload.update(extra_body)
     headers = {
@@ -137,6 +161,7 @@ def generate_listing_outputs(
     api_base: str,
     api_key: str,
     model: str,
+    provider: str = "deepseek",
     reasoning_effort: str = "",
     extra_body: dict | None = None,
     proxy_url: str,
@@ -177,6 +202,7 @@ def generate_listing_outputs(
                     api_base=api_base,
                     api_key=current_api_key,
                     model=model,
+                    provider=provider,
                     reasoning_effort=reasoning_effort,
                     extra_body=extra_body,
                     proxy_url=proxy_url,
