@@ -348,32 +348,9 @@ const dialogEmptyText = computed(() => {
   return "暂无 AI 生成结果";
 });
 
-const dialogComposedSelection = computed(() =>
-  composeListingMix(dialogCandidates.value, dialogSelection),
-);
-
-const dialogMixedValidation = computed(() =>
-  validateListingCandidate(
-    dialogComposedSelection.value,
-    validationConfig.value,
-  ),
-);
-
 const dialogSelectionLabel = computed(() =>
   listingMixSelectionLabel(dialogSelection),
 );
-
-const dialogSelectionCandidates = computed(() => ({
-  title: dialogCandidates.value.find(
-    (candidate) => candidate.index === dialogSelection.titleIndex,
-  ),
-  bullets: dialogCandidates.value.find(
-    (candidate) => candidate.index === dialogSelection.bulletsIndex,
-  ),
-  keywords: dialogCandidates.value.find(
-    (candidate) => candidate.index === dialogSelection.keywordsIndex,
-  ),
-}));
 
 watch(componentActive, (isActive) => {
   if (!isActive) {
@@ -2241,66 +2218,6 @@ async function applyListingSelection() {
               </div>
             </div>
           </article>
-
-          <section class="ai-mix-preview">
-            <header>
-              <div>
-                <strong>最终组合预览</strong>
-                <span>{{ dialogSelectionLabel }}</span>
-              </div>
-              <el-tag
-                :type="dialogMixedValidation.valid ? 'success' : 'warning'"
-                effect="plain"
-              >
-                {{
-                  dialogMixedValidation.valid
-                    ? "组合校验通过"
-                    : `有 ${dialogMixedValidation.issues.length} 项提示`
-                }}
-              </el-tag>
-            </header>
-
-            <div class="ai-mix-preview-block">
-              <span>标题 · 第 {{ dialogSelection.titleIndex }} 份</span>
-              <p>{{ dialogComposedSelection.title || "未生成标题" }}</p>
-              <p
-                v-if="dialogSelectionCandidates.title?.chineseTitle"
-                class="ai-candidate-translation ai-dialog-translation-only"
-              >
-                {{ dialogSelectionCandidates.title.chineseTitle }}
-              </p>
-            </div>
-            <div class="ai-mix-preview-block">
-              <span>五点 · 第 {{ dialogSelection.bulletsIndex }} 份</span>
-              <ol>
-                <li
-                  v-for="(point, pointIndex) in dialogComposedSelection.bullets"
-                  :key="pointIndex"
-                >
-                  {{ point }}
-                  <span
-                    v-if="dialogSelectionCandidates.bullets?.chineseBullets?.[pointIndex]"
-                    class="ai-mix-preview-translation ai-dialog-translation-only"
-                  >
-                    {{ dialogSelectionCandidates.bullets.chineseBullets[pointIndex] }}
-                  </span>
-                </li>
-              </ol>
-            </div>
-            <div class="ai-mix-preview-block">
-              <span>ST 词 · 第 {{ dialogSelection.keywordsIndex }} 份</span>
-              <div class="ai-candidate-keywords">
-                <el-tag
-                  v-for="keyword in dialogComposedSelection.keywords"
-                  :key="keyword"
-                  effect="plain"
-                  type="info"
-                >
-                  {{ keyword }}
-                </el-tag>
-              </div>
-            </div>
-          </section>
         </div>
 
         <el-empty
@@ -2880,8 +2797,7 @@ async function applyListingSelection() {
   display: none;
 }
 
-.ai-candidate-card .ai-candidate-translation,
-.ai-mix-preview .ai-candidate-translation {
+.ai-candidate-card .ai-candidate-translation {
   margin: 6px 0 0;
   padding: 6px 8px;
   border-left: 2px solid #bfdbfe;
@@ -2891,14 +2807,6 @@ async function applyListingSelection() {
   font-size: 12px;
   line-height: 1.6;
   overflow-wrap: anywhere;
-}
-
-.ai-mix-preview-translation {
-  display: block;
-  margin-top: 4px;
-  color: #6a7f70;
-  font-size: 11px;
-  line-height: 1.55;
 }
 
 .ai-candidate-keywords {
@@ -2924,67 +2832,6 @@ async function applyListingSelection() {
   color: #4384ad;
   font-size: 11px;
   line-height: 24px;
-}
-
-.ai-mix-preview {
-  grid-column: 1 / -1;
-  padding: 14px;
-  border: 1px solid #c8ddca;
-  border-radius: 10px;
-  background: linear-gradient(180deg, #f5fbf6 0%, #ffffff 100%);
-}
-
-.ai-mix-preview > header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-
-.ai-mix-preview > header div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.ai-mix-preview > header strong {
-  color: #1f4e2c;
-  font-size: 14px;
-}
-
-.ai-mix-preview > header span {
-  color: #66806d;
-  font-size: 11px;
-}
-
-.ai-mix-preview-block + .ai-mix-preview-block {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px dashed #d7e7da;
-}
-
-.ai-mix-preview-block > span {
-  display: block;
-  margin-bottom: 5px;
-  color: #4e7858;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.ai-mix-preview-block p,
-.ai-mix-preview-block ol {
-  margin: 0;
-  color: #445164;
-  font-size: 12px;
-  line-height: 1.65;
-  overflow-wrap: anywhere;
-}
-
-.ai-mix-preview-block ol {
-  display: grid;
-  gap: 4px;
-  padding-left: 20px;
 }
 
 .ai-listing-dialog-footer {

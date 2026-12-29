@@ -1653,8 +1653,26 @@ class PromptTemplateTests(SimpleTestCase):
                             "title": "A" * 180,
                             "bullets": valid_test_bullets(),
                             "keywords": valid_test_keywords(),
-                        }
+                        },
+                        {
+                            "index": 2,
+                            "title": "B" * 180,
+                            "bullets": [
+                                "second bullet " + str(index)
+                                for index in range(1, 6)
+                            ],
+                            "keywords": ["second keyword"],
+                        },
                     ],
+                    ensure_ascii=False,
+                ),
+                "ai_listing_review_json": json.dumps(
+                    {
+                        "candidates": [
+                            {"index": 1, "text": "审核一"},
+                            {"index": 2, "text": "审核二"},
+                        ]
+                    },
                     ensure_ascii=False,
                 ),
             },
@@ -1676,22 +1694,28 @@ class PromptTemplateTests(SimpleTestCase):
             list(AI_LISTING_EXPORT_HEADERS),
         )
         self.assertEqual(worksheet.max_row, 3)
-        self.assertEqual(worksheet.max_column, 11)
-        self.assertEqual(worksheet["A2"].value, "MSKU-001")
-        self.assertIsNone(worksheet["B2"].value)
-        self.assertEqual(worksheet["D2"].value, "A" * 180)
+        self.assertEqual(worksheet.max_column, 16)
+        self.assertEqual(worksheet["A2"].value, "审核一")
+        self.assertEqual(worksheet["B2"].value, "审核二")
+        self.assertEqual(worksheet["C2"].value, "A" * 180)
+        self.assertEqual(worksheet["D2"].value, "B" * 180)
+        self.assertEqual(worksheet["E2"].value, valid_test_bullets()[0])
         self.assertEqual(
-            worksheet["E2"].value,
-            "\n".join(valid_test_bullets()),
+            [worksheet.cell(2, column).value for column in range(5, 10)],
+            valid_test_bullets(),
         )
-        self.assertEqual(worksheet["G2"].value, "通过")
-        self.assertEqual(worksheet["A3"].value, "MSKU-002")
-        self.assertIsNone(worksheet["B3"].value)
-        self.assertIsNone(worksheet["C3"].value)
-        self.assertIsNone(worksheet["D3"].value)
-        self.assertIsNone(worksheet["G3"].value)
-        self.assertIsNone(worksheet["H3"].value)
-        self.assertIsNone(worksheet["K3"].value)
+        self.assertEqual(
+            [worksheet.cell(2, column).value for column in range(10, 15)],
+            [f"second bullet {index}" for index in range(1, 6)],
+        )
+        self.assertEqual(
+            worksheet["O2"].value,
+            "\n".join(valid_test_keywords()),
+        )
+        self.assertEqual(worksheet["P2"].value, "second keyword")
+        self.assertTrue(
+            all(worksheet.cell(3, column).value is None for column in range(1, 17))
+        )
 
     def test_amazon_export_query_reuses_list_filters(self):
         query = {

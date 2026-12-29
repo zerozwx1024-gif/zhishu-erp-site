@@ -61,32 +61,58 @@ describe("Amazon listing presentation", () => {
 
   it("keeps result preview export expansions stable", () => {
     const row = {
-      ai_listing_selected: {
-        title: "Title",
-        points: ["one", "two"],
-        keywords: ["key-1", "key-2"],
+      ai_listing_candidates: [
+        {
+          index: 1,
+          title: "Title 1",
+          bullets: ["one", "two", "three", "four", "five"],
+          keywords: ["key-1", "key-2"],
+        },
+        {
+          index: 2,
+          title: "Title 2",
+          bullets: ["a", "b", "c", "d", "e"],
+          keywords: ["key-3", "key-4"],
+        },
+      ],
+      ai_listing_review: {
+        candidates: [
+          { index: 1, text: "审核一" },
+          { index: 2, text: "审核二" },
+        ],
       },
     };
     const expansions = listingExportExpansions.result_preview;
 
     expect(expansions.map(({ key, label }) => ({ key, label }))).toEqual([
-      { key: "title", label: "标题" },
-      { key: "point_1", label: "五点1" },
-      { key: "point_2", label: "五点2" },
-      { key: "point_3", label: "五点3" },
-      { key: "point_4", label: "五点4" },
-      { key: "point_5", label: "五点5" },
-      { key: "keywords", label: "ST" },
+      { key: "review_1", label: "候选1审核意见" },
+      { key: "review_2", label: "候选2审核意见" },
+      { key: "title_1", label: "候选1标题" },
+      { key: "title_2", label: "候选2标题" },
+      { key: "point_1_1", label: "候选1五点1" },
+      { key: "point_1_2", label: "候选1五点2" },
+      { key: "point_1_3", label: "候选1五点3" },
+      { key: "point_1_4", label: "候选1五点4" },
+      { key: "point_1_5", label: "候选1五点5" },
+      { key: "point_2_1", label: "候选2五点1" },
+      { key: "point_2_2", label: "候选2五点2" },
+      { key: "point_2_3", label: "候选2五点3" },
+      { key: "point_2_4", label: "候选2五点4" },
+      { key: "point_2_5", label: "候选2五点5" },
+      { key: "keywords_1", label: "候选1 ST词" },
+      { key: "keywords_2", label: "候选2 ST词" },
     ]);
     expect(expansions.map((item) => item.getValue(row))).toEqual([
-      "Title",
-      "one",
-      "two",
-      "",
-      "",
-      "",
+      "审核一",
+      "审核二",
+      "Title 1",
+      "Title 2",
+      "one", "two", "three", "four", "five",
+      "a", "b", "c", "d", "e",
       "key-1\nkey-2",
+      "key-3\nkey-4",
     ]);
+    expect(expansions).toHaveLength(16);
   });
 
   it("builds column export values from injected row projections", () => {

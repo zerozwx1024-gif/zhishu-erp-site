@@ -2617,17 +2617,22 @@ def _listing_section_distance(
 
 
 AI_LISTING_EXPORT_HEADERS = (
-    "MSKU",
-    "归属人",
-    "店铺",
-    "结果选择1标题",
-    "结果选择1五点",
-    "结果选择1ST",
-    "结果选择1校验结果",
-    "结果选择2标题",
-    "结果选择2五点",
-    "结果选择2ST",
-    "结果选择2校验结果",
+    "候选1审核意见",
+    "候选2审核意见",
+    "候选1标题",
+    "候选2标题",
+    "候选1五点1",
+    "候选1五点2",
+    "候选1五点3",
+    "候选1五点4",
+    "候选1五点5",
+    "候选2五点1",
+    "候选2五点2",
+    "候选2五点3",
+    "候选2五点4",
+    "候选2五点5",
+    "候选1 ST词",
+    "候选2 ST词",
 )
 
 
@@ -2641,9 +2646,9 @@ def _excel_export_text(value) -> str:
 def _listing_export_candidate_values(
     candidate: dict | None,
     validation_config: dict | None = None,
-) -> tuple[str, str, str, str]:
+) -> tuple[str, list[str], str]:
     if not isinstance(candidate, dict):
-        return "", "", "", ""
+        return "", [""] * 5, ""
     bullets = candidate.get("bullets")
     if isinstance(bullets, str):
         bullets = [line.strip() for line in bullets.splitlines() if line.strip()]
@@ -2662,28 +2667,39 @@ def _listing_export_candidate_values(
     )
     title = _excel_export_text(candidate.get("title"))
     if not title and not bullets and not keywords:
-        return "", "", "", ""
+        return "", [""] * 5, ""
+    bullet_cells = [
+        _excel_export_text(bullets[index]) if index < len(bullets) else ""
+        for index in range(5)
+    ]
+    return title, bullet_cells, "\n".join(keywords)
 
-    validation = validate_listing_candidate_sections(
-        {
-            "title": title,
-            "bullets": bullets,
-            "keywords": keywords,
-        },
-        validation_config,
+
+def _listing_export_review_map(row: dict) -> dict[int, str]:
+    review = row.get("ai_listing_review")
+    if review is None:
+        review = row.get("ai_listing_review_json")
+    if isinstance(review, str):
+        try:
+            review = json.loads(review) if review else {}
+        except (TypeError, ValueError):
+            review = {}
+    candidates = (
+        review.get("candidates")
+        if isinstance(review, dict)
+        else []
     )
-    result_text = "通过"
-    if not validation["valid"]:
-        issues = []
-        for section in ("title", "bullets", "keywords"):
-            issues.extend(validation[section]["issues"])
-        result_text = "不通过：" + "；".join(issues)
-    return (
-        title,
-        "\n".join(bullets),
-        "\n".join(keywords),
-        result_text,
-    )
+    result = {}
+    for item in candidates if isinstance(candidates, list) else []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            index = int(item.get("index") or 0)
+        except (TypeError, ValueError):
+            continue
+        if index > 0:
+            result[index] = _excel_export_text(item.get("text"))
+    return result
 
 
 def build_ai_listing_export_xlsx(
@@ -2717,21 +2733,29 @@ def build_ai_listing_export_xlsx(
             candidate_index = int(candidate.get("index") or index + 1)
             candidate_map[candidate_index] = candidate
 
-        candidate_one = _listing_export_candidate_values(
-            candidate_map.get(1),
-            validation_config,
+        candidate_one_title, candidate_one_bullets, candidate_one_st = (
+            _listing_export_candidate_values(
+                candidate_map.get(1),
+                validation_config,
+            )
         )
-        candidate_two = _listing_export_candidate_values(
-            candidate_map.get(2),
-            validation_config,
+        candidate_two_title, candidate_two_bullets, candidate_two_st = (
+            _listing_export_candidate_values(
+                candidate_map.get(2),
+                validation_config,
+            )
         )
+        review_map = _listing_export_review_map(row)
         worksheet.append(
             [
-                _excel_export_text(row.get("msku")),
-                _excel_export_text(row.get("owner_name")),
-                _excel_export_text(row.get("store")),
-                *candidate_one,
-                *candidate_two,
+                review_map.get(1, ""),
+                review_map.get(2, ""),
+                candidate_one_title,
+                candidate_two_title,
+                *candidate_one_bullets,
+                *candidate_two_bullets,
+                candidate_one_st,
+                candidate_two_st,
             ]
         )
 
@@ -2780,7 +2804,24 @@ def build_ai_listing_export_xlsx(
             cell.border = thin_border
         worksheet.row_dimensions[row_cells[0].row].height = 105
 
-    widths = (30, 14, 22, 58, 82, 52, 58, 58, 82, 52, 58)
+    widths = (
+        60,
+        60,
+        58,
+        58,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        52,
+        52,
+    )
     for index, width in enumerate(widths, start=1):
         worksheet.column_dimensions[get_column_letter(index)].width = width
     worksheet.freeze_panes = "A2"
@@ -7740,7 +7781,7 @@ def call_ai_chat(
             api_base=runtime_config["api_base"],
             api_key=api_key,
             model=runtime_config["model"],
-            provider=runtime_config["provider"],
+            provider=runtime_config.get("provider", "deepseek"),
             reasoning_effort=runtime_config["reasoning_effort"],
             extra_body=runtime_config["extra_body"],
             proxy_url=AI_PROXY_URL,
@@ -7807,7 +7848,7 @@ def generate_listing_outputs(
         api_base=runtime_config["api_base"],
         api_key=pinned_key,
         model=runtime_config["model"],
-        provider=runtime_config["provider"],
+        provider=runtime_config.get("provider", "deepseek"),
         reasoning_effort=runtime_config["reasoning_effort"],
         extra_body=runtime_config["extra_body"],
         proxy_url=AI_PROXY_URL,
@@ -12344,7 +12385,7 @@ def process_ai_listing_review_task(
             api_base=runtime["api_base"],
             api_key=api_key,
             model=runtime["model"],
-            provider=runtime["provider"],
+            provider=runtime.get("provider", "deepseek"),
             reasoning_effort=runtime["reasoning_effort"],
             extra_body=runtime["extra_body"],
             proxy_url=AI_PROXY_URL,
@@ -13419,7 +13460,8 @@ class Handler(BaseHTTPRequestHandler):
                         cursor.execute(
                             f"""
                             SELECT p.msku, p.owner_name, p.store,
-                                   p.ai_listing_candidates_json
+                                   p.ai_listing_candidates_json,
+                                   p.ai_listing_review_json
                             {product_from}
                             {product_where}
                             ORDER BY p.id ASC

@@ -61,23 +61,70 @@ export function previewKeywordsText(listing) {
     .join("\n");
 }
 
+function listingCandidates(row) {
+  const candidates = row?.ai_listing_candidates
+  return Array.isArray(candidates) ? candidates : []
+}
+
+function candidateByIndex(row, index) {
+  return (
+    listingCandidates(row).find(
+      (candidate) => Number(candidate?.index) === Number(index),
+    ) || null
+  )
+}
+
+function reviewTextByIndex(row, index) {
+  const candidates = Array.isArray(row?.ai_listing_review?.candidates)
+    ? row.ai_listing_review.candidates
+    : []
+  return (
+    candidates.find((item) => Number(item?.index) === Number(index))?.text ||
+    ""
+  )
+}
+
 export const listingExportExpansions = {
   result_preview: [
     {
-      key: "title",
-      label: "标题",
-      getValue: (row) => displayListing(row)?.title || "",
+      key: "review_1",
+      label: "候选1审核意见",
+      getValue: (row) => String(reviewTextByIndex(row, 1)).trim(),
     },
-    ...Array.from({ length: 5 }, (_, index) => ({
-      key: `point_${index + 1}`,
-      label: `五点${index + 1}`,
-      getValue: (row) =>
-        listingPoints(displayListing(row))[index] || "",
-    })),
     {
-      key: "keywords",
-      label: "ST",
-      getValue: (row) => previewKeywordsText(displayListing(row)),
+      key: "review_2",
+      label: "候选2审核意见",
+      getValue: (row) => String(reviewTextByIndex(row, 2)).trim(),
+    },
+    {
+      key: "title_1",
+      label: "候选1标题",
+      getValue: (row) => candidateByIndex(row, 1)?.title || "",
+    },
+    {
+      key: "title_2",
+      label: "候选2标题",
+      getValue: (row) => candidateByIndex(row, 2)?.title || "",
+    },
+    ...Array.from({ length: 10 }, (_, index) => {
+      const candidateIndex = index < 5 ? 1 : 2
+      const pointIndex = index % 5
+      return {
+        key: `point_${candidateIndex}_${pointIndex + 1}`,
+        label: `候选${candidateIndex}五点${pointIndex + 1}`,
+        getValue: (row) =>
+          listingPoints(candidateByIndex(row, candidateIndex))[pointIndex] || "",
+      }
+    }),
+    {
+      key: "keywords_1",
+      label: "候选1 ST词",
+      getValue: (row) => previewKeywordsText(candidateByIndex(row, 1)),
+    },
+    {
+      key: "keywords_2",
+      label: "候选2 ST词",
+      getValue: (row) => previewKeywordsText(candidateByIndex(row, 2)),
     },
   ],
 };
