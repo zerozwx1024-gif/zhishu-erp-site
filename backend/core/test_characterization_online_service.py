@@ -11,7 +11,7 @@ import io
 import json
 from contextlib import redirect_stdout
 from decimal import Decimal
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from urllib import error as urllib_error
 
 from django.test import SimpleTestCase
@@ -228,47 +228,33 @@ class PermissionAndBusinessRuleCharacterizationTests(SimpleTestCase):
 class ExternalFailureCharacterizationTests(SimpleTestCase):
     """Lock call_free_translate_text and call_ai_chat failure/output behavior."""
 
-    def test_translate_success_concatenates_segments_and_unescapes(self):
-        class Response:
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *_args):
-                return False
-
-            def read(self):
-                return json.dumps(
-                    [[["A & B", "x"], [" C", "y"]], None, "en"],
-                    ensure_ascii=False,
-                ).encode("utf-8")
-
+    def test_translate_success_uses_freetrans_text_result(self):
+        translator = MagicMock()
+        translator.__enter__.return_value = translator
+        translator.translate.return_value = [MagicMock(text="A & B C")]
         with patch.object(
-            service.urllib_request,
-            "urlopen",
-            return_value=Response(),
-        ) as urlopen:
+            service,
+            "SyncTranslator",
+            return_value=translator,
+        ):
             translated = service.call_free_translate_text("A & B C")
         self.assertEqual(translated, "A & B C")
-        urlopen.assert_called_once()
+        translator.translate.assert_called_once_with(
+            ["A & B C"],
+            dest="zh-cn",
+            src="auto",
+        )
 
-    def test_translate_http_and_connection_errors_map_to_502(self):
-        failures = [
-            urllib_error.HTTPError(
-                "https://translate.invalid",
-                503,
-                "unavailable",
-                {},
-                None,
-            ),
-            urllib_error.URLError("timed out"),
-            TimeoutError("timed out"),
-        ]
-        for failure in failures:
+    def test_translate_provider_errors_map_to_502(self):
+        for failure in (RuntimeError("unavailable"), TimeoutError("timed out")):
             with self.subTest(failure=type(failure).__name__):
+                translator = MagicMock()
+                translator.__enter__.return_value = translator
+                translator.translate.side_effect = failure
                 with patch.object(
-                    service.urllib_request,
-                    "urlopen",
-                    side_effect=failure,
+                    service,
+                    "SyncTranslator",
+                    return_value=translator,
                 ):
                     with self.assertRaises(
                         service.ImportValidationError

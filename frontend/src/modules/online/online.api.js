@@ -509,6 +509,13 @@ export function retryAmazonListing(productId) {
   )
 }
 
+export function fetchAmazonListingReview(productId) {
+  return http.get(
+    onlinePath(`/amazon-products/${productId}/ai-listing-review/`),
+    { timeout: 10000 },
+  )
+}
+
 export function fetchAmazonListingValidationConfig() {
   return http.get(onlinePath('/amazon-listing/validation-config/'), {
     timeout: 10000,

@@ -3724,30 +3724,24 @@ class TranslationAndExportTests(SimpleTestCase):
         self.assertEqual(first, second)
         self.assertEqual(len(first), 64)
 
-    @patch(
-        "services.amazon.amazon_import_service.urllib_request.urlopen",
-    )
-    def test_free_translation_parses_google_web_response(self, urlopen):
-        response = MagicMock()
-        response.__enter__.return_value = response
-        response.read.return_value = json.dumps(
-            [
-                [
-                    ["便携 USB 风扇 &amp; 支架", "Portable USB fan & stand"],
-                    ["。", ""],
-                ],
-                None,
-                "en",
-            ]
-        ).encode("utf-8")
-        urlopen.return_value = response
+    @patch("services.amazon.amazon_import_service.SyncTranslator")
+    def test_free_translation_uses_freetrans_client(self, translator_class):
+        translator = MagicMock()
+        translator.__enter__.return_value = translator
+        translator.translate.return_value = [
+            MagicMock(text="便携 USB 风扇 & 支架。")
+        ]
+        translator_class.return_value = translator
 
         result = call_free_translate_text("Portable USB fan & stand")
 
         self.assertEqual(result, "便携 USB 风扇 & 支架。")
-        request = urlopen.call_args.args[0]
-        self.assertIn("translate.googleapis.com", request.full_url)
-        self.assertIn("client=gtx", request.full_url)
+        translator_class.assert_called_once()
+        translator.translate.assert_called_once_with(
+            ["Portable USB fan & stand"],
+            dest="zh-cn",
+            src="auto",
+        )
 
     def test_export_writer_forces_strings_to_safe_cell_type(self):
         workbook = Workbook()

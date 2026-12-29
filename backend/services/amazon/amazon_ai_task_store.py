@@ -213,6 +213,224 @@ def publish_pending_ai_listing_tasks(
     return len(task_ids)
 
 
+def claim_ai_listing_review_task(
+    connect_db: ConnectionFactory,
+):
+    now = datetime.now()
+    connection = connect_db()
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE erp_amazon_listing_generation generation
+                INNER JOIN erp_amazon_product product
+                    ON product.id=generation.product_id
+                SET generation.review_status='pending',
+                    generation.review_scheduled_at=%s,
+                    generation.review_started_at=NULL,
+                    generation.review_error='审核 Worker 中断，已自动恢复',
+                    generation.updated_at=%s,
+                    product.ai_listing_review_status='pending',
+                    product.ai_listing_review_updated_at=%s
+                WHERE generation.review_status='running'
+                  AND generation.review_started_at < %s
+                """,
+                (
+                    now,
+                    now,
+                    now,
+                    now - timedelta(minutes=15),
+                ),
+            )
+            cursor.execute(
+                """
+                SELECT generation.id
+                FROM erp_amazon_listing_generation generation
+                INNER JOIN erp_amazon_product product
+                    ON product.id=generation.product_id
+                WHERE generation.status='success'
+                  AND generation.review_status='pending'
+                  AND generation.review_scheduled_at<=%s
+                  AND generation.candidates_json IS NOT NULL
+                ORDER BY product.id DESC, generation.id ASC
+                LIMIT 1
+                FOR UPDATE SKIP LOCKED
+                """,
+                (now,),
+            )
+            row = cursor.fetchone()
+            if not row:
+                connection.rollback()
+                return None
+            cursor.execute(
+                """
+                UPDATE erp_amazon_listing_generation
+                SET review_status='running',
+                    review_attempts=review_attempts+1,
+                    review_started_at=%s,
+                    review_finished_at=NULL,
+                    review_error='',
+                    updated_at=%s
+                WHERE id=%s AND review_status='pending'
+                """,
+                (now, now, row["id"]),
+            )
+            if cursor.rowcount != 1:
+                connection.rollback()
+                return None
+            cursor.execute(
+                """
+                SELECT generation.*, product.msku
+                FROM erp_amazon_listing_generation generation
+                INNER JOIN erp_amazon_product product
+                    ON product.id=generation.product_id
+                WHERE generation.id=%s
+                """,
+                (row["id"],),
+            )
+            task = cursor.fetchone()
+            if task:
+                cursor.execute(
+                    """
+                    UPDATE erp_amazon_product
+                    SET ai_listing_review_status='running',
+                        ai_listing_review_updated_at=%s
+                    WHERE id=%s
+                    """,
+                    (now, task["product_id"]),
+                )
+        connection.commit()
+        return task
+    finally:
+        connection.close()
+
+
+def finish_ai_listing_review_task(
+    connect_db: ConnectionFactory,
+    task_id: int,
+    result: dict,
+) -> None:
+    now = datetime.now()
+    serialized = json.dumps(result, ensure_ascii=False)
+    connection = connect_db()
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE erp_amazon_listing_generation
+                SET review_status='success',
+                    review_finished_at=%s,
+                    review_error='',
+                    review_result_json=%s,
+                    updated_at=%s
+                WHERE id=%s AND review_status='running'
+                """,
+                (now, serialized, now, task_id),
+            )
+            if cursor.rowcount != 1:
+                connection.rollback()
+                return
+            cursor.execute(
+                """
+                SELECT product_id
+                FROM erp_amazon_listing_generation
+                WHERE id=%s
+                """,
+                (task_id,),
+            )
+            task = cursor.fetchone()
+            if task:
+                cursor.execute(
+                    """
+                    UPDATE erp_amazon_product
+                    SET ai_listing_review_status='success',
+                        ai_listing_review_json=%s,
+                        ai_listing_review_updated_at=%s
+                    WHERE id=%s
+                    """,
+                    (serialized, now, task["product_id"]),
+                )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def fail_ai_listing_review_task(
+    connect_db: ConnectionFactory,
+    task_id: int,
+    message: str,
+    *,
+    allow_retry: bool = True,
+) -> None:
+    now = datetime.now()
+    connection = connect_db()
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT product_id, review_attempts, review_max_attempts,
+                       review_status
+                FROM erp_amazon_listing_generation
+                WHERE id=%s
+                """,
+                (task_id,),
+            )
+            task = cursor.fetchone()
+            if not task or task["review_status"] not in {"pending", "running"}:
+                connection.rollback()
+                return
+            attempts = int(task["review_attempts"] or 0)
+            can_retry = (
+                allow_retry
+                and attempts < int(task["review_max_attempts"] or 3)
+            )
+            if can_retry:
+                delay_seconds = min(300, 30 * (2 ** max(1, attempts)))
+                review_status = "pending"
+                cursor.execute(
+                    """
+                    UPDATE erp_amazon_listing_generation
+                    SET review_status='pending',
+                        review_scheduled_at=%s,
+                        review_started_at=NULL,
+                        review_error=%s,
+                        updated_at=%s
+                    WHERE id=%s
+                    """,
+                    (
+                        now + timedelta(seconds=delay_seconds),
+                        message[:1000],
+                        now,
+                        task_id,
+                    ),
+                )
+            else:
+                review_status = "failed"
+                cursor.execute(
+                    """
+                    UPDATE erp_amazon_listing_generation
+                    SET review_status='failed',
+                        review_finished_at=%s,
+                        review_error=%s,
+                        updated_at=%s
+                    WHERE id=%s
+                    """,
+                    (now, message[:1000], now, task_id),
+                )
+            cursor.execute(
+                """
+                UPDATE erp_amazon_product
+                SET ai_listing_review_status=%s,
+                    ai_listing_review_updated_at=%s
+                WHERE id=%s
+                """,
+                (review_status, now, task["product_id"]),
+            )
+        connection.commit()
+    finally:
+        connection.close()
+
+
 def finish_ai_listing_task(
     connect_db: ConnectionFactory,
     task_id: int,
@@ -228,13 +446,18 @@ def finish_ai_listing_task(
                 """
                 UPDATE erp_amazon_listing_generation
                 SET status='success', finished_at=%s, last_error='',
-                    result_json=%s, candidates_json=%s, updated_at=%s
+                    result_json=%s, candidates_json=%s,
+                    review_status='pending', review_attempts=0,
+                    review_scheduled_at=%s, review_started_at=NULL,
+                    review_finished_at=NULL, review_error='',
+                    review_result_json=NULL, updated_at=%s
                 WHERE id=%s AND status='running'
                 """,
                 (
                     now,
                     json.dumps(result, ensure_ascii=False),
                     json.dumps(candidates, ensure_ascii=False),
+                    now,
                     now,
                     task_id,
                 ),
@@ -256,11 +479,15 @@ def finish_ai_listing_task(
                     """
                     UPDATE erp_amazon_product
                     SET ai_listing_candidates_json=%s,
-                        ai_listing_generated_at=%s
+                        ai_listing_generated_at=%s,
+                        ai_listing_review_status='pending',
+                        ai_listing_review_json=NULL,
+                        ai_listing_review_updated_at=%s
                     WHERE id=%s
                     """,
                     (
                         json.dumps(candidates, ensure_ascii=False),
+                        now,
                         now,
                         task["product_id"],
                     ),

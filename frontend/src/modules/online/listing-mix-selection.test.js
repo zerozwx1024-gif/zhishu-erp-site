@@ -4,6 +4,7 @@ import {
   composeListingMix,
   createListingMixSelection,
   listingMixSelectionLabel,
+  missingListingSelection,
 } from "./listing-mix-selection"
 
 const candidates = [
@@ -22,11 +23,11 @@ const candidates = [
 ]
 
 describe("listing mix selection", () => {
-  it("defaults every component to the first candidate", () => {
+  it("leaves every component unselected until the operator chooses", () => {
     expect(createListingMixSelection(candidates)).toEqual({
-      titleIndex: 1,
-      bulletsIndex: 1,
-      keywordsIndex: 1,
+      titleIndex: null,
+      bulletsIndex: null,
+      keywordsIndex: null,
     })
   })
 
@@ -44,6 +45,24 @@ describe("listing mix selection", () => {
       bulletsIndex: 2,
       keywordsIndex: 1,
     })
+  })
+
+  it("reports every component the operator still needs to select", () => {
+    expect(missingListingSelection({})).toEqual(["标题", "五点", "ST 词"])
+    expect(
+      missingListingSelection({
+        titleIndex: 1,
+        bulletsIndex: null,
+        keywordsIndex: 2,
+      }),
+    ).toEqual(["五点"])
+    expect(
+      missingListingSelection({
+        titleIndex: 1,
+        bulletsIndex: 2,
+        keywordsIndex: 1,
+      }),
+    ).toEqual([])
   })
 
   it("restores old selections by matching their content", () => {

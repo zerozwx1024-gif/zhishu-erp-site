@@ -50,6 +50,7 @@ import {
   fetchAllAmazonProductPages,
   fetchAmazonProductFilterOptions,
   fetchAmazonProductPrompt,
+  fetchAmazonListingReview,
   fetchAmazonListingValidationConfig,
   retryAmazonListing,
   selectAmazonListing,
@@ -57,6 +58,10 @@ import {
   updateAmazonProductSampleSource,
 } from "./online.api";
 import { translateEnglishLines } from "./google-translate";
+import {
+  listingReviewCandidateState,
+  LISTING_REVIEW_PENDING_STATUSES,
+} from "./amazon-listing-review";
 import {
   characterCount,
   DEFAULT_LISTING_VALIDATION_CONFIG,
@@ -67,6 +72,7 @@ import {
   composeListingMix,
   createListingMixSelection,
   listingMixSelectionLabel,
+  missingListingSelection,
 } from "./listing-mix-selection";
 import {
   applyTableColumnOrder,
@@ -136,10 +142,13 @@ const dialogVisible = ref(false);
 const dialogProduct = ref(null);
 const dialogCandidates = ref([]);
 const dialogSelection = reactive({
-  titleIndex: 1,
-  bulletsIndex: 1,
-  keywordsIndex: 1,
+  titleIndex: null,
+  bulletsIndex: null,
+  keywordsIndex: null,
 });
+const dialogReviewStatus = ref("");
+const dialogReviewResult = ref(null);
+const dialogReviewError = ref("");
 const dialogLoading = ref(false);
 const dialogError = ref("");
 const editingCandidate = ref(null);
@@ -179,6 +188,7 @@ let balanceTimer = null;
 let filterRowsLoadTimer = null;
 let filterOptionsTimer = null;
 let dialogTranslationRunId = 0;
+let dialogReviewPollTimer = null;
 const componentActive = ref(true);
 const aiProviderBalance = ref(null);
 
@@ -380,7 +390,12 @@ watch(componentActive, (isActive) => {
 });
 
 watch(dialogVisible, (visible) => {
-  if (!visible) dialogTranslationRunId += 1;
+  if (!visible) {
+    dialogTranslationRunId += 1;
+    stopListingReviewPoll();
+  } else if (LISTING_REVIEW_PENDING_STATUSES.has(dialogReviewStatus.value)) {
+    scheduleListingReviewPoll();
+  }
 });
 
 watch(
@@ -410,6 +425,7 @@ onBeforeUnmount(() => {
   if (balanceTimer) clearInterval(balanceTimer);
   if (filterRowsLoadTimer) clearTimeout(filterRowsLoadTimer);
   if (filterOptionsTimer) clearTimeout(filterOptionsTimer);
+  stopListingReviewPoll();
 });
 
 function openSampleDialog(row) {
@@ -669,7 +685,7 @@ function sampleTranslationLabel(row) {
   const state = sampleTranslationStateOf(row)?.state;
   if (state === "success") return "重新翻译";
   if (state === "error") return "重试翻译";
-  return "谷歌翻译";
+  return "freetrans 翻译";
 }
 
 async function translateRowSamples(row) {
@@ -710,7 +726,7 @@ async function translateRowSamples(row) {
   }
   sampleTranslationStates[row.id] = { state: "error" };
   ElMessage.error(
-    firstError?.message || "谷歌翻译暂时不可用，请稍后重试",
+    firstError?.message || "freetrans 翻译暂时不可用，请稍后重试",
   );
 }
 
@@ -1079,10 +1095,69 @@ function setLocalListing(productId, patch) {
   };
 }
 
+function stopListingReviewPoll() {
+  if (dialogReviewPollTimer) {
+    clearTimeout(dialogReviewPollTimer);
+    dialogReviewPollTimer = null;
+  }
+}
+
+function applyDialogListingReview(payload = {}) {
+  const status = String(payload.status || "");
+  dialogReviewStatus.value = status;
+  dialogReviewResult.value = payload.review || null;
+  dialogReviewError.value = payload.error || "";
+  const productId = dialogProduct.value?.id;
+  if (productId) {
+    setLocalListing(productId, {
+      ai_listing_review_status: status,
+      ai_listing_review: dialogReviewResult.value,
+    });
+  }
+}
+
+function scheduleListingReviewPoll(delay = 2000) {
+  stopListingReviewPoll();
+  if (
+    !dialogVisible.value ||
+    !dialogProduct.value?.id ||
+    !LISTING_REVIEW_PENDING_STATUSES.has(dialogReviewStatus.value)
+  ) {
+    return;
+  }
+  dialogReviewPollTimer = window.setTimeout(async () => {
+    dialogReviewPollTimer = null;
+    const productId = dialogProduct.value?.id;
+    if (!dialogVisible.value || !productId) return;
+    try {
+      const { data } = await fetchAmazonListingReview(productId);
+      if (dialogProduct.value?.id === productId) {
+        applyDialogListingReview(data || {});
+      }
+    } catch {
+      // Keep the local loading state and retry while the dialog stays open.
+    }
+    if (LISTING_REVIEW_PENDING_STATUSES.has(dialogReviewStatus.value)) {
+      scheduleListingReviewPoll();
+    }
+  }, delay);
+}
+
+function candidateReviewState(candidate) {
+  return listingReviewCandidateState(
+    dialogReviewStatus.value,
+    candidate,
+    dialogReviewResult.value,
+  );
+}
+
 function openListingDialog(row) {
   dialogProduct.value = row;
   dialogVisible.value = true;
   dialogError.value = row.ai_listing_task_error || "";
+  dialogReviewStatus.value = row.ai_listing_review_status || "";
+  dialogReviewResult.value = row.ai_listing_review || null;
+  dialogReviewError.value = "";
   editingCandidate.value = null;
   dialogCandidates.value = normalizeCandidates(row.ai_listing_candidates);
   Object.assign(
@@ -1095,6 +1170,9 @@ function openListingDialog(row) {
   );
   void loadValidationConfig();
   requestDialogTranslations();
+  if (LISTING_REVIEW_PENDING_STATUSES.has(dialogReviewStatus.value)) {
+    scheduleListingReviewPoll();
+  }
 }
 
 function selectListingComponent(component, candidateIndex) {
@@ -1106,18 +1184,10 @@ function selectListingComponent(component, candidateIndex) {
   if (key) dialogSelection[key] = candidateIndex;
 }
 
-function selectedCandidateParts(candidate) {
-  return [
-    dialogSelection.titleIndex === candidate.index ? "标题" : "",
-    dialogSelection.bulletsIndex === candidate.index ? "五点" : "",
-    dialogSelection.keywordsIndex === candidate.index ? "ST 词" : "",
-  ].filter(Boolean);
-}
-
 function translationButtonLabel(candidate) {
   if (candidate.translationState === "success") return "重新翻译";
   if (candidate.translationState === "error") return "重试翻译";
-  return "谷歌翻译";
+  return "freetrans 翻译";
 }
 
 async function translateCandidate(candidate, { silent = false, runId = dialogTranslationRunId } = {}) {
@@ -1141,10 +1211,10 @@ async function translateCandidate(candidate, { silent = false, runId = dialogTra
     if (runId !== dialogTranslationRunId) return;
 
     candidate.translationState = "error";
-    candidate.translationError = "谷歌翻译暂时不可用";
+    candidate.translationError = "freetrans 翻译暂时不可用";
     if (!silent) {
       ElMessage.error(
-        error.message || "谷歌翻译暂时不可用，请稍后重试",
+        error.message || "freetrans 翻译暂时不可用，请稍后重试",
       );
     }
   }
@@ -1199,6 +1269,13 @@ async function applyListingSelection() {
     syncCandidateKeywords(candidate);
     syncCandidateBullets(candidate);
   });
+  const missingSelection = missingListingSelection(dialogSelection);
+  if (missingSelection.length) {
+    ElMessage.warning(
+      `请先选择${missingSelection.join("、")}后再写入当前产品`,
+    );
+    return;
+  }
   const selection = composeListingMix(
     dialogCandidates.value,
     dialogSelection,
@@ -1909,7 +1986,7 @@ async function applyListingSelection() {
     <el-dialog
       v-model="dialogVisible"
       :title="`AI Listing 生成 · ${dialogProduct?.msku || ''}`"
-      width="min(1220px, 92vw)"
+      width="min(1560px, 96vw)"
       class="ai-listing-dialog"
       align-center
       :close-on-click-modal="false"
@@ -1947,86 +2024,50 @@ async function applyListingSelection() {
             class="ai-candidate-card"
           >
             <header>
-              <div>
+              <div class="ai-candidate-summary">
                 <strong>第 {{ candidate.index }} 份</strong>
                 <el-tag
-                  v-for="part in selectedCandidateParts(candidate)"
-                  :key="`${candidate.index}-${part}`"
-                  type="success"
-                  effect="plain"
-                  size="small"
-                >
-                  {{ part }}已选
-                </el-tag>
-                <el-tag
                   :type="
-                    candidateValidation(candidate).valid
+                    candidateValidation(candidate).title.valid
                       ? 'success'
-                      : candidateValidation(candidate).hasErrors
-                        ? 'warning'
-                        : 'info'
+                      : 'warning'
                   "
                   effect="plain"
                   size="small"
                 >
-                  {{
-                    candidateValidation(candidate).valid
-                      ? "校验通过"
-                      : candidateValidation(candidate).hasErrors
-                        ? "需微调"
-                        : "轻微提示"
-                  }}
+                  标题字符 {{ candidateValidation(candidate).title.length }}
                 </el-tag>
-                <span
-                  :class="{
-                    'is-invalid':
-                      candidateValidation(candidate).title.hasErrors,
-                    'is-notice':
-                      !candidateValidation(candidate).title.hasErrors &&
-                      candidateValidation(candidate).title.notices.length,
-                  }"
+                <el-tag
+                  :type="
+                    candidateValidation(candidate).bullets.valid
+                      ? 'success'
+                      : 'warning'
+                  "
+                  effect="plain"
+                  size="small"
                 >
-                  标题 {{ candidateValidation(candidate).title.length }}/{{
-                    validationConfig.limits.title_min_chars
-                  }}–{{ validationConfig.limits.title_max_chars }}
-                </span>
-                <span
-                  :class="{
-                    'is-invalid':
-                      candidateValidation(candidate).keywords.hasErrors,
-                    'is-notice':
-                      !candidateValidation(candidate).keywords.hasErrors &&
-                      candidateValidation(candidate).keywords.notices.length,
-                  }"
+                  五点字符
+                  {{ candidateValidation(candidate).bullets.totalCharacters }}
+                </el-tag>
+                <el-tag
+                  :type="
+                    candidateValidation(candidate).keywords.valid
+                      ? 'success'
+                      : 'warning'
+                  "
+                  effect="plain"
+                  size="small"
                 >
-                  ST {{ candidateKeywords(candidate).length }} 个 ·
-                  {{ candidateValidation(candidate).keywords.totalCharacters }}/{{
-                    validationConfig.limits.st_total_min_chars
-                  }}–{{
-                    validationConfig.limits.st_total_max_chars
-                  }} 字符
-                </span>
-                <span
-                  :class="{
-                    'is-invalid':
-                      candidateValidation(candidate).bullets.hasErrors,
-                    'is-notice':
-                      !candidateValidation(candidate).bullets.hasErrors &&
-                      candidateValidation(candidate).bullets.notices.length,
-                  }"
-                >
-                  五点合计
-                  {{ candidateValidation(candidate).bullets.totalCharacters }}/{{
-                    validationConfig.limits.bullet_total_min_chars
-                  }}–{{ validationConfig.limits.bullet_total_max_chars }} 字符
-                </span>
+                  ST字符
+                  {{ candidateValidation(candidate).keywords.totalCharacters }}
+                </el-tag>
               </div>
               <div class="ai-candidate-card-actions">
                 <span
                   v-if="candidate.translationState === 'success'"
                   class="ai-candidate-translation-status"
                 >
-                  谷歌翻译
+                  freetrans 翻译
                 </span>
                 <span
                   v-else-if="candidate.translationState === 'error'"
@@ -2049,39 +2090,23 @@ async function applyListingSelection() {
             </header>
 
             <div
-              class="ai-candidate-validation"
-              :class="{
-                'is-valid': candidateValidation(candidate).valid,
-                'is-invalid':
-                  candidateValidation(candidate).hasErrors,
-                'is-notice':
-                  !candidateValidation(candidate).valid &&
-                  !candidateValidation(candidate).hasErrors,
-              }"
+              v-loading="candidateReviewState(candidate).state === 'loading'"
+              class="ai-candidate-review"
+              :class="`is-${candidateReviewState(candidate).state}`"
+              element-loading-text="审核 Listing 中，请稍候"
             >
-              <div class="ai-candidate-validation-heading">
-                <strong>
-                  {{
-                    candidateValidation(candidate).valid
-                      ? "字符数与违禁项校验通过"
-                      : "发现需要微调的项目"
-                  }}
-                </strong>
-                <span>
-                  已检查 {{ validationConfig.banned_words.length }} 个违禁词、{{
-                    validationConfig.banned_brands.length
-                  }} 个违禁品牌；提示不会阻止保存。
+              <div class="ai-candidate-review-heading">
+                <strong>{{ candidateReviewState(candidate).title }}</strong>
+                <span v-if="dialogReviewError && dialogReviewStatus === 'failed'">
+                  {{ dialogReviewError }}
                 </span>
               </div>
-              <ul v-if="candidateValidation(candidate).issues.length">
-                <li
-                  v-for="(issue, issueIndex) in candidateValidation(candidate).issues"
-                  :key="`${candidate.index}-${issueIndex}`"
-                  :class="`is-${issue.severity || 'error'}`"
-                >
-                  {{ issue.message }}
-                </li>
-              </ul>
+              <pre v-if="candidateReviewState(candidate).state === 'result'">{{
+                candidateReviewState(candidate).text
+              }}</pre>
+              <p v-else>
+                {{ candidateReviewState(candidate).text }}
+              </p>
             </div>
 
             <div
@@ -2090,20 +2115,10 @@ async function applyListingSelection() {
                 'is-selected':
                   dialogSelection.titleIndex === candidate.index,
               }"
+              @click="selectListingComponent('title', candidate.index)"
             >
               <div class="ai-candidate-section-heading">
                 <label>标题</label>
-                <el-button
-                  link
-                  type="primary"
-                  @click="selectListingComponent('title', candidate.index)"
-                >
-                  {{
-                    dialogSelection.titleIndex === candidate.index
-                      ? "已选此标题"
-                      : "选择此标题"
-                  }}
-                </el-button>
               </div>
               <el-input
                 v-if="editingCandidate === candidate.index"
@@ -2129,20 +2144,10 @@ async function applyListingSelection() {
                 'is-selected':
                   dialogSelection.bulletsIndex === candidate.index,
               }"
+              @click="selectListingComponent('bullets', candidate.index)"
             >
               <div class="ai-candidate-section-heading">
                 <label>五点描述</label>
-                <el-button
-                  link
-                  type="primary"
-                  @click="selectListingComponent('bullets', candidate.index)"
-                >
-                  {{
-                    dialogSelection.bulletsIndex === candidate.index
-                      ? "已选此组五点"
-                      : "选择此组五点"
-                  }}
-                </el-button>
               </div>
               <el-input
                 v-if="editingCandidate === candidate.index"
@@ -2184,20 +2189,10 @@ async function applyListingSelection() {
                 'is-selected':
                   dialogSelection.keywordsIndex === candidate.index,
               }"
+              @click="selectListingComponent('keywords', candidate.index)"
             >
               <div class="ai-candidate-section-heading">
                 <label>ST 词（搜索关键词）</label>
-                <el-button
-                  link
-                  type="primary"
-                  @click="selectListingComponent('keywords', candidate.index)"
-                >
-                  {{
-                    dialogSelection.keywordsIndex === candidate.index
-                      ? "已选此组 ST 词"
-                      : "选择此组 ST 词"
-                  }}
-                </el-button>
               </div>
               <el-input
                 v-if="editingCandidate === candidate.index"
@@ -2612,7 +2607,7 @@ async function applyListingSelection() {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  max-height: 68vh;
+  max-height: 80vh;
   overflow-y: auto;
 }
 
@@ -2668,24 +2663,19 @@ async function applyListingSelection() {
   gap: 8px;
 }
 
-.ai-candidate-card header strong {
-  color: #1f2d3d;
-  font-size: 14px;
+.ai-candidate-card header .ai-candidate-summary {
+  align-items: center;
+  gap: 6px;
 }
 
-.ai-candidate-card header span {
-  color: #9aa5b5;
-  font-size: 11px;
-}
-
-.ai-candidate-card header span.is-invalid {
-  color: #c24132;
+.ai-candidate-card header .ai-candidate-summary > .el-tag {
+  margin: 0;
   font-weight: 600;
 }
 
-.ai-candidate-card header span.is-notice {
-  color: #a89678;
-  font-weight: 500;
+.ai-candidate-card header strong {
+  color: #1f2d3d;
+  font-size: 14px;
 }
 
 .ai-candidate-card header .ai-candidate-card-actions {
@@ -2707,59 +2697,65 @@ async function applyListingSelection() {
   color: #d93025;
 }
 
-.ai-candidate-validation {
+.ai-candidate-review {
+  position: relative;
+  min-height: 72px;
   margin-bottom: 12px;
-  padding: 8px 10px;
+  padding: 10px 12px;
   border: 1px solid #e7edf5;
-  border-radius: 7px;
+  border-radius: 8px;
   background: #f8fafc;
-  font-size: 11px;
+  overflow: hidden;
 }
 
-.ai-candidate-validation.is-valid {
-  border-color: #b7ddc2;
-  background: #f3fbf5;
+.ai-candidate-review.is-loading {
+  min-height: 94px;
+  border-color: #bfdbfe;
+  background: #f5f9ff;
 }
 
-.ai-candidate-validation.is-invalid {
-  border-color: #f2c9a5;
-  background: #fff8f0;
+.ai-candidate-review.is-result {
+  border-color: #f0c2bd;
+  background: #fff8f7;
 }
 
-.ai-candidate-validation.is-notice {
-  border-color: #dce5ee;
-  background: #f7fafc;
+.ai-candidate-review.is-error {
+  border-color: #fed7aa;
+  background: #fffbeb;
 }
 
-.ai-candidate-validation-heading {
+.ai-candidate-review-heading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  color: #56657a;
 }
 
-.ai-candidate-validation-heading strong {
+.ai-candidate-review-heading strong {
   color: #26374d;
+  font-size: 12px;
 }
 
-.ai-candidate-validation-heading span {
+.ai-candidate-review-heading span {
   color: #8793a4;
   font-size: 10px;
 }
 
-.ai-candidate-validation ul {
-  display: grid;
-  gap: 4px;
+.ai-candidate-review p,
+.ai-candidate-review pre {
   margin: 7px 0 0;
-  padding-left: 17px;
-  color: #a43c2d;
-  line-height: 1.5;
+  color: #56657a;
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
-.ai-candidate-validation ul li.is-notice {
-  color: #7b8fa3;
+.ai-candidate-review.is-result pre {
+  color: #8f2f26;
+  font-weight: 500;
 }
 
 .ai-candidate-section {
@@ -2767,6 +2763,16 @@ async function applyListingSelection() {
   border: 1px solid #e8edf5;
   border-radius: 8px;
   background: #fbfcfe;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.ai-candidate-section:hover {
+  border-color: #9fc9ac;
+  background: #f8fdf9;
 }
 
 .ai-candidate-section + .ai-candidate-section {
@@ -2782,7 +2788,6 @@ async function applyListingSelection() {
 .ai-candidate-section-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
   margin-bottom: 7px;
 }
@@ -2795,13 +2800,6 @@ async function applyListingSelection() {
 
 .ai-candidate-section.is-selected .ai-candidate-section-heading label {
   color: #287a40;
-}
-
-.ai-candidate-section-heading .el-button {
-  flex: none;
-  min-height: 22px;
-  padding: 0;
-  font-size: 11px;
 }
 
 .ai-candidate-section > p,
@@ -3069,6 +3067,19 @@ async function applyListingSelection() {
 </style>
 
 <style>
+.el-dialog.ai-listing-dialog.is-align-center {
+  display: flex;
+  max-height: 96vh;
+  margin: 8px auto !important;
+  flex-direction: column;
+}
+
+.el-dialog.ai-listing-dialog .el-dialog__body {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
 .ai-listing-detail-popover.el-popover {
   padding: 14px 16px;
 }

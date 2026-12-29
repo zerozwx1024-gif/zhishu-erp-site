@@ -191,3 +191,54 @@ def render_review_prompt(
             },
         ],
     }
+
+
+def render_review_prompt_for_candidate(
+    schema: dict,
+    prohibited_content: str,
+    judgment_rules: str,
+    candidate: dict,
+) -> dict:
+    rendered = render_review_prompt(
+        schema,
+        prohibited_content,
+        judgment_rules,
+    )
+    title = str((candidate or {}).get("title") or "").strip()
+    bullets = [
+        str(item or "").strip()
+        for item in ((candidate or {}).get("bullets") or [])
+        if str(item or "").strip()
+    ]
+    keywords = [
+        str(item or "").strip()
+        for item in ((candidate or {}).get("keywords") or [])
+        if str(item or "").strip()
+    ]
+    product_info = "\n".join(
+        (
+            "标题：",
+            title or "（未提供）",
+            "五点：",
+            "\n".join(
+                f"{index}. {bullet}"
+                for index, bullet in enumerate(bullets, start=1)
+            )
+            or "（未提供）",
+            "搜索词：",
+            "\n".join(keywords) or "（未提供）",
+        )
+    )
+    placeholder_pattern = re.compile(
+        r"标题：\s*\n\*{3}\s*\n五点：\s*\n\*{3}\s*\n搜索词：\s*\n\*{3}\s*$"
+    )
+    prompt_text = rendered["text"]
+    if placeholder_pattern.search(prompt_text):
+        prompt_text = placeholder_pattern.sub(product_info, prompt_text)
+    else:
+        prompt_text = f"{prompt_text}\n\n{product_info}"
+    return {
+        **rendered,
+        "text": prompt_text,
+        "candidate_index": int((candidate or {}).get("index") or 0),
+    }

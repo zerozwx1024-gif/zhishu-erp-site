@@ -37,9 +37,7 @@ export function createListingMixSelection(
   selected = null,
   fallbackIndex = null,
 ) {
-  const indexes = candidates.map((candidate) => Number(candidate.index))
   const fallback = validCandidateIndex(candidates, fallbackIndex)
-  const first = fallback ?? indexes[0] ?? 1
   const sources =
     selected?.component_sources &&
     typeof selected.component_sources === "object"
@@ -65,15 +63,15 @@ export function createListingMixSelection(
   const titleIndex =
     validCandidateIndex(candidates, sources.title) ??
     validCandidateIndex(candidates, findMatchingSource("title")) ??
-    first
+    fallback
   const bulletsIndex =
     validCandidateIndex(candidates, sources.bullets) ??
     validCandidateIndex(candidates, findMatchingSource("bullets")) ??
-    titleIndex
+    fallback
   const keywordsIndex =
     validCandidateIndex(candidates, sources.keywords) ??
     validCandidateIndex(candidates, findMatchingSource("keywords")) ??
-    titleIndex
+    fallback
 
   return { titleIndex, bulletsIndex, keywordsIndex }
 }
@@ -100,4 +98,14 @@ export function listingMixSelectionLabel(selection = {}) {
     `五点第 ${selection.bulletsIndex || "-"} 份`,
     `ST 词第 ${selection.keywordsIndex || "-"} 份`,
   ].join(" · ")
+}
+
+export function missingListingSelection(selection = {}) {
+  return [
+    ["titleIndex", "标题"],
+    ["bulletsIndex", "五点"],
+    ["keywordsIndex", "ST 词"],
+  ]
+    .filter(([key]) => !Number.isInteger(Number(selection[key])) || Number(selection[key]) <= 0)
+    .map(([, label]) => label)
 }

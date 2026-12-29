@@ -14,10 +14,13 @@ from threading import Event, Thread
 from amazon_import_service import (
     AI_LISTING_POLL_SECONDS,
     claim_ai_listing_task,
+    claim_ai_listing_review_task,
     create_pending_ai_listing_tasks,
     fail_ai_listing_task,
+    fail_ai_listing_review_task,
     get_ai_runtime_config,
     process_ai_listing_task,
+    process_ai_listing_review_task,
     publish_pending_ai_listing_tasks,
     verify_online_schema,
 )
@@ -193,6 +196,63 @@ class KeyWorker:
         log(f"key worker {self.tag} stopped")
 
 
+class ListingReviewWorker:
+    def __init__(self):
+        self.stop_event = Event()
+        self.thread = Thread(
+            target=self.run,
+            name="ai-listing-review-worker",
+            daemon=True,
+        )
+
+    def start(self) -> None:
+        self.thread.start()
+
+    def request_stop(self) -> None:
+        self.stop_event.set()
+
+    def join(self, timeout: float | None = None) -> None:
+        self.thread.join(timeout)
+
+    def run(self) -> None:
+        log("Listing review worker started")
+        while RUNNING and not self.stop_event.is_set():
+            task = None
+            try:
+                config = get_ai_runtime_config("review")
+                api_keys = [
+                    str(item or "").strip()
+                    for item in config.get("api_keys") or []
+                    if str(item or "").strip()
+                ]
+                if not api_keys:
+                    self.stop_event.wait(AI_LISTING_POLL_SECONDS)
+                    continue
+                task = claim_ai_listing_review_task()
+                if not task:
+                    self.stop_event.wait(AI_LISTING_POLL_SECONDS)
+                    continue
+                log(
+                    f"Listing review worker processing task {task['id']} "
+                    f"for product {task['product_id']}"
+                )
+                process_ai_listing_review_task(task)
+                log(
+                    f"Listing review worker finished task {task['id']} "
+                    f"for product {task['product_id']}"
+                )
+            except Exception as exc:
+                traceback.print_exc()
+                if task:
+                    fail_ai_listing_review_task(
+                        task["id"],
+                        f"{type(exc).__name__}: {exc}",
+                    )
+                else:
+                    self.stop_event.wait(AI_LISTING_POLL_SECONDS)
+        log("Listing review worker stopped")
+
+
 def main() -> int:
     if not acquire_worker_lock():
         log("another AI listing worker is already running")
@@ -201,6 +261,8 @@ def main() -> int:
     signal.signal(signal.SIGINT, handle_signal)
     signal.signal(signal.SIGTERM, handle_signal)
     log("AI listing worker started")
+    review_worker = ListingReviewWorker()
+    review_worker.start()
     coordinator = get_ai_task_coordinator()
     log(f"AI listing dispatch mode={coordinator.describe_mode()}")
     workers: dict[str, KeyWorker] = {}
@@ -255,6 +317,8 @@ def main() -> int:
                 traceback.print_exc()
             time.sleep(AI_LISTING_POLL_SECONDS)
     finally:
+        review_worker.request_stop()
+        review_worker.join(timeout=AI_LISTING_POLL_SECONDS + 2)
         for worker in workers.values():
             worker.request_stop()
         for worker in workers.values():

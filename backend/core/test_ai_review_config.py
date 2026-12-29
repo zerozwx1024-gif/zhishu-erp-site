@@ -10,6 +10,7 @@ from services.amazon.ai_review_listing import (
     REVIEW_PROMPT_SCHEMA_DEFAULT,
     REVIEW_ROLE_RULE_DEFAULT,
     render_review_prompt,
+    render_review_prompt_for_candidate,
     validate_review_prompt_schema,
 )
 
@@ -103,6 +104,26 @@ class AiReviewPromptDefaultsTests(SimpleTestCase):
                     }
                 }
             )
+
+    def test_review_prompt_injects_candidate_listing_into_product_section(self):
+        rendered = render_review_prompt_for_candidate(
+            REVIEW_PROMPT_SCHEMA_DEFAULT,
+            "违禁内容测试",
+            REVIEW_JUDGMENT_RULES_DEFAULT,
+            {
+                "index": 2,
+                "title": "Candidate title two",
+                "bullets": ["Bullet A", "Bullet B"],
+                "keywords": ["search one", "search two"],
+            },
+        )
+
+        self.assertEqual(rendered["candidate_index"], 2)
+        self.assertTrue(rendered["text"].startswith(REVIEW_ROLE_RULE_DEFAULT))
+        self.assertIn("标题：\nCandidate title two", rendered["text"])
+        self.assertIn("1. Bullet A\n2. Bullet B", rendered["text"])
+        self.assertIn("search one\nsearch two", rendered["text"])
+        self.assertNotIn("标题：\n***", rendered["text"])
 
 
 class AiReviewConfigStorageTests(SimpleTestCase):

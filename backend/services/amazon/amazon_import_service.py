@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import hashlib
-import html
 import io
 import ipaddress
 import json
@@ -14,7 +13,6 @@ import traceback
 import unicodedata
 import uuid
 import zipfile
-from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -23,7 +21,6 @@ from threading import Lock
 from pathlib import Path
 from urllib import error as urllib_error
 from urllib import request as urllib_request
-from urllib.parse import urlencode
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 ROOT_DIR = BACKEND_DIR.parent if (BACKEND_DIR.parent / "frontend").exists() else BACKEND_DIR
@@ -32,6 +29,7 @@ if VENV_SITE_PACKAGES.exists():
     sys.path.insert(0, str(VENV_SITE_PACKAGES))
 
 import pymysql
+from freetrans import SyncTranslator
 from pymysql.cursors import DictCursor
 
 if __package__:
@@ -80,6 +78,7 @@ try:
         compact_review_text,
         normalize_review_prompt_schema,
         render_review_prompt,
+        render_review_prompt_for_candidate,
         validate_review_prompt_schema,
     )
     from .ai_model_config import (
@@ -119,6 +118,7 @@ except ImportError:
         compact_review_text,
         normalize_review_prompt_schema,
         render_review_prompt,
+        render_review_prompt_for_candidate,
         validate_review_prompt_schema,
     )
     from ai_model_config import (
@@ -264,6 +264,8 @@ AMAZON_PRODUCT_LIST_COLUMNS = """
     p.sample_total_count, p.sample_success_count,
     p.ai_listing_candidates_json, p.ai_listing_selected_json,
     p.ai_listing_selected_variant, p.ai_listing_generated_at,
+    p.ai_listing_review_status, p.ai_listing_review_json,
+    p.ai_listing_review_updated_at,
     p.ad_open_keywords_json, p.ad_open_feedback, p.ad_open_feedback_time,
     p.sp_auto_pick_feedback,
     p.sp_manual_asin_feedback, p.sp_manual_keyword_feedback,
@@ -682,11 +684,16 @@ AI_LISTING_WORKERS_ENABLED = (
     os.getenv("AI_LISTING_WORKERS_ENABLED")
     or ENV.get("AI_LISTING_WORKERS_ENABLED", "0")
 ).strip().lower() in {"1", "true", "yes", "on"}
-FREE_TRANSLATE_API_URL = (
-    os.getenv("FREE_TRANSLATE_API_URL")
-    or ENV.get("FREE_TRANSLATE_API_URL")
-    or "https://translate.googleapis.com/translate_a/single"
+FREE_TRANSLATE_PROXY_URL = (
+    os.getenv("FREE_TRANSLATE_PROXY_URL")
+    or ENV.get("FREE_TRANSLATE_PROXY_URL")
+    or AI_PROXY_URL
+    or ""
 ).strip()
+FREE_TRANSLATE_TRANSPORT = (
+    os.getenv("FREE_TRANSLATE_TRANSPORT")
+    or ENV.get("FREE_TRANSLATE_TRANSPORT", "auto")
+).strip().lower()
 FREE_TRANSLATE_TARGET = (
     os.getenv("FREE_TRANSLATE_TARGET")
     or ENV.get("FREE_TRANSLATE_TARGET", "zh-CN")
@@ -1608,6 +1615,14 @@ def init_db(database_name: str | None = None) -> None:
             last_error VARCHAR(1000) NOT NULL DEFAULT '',
             candidates_json LONGTEXT NULL,
             result_json LONGTEXT NULL,
+            review_status VARCHAR(20) NULL,
+            review_attempts INT NOT NULL DEFAULT 0,
+            review_max_attempts INT NOT NULL DEFAULT 3,
+            review_scheduled_at DATETIME(6) NULL,
+            review_started_at DATETIME(6) NULL,
+            review_finished_at DATETIME(6) NULL,
+            review_error VARCHAR(1000) NOT NULL DEFAULT '',
+            review_result_json LONGTEXT NULL,
             requested_by_id BIGINT NULL,
             requested_by_name VARCHAR(100) NOT NULL DEFAULT '',
             created_at DATETIME(6) NOT NULL,
@@ -1725,6 +1740,9 @@ def init_db(database_name: str | None = None) -> None:
                 ("ai_listing_selected_variant", "INT NULL"),
                 ("ai_listing_generated_at", "DATETIME(6) NULL"),
                 ("ai_listing_prompt_json", "LONGTEXT NULL"),
+                ("ai_listing_review_status", "VARCHAR(20) NOT NULL DEFAULT ''"),
+                ("ai_listing_review_json", "LONGTEXT NULL"),
+                ("ai_listing_review_updated_at", "DATETIME(6) NULL"),
                 ("upload_listing_json", "LONGTEXT NULL"),
                 ("upload_result", "VARCHAR(50) NOT NULL DEFAULT '未上传'"),
                 ("upload_file_name", "VARCHAR(255) NOT NULL DEFAULT ''"),
@@ -1754,6 +1772,22 @@ def init_db(database_name: str | None = None) -> None:
                 ("sd_audience_feedback_time", "DATETIME(6) NULL"),
             ]:
                 ensure_column(cursor, "erp_amazon_product", column_name, definition)
+            for column_name, definition in [
+                ("review_status", "VARCHAR(20) NULL"),
+                ("review_attempts", "INT NOT NULL DEFAULT 0"),
+                ("review_max_attempts", "INT NOT NULL DEFAULT 3"),
+                ("review_scheduled_at", "DATETIME(6) NULL"),
+                ("review_started_at", "DATETIME(6) NULL"),
+                ("review_finished_at", "DATETIME(6) NULL"),
+                ("review_error", "VARCHAR(1000) NOT NULL DEFAULT ''"),
+                ("review_result_json", "LONGTEXT NULL"),
+            ]:
+                ensure_column(
+                    cursor,
+                    "erp_amazon_listing_generation",
+                    column_name,
+                    definition,
+                )
             ensure_column(
                 cursor,
                 "erp_amazon_sample_listing",
@@ -3358,71 +3392,46 @@ def translation_cache_key(text: str) -> str:
 
 
 def call_free_translate_text(text: str) -> str:
-    endpoint = f"{FREE_TRANSLATE_API_URL}?" + urlencode(
-        {
-            "client": "gtx",
-            "sl": "auto",
-            "tl": FREE_TRANSLATE_TARGET,
-            "dt": "t",
-            "q": text,
-        }
-    )
-    request = urllib_request.Request(
-        endpoint,
-        headers={
-            "Accept": "application/json,text/plain,*/*",
-            "User-Agent": (
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 Chrome/130.0 Safari/537.36"
-            ),
-        },
-        method="GET",
-    )
-    try:
-        with urllib_request.urlopen(
-            request,
-            timeout=FREE_TRANSLATE_TIMEOUT,
-        ) as response:
-            data = json.loads(response.read().decode("utf-8"))
-    except urllib_error.HTTPError as exc:
-        raise ImportValidationError(
-            f"免费翻译接口请求失败（HTTP {exc.code}）",
-            502,
-        ) from exc
-    except (
-        urllib_error.URLError,
-        TimeoutError,
-        UnicodeDecodeError,
-        json.JSONDecodeError,
-    ) as exc:
-        raise ImportValidationError(
-            "免费翻译接口暂时不可用，请稍后重试",
-            502,
-        ) from exc
-    segments = data[0] if isinstance(data, list) and data else None
-    if not isinstance(segments, list):
-        raise ImportValidationError("免费翻译接口返回结果不完整", 502)
-    translated = html.unescape(
-        "".join(
-            str(segment[0])
-            for segment in segments
-            if isinstance(segment, list) and segment and segment[0]
-        )
-    ).strip()
-    if not translated:
-        raise ImportValidationError("免费翻译接口返回了空译文", 502)
-    return translated
+    values = call_free_translate([text])
+    return values[0] if values else ""
 
 
 def call_free_translate(texts: list[str]) -> list[str]:
     if not texts:
         return []
-    worker_count = min(4, len(texts))
-    with ThreadPoolExecutor(
-        max_workers=worker_count,
-        thread_name_prefix="free-translate",
-    ) as executor:
-        return list(executor.map(call_free_translate_text, texts))
+    normalized = [str(text or "").strip() for text in texts]
+    translator_options = {
+        "transport": (
+            FREE_TRANSLATE_TRANSPORT
+            if FREE_TRANSLATE_TRANSPORT in {"auto", "curl", "httpx"}
+            else "auto"
+        ),
+        "timeout": FREE_TRANSLATE_TIMEOUT,
+        "raise_exception": True,
+    }
+    if FREE_TRANSLATE_PROXY_URL:
+        translator_options["proxy"] = FREE_TRANSLATE_PROXY_URL
+    try:
+        with SyncTranslator(**translator_options) as translator:
+            translated = translator.translate(
+                normalized,
+                dest=FREE_TRANSLATE_TARGET.lower(),
+                src="auto",
+            )
+    except Exception as exc:
+        raise ImportValidationError(
+            "freetrans 翻译服务暂时不可用，请稍后重试",
+            502,
+        ) from exc
+    if not isinstance(translated, list) or len(translated) != len(normalized):
+        raise ImportValidationError("freetrans 翻译结果不完整", 502)
+    results = []
+    for item in translated:
+        text = str(getattr(item, "text", item) or "").strip()
+        if not text:
+            raise ImportValidationError("freetrans 返回了空译文", 502)
+        results.append(text)
+    return results
 
 
 def translate_sample_texts(handler, account: dict, texts) -> list[str]:
@@ -5852,6 +5861,7 @@ def serialize_product(
         field_pairs.extend([
             ("ai_listing_selected_json", "ai_listing_selected"),
             ("manual_listing_json", "manual_listing_data"),
+            ("ai_listing_review_json", "ai_listing_review"),
         ])
         result.pop("upload_listing_json", None)
         result["upload_listing"] = canonical_listing
@@ -5868,6 +5878,9 @@ def serialize_product(
         result.pop("manual_listing_data", None)
         result.pop("upload_listing_json", None)
         result.pop("upload_listing", None)
+        result.pop("ai_listing_review_json", None)
+        result.pop("ai_listing_review_status", None)
+        result.pop("ai_listing_review_updated_at", None)
     for source, target in field_pairs:
         raw = result.pop(source, None)
         try:
@@ -11929,6 +11942,32 @@ def publish_pending_ai_listing_tasks(limit: int = 500) -> int:
     )
 
 
+def claim_ai_listing_review_task():
+    return amazon_ai_task_store.claim_ai_listing_review_task(connect_db)
+
+
+def finish_ai_listing_review_task(task_id: int, result: dict) -> None:
+    amazon_ai_task_store.finish_ai_listing_review_task(
+        connect_db,
+        task_id,
+        result,
+    )
+
+
+def fail_ai_listing_review_task(
+    task_id: int,
+    message: str,
+    *,
+    allow_retry: bool = True,
+) -> None:
+    amazon_ai_task_store.fail_ai_listing_review_task(
+        connect_db,
+        task_id,
+        message,
+        allow_retry=allow_retry,
+    )
+
+
 def finish_ai_listing_task(
     task_id: int,
     result: dict,
@@ -12123,6 +12162,176 @@ def process_ai_listing_task(
     )
 
 
+def process_ai_listing_review_task(
+    task: dict,
+    api_key_override: str = "",
+) -> None:
+    try:
+        candidates = json.loads(task.get("candidates_json") or "[]")
+    except (TypeError, ValueError):
+        candidates = []
+    if not isinstance(candidates, list) or not candidates:
+        fail_ai_listing_review_task(
+            task["id"],
+            "生成结果为空，无法执行 Listing 审核",
+            allow_retry=False,
+        )
+        return
+
+    snapshot = get_ai_review_config_snapshot()
+    schema = validate_review_prompt_schema(
+        snapshot["listing_prompt_schema"]["value"]
+    )
+    prohibited_content = snapshot[REVIEW_PROHIBITED_CONTENT_KEY]["value"]
+    judgment_rules = snapshot[REVIEW_JUDGMENT_RULES_KEY]["value"]
+    runtime = get_ai_runtime_config("review")
+    api_keys = [
+        str(item or "").strip()
+        for item in runtime.get("api_keys") or []
+        if str(item or "").strip()
+    ]
+    if api_key_override:
+        api_keys = [str(api_key_override).strip()]
+    if not api_keys:
+        raise AIProviderError("审核 Listing 尚未配置 API Key")
+
+    usage_entries: list[dict] = []
+    candidate_results = []
+    for candidate in candidates:
+        if not isinstance(candidate, dict):
+            continue
+        candidate_index = int(candidate.get("index") or 0)
+        rendered = render_review_prompt_for_candidate(
+            schema,
+            prohibited_content,
+            judgment_rules,
+            candidate,
+        )
+        api_key = api_keys[0] if api_key_override else next_ai_api_key(
+            runtime["api_keys"]
+        )
+        started_at = time.perf_counter()
+        answer = provider_call_ai_chat(
+            [{"role": "user", "content": rendered["text"]}],
+            api_base=runtime["api_base"],
+            api_key=api_key,
+            model=runtime["model"],
+            reasoning_effort=runtime["reasoning_effort"],
+            extra_body=runtime["extra_body"],
+            proxy_url=AI_PROXY_URL,
+            timeout=AI_REQUEST_TIMEOUT,
+            usage_sink=usage_entries,
+        )
+        candidate_results.append(
+            {
+                "index": candidate_index,
+                "status": "success",
+                "text": str(answer or "").strip(),
+                "duration_ms": round(
+                    (time.perf_counter() - started_at) * 1000
+                ),
+            }
+        )
+
+    usage_summary = {
+        "requests": len(candidate_results),
+        "prompt_tokens": sum(
+            int(item.get("prompt_tokens") or 0) for item in usage_entries
+        ),
+        "completion_tokens": sum(
+            int(item.get("completion_tokens") or 0)
+            for item in usage_entries
+        ),
+        "total_tokens": sum(
+            int(item.get("total_tokens") or 0) for item in usage_entries
+        ),
+    }
+    result = {
+        "generation_task_id": int(task["id"]),
+        "product_id": int(task["product_id"]),
+        "provider": runtime["provider"],
+        "model": runtime["model"],
+        "candidates": candidate_results,
+        "usage": usage_summary,
+        "finished_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    finish_ai_listing_review_task(task["id"], result)
+    print(
+        json.dumps(
+            {
+                "event": "listing_review_finished",
+                "task_id": task["id"],
+                "product_id": task["product_id"],
+                "candidate_count": len(candidate_results),
+                "model": runtime["model"],
+                "usage": usage_summary,
+            },
+            ensure_ascii=False,
+        ),
+        flush=True,
+    )
+
+
+def get_ai_listing_review_state(product_id: int) -> dict:
+    connection = connect_db()
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT id, ai_listing_review_status,
+                       ai_listing_review_json
+                FROM erp_amazon_product
+                WHERE id=%s
+                """,
+                (product_id,),
+            )
+            product = cursor.fetchone()
+            if not product:
+                raise ImportValidationError("商品不存在或已被删除", 404)
+            cursor.execute(
+                """
+                SELECT id, review_status, review_result_json,
+                       review_error, review_finished_at
+                FROM erp_amazon_listing_generation
+                WHERE product_id=%s
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                (product_id,),
+            )
+            task = cursor.fetchone() or {}
+    finally:
+        connection.close()
+
+    def decode(value):
+        if not value:
+            return None
+        if isinstance(value, dict):
+            return value
+        try:
+            return json.loads(value)
+        except (TypeError, ValueError):
+            return None
+
+    review = decode(task.get("review_result_json")) or decode(
+        product.get("ai_listing_review_json")
+    )
+    finished_at = task.get("review_finished_at")
+    return {
+        "product_id": product["id"],
+        "status": task.get("review_status")
+        or product.get("ai_listing_review_status")
+        or "",
+        "review": review,
+        "error": task.get("review_error") or "",
+        "finished_at": (
+            finished_at.strftime("%Y-%m-%d %H:%M:%S")
+            if isinstance(finished_at, datetime)
+            else str(finished_at or "")
+        ),
+    }
+
+
 def retry_ai_listing_task(
     product_id: int,
     requested_by: dict | None = None,
@@ -12177,6 +12386,10 @@ def retry_ai_listing_task(
                     SET status='pending', attempts=0, source_updated_at=%s,
                         scheduled_at=%s, started_at=NULL, finished_at=NULL,
                         last_error='', candidates_json=NULL, result_json=NULL,
+                        review_status=NULL, review_attempts=0,
+                        review_scheduled_at=NULL, review_started_at=NULL,
+                        review_finished_at=NULL, review_error='',
+                        review_result_json=NULL,
                         requested_by_id=%s, requested_by_name=%s,
                         updated_at=%s
                     WHERE id=%s
@@ -12206,7 +12419,10 @@ def retry_ai_listing_task(
                 """
                 UPDATE erp_amazon_product
                 SET ai_listing_candidates_json=NULL,
-                    ai_listing_generated_at=NULL
+                    ai_listing_generated_at=NULL,
+                    ai_listing_review_status='',
+                    ai_listing_review_json=NULL,
+                    ai_listing_review_updated_at=NULL
                 WHERE id=%s
                 """,
                 (product_id,),
@@ -12974,6 +13190,23 @@ class Handler(BaseHTTPRequestHandler):
                 except (TypeError, ValueError):
                     prompt = {}
                 self._send_json(200, {"prompt": prompt})
+                return
+            review_path_match = re.fullmatch(
+                r"/api/amazon-products/(\d+)/ai-listing-review/",
+                path,
+            )
+            if review_path_match:
+                if not include_listing:
+                    raise ImportValidationError(
+                        "当前账号没有查看 AI Listing 审核结果的权限",
+                        403,
+                    )
+                self._send_json(
+                    200,
+                    get_ai_listing_review_state(
+                        int(review_path_match.group(1))
+                    ),
+                )
                 return
             if path == "/api/amazon-product-filter-options/":
                 self._send_json(

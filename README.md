@@ -195,12 +195,16 @@ npm run dev
 `AI_ALLOWED_MODELS` 控制允许使用的模型列表，`AI_LISTING_WORKERS_ENABLED` 仅保留给
 单进程调试；标准部署应使用独立的 AI 工作进程。
 
+Listing 生成任务成功后，后台会自动为该次生成的两个候选各创建一次审核任务。
+审核 Worker 使用“审核 Listing”独立的模型、Base URL、Key、Prompt 和两个可编辑数据源。
+运营人员人工选择或微调候选不会重新领取审核任务；只有重新生成 Listing 才会再次审核。
+
 ## 翻译
 
-样本翻译由在线服务代理调用免费的 Google Web 翻译接口。浏览器只访问本站
-`/api/online/translate/`，不会直接连接第三方翻译接口。该接口无正式 SLA 和可用性保证，
-接口提供方变更或限流时，业务会提示翻译暂时不可用。翻译结果按文本哈希持久化缓存，
-减少重复请求。翻译时样本文本仍会由服务端发送给 Google，请按数据敏感级别使用。
+样本和候选 Listing 翻译由在线服务通过 `freetrans-py` 代理调用免费翻译服务。浏览器只访问
+本站 `/api/online/translate/`，不会直接连接第三方翻译接口。该接口无正式 SLA 和可用性
+保证，接口提供方变更或限流时，业务会提示翻译暂时不可用。翻译结果按文本哈希持久化缓存，
+减少重复请求。翻译时文本仍会由服务端发送给翻译服务提供方，请按数据敏感级别使用。
 
 接口为 `POST /api/online/translate/`，请求体为
 `{"texts": ["English title", "English bullet"]}`，调用者需要
