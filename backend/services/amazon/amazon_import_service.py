@@ -5972,7 +5972,7 @@ def _build_rpa_feedback_filter_specs() -> dict:
         )
         ad_manual_reason = (
             f"(NOT {has_feedback} AND ({ad_prereq_danger} "
-            f"OR {ad_required_missing}))"
+            f"OR ({valid_asin} AND {ad_required_missing})))"
         )
         specs[task_key] = {
             "switch": ad_on,
