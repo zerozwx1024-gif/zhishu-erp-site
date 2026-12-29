@@ -79,6 +79,11 @@ const canResetRestock = computed(() =>
 );
 const remoteFilterRows = shallowRef(null);
 const loadingFilterRows = ref(false);
+const filterOptionRows = computed(() =>
+  remoteFilterRows.value === null
+    ? props.products
+    : remoteFilterRows.value,
+);
 const toggleLoadingIds = reactive({});
 const resetLoadingIds = reactive({});
 const filterState = reactive(emptyFilters());
@@ -413,7 +418,7 @@ const {
   columnOrder: restockColumnOrder,
   filterConfig,
   searchOptions,
-  rows: () => props.products,
+  rows: filterOptionRows,
   getValue: (row, key) =>
     restockExportValue(row, { key }),
   knownFilterOptions: () => filterOptions.value,

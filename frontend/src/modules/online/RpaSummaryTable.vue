@@ -487,6 +487,11 @@ async function changeTaskSwitch(row, task, enabled) {
 const rows = computed(() =>
   props.products.map((row) => buildSummaryRow(row)),
 );
+const filterOptionRows = computed(() => {
+  const remoteRows = remoteFilterRows.value;
+  if (remoteRows === null) return rows.value;
+  return remoteRows.map((row) => buildRpaSummaryRow(row));
+});
 
 const {
   columnControls,
@@ -504,7 +509,7 @@ const {
   columnOrder: summaryColumnOrder,
   filterConfig,
   searchOptions,
-  rows,
+  rows: filterOptionRows,
   getValue: (row, key) =>
     rpaSummaryExportValue(row, { key }),
   knownFilterOptions: () => filterOptions.value,

@@ -191,6 +191,7 @@ export function buildRpaSummaryExportValue(
     restock_asin: safeRow.restock_test_asin,
     restock_fnsku: safeRow.restock_test_fnsku,
     restock_storage: safeRow.restock_test_storage_type,
+    ad_switch: adSwitchSummaryForRow(safeRow, taskSwitchValue),
     overall_feedback: overallFeedbackLabel(safeRow.overallFeedback || ""),
     actions: "编辑/删除",
   }[key] ?? safeRow[key];

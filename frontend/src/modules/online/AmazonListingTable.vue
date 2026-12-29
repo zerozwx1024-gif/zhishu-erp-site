@@ -302,6 +302,9 @@ function enrichListingProduct(product) {
 const tableRows = computed(() =>
   props.products.map(enrichListingProduct),
 );
+const filterOptionRows = computed(() =>
+  remoteFilterRows.value === null ? tableRows.value : remoteFilterRows.value,
+);
 
 watch(
   [
@@ -788,7 +791,7 @@ const {
   columnOrder: listingColumnOrder,
   filterConfig: listingFilterConfig,
   searchOptions: listingSearchOptions,
-  rows: tableRows,
+  rows: filterOptionRows,
   getValue: (row, key) =>
     listingExportValue(row, { key }),
   knownFilterOptions: () => filterOptions.value,

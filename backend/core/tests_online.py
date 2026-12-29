@@ -1839,6 +1839,70 @@ class PromptTemplateTests(SimpleTestCase):
                     build_amazon_product_query(query)
                 self.assertEqual(caught.exception.status, 400)
 
+    def test_online_condition_filters_generate_matching_clauses(self):
+        cases = [
+            ({"restock_condition": ["缺少上传时间"]}, "p.upload_time"),
+            ({"condition": ["已满足"]}, "p.m3u8_url"),
+            (
+                {"upload_condition": ["不可以上传：缺少品牌"]},
+                "p.english_keyword",
+            ),
+            (
+                {"condition:spAutoPick": ["等待创建"]},
+                "erp_lingxing_ad_config",
+            ),
+            (
+                {"condition:spAutoPick": ["创建失败"]},
+                "p.sp_auto_pick_feedback",
+            ),
+            ({"switch:spAutoPick": ["开"]}, "p.sp_auto_pick"),
+            ({"ad_switch": ["开 5/6"]}, "CASE WHEN"),
+            ({"attribute:color": ["红色"]}, "p.color=%s"),
+        ]
+        for query, needle in cases:
+            with self.subTest(query=query):
+                built = build_amazon_product_query(query)
+                self.assertTrue(built["where_sql"].strip())
+                self.assertIn(needle, built["where_sql"])
+
+        switched = build_amazon_product_query({"switch:spAutoPick": ["开"]})
+        self.assertEqual(switched["params"], ["开"])
+        video_result = build_amazon_product_query(
+            {"upload_result": ["上传成功"], "view": ["upload-video"]}
+        )
+        self.assertIn("p.upload_video_result", video_result["where_sql"])
+        image_scrape = build_amazon_product_query(
+            {"image_scrape": ["待抓取"]}
+        )
+        self.assertEqual(image_scrape["params"], ["pending"])
+        image_partial = build_amazon_product_query(
+            {"image_scrape": ["部分成功"]}
+        )
+        self.assertEqual(image_partial["params"], ["partial"])
+        restock_success = build_amazon_product_query(
+            {"restock_test_result": ["success"]}
+        )
+        self.assertIn("p.restock_test_result", restock_success["where_sql"])
+        self.assertIn("测试成功", restock_success["where_sql"])
+        restock_unstarted = build_amazon_product_query(
+            {"restock_test_result": ["未测试"]}
+        )
+        self.assertIn("p.restock_test_result", restock_unstarted["where_sql"])
+
+    def test_invalid_online_condition_filters_fail_with_400(self):
+        for query in (
+            {"restock_condition": ["未知条件"]},
+            {"condition": ["未知条件"]},
+            {"upload_condition": ["未知条件"]},
+            {"condition:spAutoPick": ["未知条件"]},
+            {"condition:missingCampaign": ["等待创建"]},
+            {"ad_switch": ["开 7/6"]},
+        ):
+            with self.subTest(query=query):
+                with self.assertRaises(ImportValidationError) as caught:
+                    build_amazon_product_query(query)
+                self.assertEqual(caught.exception.status, 400)
+
     def test_batch_search_caps_keywords_at_one_thousand(self):
         built = build_amazon_product_query(
             {
@@ -1895,6 +1959,7 @@ class PromptTemplateTests(SimpleTestCase):
         cursor = MagicMock()
         cursor.fetchall.return_value = [
             {
+                "id": 11,
                 "date_time": "2026-10-26 10:00:00",
                 "owner_name": "夏永康",
                 "group_name": "3.2",
@@ -1913,6 +1978,7 @@ class PromptTemplateTests(SimpleTestCase):
                 "upload_eligibility": "不可上传",
             },
             {
+                "id": 12,
                 "date_time": "2026-09-28 10:00:00",
                 "owner_name": "米欣",
                 "group_name": "1.1",
@@ -1953,6 +2019,15 @@ class PromptTemplateTests(SimpleTestCase):
         self.assertEqual(
             [row["uploadResult"] for row in facet_rows],
             ["未上传", "未上传"],
+        )
+        self.assertEqual([row["id"] for row in facet_rows], [11, 12])
+        self.assertEqual(
+            [row["product_type"] for row in facet_rows],
+            ["新品", "老品"],
+        )
+        self.assertEqual(
+            [row["has_listing_data"] for row in facet_rows],
+            [False, False],
         )
 
     def test_bullet_emojis_are_restored_without_duplication(self):

@@ -545,6 +545,11 @@ function resetFilters() {
 }
 
 const pagedRows = computed(() => props.products);
+const filterOptionRows = computed(() =>
+  remoteFilterRows.value === null
+    ? pagedRows.value
+    : remoteFilterRows.value,
+);
 const tableRef = ref(null);
 
 const {
@@ -580,7 +585,7 @@ const {
   columnOrder: uploadStoreColumnOrder,
   filterConfig: uploadFilterConfig,
   searchOptions: uploadSearchOptions,
-  rows: pagedRows,
+  rows: filterOptionRows,
   getValue: (row, key) =>
     uploadStoreExportValue(row, { key }),
   knownFilterOptions: () => filterOptions.value,

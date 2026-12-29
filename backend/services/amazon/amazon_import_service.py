@@ -5708,6 +5708,46 @@ RPA_AD_FEEDBACK_TASK_FIELDS = {
 RPA_FEEDBACK_VALUE_PATTERN = re.compile(
     r"^(运行成功|运行失败|人工介入|等待运行)(?:\((\d+)/(\d+)\))?$"
 )
+RPA_SWITCH_FIELD_BY_TASK_KEY = {
+    "aiListing": "ai_listing",
+    "uploadStore": "upload_store",
+    "restockTest": "restock_test",
+    "uploadVideo": "upload_video",
+    "spAutoPick": "sp_auto_pick",
+    "spManualAsin": "sp_manual_asin",
+    "spManualKeyword": "sp_manual_keyword",
+    "sbVideo": "sb_video",
+    "sdAsin": "sd_asin",
+    "sdAudience": "sd_audience",
+}
+AD_OPEN_CAMPAIGN_TYPE_BY_TASK_KEY = {
+    "spAutoPick": "SP-自动-捡",
+    "spManualAsin": "SP-手动-捡-asin品类",
+    "spManualKeyword": "SP-手动-捡-词-广泛+词组+精准",
+    "sbVideo": "SB-视频",
+    "sdAsin": "SD-转化量-内容-asin品类",
+    "sdAudience": "SD-转化量-受众",
+}
+IMAGE_SCRAPE_FILTER_CODES = {
+    "idle": "idle",
+    "未开始": "idle",
+    "未抓取": "idle",
+    "pending": "pending",
+    "等待中": "pending",
+    "待抓取": "pending",
+    "等待抓取": "pending",
+    "running": "running",
+    "进行中": "running",
+    "抓取中": "running",
+    "success": "success",
+    "成功": "success",
+    "抓取成功": "success",
+    "partial": "partial",
+    "部分成功": "partial",
+    "failed": "failed",
+    "失败": "failed",
+    "抓取失败": "failed",
+}
 
 
 def _rpa_feedback_text_sql(column: str) -> str:
@@ -6086,6 +6126,403 @@ def _build_rpa_feedback_aggregate_clause(
     return clause
 
 
+def _build_online_column_filter_clauses(
+    query: dict,
+) -> list[tuple[str, list]]:
+    clauses: list[tuple[str, list]] = []
+
+    def first_value(key: str) -> str:
+        values = query.get(key) or [""]
+        return str(values[0] or "").strip()
+
+    text = _rpa_feedback_text_sql
+    lower = _rpa_feedback_lower_sql
+    switch = _rpa_feedback_switch_sql
+    upload_success, _upload_failed = _rpa_upload_result_conditions()
+
+    valid_asin = (
+        "(LENGTH(TRIM(COALESCE(p.restock_test_asin, '')))=10 "
+        "AND UPPER(LEFT(TRIM(COALESCE(p.restock_test_asin, '')), 1))='B')"
+    )
+    upload_mode = (
+        "(COALESCE(TRIM(p.ai_listing), '')='关' AND "
+        "COALESCE(TRIM(p.upload_store), '')='开')"
+    )
+    restock_on = switch("p.restock_test")
+    restock_result = text("p.restock_test_result")
+    restock_result_lower = lower("p.restock_test_result")
+    restock_no_value = (
+        f"({restock_result}='' OR "
+        f"{restock_result_lower} IN ('null', 'idle') OR "
+        f"{restock_result_lower} LIKE 'null %%' OR "
+        f"{restock_result_lower} LIKE 'idle %%')"
+    )
+    restock_assigned = (
+        f"({restock_result_lower}='assigned' OR "
+        f"{restock_result_lower} LIKE 'assigned %%')"
+    )
+    restock_success = (
+        f"({restock_result_lower} IN ('success', '成功', '测试成功') "
+        f"OR {restock_result} LIKE '成功%%' "
+        f"OR {restock_result} LIKE '测试成功%%' "
+        f"OR {restock_result_lower} LIKE 'success %%')"
+    )
+    restock_failed = (
+        f"(NOT {restock_no_value} AND NOT {restock_success} "
+        f"AND NOT {restock_assigned})"
+    )
+    import_invalid = (
+        "(TRIM(COALESCE(p.import_status, ''))<>'' "
+        "AND TRIM(p.import_status)<>'可导入')"
+    )
+
+    restock_result_filter = first_value("restock_test_result")
+    if restock_result_filter:
+        if restock_result_filter in {"未测试", "未开始"}:
+            clauses.append((restock_no_value, []))
+        elif restock_result_filter in {"success", "成功", "测试成功"}:
+            clauses.append((restock_success, []))
+        elif restock_result_filter in {"assigned", "测试中"}:
+            clauses.append((restock_assigned, []))
+        elif restock_result_filter in {"failed", "失败", "测试失败"}:
+            clauses.append((restock_failed, []))
+        else:
+            clauses.append(
+                ("TRIM(COALESCE(p.restock_test_result, ''))=%s", [restock_result_filter])
+            )
+
+    restock_condition_value = first_value("restock_condition")
+    if restock_condition_value:
+        restock_present = (
+            f"({restock_result}<>'' AND {restock_result_lower}<>'idle')"
+        )
+        upload_store_on = switch("p.upload_store")
+        upload_time_missing = (
+            "(p.upload_time IS NULL OR "
+            "TRIM(COALESCE(p.upload_time, ''))='')"
+        )
+        upload_ready = (
+            f"({upload_store_on} AND {upload_success})"
+        )
+        upload_elapsed = (
+            "(p.upload_time IS NOT NULL AND "
+            "TRIM(COALESCE(p.upload_time, ''))<>'' AND "
+            "p.upload_time <= DATE_SUB(CONVERT_TZ("
+            "UTC_TIMESTAMP(), '+00:00', '+08:00'), "
+            "INTERVAL 3 HOUR))"
+        )
+        restock_conditions = {
+            "已经进行测试": restock_present,
+            "未开启": f"(NOT {restock_present} AND NOT {restock_on})",
+            "导入校验未通过": (
+                f"(NOT {restock_present} AND {restock_on} "
+                f"AND {import_invalid})"
+            ),
+            "等待上传亚马逊后台": (
+                f"(NOT {restock_present} AND {restock_on} "
+                f"AND NOT {import_invalid} AND {upload_store_on} "
+                f"AND NOT {upload_success})"
+            ),
+            "缺少上传时间": (
+                f"(NOT {restock_present} AND {restock_on} "
+                f"AND NOT {import_invalid} AND {upload_ready} "
+                f"AND {upload_time_missing})"
+            ),
+            "距离上传时间未满3小时": (
+                f"(NOT {restock_present} AND {restock_on} "
+                f"AND NOT {import_invalid} AND {upload_ready} "
+                f"AND NOT {upload_time_missing} "
+                f"AND NOT {upload_elapsed})"
+            ),
+            "可以测试": (
+                f"(NOT {restock_present} AND {restock_on} "
+                f"AND NOT {import_invalid} AND "
+                f"(NOT {upload_store_on} OR "
+                f"({upload_ready} AND {upload_elapsed})))"
+            ),
+        }
+        condition = restock_conditions.get(restock_condition_value)
+        if not condition:
+            raise ImportValidationError("发补货测试条件筛选值不支持")
+        clauses.append((condition, []))
+
+    product_type = text("p.product_type")
+    is_new = f"({product_type}='新品')"
+    is_old = f"({product_type}='老品')"
+    is_other_product_type = (
+        f"({product_type}<>'老品' AND {product_type}<>'新品')"
+    )
+    original_present = (
+        f"({text('p.original_asin')}<>'' "
+        f"AND {text('p.original_country')}<>'')"
+    )
+    has_m3u8 = f"({text('p.m3u8_url')}<>'')"
+    image_status = lower("p.image_scrape_status")
+    old_missing_source = (
+        f"({is_old} AND NOT ({original_present} OR {has_m3u8}))"
+    )
+    old_no_video = (
+        f"({is_old} AND NOT {old_missing_source} "
+        f"AND {image_status}='success' AND NOT {has_m3u8})"
+    )
+    auto_base_pass = (
+        f"({is_old} AND NOT {old_missing_source} "
+        f"AND NOT {old_no_video})"
+    )
+    ad_prereq_restock_fail = (
+        f"(NOT {valid_asin} AND {restock_on} AND {restock_failed})"
+    )
+    ad_prereq_restock_wait = (
+        f"(NOT {valid_asin} AND {restock_on} AND NOT {restock_failed})"
+    )
+    ad_prereq_upload = (
+        f"(NOT {valid_asin} AND NOT {restock_on} AND {upload_mode})"
+    )
+    ad_prereq_missing_asin = (
+        f"(NOT {valid_asin} AND NOT {restock_on} AND NOT {upload_mode})"
+    )
+    auto_conditions = {
+        "新品没有视频来源，无法开启开关": is_new,
+        "非老品没有视频来源，无法开启开关": is_other_product_type,
+        "老品缺少原链接网址，无法抓取视频来源": old_missing_source,
+        "原链接没有视频，开关无法开启": old_no_video,
+        "发补货测试失败且未获取ASIN": (
+            f"({auto_base_pass} AND {ad_prereq_restock_fail})"
+        ),
+        "等待发补货测试回写 ASIN": (
+            f"({auto_base_pass} AND {ad_prereq_restock_wait})"
+        ),
+        "等待上传生成 ASIN": (
+            f"({auto_base_pass} AND {ad_prereq_upload})"
+        ),
+        "缺少：ASIN": (
+            f"({auto_base_pass} AND {ad_prereq_missing_asin})"
+        ),
+        "已满足": (
+            f"({auto_base_pass} AND {valid_asin} AND {has_m3u8})"
+        ),
+        "等待原链接抓取视频链接": (
+            f"({auto_base_pass} AND {valid_asin} "
+            f"AND NOT {has_m3u8} AND {image_status}='pending')"
+        ),
+        "正在原链接抓取视频链接": (
+            f"({auto_base_pass} AND {valid_asin} "
+            f"AND NOT {has_m3u8} AND {image_status}='running')"
+        ),
+        "原链接抓取失败，无法确认视频来源": (
+            f"({auto_base_pass} AND {valid_asin} "
+            f"AND NOT {has_m3u8} AND {image_status}='failed')"
+        ),
+        "原链接抓取尚未完成": (
+            f"({auto_base_pass} AND {valid_asin} "
+            f"AND NOT {has_m3u8} AND COALESCE({image_status}, '') "
+            "NOT IN ('pending', 'running', 'failed'))"
+        ),
+    }
+    upload_video_condition_value = first_value("condition")
+    if upload_video_condition_value:
+        condition = auto_conditions.get(upload_video_condition_value)
+        if not condition:
+            raise ImportValidationError("上传视频条件筛选值不支持")
+        clauses.append((condition, []))
+
+    upload_condition_value = first_value("upload_condition")
+    if upload_condition_value:
+        upload_video_on = f"COALESCE(TRIM(p.upload_video), '')='开'"
+        brand_ok = f"{text('p.brand')}<>''"
+        english_ok = f"{text('p.english_keyword')}<>''"
+        upload_conditions = {
+            "开关未开启": f"(NOT {upload_video_on})",
+            "可以上传": (
+                f"({upload_video_on} AND {auto_conditions['已满足']} "
+                f"AND {brand_ok} AND {english_ok})"
+            ),
+            "不可以上传：缺少品牌、英文核心关键词": (
+                f"({upload_video_on} AND {auto_conditions['已满足']} "
+                f"AND NOT {brand_ok} AND NOT {english_ok})"
+            ),
+            "不可以上传：缺少品牌": (
+                f"({upload_video_on} AND {auto_conditions['已满足']} "
+                f"AND NOT {brand_ok} AND {english_ok})"
+            ),
+            "不可以上传：缺少英文核心关键词": (
+                f"({upload_video_on} AND {auto_conditions['已满足']} "
+                f"AND {brand_ok} AND NOT {english_ok})"
+            ),
+        }
+        for reason, condition in auto_conditions.items():
+            if reason == "已满足":
+                continue
+            upload_conditions[f"不可以上传：{reason}"] = (
+                f"({upload_video_on} AND {condition})"
+            )
+        condition = upload_conditions.get(upload_condition_value)
+        if not condition:
+            raise ImportValidationError("上传视频上传条件筛选值不支持")
+        clauses.append((condition, []))
+
+    ad_switch_value = first_value("ad_switch")
+    if ad_switch_value:
+        ad_switch_columns = [
+            "sp_auto_pick",
+            "sp_manual_asin",
+            "sp_manual_keyword",
+            "sd_asin",
+            "sd_audience",
+        ]
+        switch_parts = [switch(f"p.{field}") for field in ad_switch_columns]
+        enabled_count = "(" + " + ".join(
+            f"(CASE WHEN {part} THEN 1 ELSE 0 END)"
+            for part in switch_parts
+        ) + ")"
+        if ad_switch_value == "关":
+            condition = "(" + " AND ".join(
+                f"NOT ({part})" for part in switch_parts
+            ) + ")"
+        else:
+            match = re.fullmatch(r"开\s+(\d+)/(\d+)", ad_switch_value)
+            if not match:
+                raise ImportValidationError("广告总开关筛选值不支持")
+            enabled = int(match.group(1))
+            total = int(match.group(2))
+            if total != 6 or enabled < 1 or enabled > len(ad_switch_columns):
+                raise ImportValidationError("广告总开关筛选值不支持")
+            condition = f"({enabled_count}={enabled})"
+        clauses.append((condition, []))
+
+    for key, values in query.items():
+        if key.startswith("switch:"):
+            task_key = key[len("switch:") :]
+            field = RPA_SWITCH_FIELD_BY_TASK_KEY.get(task_key)
+            if not field:
+                continue
+            value = str(values[0] or "").strip() if values else ""
+            if not value:
+                continue
+            if task_key == "sbVideo" and value == "暂不允许填写":
+                clauses.append(("1=1", []))
+            elif value == "关":
+                clauses.append(
+                    (
+                        f"(COALESCE(TRIM(p.{field}), '')='关' "
+                        f"OR COALESCE(TRIM(p.{field}), '')='')",
+                        [],
+                    )
+                )
+            else:
+                clauses.append(
+                    (
+                        f"COALESCE(TRIM(p.{field}), '')=%s",
+                        [value],
+                    )
+                )
+        elif key.startswith("condition:"):
+            task_key = key[len("condition:") :]
+            campaign_type = AD_OPEN_CAMPAIGN_TYPE_BY_TASK_KEY.get(
+                task_key
+            )
+            value = str(values[0] or "").strip() if values else ""
+            if not value:
+                continue
+            if not campaign_type:
+                raise ImportValidationError("不支持的广告条件筛选列")
+            if task_key == "sbVideo":
+                if value != "禁用":
+                    raise ImportValidationError("广告条件筛选值不支持")
+                clauses.append(("1=1", []))
+                continue
+            switch_field, feedback_field = RPA_AD_FEEDBACK_TASK_FIELDS[
+                task_key
+            ]
+            ad_on = switch(f"p.{switch_field}")
+            feedback = text(f"p.{feedback_field}")
+            feedback_lower = lower(f"p.{feedback_field}")
+            has_feedback = f"{feedback}<>''"
+            ad_danger = (
+                f"({feedback_lower}='failed' OR "
+                f"{feedback} LIKE '%%失败%%' OR "
+                f"{feedback} LIKE '%%错误%%')"
+            )
+            ad_warning = (
+                f"({feedback_lower}='partial' OR "
+                f"(NOT {ad_danger} AND ("
+                f"{feedback} LIKE '%%运行中%%' OR "
+                f"{feedback} LIKE '%%等待运行%%' OR "
+                f"{feedback} LIKE '%%处理中%%')))"
+            )
+            ad_success = (
+                f"({feedback_lower}='success' OR "
+                f"(NOT {ad_danger} AND NOT {ad_warning} AND ("
+                f"{feedback} LIKE '%%成功%%' OR "
+                f"{feedback} LIKE '%%完成%%')))"
+            )
+            ad_info = (
+                f"({has_feedback} AND NOT {ad_success} "
+                f"AND NOT {ad_danger} AND NOT {ad_warning})"
+            )
+            missing_required = "(" + " OR ".join(
+                f"{text(column)}=''"
+                for column in (
+                    "p.date_time",
+                    "p.msku",
+                    "p.owner_name",
+                    "p.department",
+                    "p.group_name",
+                    "p.store",
+                    "p.country",
+                    "p.product_type",
+                    "p.chinese_keyword",
+                )
+            ) + ")"
+            normalized_campaign_type = (
+                "TRIM(TRAILING '-广告组' FROM "
+                "REPLACE(REPLACE(REPLACE(REPLACE("
+                "TRIM(adc.campaign_type), CHAR(13), ''), "
+                "CHAR(10), ''), '（禁用）', ''), '(禁用)', ''))"
+            )
+            campaign_exists = (
+                "EXISTS (SELECT 1 FROM erp_lingxing_ad_config adc "
+                "WHERE TRIM(COALESCE(adc.store_name, ''))="
+                "TRIM(COALESCE(p.store, '')) "
+                "AND TRIM(COALESCE(adc.owner_name, ''))="
+                "TRIM(COALESCE(p.owner_name, '')) "
+                f"AND {normalized_campaign_type}='{campaign_type}' "
+                "AND TRIM(COALESCE(adc.campaign_id, ''))<>'')"
+            )
+            no_feedback_on = f"(NOT ({has_feedback}) AND {ad_on})"
+            conditions = {
+                "已经创建": f"({ad_success})",
+                "创建失败": f"({ad_danger})",
+                "创建中": f"({ad_warning})",
+                "已经提交": ad_info,
+                "未开启": f"(NOT ({has_feedback}) AND NOT ({ad_on}))",
+                "发补货测试失败": (
+                    f"({no_feedback_on} AND {ad_prereq_restock_fail})"
+                ),
+                "等待发补货测试回写 ASIN": (
+                    f"({no_feedback_on} AND {ad_prereq_restock_wait})"
+                ),
+                "等待上传生成 ASIN": (
+                    f"({no_feedback_on} AND {ad_prereq_upload})"
+                ),
+                "前置数据缺失": (
+                    f"({no_feedback_on} AND ("
+                    f"({ad_prereq_missing_asin}) OR "
+                    f"({valid_asin} AND ({missing_required} "
+                    f"OR NOT ({campaign_exists})))))"
+                ),
+                "等待创建": (
+                    f"({no_feedback_on} AND {valid_asin} "
+                    f"AND NOT ({missing_required}) AND {campaign_exists})"
+                ),
+            }
+            condition = conditions.get(value)
+            if not condition:
+                raise ImportValidationError("广告条件筛选值不支持")
+            clauses.append((condition, []))
+    return clauses
+
+
 def build_amazon_product_query(query: dict) -> dict:
     product_clauses = []
     product_params = []
@@ -6109,7 +6546,6 @@ def build_amazon_product_query(query: dict) -> dict:
         "upload_video": "p.upload_video",
         "restock_test": "p.restock_test",
         "restock_link_status": "p.restock_test_link_status",
-        "restock_test_result": "p.restock_test_result",
         "restock_storage_type": "p.restock_test_storage_type",
         "restock_asin": "p.restock_test_asin",
         "restock_fnsku": "p.restock_test_fnsku",
@@ -6119,6 +6555,44 @@ def build_amazon_product_query(query: dict) -> dict:
         if value:
             product_clauses.append(f"{column}=%s")
             product_params.append(value)
+
+    for key, values in query.items():
+        value = str(values[0] or "").strip() if values else ""
+        if not value:
+            continue
+        if key.startswith("attribute:"):
+            attribute = key[len("attribute:") :]
+            if attribute in {
+                "quantity",
+                "color",
+                "capacity",
+                "size",
+                "product_weight",
+                "power",
+                "other",
+            }:
+                product_clauses.append(f"p.{attribute}=%s")
+                product_params.append(value)
+        elif key == "restock_storage":
+            product_clauses.append("p.restock_test_storage_type=%s")
+            product_params.append(value)
+        elif key == "sample_source":
+            sample_source_codes = {
+                "ASIN 抓取": "样本ASIN处抓取",
+                "手动提供": "直接提供样本数据",
+                "样本ASIN处抓取": "样本ASIN处抓取",
+                "直接提供样本数据": "直接提供样本数据",
+            }
+            if value == "未设置":
+                product_clauses.append(
+                    "TRIM(COALESCE(p.sample_source, '')) "
+                    "NOT IN ('样本ASIN处抓取', '直接提供样本数据')"
+                )
+            elif value in sample_source_codes:
+                product_clauses.append("p.sample_source=%s")
+                product_params.append(sample_source_codes[value])
+            else:
+                raise ImportValidationError("样本来源筛选值不支持")
 
     def add_feedback_clause(condition: str, params=()):
         product_clauses.append(condition)
@@ -6175,6 +6649,12 @@ def build_amazon_product_query(query: dict) -> dict:
                 total=total,
             )
         )
+
+    for condition_sql, condition_params in (
+        _build_online_column_filter_clauses(query)
+    ):
+        product_clauses.append(condition_sql)
+        product_params.extend(condition_params)
 
     for key, column in AD_OPEN_RESULT_FILTER_FIELDS.items():
         value = query.get(key, [""])[0].strip()
@@ -6257,19 +6737,46 @@ def build_amazon_product_query(query: dict) -> dict:
 
     image_scrape = query.get("image_scrape", [""])[0].strip()
     if image_scrape:
-        if image_scrape not in {
-            "idle",
-            "pending",
-            "running",
-            "success",
-            "failed",
-        }:
+        image_code = IMAGE_SCRAPE_FILTER_CODES.get(image_scrape)
+        if not image_code:
             raise ImportValidationError("图片抓取状态不支持")
         product_clauses.append("p.image_scrape_status=%s")
-        product_params.append(image_scrape)
+        product_params.append(image_code)
 
     upload_result = query.get("upload_result", [""])[0].strip()
-    if upload_result == "未上传":
+    product_view = query.get("view", [""])[0].strip()
+    if upload_result and product_view == "upload-video":
+        result_raw = _rpa_feedback_text_sql("p.upload_video_result")
+        result_lower = _rpa_feedback_lower_sql("p.upload_video_result")
+        if upload_result == "未上传":
+            product_clauses.append(
+                f"({result_raw}='' OR {result_raw}='未上传' "
+                f"OR {result_lower}='idle' "
+                f"OR {result_lower} LIKE 'idle %%')"
+            )
+        elif upload_result == "上传成功":
+            product_clauses.append(
+                f"({result_lower} IN ('已上传', '上传成功', 'success') "
+                f"OR {result_lower} LIKE 'success %%' "
+                f"OR {result_raw} LIKE '%%上传成功%%' "
+                f"OR ({result_raw} LIKE '%%成功%%' "
+                f"AND {result_raw} NOT LIKE '%%失败%%'))"
+            )
+        elif upload_result == "上传失败":
+            product_clauses.append(
+                f"({result_lower}='failed' "
+                f"OR {result_lower} LIKE 'failed %%' "
+                f"OR {result_raw} LIKE '%%失败%%' "
+                f"OR {result_raw} LIKE '%%错误%%')"
+            )
+        else:
+            product_clauses.append(
+                f"({result_raw}=%s OR {result_raw} LIKE %s)"
+            )
+            product_params.extend(
+                [upload_result, f"{upload_result} %"]
+            )
+    elif upload_result == "未上传":
         product_clauses.append(
             "(p.upload_result IS NULL OR p.upload_result IN ('', '未上传'))"
         )
@@ -6455,24 +6962,52 @@ def _load_amazon_product_filter_facets() -> list[dict]:
         with connection.cursor() as cursor:
             cursor.execute(
                 f"""
-                SELECT p.msku, p.chinese_keyword, p.english_keyword,
+                SELECT p.id, p.msku, p.chinese_keyword, p.english_keyword,
                        p.category_node, p.date_time, p.owner_name,
                        p.department, p.group_name, p.store, p.country,
                        p.restock_test_asin AS display_asin,
                        p.product_type, p.brand, p.import_status,
-                       p.ai_listing, p.sample_scrape_status, p.upload_store,
-                       p.image_scrape_status, p.upload_result,
-                       p.m3u8_url, p.upload_video,
+                       p.ai_listing, p.sample_source,
+                       p.sample_scrape_status, p.sample_scrape_error,
+                       p.upload_store, p.upload_result, p.upload_time,
+                       p.image_scrape_status,
+                       p.m3u8_url, p.upload_video, p.upload_video_result,
+                       p.original_asin, p.original_country,
                        p.restock_test, p.restock_test_asin,
                        p.restock_test_fnsku, p.restock_test_storage_type,
                        p.restock_test_link_status, p.restock_test_result,
-                       p.restock_test_error,
+                       p.restock_test_error, p.restock_test_time,
+                       p.price, p.length_cm, p.width_cm, p.height_cm,
+                       p.weight_g, p.quantity, p.color, p.capacity,
+                       p.size, p.product_weight, p.power, p.other,
+                       p.sp_auto_pick, p.sp_manual_asin,
+                       p.sp_manual_keyword, p.sb_video,
+                       p.sd_asin, p.sd_audience,
                        p.sp_auto_pick_feedback,
                        p.sp_manual_asin_feedback, p.sp_manual_keyword_feedback,
                        p.sb_video_feedback, p.sd_asin_feedback,
                        p.sd_audience_feedback,
-                        p.upload_listing_json,
+                       p.upload_listing_json,
                        g.status AS ai_listing_task_status,
+                       g.last_error AS ai_listing_task_error,
+                       CASE
+                           WHEN p.ai_listing_selected_json IS NOT NULL
+                            AND TRIM(COALESCE(p.ai_listing_selected_json, ''))
+                                NOT IN ('', 'null', '{{}}')
+                           THEN 1 ELSE 0
+                       END AS has_ai_listing_selected,
+                       CASE
+                           WHEN p.ai_listing_candidates_json IS NOT NULL
+                            AND TRIM(COALESCE(p.ai_listing_candidates_json, ''))
+                                NOT IN ('', 'null', '[]', '{{}}')
+                           THEN 1 ELSE 0
+                       END AS has_ai_listing_candidates,
+                       CASE
+                           WHEN p.sample_asins_json IS NOT NULL
+                            AND TRIM(COALESCE(p.sample_asins_json, ''))
+                                NOT IN ('', 'null', '[]')
+                           THEN 1 ELSE 0
+                       END AS has_sample_asins,
                        CASE
                            WHEN {UPLOAD_ELIGIBLE_SQL}
                            THEN '可上传'
@@ -6507,6 +7042,21 @@ def _load_amazon_product_filter_facets() -> list[dict]:
             }
     finally:
         connection.close()
+
+    def facet_text(value):
+        return str(value or "").strip()
+
+    def facet_datetime(value):
+        return (
+            value.strftime("%Y-%m-%d %H:%M:%S")
+            if hasattr(value, "strftime")
+            else facet_text(value)
+        )
+
+    def facet_number(value):
+        if value is None or value == "":
+            return None
+        return float(value)
 
     facets = []
     for row in rows:
@@ -6601,6 +7151,102 @@ def _load_amazon_product_filter_facets() -> list[dict]:
                 ),
                 "adFeedback": {
                     field: str(row.get(f"{field}_feedback") or "").strip()
+                    for field in AD_OPEN_SWITCH_FIELDS.values()
+                },
+                "id": int(row.get("id") or 0),
+                "date_time": facet_text(row.get("date_time")),
+                "owner_name": facet_text(row.get("owner_name")),
+                "group_name": facet_text(row.get("group_name")),
+                "chinese_keyword": facet_text(
+                    row.get("chinese_keyword")
+                ),
+                "english_keyword": facet_text(
+                    row.get("english_keyword")
+                ),
+                "category_node": facet_text(row.get("category_node")),
+                "product_type": facet_text(row.get("product_type")),
+                "import_status": facet_text(row.get("import_status")),
+                "ai_listing": facet_text(row.get("ai_listing")),
+                "sample_source": facet_text(row.get("sample_source")),
+                "sample_scrape_status": facet_text(
+                    row.get("sample_scrape_status")
+                ),
+                "sample_scrape_error": facet_text(
+                    row.get("sample_scrape_error")
+                ),
+                "sample_asins": (
+                    [1] if row.get("has_sample_asins") else []
+                ),
+                "upload_store": facet_text(row.get("upload_store")),
+                "upload_result": facet_text(row.get("upload_result")),
+                "upload_time": facet_datetime(row.get("upload_time")),
+                "image_scrape_status": facet_text(
+                    row.get("image_scrape_status")
+                ),
+                "m3u8_url": facet_text(row.get("m3u8_url")),
+                "upload_video": facet_text(row.get("upload_video")),
+                "upload_video_result": facet_text(
+                    row.get("upload_video_result")
+                ),
+                "original_asin": facet_text(row.get("original_asin")),
+                "original_country": facet_text(
+                    row.get("original_country")
+                ),
+                "restock_test": facet_text(row.get("restock_test")),
+                "restock_test_asin": facet_text(
+                    row.get("restock_test_asin")
+                ),
+                "restock_test_fnsku": facet_text(
+                    row.get("restock_test_fnsku")
+                ),
+                "restock_test_storage_type": facet_text(
+                    row.get("restock_test_storage_type")
+                ),
+                "restock_test_link_status": facet_text(
+                    row.get("restock_test_link_status")
+                ),
+                "restock_test_result": facet_text(
+                    row.get("restock_test_result")
+                ),
+                "restock_test_error": facet_text(
+                    row.get("restock_test_error")
+                ),
+                "restock_test_time": facet_datetime(
+                    row.get("restock_test_time")
+                ),
+                "price": facet_number(row.get("price")),
+                "length_cm": facet_number(row.get("length_cm")),
+                "width_cm": facet_number(row.get("width_cm")),
+                "height_cm": facet_number(row.get("height_cm")),
+                "weight_g": facet_number(row.get("weight_g")),
+                "quantity": facet_number(row.get("quantity")),
+                "color": facet_text(row.get("color")),
+                "capacity": facet_text(row.get("capacity")),
+                "size": facet_text(row.get("size")),
+                "product_weight": facet_text(
+                    row.get("product_weight")
+                ),
+                "power": facet_text(row.get("power")),
+                "other": facet_text(row.get("other")),
+                "has_listing_data": has_listing,
+                "ai_listing_selected": (
+                    {} if row.get("has_ai_listing_selected") else None
+                ),
+                "ai_listing_candidates": (
+                    [1] if row.get("has_ai_listing_candidates") else []
+                ),
+                "ai_listing_task_status": facet_text(task_status),
+                "ai_listing_task_error": facet_text(
+                    row.get("ai_listing_task_error")
+                ),
+                **{
+                    field: facet_text(row.get(field))
+                    for field in AD_OPEN_SWITCH_FIELDS.values()
+                },
+                **{
+                    f"{field}_feedback": facet_text(
+                        row.get(f"{field}_feedback")
+                    )
                     for field in AD_OPEN_SWITCH_FIELDS.values()
                 },
             }

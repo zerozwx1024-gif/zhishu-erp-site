@@ -74,6 +74,11 @@ const canResetUploadVideoPermission = computed(() =>
 const remoteFilterRows = shallowRef(null);
 const filterOptionsLoadFailed = ref(false);
 const filterOptionsLoading = ref(false);
+const filterOptionRows = computed(() =>
+  remoteFilterRows.value === null
+    ? props.products
+    : remoteFilterRows.value,
+);
 const filterState = reactive(emptyFilters());
 const searchType = ref("msku");
 const searchMode = ref("fuzzy");
@@ -425,7 +430,7 @@ const {
   columnOrder: uploadVideoColumnOrder,
   filterConfig,
   searchOptions,
-  rows: () => props.products,
+  rows: filterOptionRows,
   getValue: (row, key) =>
     uploadVideoExportValue(row, { key }),
   knownFilterOptions: () => filterOptions.value,

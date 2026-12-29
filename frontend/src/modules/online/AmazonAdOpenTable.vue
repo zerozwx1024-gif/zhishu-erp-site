@@ -117,6 +117,11 @@ function adOpenFeedbackExportText(row) {
 const remoteFilterRows = shallowRef(null);
 const filterOptionsLoadFailed = ref(false);
 const filterOptionsLoading = ref(false);
+const filterOptionRows = computed(() =>
+  remoteFilterRows.value === null
+    ? props.products
+    : remoteFilterRows.value,
+);
 const filterState = reactive(emptyFilters());
 const searchType = ref("msku");
 const searchMode = ref("fuzzy");
@@ -547,9 +552,17 @@ const {
   columnOrder: adOpenColumnOrder,
   filterConfig,
   searchOptions,
-  rows: () => props.products,
-  getValue: (row, key) =>
-    adOpenExportValue(row, { key }),
+  rows: filterOptionRows,
+  getValue: (row, key) => {
+    const value = adOpenExportValue(row, { key });
+    if (
+      String(key).startsWith("condition:") &&
+      String(value).startsWith("创建失败：")
+    ) {
+      return "创建失败";
+    }
+    return value;
+  },
   knownFilterOptions: () => filterOptions.value,
   filterState,
   searchType,

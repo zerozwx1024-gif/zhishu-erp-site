@@ -62,6 +62,7 @@ vi.mock("@/modules/auth/auth.store", () => ({
 import AmazonAdOpenTable from "../AmazonAdOpenTable.vue"
 import AmazonListingFilterBar from "../AmazonListingFilterBar.vue"
 import AmazonListingTable from "../AmazonListingTable.vue"
+import AmazonRestockTestTable from "../AmazonRestockTestTable.vue"
 import AmazonUploadStoreTable from "../AmazonUploadStoreTable.vue"
 import AmazonUploadVideoTable from "../AmazonUploadVideoTable.vue"
 import OnlineFilterOptionsNotice from "../OnlineFilterOptionsNotice.vue"
@@ -497,6 +498,128 @@ describe("business table characterization", () => {
     expect(columnControls.store).toBe("filter")
     expect(columnControls.overall_feedback).toBe("filter")
     expect(columnControls.brand).toBe("display")
+    wrapper.unmount()
+  })
+
+  it("builds generic Summary filter options from all filter rows", async () => {
+    api.fetchAmazonProductFilterOptions.mockResolvedValueOnce([
+      {
+        id: 9901,
+        ai_listing: "开",
+        ai_listing_selected: null,
+        ai_listing_candidates: [],
+        ai_listing_task_status: "",
+        sample_scrape_status: "failed",
+      },
+    ])
+    const wrapper = mountTable(RpaSummaryTable)
+    await flushPromises()
+
+    const options = wrapper.vm.$.setupState.columnFilterOptions
+    expect(options["column:feedback:aiListing"]).toContain("人工介入")
+    expect(options["column:overall_feedback"]).toContain("人工介入")
+    wrapper.unmount()
+  })
+
+  it("builds generic Listing filter options from all filter rows", async () => {
+    api.fetchAmazonProductFilterOptions.mockResolvedValueOnce([
+      { id: 9905, ai_listing: "开" },
+    ])
+    const wrapper = mountTable(AmazonListingTable)
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    await flushPromises()
+
+    const options = wrapper.vm.$.setupState.columnFilterOptions
+    expect(options["column:ai_listing"]).toContain("开")
+    wrapper.unmount()
+  })
+
+  it("builds generic UploadStore filter options from all filter rows", async () => {
+    api.fetchAmazonProductFilterOptions.mockResolvedValueOnce([
+      { id: 9906, product_type: "新品" },
+    ])
+    const wrapper = mountTable(AmazonUploadStoreTable)
+    await flushPromises()
+
+    const options = wrapper.vm.$.setupState.columnFilterOptions
+    expect(options["column:product_type"]).toContain("新品")
+    wrapper.unmount()
+  })
+
+  it("builds generic restock filter options from all filter rows", async () => {
+    api.fetchAmazonProductFilterOptions.mockResolvedValueOnce([
+      {
+        id: 9902,
+        restock_test: "关",
+        restock_test_result: "",
+        import_status: "可导入",
+        upload_store: "关",
+        upload_result: "",
+        upload_time: "",
+      },
+    ])
+    const wrapper = mountTable(AmazonRestockTestTable)
+    await flushPromises()
+
+    const options = wrapper.vm.$.setupState.columnFilterOptions
+    expect(options["column:restock_condition"]).toContain("未开启")
+    wrapper.unmount()
+  })
+
+  it("builds generic AdOpen filter options from all filter rows", async () => {
+    api.fetchAmazonProductFilterOptions.mockResolvedValueOnce([
+      {
+        id: 9903,
+        store: "S",
+        owner_name: "O",
+        date_time: "2026-12-01",
+        msku: "M",
+        department: "D",
+        group_name: "G",
+        country: "沙特",
+        product_type: "新品",
+        chinese_keyword: "word",
+        ai_listing: "关",
+        upload_store: "关",
+        restock_test: "关",
+        restock_test_asin: "B012345678",
+        sp_auto_pick: "关",
+        sp_manual_asin: "关",
+        sp_manual_keyword: "关",
+        sd_asin: "关",
+        sd_audience: "关",
+        sp_auto_pick_feedback: "",
+        sp_manual_asin_feedback: "",
+        sp_manual_keyword_feedback: "",
+        sd_asin_feedback: "",
+        sd_audience_feedback: "",
+      },
+    ])
+    const wrapper = mountTable(AmazonAdOpenTable)
+    await flushPromises()
+
+    const options = wrapper.vm.$.setupState.columnFilterOptions
+    expect(options["column:condition:spAutoPick"]).toContain("未开启")
+    expect(options["column:switch:spAutoPick"]).toContain("关")
+    wrapper.unmount()
+  })
+
+  it("builds generic UploadVideo filter options from all filter rows", async () => {
+    api.fetchAmazonProductFilterOptions.mockResolvedValueOnce([
+      {
+        id: 9904,
+        product_type: "新品",
+        upload_video: "关",
+      },
+    ])
+    const wrapper = mountTable(AmazonUploadVideoTable)
+    await flushPromises()
+
+    const options = wrapper.vm.$.setupState.columnFilterOptions
+    expect(options["column:condition"]).toContain(
+      "新品没有视频来源，无法开启开关",
+    )
+    expect(options["column:upload_condition"]).toContain("开关未开启")
     wrapper.unmount()
   })
 
