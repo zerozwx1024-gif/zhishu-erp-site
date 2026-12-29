@@ -1787,12 +1787,57 @@ class PromptTemplateTests(SimpleTestCase):
             {"feedback:restockTest": ["等待运行"]}
         )
 
-        self.assertIn("p.restock_test='开'", built["where_sql"])
-        self.assertIn("p.restock_test_result IS NULL", built["where_sql"])
-        self.assertIn("p.upload_store='开'", built["where_sql"])
+        self.assertIn("p.restock_test_result", built["where_sql"])
+        self.assertIn("p.upload_result", built["where_sql"])
+        self.assertIn("p.upload_time", built["where_sql"])
+        self.assertIn("'assigned'", built["where_sql"])
         self.assertNotIn("p.restock_test_asin", built["where_sql"])
         formatted = built["where_sql"] % tuple(built["params"])
         self.assertIn("LIKE 'success %'", formatted)
+
+    def test_summary_overall_and_ad_feedback_filters_are_applied(self):
+        overall = build_amazon_product_query(
+            {"overall_feedback": ["运行失败"]}
+        )
+        ad_disabled = build_amazon_product_query(
+            {"ad_feedback": ["未开启"]}
+        )
+        ad_counted = build_amazon_product_query(
+            {"ad_feedback": ["运行失败(2/5)"]}
+        )
+
+        self.assertTrue(overall["where_sql"].strip())
+        self.assertIn("p.ai_listing", overall["where_sql"])
+        self.assertIn("p.upload_video", overall["where_sql"])
+        self.assertIn("NOT (COALESCE(TRIM(p.sp_auto_pick)", ad_disabled["where_sql"])
+        self.assertNotIn("CASE WHEN", ad_disabled["where_sql"])
+        self.assertIn("CASE WHEN", ad_counted["where_sql"])
+        self.assertIn("=1", ad_counted["where_sql"])
+        self.assertIn("=5", ad_counted["where_sql"])
+
+    def test_feedback_filters_align_each_summary_column(self):
+        for key, value in (
+            ("feedback:aiListing", "人工介入"),
+            ("feedback:uploadStore", "等待运行"),
+            ("feedback:restockTest", "运行成功"),
+            ("feedback:uploadVideo", "运行失败"),
+        ):
+            with self.subTest(key=key):
+                built = build_amazon_product_query({key: [value]})
+                self.assertTrue(built["where_sql"].strip())
+                self.assertIn("COALESCE(TRIM(", built["where_sql"])
+
+    def test_invalid_feedback_filters_fail_with_400(self):
+        for query in (
+            {"feedback:uploadStore": ["未知状态"]},
+            {"overall_feedback": ["未开启"]},
+            {"ad_feedback": ["运行失败(6/5)"]},
+            {"feedback:unknownTask": ["运行成功"]},
+        ):
+            with self.subTest(query=query):
+                with self.assertRaises(ImportValidationError) as caught:
+                    build_amazon_product_query(query)
+                self.assertEqual(caught.exception.status, 400)
 
     def test_batch_search_caps_keywords_at_one_thousand(self):
         built = build_amazon_product_query(
