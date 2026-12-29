@@ -927,9 +927,6 @@ onMounted(loadConfig)
                   :disabled="!canEdit"
                   :placeholder="selectedProvider?.api_base || 'https://api.openai.com/v1'"
                 />
-                <p class="model-base-url-hint">
-                  可填写官方地址，或中转平台提供的 OpenAI 兼容 Base URL。
-                </p>
               </div>
             </el-form>
 
@@ -1523,13 +1520,6 @@ onMounted(loadConfig)
   font-size: 13px;
   font-weight: 600;
   line-height: 1.4;
-}
-
-.model-base-url-hint {
-  margin: 6px 0 0;
-  color: #7a8699;
-  font-size: 12px;
-  line-height: 1.5;
 }
 
 .model-full-control {
