@@ -2618,20 +2618,20 @@ def _listing_section_distance(
 
 AI_LISTING_EXPORT_HEADERS = (
     "候选1审核意见",
-    "候选2审核意见",
     "候选1标题",
-    "候选2标题",
     "候选1五点1",
     "候选1五点2",
     "候选1五点3",
     "候选1五点4",
     "候选1五点5",
+    "候选1 ST词",
+    "候选2审核意见",
+    "候选2标题",
     "候选2五点1",
     "候选2五点2",
     "候选2五点3",
     "候选2五点4",
     "候选2五点5",
-    "候选1 ST词",
     "候选2 ST词",
 )
 
@@ -2749,12 +2749,12 @@ def build_ai_listing_export_xlsx(
         worksheet.append(
             [
                 review_map.get(1, ""),
-                review_map.get(2, ""),
                 candidate_one_title,
-                candidate_two_title,
                 *candidate_one_bullets,
-                *candidate_two_bullets,
                 candidate_one_st,
+                review_map.get(2, ""),
+                candidate_two_title,
+                *candidate_two_bullets,
                 candidate_two_st,
             ]
         )
@@ -2806,20 +2806,20 @@ def build_ai_listing_export_xlsx(
 
     widths = (
         60,
-        60,
         58,
-        58,
-        42,
-        42,
-        42,
-        42,
-        42,
         42,
         42,
         42,
         42,
         42,
         52,
+        60,
+        58,
+        42,
+        42,
+        42,
+        42,
+        42,
         52,
     )
     for index, width in enumerate(widths, start=1):

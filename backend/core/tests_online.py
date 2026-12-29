@@ -1696,21 +1696,20 @@ class PromptTemplateTests(SimpleTestCase):
         self.assertEqual(worksheet.max_row, 3)
         self.assertEqual(worksheet.max_column, 16)
         self.assertEqual(worksheet["A2"].value, "审核一")
-        self.assertEqual(worksheet["B2"].value, "审核二")
-        self.assertEqual(worksheet["C2"].value, "A" * 180)
-        self.assertEqual(worksheet["D2"].value, "B" * 180)
-        self.assertEqual(worksheet["E2"].value, valid_test_bullets()[0])
+        self.assertEqual(worksheet["B2"].value, "A" * 180)
         self.assertEqual(
-            [worksheet.cell(2, column).value for column in range(5, 10)],
+            [worksheet.cell(2, column).value for column in range(3, 8)],
             valid_test_bullets(),
         )
         self.assertEqual(
-            [worksheet.cell(2, column).value for column in range(10, 15)],
-            [f"second bullet {index}" for index in range(1, 6)],
-        )
-        self.assertEqual(
-            worksheet["O2"].value,
+            worksheet["H2"].value,
             "\n".join(valid_test_keywords()),
+        )
+        self.assertEqual(worksheet["I2"].value, "审核二")
+        self.assertEqual(worksheet["J2"].value, "B" * 180)
+        self.assertEqual(
+            [worksheet.cell(2, column).value for column in range(11, 16)],
+            [f"second bullet {index}" for index in range(1, 6)],
         )
         self.assertEqual(worksheet["P2"].value, "second keyword")
         self.assertTrue(

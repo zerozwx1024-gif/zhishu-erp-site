@@ -85,35 +85,23 @@ function reviewTextByIndex(row, index) {
 }
 
 export const listingExportExpansions = {
-  result_preview: [
+  result_selection: [
     {
       key: "review_1",
       label: "候选1审核意见",
       getValue: (row) => String(reviewTextByIndex(row, 1)).trim(),
     },
     {
-      key: "review_2",
-      label: "候选2审核意见",
-      getValue: (row) => String(reviewTextByIndex(row, 2)).trim(),
-    },
-    {
       key: "title_1",
       label: "候选1标题",
       getValue: (row) => candidateByIndex(row, 1)?.title || "",
     },
-    {
-      key: "title_2",
-      label: "候选2标题",
-      getValue: (row) => candidateByIndex(row, 2)?.title || "",
-    },
-    ...Array.from({ length: 10 }, (_, index) => {
-      const candidateIndex = index < 5 ? 1 : 2
-      const pointIndex = index % 5
+    ...Array.from({ length: 5 }, (_, pointIndex) => {
       return {
-        key: `point_${candidateIndex}_${pointIndex + 1}`,
-        label: `候选${candidateIndex}五点${pointIndex + 1}`,
+        key: `point_1_${pointIndex + 1}`,
+        label: `候选1五点${pointIndex + 1}`,
         getValue: (row) =>
-          listingPoints(candidateByIndex(row, candidateIndex))[pointIndex] || "",
+          listingPoints(candidateByIndex(row, 1))[pointIndex] || "",
       }
     }),
     {
@@ -122,9 +110,44 @@ export const listingExportExpansions = {
       getValue: (row) => previewKeywordsText(candidateByIndex(row, 1)),
     },
     {
+      key: "review_2",
+      label: "候选2审核意见",
+      getValue: (row) => String(reviewTextByIndex(row, 2)).trim(),
+    },
+    {
+      key: "title_2",
+      label: "候选2标题",
+      getValue: (row) => candidateByIndex(row, 2)?.title || "",
+    },
+    ...Array.from({ length: 5 }, (_, pointIndex) => {
+      return {
+        key: `point_2_${pointIndex + 1}`,
+        label: `候选2五点${pointIndex + 1}`,
+        getValue: (row) =>
+          listingPoints(candidateByIndex(row, 2))[pointIndex] || "",
+      }
+    }),
+    {
       key: "keywords_2",
       label: "候选2 ST词",
       getValue: (row) => previewKeywordsText(candidateByIndex(row, 2)),
+    },
+  ],
+  result_preview: [
+    {
+      key: "title",
+      label: "标题",
+      getValue: (row) => displayListing(row)?.title || "",
+    },
+    ...Array.from({ length: 5 }, (_, index) => ({
+      key: `point_${index + 1}`,
+      label: `五点${index + 1}`,
+      getValue: (row) => listingPoints(displayListing(row))[index] || "",
+    })),
+    {
+      key: "keywords",
+      label: "ST",
+      getValue: (row) => previewKeywordsText(displayListing(row)),
     },
   ],
 };
