@@ -66,6 +66,22 @@ try:
     from .ai_provider import AIProviderError
     from .ai_provider import call_ai_chat as provider_call_ai_chat
     from .ai_provider import generate_listing_outputs as provider_generate_listing_outputs
+    from .ai_review_listing import (
+        REVIEW_DATA_BLOCK_CATALOG,
+        REVIEW_JUDGMENT_RULES_DEFAULT,
+        REVIEW_JUDGMENT_RULES_KEY,
+        REVIEW_JUDGMENT_RULES_STORAGE_KEY,
+        REVIEW_PROHIBITED_CONTENT_DEFAULT,
+        REVIEW_PROHIBITED_CONTENT_KEY,
+        REVIEW_PROHIBITED_CONTENT_STORAGE_KEY,
+        REVIEW_PROMPT_SCHEMA_DEFAULT,
+        REVIEW_PROMPT_SCHEMA_STORAGE_KEY,
+        REVIEW_STAGE_META,
+        compact_review_text,
+        normalize_review_prompt_schema,
+        render_review_prompt,
+        validate_review_prompt_schema,
+    )
     from .ai_model_config import (
         AI_API_KEY_ROTATION_RULE,
         AI_MODEL_CONFIG_KEY,
@@ -89,6 +105,22 @@ except ImportError:
     from ai_provider import AIProviderError
     from ai_provider import call_ai_chat as provider_call_ai_chat
     from ai_provider import generate_listing_outputs as provider_generate_listing_outputs
+    from ai_review_listing import (
+        REVIEW_DATA_BLOCK_CATALOG,
+        REVIEW_JUDGMENT_RULES_DEFAULT,
+        REVIEW_JUDGMENT_RULES_KEY,
+        REVIEW_JUDGMENT_RULES_STORAGE_KEY,
+        REVIEW_PROHIBITED_CONTENT_DEFAULT,
+        REVIEW_PROHIBITED_CONTENT_KEY,
+        REVIEW_PROHIBITED_CONTENT_STORAGE_KEY,
+        REVIEW_PROMPT_SCHEMA_DEFAULT,
+        REVIEW_PROMPT_SCHEMA_STORAGE_KEY,
+        REVIEW_STAGE_META,
+        compact_review_text,
+        normalize_review_prompt_schema,
+        render_review_prompt,
+        validate_review_prompt_schema,
+    )
     from ai_model_config import (
         AI_API_KEY_ROTATION_RULE,
         AI_MODEL_CONFIG_KEY,
@@ -2767,6 +2799,174 @@ def get_prompt_config_snapshot(scope="generate") -> dict:
     finally:
         connection.close()
     return snapshot
+
+
+def get_ai_review_config_snapshot() -> dict:
+    snapshot = {
+        AI_MODEL_CONFIG_KEY: get_prompt_config_snapshot("review")[
+            AI_MODEL_CONFIG_KEY
+        ],
+        "listing_prompt_schema": {
+            "value": REVIEW_PROMPT_SCHEMA_DEFAULT,
+            "updated_by": "",
+            "updated_at": "",
+        },
+        REVIEW_PROHIBITED_CONTENT_KEY: {
+            "value": REVIEW_PROHIBITED_CONTENT_DEFAULT,
+            "updated_by": "",
+            "updated_at": "",
+        },
+        REVIEW_JUDGMENT_RULES_KEY: {
+            "value": REVIEW_JUDGMENT_RULES_DEFAULT,
+            "updated_by": "",
+            "updated_at": "",
+        },
+    }
+    connection = connect_db()
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT config_key, config_value, updated_by_name, updated_at
+                FROM erp_ai_prompt_config
+                WHERE config_key IN (%s, %s, %s)
+                """,
+                (
+                    REVIEW_PROMPT_SCHEMA_STORAGE_KEY,
+                    REVIEW_PROHIBITED_CONTENT_STORAGE_KEY,
+                    REVIEW_JUDGMENT_RULES_STORAGE_KEY,
+                ),
+            )
+            for row in cursor.fetchall():
+                config_key = row["config_key"]
+                if config_key == REVIEW_PROMPT_SCHEMA_STORAGE_KEY:
+                    try:
+                        value = normalize_review_prompt_schema(
+                            json.loads(row["config_value"])
+                        )
+                    except (TypeError, ValueError):
+                        value = REVIEW_PROMPT_SCHEMA_DEFAULT
+                    snapshot_key = "listing_prompt_schema"
+                else:
+                    value = compact_review_text(row["config_value"])
+                    snapshot_key = (
+                        REVIEW_PROHIBITED_CONTENT_KEY
+                        if config_key
+                        == REVIEW_PROHIBITED_CONTENT_STORAGE_KEY
+                        else REVIEW_JUDGMENT_RULES_KEY
+                    )
+                    if not value:
+                        value = (
+                            REVIEW_PROHIBITED_CONTENT_DEFAULT
+                            if config_key
+                            == REVIEW_PROHIBITED_CONTENT_STORAGE_KEY
+                            else REVIEW_JUDGMENT_RULES_DEFAULT
+                        )
+                updated_at = row.get("updated_at")
+                snapshot[snapshot_key] = {
+                    "value": value,
+                    "updated_by": row.get("updated_by_name") or "",
+                    "updated_at": (
+                        updated_at.strftime("%Y-%m-%d %H:%M:%S")
+                        if isinstance(updated_at, datetime)
+                        else str(updated_at or "")
+                    ),
+                }
+    finally:
+        connection.close()
+    return snapshot
+
+
+def save_ai_review_config_values(
+    payload: dict,
+    operator: dict,
+    audit_callback=None,
+) -> dict:
+    updates = {}
+    if AI_MODEL_CONFIG_KEY in payload:
+        model_config = normalize_ai_model_config(
+            payload.get(AI_MODEL_CONFIG_KEY),
+            "review",
+            strict_base_url=True,
+        )
+        updates[get_ai_model_config_storage_key("review")] = json.dumps(
+            model_config,
+            ensure_ascii=False,
+        )
+    if "listing_prompt_schema" in payload:
+        schema = validate_review_prompt_schema(
+            payload.get("listing_prompt_schema")
+        )
+        updates[REVIEW_PROMPT_SCHEMA_STORAGE_KEY] = json.dumps(
+            schema,
+            ensure_ascii=False,
+        )
+    for payload_key, storage_key, label, default_value in (
+        (
+            REVIEW_PROHIBITED_CONTENT_KEY,
+            REVIEW_PROHIBITED_CONTENT_STORAGE_KEY,
+            "违禁内容清单",
+            REVIEW_PROHIBITED_CONTENT_DEFAULT,
+        ),
+        (
+            REVIEW_JUDGMENT_RULES_KEY,
+            REVIEW_JUDGMENT_RULES_STORAGE_KEY,
+            "判定与输出规则",
+            REVIEW_JUDGMENT_RULES_DEFAULT,
+        ),
+    ):
+        if payload_key not in payload:
+            continue
+        value = compact_review_text(payload.get(payload_key))
+        if not value:
+            raise ValueError(f"{label}不能为空")
+        if len(value) > PROMPT_CONFIG_MAX_LENGTH:
+            raise ValueError(f"{label}内容过长")
+        updates[storage_key] = value or default_value
+
+    now = datetime.now()
+    operator_id = operator.get("id")
+    operator_name = (
+        operator.get("user_name") or operator.get("username") or ""
+    )
+    connection = connect_db()
+    try:
+        with connection.cursor() as cursor:
+            for config_key, value in updates.items():
+                cursor.execute(
+                    """
+                    INSERT INTO erp_ai_prompt_config
+                        (config_key, config_value, updated_by_id,
+                         updated_by_name, created_at, updated_at)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    ON DUPLICATE KEY UPDATE
+                        config_value=VALUES(config_value),
+                        updated_by_id=VALUES(updated_by_id),
+                        updated_by_name=VALUES(updated_by_name),
+                        updated_at=VALUES(updated_at)
+                    """,
+                    (
+                        config_key,
+                        value,
+                        operator_id,
+                        operator_name,
+                        now,
+                        now,
+                    ),
+                )
+            if audit_callback:
+                audit_callback(cursor)
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+    if get_ai_model_config_storage_key("review") in updates:
+        with AI_BALANCE_CACHE_LOCK:
+            AI_BALANCE_CACHE["value"] = None
+            AI_BALANCE_CACHE["expires_at"] = 0.0
+    return get_ai_review_config_payload()
 
 
 def save_prompt_config_values(
@@ -11595,8 +11795,30 @@ def build_prompt_preview(
     }
 
 
+def get_ai_review_config_payload() -> dict:
+    payload = get_ai_review_config_snapshot()
+    payload["config_scope"] = "review"
+    payload["ai_provider_catalog"] = list(AI_PROVIDER_CATALOG)
+    payload["ai_reasoning_effort_options"] = list(
+        AI_REASONING_EFFORT_OPTIONS
+    )
+    payload["ai_api_key_rotation_rule"] = AI_API_KEY_ROTATION_RULE
+    payload["stage_meta"] = list(REVIEW_STAGE_META)
+    payload["block_catalog"] = [
+        {"source": source, **meta}
+        for source, meta in REVIEW_DATA_BLOCK_CATALOG.items()
+    ]
+    payload["token_catalog"] = []
+    payload["default_listing_prompt_schema"] = REVIEW_PROMPT_SCHEMA_DEFAULT
+    payload["preview_products"] = []
+    payload["permissions"] = {"can_edit": True}
+    return payload
+
+
 def get_prompt_config_payload(scope="generate") -> dict:
     scope = normalize_ai_model_config_scope(scope)
+    if scope == "review":
+        return get_ai_review_config_payload()
     payload = get_prompt_config_snapshot(scope)
     payload["config_scope"] = scope
     payload["ai_provider_catalog"] = list(AI_PROVIDER_CATALOG)
@@ -13154,18 +13376,31 @@ class Handler(BaseHTTPRequestHandler):
                 config_scope = normalize_ai_model_config_scope(
                     query.get("scope", ["generate"])[0]
                 )
-                save_prompt_config_values(
-                    payload,
-                    operator,
-                    lambda cursor: enqueue_online_audit(
-                        cursor,
-                        self,
+                if config_scope == "review":
+                    save_ai_review_config_values(
+                        payload,
                         operator,
-                        "prompt_config_update",
-                        "ai_prompt_config",
-                    ),
-                    scope=config_scope,
-                )
+                        lambda cursor: enqueue_online_audit(
+                            cursor,
+                            self,
+                            operator,
+                            "ai_review_config_update",
+                            "ai_review_prompt_config",
+                        ),
+                    )
+                else:
+                    save_prompt_config_values(
+                        payload,
+                        operator,
+                        lambda cursor: enqueue_online_audit(
+                            cursor,
+                            self,
+                            operator,
+                            "prompt_config_update",
+                            "ai_prompt_config",
+                        ),
+                        scope=config_scope,
+                    )
                 self._send_json(
                     200,
                     get_prompt_config_payload(config_scope),
@@ -13175,6 +13410,44 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/ai-prompt-config/preview/":
                 require_prompt_config_manager(self)
                 payload = read_json_body(self, "未收到 Prompt 预览数据")
+                from urllib.parse import parse_qs, urlparse
+
+                query = parse_qs(urlparse(self.path).query)
+                config_scope = normalize_ai_model_config_scope(
+                    query.get("scope", ["generate"])[0]
+                )
+                if config_scope == "review":
+                    config = get_ai_review_config_snapshot()
+                    schema = validate_review_prompt_schema(
+                        payload.get("listing_prompt_schema")
+                        or config["listing_prompt_schema"]["value"]
+                    )
+                    prohibited_content = (
+                        payload.get(REVIEW_PROHIBITED_CONTENT_KEY)
+                        if REVIEW_PROHIBITED_CONTENT_KEY in payload
+                        else config[REVIEW_PROHIBITED_CONTENT_KEY][
+                            "value"
+                        ]
+                    )
+                    judgment_rules = (
+                        payload.get(REVIEW_JUDGMENT_RULES_KEY)
+                        if REVIEW_JUDGMENT_RULES_KEY in payload
+                        else config[REVIEW_JUDGMENT_RULES_KEY]["value"]
+                    )
+                    stage = render_review_prompt(
+                        schema,
+                        prohibited_content,
+                        judgment_rules,
+                    )
+                    self._send_json(
+                        200,
+                        {
+                            "config_scope": "review",
+                            "stages": [stage],
+                            "prompts": {stage["key"]: stage["text"]},
+                        },
+                    )
+                    return
                 config = get_prompt_config_values()
                 schema = validate_prompt_schema(
                     payload.get("listing_prompt_schema")

@@ -22,10 +22,15 @@ const FALLBACK_STAGES = [
   { key: 'bullets', label: '五点生成', role: 'user' },
   { key: 'keywords', label: '关键词生成', role: 'user' },
 ]
+const FALLBACK_REVIEW_STAGES = [
+  { key: 'review', label: 'Listing 风险审核', role: 'user' },
+]
 const MARKETPLACE_COMPLIANCE_GUIDANCE_KEY =
   'marketplace_compliance_guidance'
 const MARKETPLACE_PROHIBITED_CONTENT_KEY =
   'marketplace_prohibited_content'
+const REVIEW_PROHIBITED_CONTENT_KEY = 'review_prohibited_content'
+const REVIEW_JUDGMENT_RULES_KEY = 'review_judgment_rules'
 
 const FALLBACK_AI_PROVIDER_CATALOG = [
   {
@@ -81,8 +86,9 @@ const DEFAULT_AI_MODEL_CONFIG = {
   api_keys: [],
 }
 
+const isReviewScope = computed(() => props.configScope === 'review')
 const activeTab = ref('model')
-const activeStage = ref('learning')
+const activeStage = ref(isReviewScope.value ? 'review' : 'learning')
 const loading = ref(false)
 const saving = ref(false)
 const form = reactive({
@@ -90,6 +96,8 @@ const form = reactive({
   banned_brands: '',
   [MARKETPLACE_COMPLIANCE_GUIDANCE_KEY]: '',
   [MARKETPLACE_PROHIBITED_CONTENT_KEY]: '',
+  [REVIEW_PROHIBITED_CONTENT_KEY]: '',
+  [REVIEW_JUDGMENT_RULES_KEY]: '',
   listing_prompt_schema: null,
   ai_model_config: clone(DEFAULT_AI_MODEL_CONFIG),
 })
@@ -105,10 +113,14 @@ const meta = reactive({
     updated_by: '',
     updated_at: '',
   },
+  [REVIEW_PROHIBITED_CONTENT_KEY]: { updated_by: '', updated_at: '' },
+  [REVIEW_JUDGMENT_RULES_KEY]: { updated_by: '', updated_at: '' },
   listing_prompt_schema: { updated_by: '', updated_at: '' },
   ai_model_config: { updated_by: '', updated_at: '' },
 })
-const stageMeta = ref(FALLBACK_STAGES)
+const stageMeta = ref(
+  isReviewScope.value ? FALLBACK_REVIEW_STAGES : FALLBACK_STAGES,
+)
 const blockCatalog = ref({})
 const tokenCatalog = ref([])
 const aiProviderCatalog = ref(FALLBACK_AI_PROVIDER_CATALOG)
@@ -171,6 +183,10 @@ const TAB_DESCRIPTIONS = {
     '维护中东站点 Listing 合规引导文本，内容会在竞品学习 Prompt 的学习引导之后注入。',
   [MARKETPLACE_PROHIBITED_CONTENT_KEY]:
     '维护中东站点违禁内容清单和营销禁用表达，内容会在竞品学习 Prompt 中直接供 AI 学习。',
+  [REVIEW_PROHIBITED_CONTENT_KEY]:
+    '维护审核 Listing 使用的违禁内容清单，作为风险筛查的数据源。',
+  [REVIEW_JUDGMENT_RULES_KEY]:
+    '维护审核 Listing 使用的判定原则、风险分级和输出格式。',
 }
 const RULE_BLOCK_SUMMARIES = {
   'learning.intro': '学习引导',
@@ -178,13 +194,18 @@ const RULE_BLOCK_SUMMARIES = {
   'title.rule': '标题规则',
   'bullets.rule': '五点规则',
   'keywords.rule': '关键词规则',
+  'review.role_guardrails': '审核角色与边界',
 }
-const activeTabDescription = computed(
-  () => TAB_DESCRIPTIONS[activeTab.value] || TAB_DESCRIPTIONS.model,
-)
+const activeTabDescription = computed(() => {
+  if (isReviewScope.value && activeTab.value === 'composer') {
+    return '单个 Listing 风险审核 Prompt，一个会话只发送一次请求；角色规则可编辑，两个审核数据源只读引用。'
+  }
+  return TAB_DESCRIPTIONS[activeTab.value] || TAB_DESCRIPTIONS.model
+})
 const currentStageMeta = computed(
   () =>
     stageMeta.value.find((stage) => stage.key === activeStage.value) ||
+    stageMeta.value[0] ||
     FALLBACK_STAGES[0],
 )
 const currentBlocks = computed(() => {
@@ -300,16 +321,24 @@ function normalizeAiModelConfig(value) {
 }
 
 function stateSnapshot() {
-  return JSON.stringify({
-    banned_words: form.banned_words,
-    banned_brands: form.banned_brands,
-    [MARKETPLACE_COMPLIANCE_GUIDANCE_KEY]:
-      form[MARKETPLACE_COMPLIANCE_GUIDANCE_KEY],
-    [MARKETPLACE_PROHIBITED_CONTENT_KEY]:
-      form[MARKETPLACE_PROHIBITED_CONTENT_KEY],
+  const state = {
+    [REVIEW_PROHIBITED_CONTENT_KEY]:
+      form[REVIEW_PROHIBITED_CONTENT_KEY],
+    [REVIEW_JUDGMENT_RULES_KEY]: form[REVIEW_JUDGMENT_RULES_KEY],
     listing_prompt_schema: form.listing_prompt_schema,
     ai_model_config: form.ai_model_config,
-  })
+  }
+  if (!isReviewScope.value) {
+    Object.assign(state, {
+      banned_words: form.banned_words,
+      banned_brands: form.banned_brands,
+      [MARKETPLACE_COMPLIANCE_GUIDANCE_KEY]:
+        form[MARKETPLACE_COMPLIANCE_GUIDANCE_KEY],
+      [MARKETPLACE_PROHIBITED_CONTENT_KEY]:
+        form[MARKETPLACE_PROHIBITED_CONTENT_KEY],
+    })
+  }
+  return JSON.stringify(state)
 }
 
 function setBaseline() {
@@ -353,6 +382,12 @@ function applySnapshot(data) {
   form[MARKETPLACE_PROHIBITED_CONTENT_KEY] = String(
     data?.[MARKETPLACE_PROHIBITED_CONTENT_KEY]?.value || '',
   )
+  form[REVIEW_PROHIBITED_CONTENT_KEY] = String(
+    data?.[REVIEW_PROHIBITED_CONTENT_KEY]?.value || '',
+  )
+  form[REVIEW_JUDGMENT_RULES_KEY] = String(
+    data?.[REVIEW_JUDGMENT_RULES_KEY]?.value || '',
+  )
   form.ai_model_config = normalizeAiModelConfig(
     data?.ai_model_config?.value || DEFAULT_AI_MODEL_CONFIG,
   )
@@ -368,6 +403,8 @@ function applySnapshot(data) {
     'banned_brands',
     MARKETPLACE_COMPLIANCE_GUIDANCE_KEY,
     MARKETPLACE_PROHIBITED_CONTENT_KEY,
+    REVIEW_PROHIBITED_CONTENT_KEY,
+    REVIEW_JUDGMENT_RULES_KEY,
     'listing_prompt_schema',
     'ai_model_config',
   ]) {
@@ -379,7 +416,9 @@ function applySnapshot(data) {
   }
   stageMeta.value = data?.stage_meta?.length
     ? data.stage_meta
-    : FALLBACK_STAGES
+    : isReviewScope.value
+      ? FALLBACK_REVIEW_STAGES
+      : FALLBACK_STAGES
   blockCatalog.value = Object.fromEntries(
     (data?.block_catalog || []).map((item) => [item.source, item]),
   )
@@ -388,7 +427,9 @@ function applySnapshot(data) {
   canEdit.value = data?.permissions?.can_edit !== false
   previewProductId.value = previewProducts.value[0]?.id ?? ''
   if (!stageMeta.value.some((stage) => stage.key === activeStage.value)) {
-    activeStage.value = stageMeta.value[0]?.key || FALLBACK_STAGES[0].key
+    activeStage.value =
+      stageMeta.value[0]?.key ||
+      (isReviewScope.value ? 'review' : FALLBACK_STAGES[0].key)
   }
   setBaseline()
 }
@@ -469,16 +510,30 @@ async function saveConfig() {
   saving.value = true
   try {
     mergeSchemaRuleRuns(form.listing_prompt_schema)
-    const { data } = await saveAiPromptConfig({
-      banned_words: form.banned_words,
-      banned_brands: form.banned_brands,
-      [MARKETPLACE_COMPLIANCE_GUIDANCE_KEY]:
-        form[MARKETPLACE_COMPLIANCE_GUIDANCE_KEY],
-      [MARKETPLACE_PROHIBITED_CONTENT_KEY]:
-        form[MARKETPLACE_PROHIBITED_CONTENT_KEY],
+    const payload = {
       listing_prompt_schema: form.listing_prompt_schema,
       ai_model_config: form.ai_model_config,
-    }, props.configScope)
+    }
+    if (isReviewScope.value) {
+      Object.assign(payload, {
+        [REVIEW_PROHIBITED_CONTENT_KEY]:
+          form[REVIEW_PROHIBITED_CONTENT_KEY],
+        [REVIEW_JUDGMENT_RULES_KEY]: form[REVIEW_JUDGMENT_RULES_KEY],
+      })
+    } else {
+      Object.assign(payload, {
+        banned_words: form.banned_words,
+        banned_brands: form.banned_brands,
+        [MARKETPLACE_COMPLIANCE_GUIDANCE_KEY]:
+          form[MARKETPLACE_COMPLIANCE_GUIDANCE_KEY],
+        [MARKETPLACE_PROHIBITED_CONTENT_KEY]:
+          form[MARKETPLACE_PROHIBITED_CONTENT_KEY],
+      })
+    }
+    const { data } = await saveAiPromptConfig(
+      payload,
+      props.configScope,
+    )
     applySnapshot(data)
     ElMessage.success('AI 配置已保存')
   } catch (error) {
@@ -592,16 +647,30 @@ async function copyStagePreview(stageKey) {
   if (previewCopyStage.value) return
   previewCopyStage.value = stageKey
   try {
-    const { data } = await previewAiPromptConfig({
+    const previewPayload = {
       listing_prompt_schema: form.listing_prompt_schema,
-      banned_words: form.banned_words,
-      banned_brands: form.banned_brands,
-      [MARKETPLACE_COMPLIANCE_GUIDANCE_KEY]:
-        form[MARKETPLACE_COMPLIANCE_GUIDANCE_KEY],
-      [MARKETPLACE_PROHIBITED_CONTENT_KEY]:
-        form[MARKETPLACE_PROHIBITED_CONTENT_KEY],
       product_id: previewProductId.value || null,
-    })
+    }
+    if (isReviewScope.value) {
+      Object.assign(previewPayload, {
+        [REVIEW_PROHIBITED_CONTENT_KEY]:
+          form[REVIEW_PROHIBITED_CONTENT_KEY],
+        [REVIEW_JUDGMENT_RULES_KEY]: form[REVIEW_JUDGMENT_RULES_KEY],
+      })
+    } else {
+      Object.assign(previewPayload, {
+        banned_words: form.banned_words,
+        banned_brands: form.banned_brands,
+        [MARKETPLACE_COMPLIANCE_GUIDANCE_KEY]:
+          form[MARKETPLACE_COMPLIANCE_GUIDANCE_KEY],
+        [MARKETPLACE_PROHIBITED_CONTENT_KEY]:
+          form[MARKETPLACE_PROHIBITED_CONTENT_KEY],
+      })
+    }
+    const { data } = await previewAiPromptConfig(
+      previewPayload,
+      props.configScope,
+    )
     const previewStage = data?.stages?.find((item) => item.key === stageKey)
     const previewText = String(
       previewStage?.text ??
@@ -625,14 +694,19 @@ async function copyStagePreview(stageKey) {
 
 function blockTitle(block) {
   if (block.type === 'rule') {
-    return RULE_BLOCK_SUMMARIES[block.id] || '生成规则'
+    return (
+      RULE_BLOCK_SUMMARIES[block.id] ||
+      (isReviewScope.value ? '审核规则' : '生成规则')
+    )
   }
   if (block.type === 'data') return blockMeta(block).label || block.source
   return '未知块'
 }
 
 function blockTypeLabel(block) {
-  if (block.type === 'rule') return '生成规则'
+  if (block.type === 'rule') {
+    return isReviewScope.value ? '审核规则' : '生成规则'
+  }
   if (block.type === 'data')
     return blockMeta(block).editable_source ? '可编辑数据源' : '只读数据'
   return '未知块'
@@ -707,6 +781,8 @@ const EDITABLE_SOURCE_TABS = {
   'banned.brands': 'banned_brands',
   'marketplace.compliance_guidance': MARKETPLACE_COMPLIANCE_GUIDANCE_KEY,
   'marketplace.prohibited_content': MARKETPLACE_PROHIBITED_CONTENT_KEY,
+  [REVIEW_PROHIBITED_CONTENT_KEY]: REVIEW_PROHIBITED_CONTENT_KEY,
+  [REVIEW_JUDGMENT_RULES_KEY]: REVIEW_JUDGMENT_RULES_KEY,
 }
 
 function openEditableSourceTab(source) {
@@ -778,7 +854,7 @@ async function restoreDefaultSchema() {
       { type: 'warning', confirmButtonText: '恢复', cancelButtonText: '取消' },
     )
     form.listing_prompt_schema = mergeSchemaRuleRuns(clone(defaultSchema.value))
-    activeStage.value = 'learning'
+    activeStage.value = isReviewScope.value ? 'review' : 'learning'
     ElMessage.success('已恢复默认编排，保存后生效')
   } catch {
     // 用户取消
@@ -914,8 +990,7 @@ onMounted(loadConfig)
                 </el-select>
               </el-form-item>
 
-              <div class="model-base-url-row">
-                <label for="ai-model-base-url">Base URL</label>
+              <el-form-item label="Base URL">
                 <el-input
                   id="ai-model-base-url"
                   v-model="form.ai_model_config.base_url"
@@ -927,7 +1002,7 @@ onMounted(loadConfig)
                   :disabled="!canEdit"
                   :placeholder="selectedProvider?.api_base || 'https://api.openai.com/v1'"
                 />
-              </div>
+              </el-form-item>
             </el-form>
 
             <section class="workspace-panel api-key-panel">
@@ -1051,12 +1126,19 @@ onMounted(loadConfig)
               <div class="composer-toolbar">
                 <div class="composer-heading">
                   <strong>{{ currentStageMeta.label }}</strong>
-                  <span>{{ currentStageMeta.role }} 消息 ·
-                    {{ currentBlocks.length }} 个块 · 相邻规则自动合并</span>
+                  <span v-if="isReviewScope">
+                    单会话 · 仅 1 个 Prompt · {{ currentBlocks.length }} 个块
+                  </span>
+                  <span v-else>
+                    {{ currentStageMeta.role }} 消息 ·
+                    {{ currentBlocks.length }} 个块 · 相邻规则自动合并
+                  </span>
                 </div>
                 <div class="block-legend">
                   <span class="legend-rule">规则块：可编辑</span>
-                  <span class="legend-data">数据块：只读可移动</span>
+                  <span class="legend-data">
+                    数据块：只读{{ isReviewScope ? '引用' : '可移动' }}
+                  </span>
                   <span class="legend-source">
                     绿色数据源：内容在对应页签编辑
                   </span>
@@ -1082,13 +1164,17 @@ onMounted(loadConfig)
                       'is-drag-over': dragOverIndex === index,
                     },
                   ]"
-                  :draggable="canEdit"
+                  :draggable="canEdit && !isReviewScope"
                   @dragstart="onDragStart(index, $event)"
                   @dragover="onDragOver(index, $event)"
                   @drop="onDrop(index, $event)"
                   @dragend="resetDrag"
                 >
-                  <div class="block-handle" title="拖动排序">
+                  <div
+                    v-if="!isReviewScope"
+                    class="block-handle"
+                    title="拖动排序"
+                  >
                     ⋮⋮
                   </div>
                   <div class="block-body">
@@ -1123,6 +1209,7 @@ onMounted(loadConfig)
                           编辑规则
                         </el-button>
                         <el-button
+                          v-if="!isReviewScope"
                           link
                           size="small"
                           :disabled="!canEdit || index === 0"
@@ -1131,6 +1218,7 @@ onMounted(loadConfig)
                           上移
                         </el-button>
                         <el-button
+                          v-if="!isReviewScope"
                           link
                           size="small"
                           :disabled="
@@ -1168,7 +1256,11 @@ onMounted(loadConfig)
           </div>
         </el-tab-pane>
 
-        <el-tab-pane label="违禁词" name="banned_words">
+        <el-tab-pane
+          v-if="!isReviewScope"
+          label="违禁词"
+          name="banned_words"
+        >
           <div class="banned-pane">
             <div class="banned-toolbar">
               <span>每行一个违禁词</span>
@@ -1188,7 +1280,11 @@ onMounted(loadConfig)
           </div>
         </el-tab-pane>
 
-        <el-tab-pane label="违禁品牌" name="banned_brands">
+        <el-tab-pane
+          v-if="!isReviewScope"
+          label="违禁品牌"
+          name="banned_brands"
+        >
           <div class="banned-pane">
             <div class="banned-toolbar">
               <span>每行一个违禁品牌</span>
@@ -1209,6 +1305,7 @@ onMounted(loadConfig)
         </el-tab-pane>
 
         <el-tab-pane
+          v-if="!isReviewScope"
           label="中东合规引导"
           :name="MARKETPLACE_COMPLIANCE_GUIDANCE_KEY"
         >
@@ -1240,6 +1337,7 @@ onMounted(loadConfig)
         </el-tab-pane>
 
         <el-tab-pane
+          v-if="!isReviewScope"
           label="中东违禁内容"
           :name="MARKETPLACE_PROHIBITED_CONTENT_KEY"
         >
@@ -1269,6 +1367,64 @@ onMounted(loadConfig)
             </p>
           </div>
         </el-tab-pane>
+
+        <template v-if="isReviewScope">
+          <el-tab-pane
+            id="tab-review-prohibited-content"
+            label="违禁内容清单"
+            :name="REVIEW_PROHIBITED_CONTENT_KEY"
+          >
+            <div class="banned-pane">
+              <div class="banned-toolbar">
+                <span>审核 Listing 使用的可编辑违禁内容数据源</span>
+                <span>
+                  共
+                  {{ form[REVIEW_PROHIBITED_CONTENT_KEY].length }}
+                  字
+                </span>
+                <span>
+                  最近更新：{{
+                    formatMeta(meta[REVIEW_PROHIBITED_CONTENT_KEY])
+                  }}
+                </span>
+              </div>
+              <el-input
+                v-model="form[REVIEW_PROHIBITED_CONTENT_KEY]"
+                type="textarea"
+                class="banned-textarea"
+                :disabled="!canEdit"
+                placeholder="填写审核使用的违禁内容清单"
+              />
+            </div>
+          </el-tab-pane>
+
+          <el-tab-pane
+            id="tab-review-judgment-rules"
+            label="判定与输出规则"
+            :name="REVIEW_JUDGMENT_RULES_KEY"
+          >
+            <div class="banned-pane">
+              <div class="banned-toolbar">
+                <span>审核 Listing 使用的可编辑判定与输出规则</span>
+                <span>
+                  共 {{ form[REVIEW_JUDGMENT_RULES_KEY].length }} 字
+                </span>
+                <span>
+                  最近更新：{{
+                    formatMeta(meta[REVIEW_JUDGMENT_RULES_KEY])
+                  }}
+                </span>
+              </div>
+              <el-input
+                v-model="form[REVIEW_JUDGMENT_RULES_KEY]"
+                type="textarea"
+                class="banned-textarea"
+                :disabled="!canEdit"
+                placeholder="填写审核使用的判定原则与输出规则"
+              />
+            </div>
+          </el-tab-pane>
+        </template>
       </el-tabs>
 
       <footer class="workspace-footer prompt-config-footer">
@@ -1283,7 +1439,7 @@ onMounted(loadConfig)
 
       <el-dialog
         v-model="editingVisible"
-        title="编辑生成规则"
+        :title="isReviewScope ? '编辑审核规则' : '编辑生成规则'"
         width="760px"
         :close-on-click-modal="false"
       >
@@ -1501,20 +1657,6 @@ onMounted(loadConfig)
 }
 
 .model-config-grid :deep(.el-form-item__label) {
-  padding: 0 0 8px;
-  color: #334155;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.model-base-url-row {
-  width: 100%;
-  min-width: 0;
-}
-
-.model-base-url-row > label {
-  display: block;
   padding: 0 0 8px;
   color: #334155;
   font-size: 13px;

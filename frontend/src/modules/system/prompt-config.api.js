@@ -14,8 +14,9 @@ export function saveAiPromptConfig(payload, scope = 'generate') {
   })
 }
 
-export function previewAiPromptConfig(payload) {
+export function previewAiPromptConfig(payload, scope = 'generate') {
   return http.post('/online/ai-prompt-config/preview/', payload, {
+    params: { scope },
     timeout: 30000,
   })
 }

@@ -213,6 +213,117 @@ describe("AiListingConfigView characterization", () => {
     wrapper.unmount()
   })
 
+  it("renders the review page with one audit prompt and two editable sources", async () => {
+    const reviewSchema = {
+      version: 1,
+      stages: {
+        review: [
+          {
+            id: "review.role_guardrails",
+            type: "rule",
+            content: "审核角色与边界测试",
+          },
+          {
+            id: "review.prohibited_content",
+            type: "data",
+            source: "review.prohibited_content",
+          },
+          {
+            id: "review.judgment_rules",
+            type: "data",
+            source: "review.judgment_rules",
+          },
+        ],
+      },
+    }
+    api.fetchAiPromptConfig.mockResolvedValueOnce({
+      data: {
+        config_scope: "review",
+        ai_model_config: {
+          value: {
+            provider: "chatgpt",
+            model: "gpt-6.3-astra",
+            api_keys: ["relay-key"],
+          },
+        },
+        listing_prompt_schema: { value: reviewSchema },
+        review_prohibited_content: { value: "违禁内容数据源" },
+        review_judgment_rules: { value: "判定与输出规则数据源" },
+        stage_meta: [{ key: "review", label: "Listing 风险审核", role: "user" }],
+        block_catalog: [
+          {
+            source: "review.prohibited_content",
+            label: "违禁内容清单",
+            group: "审核数据源",
+            editable_source: true,
+          },
+          {
+            source: "review.judgment_rules",
+            label: "判定与输出规则",
+            group: "审核数据源",
+            editable_source: true,
+          },
+        ],
+        default_listing_prompt_schema: reviewSchema,
+        permissions: { can_edit: true },
+      },
+    })
+    const wrapper = shallowMount(AiListingConfigView, {
+      props: { configScope: "review" },
+      global: { renderStubDefaultSlot: true },
+    })
+    await flushPromises()
+    const state = wrapper.vm.$.setupState
+
+    expect(state.activeStage).toBe("review")
+    expect(state.stageMeta).toEqual([
+      { key: "review", label: "Listing 风险审核", role: "user" },
+    ])
+    expect(state.currentBlocks.map((block) => block.id)).toEqual([
+      "review.role_guardrails",
+      "review.prohibited_content",
+      "review.judgment_rules",
+    ])
+    expect(state.blockTitle(state.currentBlocks[0])).toBe("审核角色与边界")
+    expect(state.blockTypeLabel(state.currentBlocks[0])).toBe("审核规则")
+    expect(
+      wrapper.findAll("el-tab-pane-stub").map((tab) => tab.attributes("name")),
+    ).toEqual([
+      "model",
+      "composer",
+      "review_prohibited_content",
+      "review_judgment_rules",
+    ])
+
+    state.form.review_prohibited_content = "修改后的违禁内容"
+    api.saveAiPromptConfig.mockResolvedValueOnce({
+      data: {
+        ai_model_config: { value: state.form.ai_model_config },
+        listing_prompt_schema: { value: state.form.listing_prompt_schema },
+        review_prohibited_content: {
+          value: state.form.review_prohibited_content,
+        },
+        review_judgment_rules: { value: state.form.review_judgment_rules },
+        stage_meta: state.stageMeta,
+        block_catalog: state.blockCatalog,
+        default_listing_prompt_schema: reviewSchema,
+      },
+    })
+    await state.saveConfig()
+
+    const savedPayload = api.saveAiPromptConfig.mock.calls.at(-1)[0]
+    expect(savedPayload).toEqual(
+      expect.objectContaining({
+        listing_prompt_schema: reviewSchema,
+        review_prohibited_content: "修改后的违禁内容",
+        review_judgment_rules: "判定与输出规则数据源",
+      }),
+    )
+    expect(savedPayload).not.toHaveProperty("banned_words")
+    expect(savedPayload).not.toHaveProperty("banned_brands")
+    wrapper.unmount()
+  })
+
   it("rejects an invalid Base URL before saving", async () => {
     api.fetchAiPromptConfig.mockResolvedValueOnce({
       data: {
@@ -259,7 +370,7 @@ describe("AiListingConfigView characterization", () => {
       "思考模式",
     ])
     expect(fields[3].attributes("label")).toBeUndefined()
-    expect(fields[4].classes()).toContain("model-base-url-row")
+    expect(fields[4].attributes("label")).toBe("Base URL")
     wrapper.unmount()
   })
 })
