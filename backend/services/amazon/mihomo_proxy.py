@@ -290,6 +290,8 @@ def get_mihomo_proxy_state() -> dict:
             continue
         item_type = str(item.get("type") or "")
         if item_type in GROUP_TYPES and isinstance(item.get("all"), list):
+            if name == "GLOBAL":
+                continue
             groups.append(
                 {
                     "name": name,
@@ -304,6 +306,7 @@ def get_mihomo_proxy_state() -> dict:
             "Direct",
             "Dns",
             "Pass",
+            "PassRule",
             "Reject",
             "RejectDrop",
         }:
