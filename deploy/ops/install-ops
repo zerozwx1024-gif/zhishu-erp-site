@@ -41,10 +41,37 @@ install -m 0644 \
 install -m 0644 \
   "$DEPLOY_DIR/systemd/zhishu-ip-cert-check.timer" \
   /etc/systemd/system/zhishu-ip-cert-check.timer
+install -m 0644 \
+  "$DEPLOY_DIR/systemd/zhishu-mihomo.service" \
+  /etc/systemd/system/zhishu-mihomo.service
+
+install -d -o zhishu -g zhishu -m 0750 /var/lib/zhishu-erp/mihomo
+if [ ! -f /var/lib/zhishu-erp/mihomo/controller.secret ]; then
+  umask 077
+  openssl rand -hex 24 > /var/lib/zhishu-erp/mihomo/controller.secret
+  chown zhishu:zhishu /var/lib/zhishu-erp/mihomo/controller.secret
+fi
+if [ ! -f /var/lib/zhishu-erp/mihomo/config.yaml ]; then
+  controller_secret="$(cat /var/lib/zhishu-erp/mihomo/controller.secret)"
+  cat > /var/lib/zhishu-erp/mihomo/config.yaml <<EOF
+mixed-port: 7897
+bind-address: 127.0.0.1
+allow-lan: false
+mode: rule
+log-level: warning
+external-controller: 127.0.0.1:9090
+secret: "$controller_secret"
+rules:
+  - MATCH,DIRECT
+EOF
+  chown zhishu:zhishu /var/lib/zhishu-erp/mihomo/config.yaml
+  chmod 0640 /var/lib/zhishu-erp/mihomo/config.yaml
+fi
 
 systemctl daemon-reload
 systemctl enable --now \
   zhishu-health-check.timer \
   zhishu-restore-check.timer \
   zhishu-ip-cert-renew.timer \
-  zhishu-ip-cert-check.timer
+  zhishu-ip-cert-check.timer \
+  zhishu-mihomo.service

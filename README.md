@@ -19,6 +19,7 @@
 - AI Listing 异步任务、候选选择、冲突检测和配额
 - AI 配置（生成 Listing、审核 Listing）、Prompt 预览、违禁词与违禁品牌
 - 生成与审核模型独立保存，支持 DeepSeek、ChatGPT 及自定义 OpenAI 兼容 Base URL
+- 系统配置支持 Mihomo 代理订阅、代理组与代理节点管理
 
 ## 目录
 
@@ -209,6 +210,17 @@ Listing 生成任务成功后，后台会自动为该次生成的两个候选各
 接口为 `POST /api/online/translate/`，请求体为
 `{"texts": ["English title", "English bullet"]}`，调用者需要
 `online.field.sample` 权限，响应按原顺序返回 `translations` 数组。
+
+## 代理配置
+
+“系统配置 → 代理配置”使用独立权限 `proxy.manage`，可保存 Clash/Mihomo 订阅链接，
+并展示当前代理组、选中节点、节点状态与延迟。完整订阅链接只在提交时发送到后端，
+保存后页面仅显示订阅域名。
+
+服务器上的 `zhishu-mihomo.service` 以 `zhishu` 用户运行，混合代理只监听
+`127.0.0.1:7897`，控制接口只监听 `127.0.0.1:9090`。保存订阅后，在线服务会原子替换
+Mihomo 配置并通过本机控制接口热重载；加载失败会恢复旧配置。freetrans 通过
+`FREE_TRANSLATE_PROXY_URL=http://127.0.0.1:7897` 使用该代理。
 
 ## 数据边界
 

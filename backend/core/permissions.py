@@ -64,6 +64,7 @@ ERP_PERMISSIONS = {
     "online.upload_video.update": "修改上传视频开关",
     "online.upload_video.reset": "重新上传视频",
     "prompt.manage": "管理 AI 配置",
+    "proxy.manage": "管理代理配置",
     "audit.view": "查看审计日志",
 }
 
@@ -240,6 +241,13 @@ ERP_PERMISSION_GROUPS = (
                 "key": "system-ai-config",
                 "label": "AI 配置",
                 "visibility": "prompt.manage",
+                "actions": (),
+                "fields": (),
+            },
+            {
+                "key": "system-proxy-config",
+                "label": "代理配置",
+                "visibility": "proxy.manage",
                 "actions": (),
                 "fields": (),
             },

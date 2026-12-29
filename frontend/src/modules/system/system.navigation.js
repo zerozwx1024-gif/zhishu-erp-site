@@ -3,6 +3,7 @@ export const SYSTEM_AI_LISTING_GENERATE_PATH =
   '/system/ai-config/generate-listing'
 export const SYSTEM_AI_LISTING_REVIEW_PATH =
   '/system/ai-config/review-listing'
+export const SYSTEM_PROXY_CONFIG_PATH = '/system/proxy-config'
 
 const SYSTEM_NAVIGATION = [
   {
@@ -31,6 +32,13 @@ const SYSTEM_NAVIGATION = [
         permission: 'prompt.manage',
       },
     ],
+  },
+  {
+    key: 'proxy-config',
+    path: SYSTEM_PROXY_CONFIG_PATH,
+    label: '代理配置',
+    icon: 'connection',
+    permission: 'proxy.manage',
   },
   {
     key: 'audit',

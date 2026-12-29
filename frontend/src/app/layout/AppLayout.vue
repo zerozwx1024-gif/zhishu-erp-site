@@ -3,6 +3,7 @@ import {
   Avatar,
   ArrowRight,
   Close,
+  Connection,
   DataAnalysis,
   Document,
   Grid,
@@ -33,6 +34,7 @@ const SYSTEM_NAVIGATION_ICONS = {
   audit: Tickets,
   "ai-config": Setting,
   dashboard: DataAnalysis,
+  "proxy-config": Connection,
 };
 
 const activeMenuIndex = computed(() => {

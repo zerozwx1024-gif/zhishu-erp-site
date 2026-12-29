@@ -2,6 +2,7 @@
 import {
   ArrowRight,
   Avatar,
+  Connection,
   DataAnalysis,
   Document,
   Grid,
@@ -25,6 +26,7 @@ import { onlineTables } from '@/modules/online/online.config'
 import {
   SYSTEM_AI_LISTING_GENERATE_PATH,
   SYSTEM_AI_LISTING_REVIEW_PATH,
+  SYSTEM_PROXY_CONFIG_PATH,
 } from '@/modules/system/system.navigation'
 import { currentDateTime } from '@/shared/utils/date'
 
@@ -81,6 +83,13 @@ const systemShortcuts = [
     path: SYSTEM_AI_LISTING_REVIEW_PATH,
     icon: Setting,
     permission: 'prompt.manage',
+  },
+  {
+    title: '代理配置',
+    description: '管理 Mihomo 订阅、代理组与节点',
+    path: SYSTEM_PROXY_CONFIG_PATH,
+    icon: Connection,
+    permission: 'proxy.manage',
   },
   {
     title: '审计日志',

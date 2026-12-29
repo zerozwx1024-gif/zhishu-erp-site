@@ -81,6 +81,16 @@ try:
         render_review_prompt_for_candidate,
         validate_review_prompt_schema,
     )
+    from .mihomo_proxy import (
+        apply_mihomo_subscription,
+        build_mihomo_config,
+        fetch_subscription,
+        get_mihomo_proxy_state,
+        reload_mihomo_config,
+        subscription_url_hint,
+        validate_subscription_url,
+        write_mihomo_config,
+    )
     from .ai_model_config import (
         AI_API_KEY_ROTATION_RULE,
         AI_MODEL_CONFIG_KEY,
@@ -120,6 +130,16 @@ except ImportError:
         render_review_prompt,
         render_review_prompt_for_candidate,
         validate_review_prompt_schema,
+    )
+    from mihomo_proxy import (
+        apply_mihomo_subscription,
+        build_mihomo_config,
+        fetch_subscription,
+        get_mihomo_proxy_state,
+        reload_mihomo_config,
+        subscription_url_hint,
+        validate_subscription_url,
+        write_mihomo_config,
     )
     from ai_model_config import (
         AI_API_KEY_ROTATION_RULE,
@@ -833,6 +853,7 @@ PROMPT_CONFIG_KEYS = tuple(PROMPT_CONFIG_LABELS)
 PROMPT_CONFIG_MAX_LENGTH = 200000
 PROMPT_SCHEMA_MAX_LENGTH = 1000000
 PROMPT_RULE_MAX_LENGTH = 100000
+MIHOMO_SUBSCRIPTION_CONFIG_KEY = "mihomo_subscription_url"
 LISTING_TITLE_LENGTH_RULE = (
     "12、字符限制：每份亚马逊“商品标题”必须包含 170 至 200 个字符"
     "（所有字母、数字、空格和任何标点符号均计为字符）。"
@@ -3003,6 +3024,103 @@ def save_ai_review_config_values(
     return get_ai_review_config_payload()
 
 
+def get_stored_mihomo_subscription() -> dict:
+    connection = connect_db()
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT config_value, updated_by_name, updated_at
+                FROM erp_ai_prompt_config
+                WHERE config_key=%s
+                LIMIT 1
+                """,
+                (MIHOMO_SUBSCRIPTION_CONFIG_KEY,),
+            )
+            row = cursor.fetchone() or {}
+    finally:
+        connection.close()
+    updated_at = row.get("updated_at")
+    return {
+        "url": str(row.get("config_value") or "").strip(),
+        "updated_by": row.get("updated_by_name") or "",
+        "updated_at": (
+            updated_at.strftime("%Y-%m-%d %H:%M:%S")
+            if isinstance(updated_at, datetime)
+            else str(updated_at or "")
+        ),
+    }
+
+
+def get_proxy_config_payload() -> dict:
+    stored = get_stored_mihomo_subscription()
+    state = get_mihomo_proxy_state()
+    return {
+        "configured": bool(stored["url"]),
+        "subscription_host": subscription_url_hint(stored["url"]),
+        "updated_by": stored["updated_by"],
+        "updated_at": stored["updated_at"],
+        "running": bool(state.get("running")),
+        "version": state.get("version") or "",
+        "groups": state.get("groups") or [],
+        "nodes": state.get("nodes") or [],
+        "error": state.get("error") or "",
+    }
+
+
+def save_proxy_config(
+    subscription_url,
+    operator: dict,
+    audit_callback=None,
+) -> dict:
+    submitted = str(subscription_url or "").strip()
+    stored = get_stored_mihomo_subscription()
+    effective_url = submitted or stored["url"]
+    if not effective_url:
+        raise ValueError("请填写 Clash/Mihomo 订阅地址")
+    effective_url = validate_subscription_url(effective_url)
+    apply_mihomo_subscription(effective_url)
+
+    now = datetime.now()
+    operator_id = operator.get("id")
+    operator_name = (
+        operator.get("user_name") or operator.get("username") or ""
+    )
+    connection = connect_db()
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO erp_ai_prompt_config
+                    (config_key, config_value, updated_by_id,
+                     updated_by_name, created_at, updated_at)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                ON DUPLICATE KEY UPDATE
+                    config_value=VALUES(config_value),
+                    updated_by_id=VALUES(updated_by_id),
+                    updated_by_name=VALUES(updated_by_name),
+                    updated_at=VALUES(updated_at)
+                """,
+                (
+                    MIHOMO_SUBSCRIPTION_CONFIG_KEY,
+                    effective_url,
+                    operator_id,
+                    operator_name,
+                    now,
+                    now,
+                ),
+            )
+            if audit_callback:
+                audit_callback(cursor)
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+    return get_proxy_config_payload()
+
+
 def save_prompt_config_values(
     payload: dict,
     operator: dict,
@@ -3783,6 +3901,10 @@ def can_manage_prompt_config(account: dict) -> bool:
 
 def require_prompt_config_manager(handler) -> dict:
     return require_permission(handler, "prompt.manage")
+
+
+def require_proxy_config_manager(handler) -> dict:
+    return require_permission(handler, "proxy.manage")
 
 
 def can_view_ai_listing_prompt(account: dict) -> bool:
@@ -13047,6 +13169,10 @@ class Handler(BaseHTTPRequestHandler):
                     get_prompt_config_payload(config_scope),
                 )
                 return
+            if path == "/api/proxy-config/":
+                require_proxy_config_manager(self)
+                self._send_json(200, get_proxy_config_payload())
+                return
             if path == "/api/amazon-listing/validation-config/":
                 require_permissions(
                     self,
@@ -13581,6 +13707,26 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             path = self.path.split("?", 1)[0]
+            if path == "/api/proxy-config/":
+                operator = require_proxy_config_manager(self)
+                payload = read_json_body(
+                    self,
+                    "未收到代理配置",
+                    max_bytes=min(MAX_JSON_BODY_SIZE, 100_000),
+                )
+                result = save_proxy_config(
+                    payload.get("subscription_url"),
+                    operator,
+                    lambda cursor: enqueue_online_audit(
+                        cursor,
+                        self,
+                        operator,
+                        "proxy_config_update",
+                        "mihomo_proxy_config",
+                    ),
+                )
+                self._send_json(200, result)
+                return
             if path == "/api/translate/":
                 operator = require_component_permission(
                     self,
