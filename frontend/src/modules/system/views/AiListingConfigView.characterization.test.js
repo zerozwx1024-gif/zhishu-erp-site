@@ -241,4 +241,25 @@ describe("AiListingConfigView characterization", () => {
     )
     wrapper.unmount()
   })
+
+  it("keeps the five model fields in the required single-row order", async () => {
+    api.fetchAiPromptConfig.mockResolvedValueOnce({ data: {} })
+    const wrapper = shallowMount(AiListingConfigView, {
+      global: {
+        renderStubDefaultSlot: true,
+      },
+    })
+    await flushPromises()
+
+    const fields = wrapper.findAll(".model-config-grid > *")
+    expect(fields).toHaveLength(5)
+    expect(fields.slice(0, 3).map((field) => field.attributes("label"))).toEqual([
+      "厂商",
+      "模型",
+      "思考模式",
+    ])
+    expect(fields[3].attributes("label")).toBeUndefined()
+    expect(fields[4].classes()).toContain("model-base-url-row")
+    wrapper.unmount()
+  })
 })

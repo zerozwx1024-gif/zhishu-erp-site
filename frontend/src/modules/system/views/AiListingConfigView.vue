@@ -160,7 +160,7 @@ const apiKeyCount = computed(
 )
 const TAB_DESCRIPTIONS = {
   model:
-    '配置 AI 厂商、模型、思考模式和思考强度，并按 Key 数量控制并发 Worker。',
+    '配置 AI 厂商、模型、思考模式、思考强度和 Base URL，并按 Key 数量控制并发 Worker。',
   composer:
     '展示四个生成阶段的 Prompt 编排；相邻规则自动合并，数据引用只读且可移动。',
   banned_words:
@@ -864,24 +864,6 @@ onMounted(loadConfig)
                 </el-select>
               </el-form-item>
 
-              <div class="model-base-url-row">
-                <label for="ai-model-base-url">Base URL</label>
-                <el-input
-                  id="ai-model-base-url"
-                  v-model="form.ai_model_config.base_url"
-                  class="model-full-control"
-                  type="url"
-                  clearable
-                  autocomplete="off"
-                  spellcheck="false"
-                  :disabled="!canEdit"
-                  :placeholder="selectedProvider?.api_base || 'https://api.openai.com/v1'"
-                />
-                <p class="model-base-url-hint">
-                  可填写官方地址，或中转平台提供的 OpenAI 兼容 Base URL。
-                </p>
-              </div>
-
               <el-form-item label="思考模式">
                 <el-radio-group
                   v-model="thinkingMode"
@@ -931,6 +913,24 @@ onMounted(loadConfig)
                   </el-option>
                 </el-select>
               </el-form-item>
+
+              <div class="model-base-url-row">
+                <label for="ai-model-base-url">Base URL</label>
+                <el-input
+                  id="ai-model-base-url"
+                  v-model="form.ai_model_config.base_url"
+                  class="model-full-control"
+                  type="url"
+                  clearable
+                  autocomplete="off"
+                  spellcheck="false"
+                  :disabled="!canEdit"
+                  :placeholder="selectedProvider?.api_base || 'https://api.openai.com/v1'"
+                />
+                <p class="model-base-url-hint">
+                  可填写官方地址，或中转平台提供的 OpenAI 兼容 Base URL。
+                </p>
+              </div>
             </el-form>
 
             <section class="workspace-panel api-key-panel">
@@ -1488,7 +1488,13 @@ onMounted(loadConfig)
 .model-config-grid {
   display: grid;
   flex: 0 0 auto;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  width: 100%;
+  grid-template-columns:
+    minmax(0, 1fr)
+    minmax(0, 1fr)
+    minmax(0, 1fr)
+    minmax(0, 1fr)
+    minmax(0, 4fr);
   gap: 12px;
 }
 
@@ -1506,7 +1512,6 @@ onMounted(loadConfig)
 }
 
 .model-base-url-row {
-  grid-column: 1 / -1;
   width: 100%;
   min-width: 0;
 }
@@ -1735,10 +1740,6 @@ onMounted(loadConfig)
   .prompt-config-footer {
     flex-direction: column;
     align-items: stretch;
-  }
-
-  .model-config-grid {
-    grid-template-columns: 1fr;
   }
 
   .model-config-intro,
