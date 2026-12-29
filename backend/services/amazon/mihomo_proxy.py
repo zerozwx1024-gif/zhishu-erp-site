@@ -3,6 +3,8 @@ from __future__ import annotations
 import base64
 import json
 import os
+import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 from urllib import error as urllib_error
@@ -59,8 +61,46 @@ def subscription_url_hint(value) -> str:
 
 
 def fetch_subscription(url: str) -> str:
+    url = validate_subscription_url(url)
+    raw_content = b""
+    errors = []
+    try:
+        raw_content = _fetch_subscription_urllib(url)
+    except Exception as exc:
+        errors.append(str(exc))
+    if not raw_content:
+        for proxy_url in ("", f"http://127.0.0.1:{MIHOMO_MIXED_PORT}"):
+            try:
+                raw_content = _fetch_subscription_curl(
+                    url,
+                    proxy_url=proxy_url,
+                )
+            except Exception as exc:
+                label = "本机 Mihomo 代理" if proxy_url else "curl 直连"
+                errors.append(f"{label}：{exc}")
+                continue
+            if raw_content:
+                break
+    if not raw_content:
+        raise ValueError(
+            "无法下载代理订阅，服务器直连与代理重试均超时；"
+            "请确认订阅域名在服务器网络可访问，"
+            f"或先上传一份 Clash 订阅内容。详情：{'；'.join(errors)}"
+        )
+    if len(raw_content) > MIHOMO_MAX_SUBSCRIPTION_BYTES:
+        raise ValueError("代理订阅内容超过 10 MB 限制")
+    try:
+        text = raw_content.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError("代理订阅不是有效的 UTF-8 文本") from exc
+    if not text.strip():
+        raise ValueError("代理订阅内容为空")
+    return text
+
+
+def _fetch_subscription_urllib(url: str) -> bytes:
     request = urllib_request.Request(
-        validate_subscription_url(url),
+        url,
         headers={
             "User-Agent": "clash-verge/v2.4.2 mihomo/1.19.36",
             "Accept": "application/yaml,text/yaml,text/plain,*/*",
@@ -77,15 +117,53 @@ def fetch_subscription(url: str) -> str:
         raise ValueError(f"订阅地址请求失败（HTTP {exc.code}）") from exc
     except (urllib_error.URLError, TimeoutError) as exc:
         raise ValueError(f"无法下载代理订阅：{exc}") from exc
-    if len(content) > MIHOMO_MAX_SUBSCRIPTION_BYTES:
-        raise ValueError("代理订阅内容超过 10 MB 限制")
+    return content
+
+
+def _fetch_subscription_curl(url: str, *, proxy_url: str = "") -> bytes:
+    curl = shutil.which("curl")
+    if not curl:
+        raise ValueError("未安装 curl")
+    command = [
+        curl,
+        "--fail",
+        "--silent",
+        "--show-error",
+        "--location",
+        "--compressed",
+        "--ipv4",
+        "--connect-timeout",
+        "10",
+        "--max-time",
+        str(MIHOMO_SUBSCRIPTION_TIMEOUT),
+        "--max-filesize",
+        str(MIHOMO_MAX_SUBSCRIPTION_BYTES),
+        "--user-agent",
+        "clash-verge/v2.4.2 mihomo/1.19.36",
+        "--header",
+        "Accept: application/yaml,text/yaml,text/plain,*/*",
+    ]
+    if proxy_url:
+        command.extend(["--proxy", proxy_url])
+    else:
+        command.append("--noproxy")
+        command.append("*")
+    command.extend(["--", url])
     try:
-        text = content.decode("utf-8-sig")
-    except UnicodeDecodeError as exc:
-        raise ValueError("代理订阅不是有效的 UTF-8 文本") from exc
-    if not text.strip():
-        raise ValueError("代理订阅内容为空")
-    return text
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            check=False,
+            timeout=MIHOMO_SUBSCRIPTION_TIMEOUT + 8,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError("下载超时") from exc
+    if result.returncode != 0:
+        detail = result.stderr.decode("utf-8", errors="replace").strip()
+        raise ValueError(
+            detail[-200:] or f"curl 退出码 {result.returncode}"
+        )
+    return result.stdout
 
 
 def parse_subscription(content: str) -> dict:

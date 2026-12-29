@@ -39,6 +39,26 @@ class MihomoSubscriptionTests(SimpleTestCase):
         self.assertEqual(mihomo_proxy.subscription_url_hint(url), "sub.example.com")
         self.assertNotIn("top-secret", mihomo_proxy.subscription_url_hint(url))
 
+    def test_fetch_falls_back_to_curl_when_python_client_times_out(self):
+        with patch.object(
+            mihomo_proxy,
+            "_fetch_subscription_urllib",
+            side_effect=ValueError("urlopen timed out"),
+        ), patch.object(
+            mihomo_proxy,
+            "_fetch_subscription_curl",
+            return_value=SAMPLE_SUBSCRIPTION.encode("utf-8"),
+        ) as curl_fetch:
+            content = mihomo_proxy.fetch_subscription(
+                "https://sub.example.com/clash"
+            )
+
+        self.assertIn("proxy-groups", content)
+        curl_fetch.assert_called_once_with(
+            "https://sub.example.com/clash",
+            proxy_url="",
+        )
+
     @patch.object(mihomo_proxy, "_controller_secret", return_value="controller-secret")
     def test_builds_loopback_only_config_with_groups_and_nodes(self, _secret):
         serialized, metadata = mihomo_proxy.build_mihomo_config(
