@@ -1,14 +1,41 @@
+import {
+  SYSTEM_AI_CONFIG_GROUP_KEY,
+  SYSTEM_AI_LISTING_GENERATE_PATH,
+  SYSTEM_AI_LISTING_REVIEW_PATH,
+} from './system.navigation'
+
 export default [
   {
-    path: '/system/ai-prompt',
-    name: 'system-ai-prompt',
-    component: () => import('./views/AiPromptConfigView.vue'),
+    path: SYSTEM_AI_LISTING_GENERATE_PATH,
+    name: 'system-ai-config-generate-listing',
+    component: () => import('./views/AiListingConfigView.vue'),
     meta: {
-      title: 'Prompt 配置',
-      description: '编排 AI Listing 的五段 Prompt，维护生成规则、违禁词与违禁品牌。',
+      title: '生成 Listing',
+      description: '配置 AI 模型与生成 Prompt，维护竞品学习、标题、五点、关键词规则及违禁内容。',
+      systemGroup: SYSTEM_AI_CONFIG_GROUP_KEY,
       requiresPromptConfigAccess: true,
       permission: 'prompt.manage',
     },
+  },
+  {
+    path: SYSTEM_AI_LISTING_REVIEW_PATH,
+    name: 'system-ai-config-review-listing',
+    component: () => import('./views/AiListingConfigView.vue'),
+    meta: {
+      title: '审核 Listing',
+      description: '配置 AI Listing 审核模型、Prompt 与审核规则。',
+      systemGroup: SYSTEM_AI_CONFIG_GROUP_KEY,
+      requiresPromptConfigAccess: true,
+      permission: 'prompt.manage',
+    },
+  },
+  {
+    path: '/system/ai-config',
+    redirect: SYSTEM_AI_LISTING_GENERATE_PATH,
+  },
+  {
+    path: '/system/ai-prompt',
+    redirect: SYSTEM_AI_LISTING_GENERATE_PATH,
   },
   {
     path: '/system/audit',

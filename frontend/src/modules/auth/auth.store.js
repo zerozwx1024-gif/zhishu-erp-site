@@ -27,7 +27,7 @@ export const useAuthStore = defineStore('auth', () => {
     }
     return account.value?.role_names?.includes('总经理') || false
   })
-  const canManagePromptConfig = computed(
+  const canManageAiConfig = computed(
     () => hasPermission('prompt.manage'),
   )
   const avatarText = computed(() => (displayName.value || 'U').slice(0, 1).toUpperCase())
@@ -76,7 +76,7 @@ export const useAuthStore = defineStore('auth', () => {
     accountRole,
     isSuperAdmin,
     canAccessOrganizationManagement,
-    canManagePromptConfig,
+    canManageAiConfig,
     hasPermission,
     avatarText,
     avatar,

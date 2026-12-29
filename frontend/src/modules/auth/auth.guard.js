@@ -61,7 +61,7 @@ export function installAuthGuard(router) {
     if (to.meta.requiresSuperAdmin && !auth.isSuperAdmin) {
       return { path: '/dashboard' }
     }
-    if (to.meta.requiresPromptConfigAccess && !auth.canManagePromptConfig) {
+    if (to.meta.requiresPromptConfigAccess && !auth.canManageAiConfig) {
       return { path: '/dashboard' }
     }
     return true

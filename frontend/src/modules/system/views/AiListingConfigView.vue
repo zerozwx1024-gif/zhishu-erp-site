@@ -377,7 +377,7 @@ async function loadConfig() {
     applySnapshot(data)
   } catch (error) {
     ElMessage.error(
-      error.response?.data?.detail || error.message || '读取 Prompt 配置失败',
+      error.response?.data?.detail || error.message || '读取 AI 配置失败',
     )
   } finally {
     loading.value = false
@@ -436,7 +436,7 @@ async function saveConfig() {
       ai_model_config: form.ai_model_config,
     })
     applySnapshot(data)
-    ElMessage.success('AI 模型与 Prompt 配置已保存')
+    ElMessage.success('AI 配置已保存')
   } catch (error) {
     ElMessage.error(
       error.response?.data?.detail || error.message || '保存配置失败',
@@ -938,7 +938,7 @@ onMounted(loadConfig)
               </div>
 
               <el-alert
-                title="API Key 会以明文保存在服务端配置表中，仅拥有 Prompt 管理权限的账号可读取。建议使用独立、可随时吊销的 Key。"
+                title="API Key 会以明文保存在服务端配置表中，仅拥有 AI 配置管理权限的账号可读取。建议使用独立、可随时吊销的 Key。"
                 type="info"
                 :closable="false"
                 show-icon

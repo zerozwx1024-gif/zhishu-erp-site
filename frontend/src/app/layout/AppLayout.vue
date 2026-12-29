@@ -19,6 +19,7 @@ import { useRoute, useRouter } from "vue-router";
 import companyLogoUrl from "@/assets/company-logo-transparent.png";
 import { useAuthStore } from "@/modules/auth/auth.store";
 import { onlineTables } from "@/modules/online/online.config";
+import { buildSystemNavigation } from "@/modules/system/system.navigation";
 import TableTextPopover from "@/shared/components/TableTextPopover.vue";
 import AppTabBar from "./AppTabBar.vue";
 
@@ -27,6 +28,12 @@ const router = useRouter();
 const auth = useAuthStore();
 const activeDrawer = ref("");
 const expandedOnlineTable = ref("");
+const expandedSystemGroup = ref("");
+const SYSTEM_NAVIGATION_ICONS = {
+  audit: Tickets,
+  "ai-config": Setting,
+  dashboard: DataAnalysis,
+};
 
 const activeMenuIndex = computed(() => {
   if (
@@ -110,29 +117,12 @@ const hasOnlineMenu = computed(
   () => visibleOnlineTables.value.length > 0,
 );
 const systemItems = computed(() =>
-  [
-    {
-      path: "/dashboard",
-      label: "环境概览",
-      icon: DataAnalysis,
-      permission: null,
-    },
-    {
-      path: "/system/ai-prompt",
-      label: "Prompt 配置",
-      icon: Setting,
-      permission: "prompt.manage",
-    },
-    {
-      path: "/system/audit",
-      label: "审计日志",
-      icon: Setting,
-      permission: "audit.view",
-    },
-  ].filter(
-    (item) =>
-      !item.permission || auth.hasPermission(item.permission),
-  ),
+  buildSystemNavigation((permission) =>
+    auth.hasPermission(permission),
+  ).map((item) => ({
+    ...item,
+    icon: SYSTEM_NAVIGATION_ICONS[item.key],
+  })),
 );
 const hasSystemMenu = computed(
   () => systemItems.value.length > 0,
@@ -155,6 +145,13 @@ function toggleRailDrawer(key) {
       visibleOnlineTables.value[0]?.key ||
       "";
   }
+  if (key === "system") {
+    expandedSystemGroup.value =
+      route.meta.systemGroup ||
+      expandedSystemGroup.value ||
+      systemItems.value.find((item) => item.children)?.key ||
+      "";
+  }
 }
 
 function closeDrawer() {
@@ -171,10 +168,23 @@ function toggleOnlineTable(tableKey) {
     expandedOnlineTable.value === tableKey ? "" : tableKey;
 }
 
+function toggleSystemGroup(groupKey) {
+  expandedSystemGroup.value =
+    expandedSystemGroup.value === groupKey ? "" : groupKey;
+}
+
 watch(
   () => route.meta.onlineTableKey,
   (tableKey) => {
     if (tableKey) expandedOnlineTable.value = tableKey;
+  },
+  { immediate: true },
+);
+
+watch(
+  () => route.meta.systemGroup,
+  (groupKey) => {
+    if (groupKey) expandedSystemGroup.value = groupKey;
   },
   { immediate: true },
 );
@@ -351,17 +361,73 @@ onMounted(() => {
             v-else-if="activeDrawer === 'system'"
             class="nav-drawer__list"
           >
-            <button
+            <template
               v-for="item in systemItems"
-              :key="item.path"
-              type="button"
-              class="nav-drawer__item"
-              :class="{ 'is-active': activeMenuIndex === item.path }"
-              @click="navigateTo(item.path)"
+              :key="item.key"
             >
-              <el-icon><component :is="item.icon" /></el-icon>
-              <span>{{ item.label }}</span>
-            </button>
+              <section
+                v-if="item.children"
+                class="nav-drawer__group"
+              >
+                <button
+                  type="button"
+                  class="nav-drawer__group-button"
+                  :class="{
+                    'is-current':
+                      route.meta.systemGroup === item.key,
+                  }"
+                  @click="toggleSystemGroup(item.key)"
+                >
+                  <el-icon><component :is="item.icon" /></el-icon>
+                  <span :title="item.label">{{ item.label }}</span>
+                  <el-icon
+                    class="nav-drawer__chevron"
+                    :class="{
+                      'is-open':
+                        expandedSystemGroup === item.key,
+                    }"
+                  >
+                    <ArrowRight />
+                  </el-icon>
+                </button>
+                <div
+                  v-show="expandedSystemGroup === item.key"
+                  class="nav-drawer__submenu"
+                >
+                  <button
+                    v-for="child in item.children"
+                    :key="child.path"
+                    type="button"
+                    class="nav-drawer__sheet"
+                    :class="{
+                      'is-active':
+                        activeMenuIndex === child.path,
+                    }"
+                    @click="navigateTo(child.path)"
+                  >
+                    <span
+                      class="nav-drawer__sheet-dot"
+                      aria-hidden="true"
+                    ></span>
+                    <span :title="child.label">
+                      {{ child.label }}
+                    </span>
+                  </button>
+                </div>
+              </section>
+              <button
+                v-else
+                type="button"
+                class="nav-drawer__item"
+                :class="{
+                  'is-active': activeMenuIndex === item.path,
+                }"
+                @click="navigateTo(item.path)"
+              >
+                <el-icon><component :is="item.icon" /></el-icon>
+                <span>{{ item.label }}</span>
+              </button>
+            </template>
           </div>
         </div>
       </aside>

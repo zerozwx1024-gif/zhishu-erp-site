@@ -22,6 +22,10 @@ import { useRouter } from 'vue-router'
 
 import { useAuthStore } from '@/modules/auth/auth.store'
 import { onlineTables } from '@/modules/online/online.config'
+import {
+  SYSTEM_AI_LISTING_GENERATE_PATH,
+  SYSTEM_AI_LISTING_REVIEW_PATH,
+} from '@/modules/system/system.navigation'
 import { currentDateTime } from '@/shared/utils/date'
 
 const router = useRouter()
@@ -65,9 +69,16 @@ const systemShortcuts = [
     permission: null,
   },
   {
-    title: 'Prompt 配置',
-    description: '维护 AI 模型、Prompt、违禁词与品牌',
-    path: '/system/ai-prompt',
+    title: '生成 Listing',
+    description: '维护生成模型、Prompt、违禁词与品牌',
+    path: SYSTEM_AI_LISTING_GENERATE_PATH,
+    icon: MagicStick,
+    permission: 'prompt.manage',
+  },
+  {
+    title: '审核 Listing',
+    description: '配置 AI Listing 审核规则',
+    path: SYSTEM_AI_LISTING_REVIEW_PATH,
     icon: Setting,
     permission: 'prompt.manage',
   },

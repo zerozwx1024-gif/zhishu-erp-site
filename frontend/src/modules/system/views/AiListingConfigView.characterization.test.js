@@ -2,7 +2,7 @@
 
 /**
  * Locks the current load, fallback, dirty-state and save behavior of
- * AiPromptConfigView.vue.  The saved server payload is treated as authoritative.
+ * AiListingConfigView.vue.  The saved server payload is treated as authoritative.
  */
 
 import { flushPromises, shallowMount } from "@vue/test-utils"
@@ -30,13 +30,13 @@ vi.mock("element-plus", async (importOriginal) => ({
 
 vi.mock("../prompt-config.api", () => api)
 
-import AiPromptConfigView from "./AiPromptConfigView.vue"
+import AiListingConfigView from "./AiListingConfigView.vue"
 
 function mountView() {
-  return shallowMount(AiPromptConfigView)
+  return shallowMount(AiListingConfigView)
 }
 
-describe("AiPromptConfigView characterization", () => {
+describe("AiListingConfigView characterization", () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
