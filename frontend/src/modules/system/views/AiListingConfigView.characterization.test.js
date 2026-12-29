@@ -286,6 +286,7 @@ describe("AiListingConfigView characterization", () => {
     ])
     expect(state.blockTitle(state.currentBlocks[0])).toBe("审核角色与边界")
     expect(state.blockTypeLabel(state.currentBlocks[0])).toBe("审核规则")
+    expect(wrapper.find(".block-list").classes()).toContain("is-review-stage")
     expect(
       wrapper.findAll("el-tab-pane-stub").map((tab) => tab.attributes("name")),
     ).toEqual([

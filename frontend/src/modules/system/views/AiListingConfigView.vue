@@ -1151,7 +1151,10 @@ onMounted(loadConfig)
               <div
                 v-else
                 class="block-list"
-                :class="{ 'is-learning-stage': activeStage === 'learning' }"
+                :class="{
+                  'is-learning-stage': activeStage === 'learning',
+                  'is-review-stage': isReviewScope,
+                }"
               >
                 <article
                   v-for="(block, index) in currentBlocks"
@@ -2097,6 +2100,28 @@ onMounted(loadConfig)
   border: 1px solid #e8eef6;
   border-radius: 10px;
   background: #f8fafc;
+}
+
+.block-list.is-review-stage {
+  flex: 0 1 auto;
+  min-height: auto;
+}
+
+.block-list.is-review-stage .prompt-block.is-rule {
+  flex: none;
+  min-height: 0;
+}
+
+.block-list.is-review-stage .prompt-block.is-rule .block-body {
+  flex: none;
+  width: 100%;
+}
+
+.block-list.is-review-stage .prompt-block.is-rule .rule-text {
+  height: auto;
+  max-height: none;
+  flex: none;
+  overflow: visible;
 }
 
 .prompt-block {
