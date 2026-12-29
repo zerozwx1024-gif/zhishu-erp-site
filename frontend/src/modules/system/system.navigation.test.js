@@ -48,20 +48,17 @@ describe('system AI configuration navigation', () => {
 
     expect(generateRoute).toMatchObject({
       name: 'system-ai-config-generate-listing',
+      props: { configScope: 'generate' },
       meta: { title: '生成 Listing' },
     })
     expect(reviewRoute).toMatchObject({
       name: 'system-ai-config-review-listing',
+      props: { configScope: 'review' },
       meta: { title: '审核 Listing' },
     })
   })
 
-  it('redirects the old prompt route to listing generation', () => {
-    expect(
-      systemRoutes.find((route) => route.path === '/system/ai-prompt'),
-    ).toEqual({
-      path: '/system/ai-prompt',
-      redirect: SYSTEM_AI_LISTING_GENERATE_PATH,
-    })
+  it('does not register the removed prompt route', () => {
+    expect(systemRoutes.some((route) => route.path === '/system/ai-prompt')).toBe(false)
   })
 })

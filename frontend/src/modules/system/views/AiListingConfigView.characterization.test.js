@@ -32,8 +32,8 @@ vi.mock("../prompt-config.api", () => api)
 
 import AiListingConfigView from "./AiListingConfigView.vue"
 
-function mountView() {
-  return shallowMount(AiListingConfigView)
+function mountView(props = {}) {
+  return shallowMount(AiListingConfigView, { props })
 }
 
 describe("AiListingConfigView characterization", () => {
@@ -59,6 +59,7 @@ describe("AiListingConfigView characterization", () => {
         listing_prompt_schema: state.form.listing_prompt_schema,
         provider: state.form.ai_model_config.provider,
         model: state.form.ai_model_config.model,
+        base_url: state.form.ai_model_config.base_url,
       },
     }).toMatchInlineSnapshot(`
       {
@@ -67,12 +68,14 @@ describe("AiListingConfigView characterization", () => {
         "dirty": false,
         "form": {
           "banned_words": "",
+          "base_url": "https://api.deepseek.com",
           "listing_prompt_schema": null,
           "model": "deepseek-flash",
           "provider": "deepseek",
         },
         "providers": [
           "deepseek",
+          "chatgpt",
         ],
         "root": [
           "page",
@@ -130,11 +133,12 @@ describe("AiListingConfigView characterization", () => {
       ai_model_config: {
         provider: "deepseek",
         model: "deepseek-v4-pro",
+        base_url: "https://api.deepseek.com",
         reasoning_effort: "max",
         extra_body: { thinking: { type: "enabled" } },
         api_keys: ["key-a", "key-b"],
       },
-    })
+    }, "generate")
     expect(state.isDirty).toBe(false)
     wrapper.unmount()
   })
@@ -167,6 +171,74 @@ describe("AiListingConfigView characterization", () => {
     expect(state.form.banned_words).toBe("unsaved")
     expect(state.isDirty).toBe(true)
     expect(message.error).toHaveBeenCalledWith("save failed")
+    wrapper.unmount()
+  })
+
+  it("loads and saves the review model independently with a relay Base URL", async () => {
+    const reviewConfig = {
+      provider: "chatgpt",
+      model: "gpt-6.3-astra",
+      base_url: "https://relay.example.com/v1",
+      reasoning_effort: "high",
+      extra_body: {},
+      api_keys: ["relay-key"],
+    }
+    api.fetchAiPromptConfig.mockResolvedValueOnce({
+      data: { ai_model_config: { value: reviewConfig } },
+    })
+    const wrapper = mountView({ configScope: "review" })
+    await flushPromises()
+    const state = wrapper.vm.$.setupState
+
+    expect(api.fetchAiPromptConfig).toHaveBeenCalledWith("review")
+    expect(state.form.ai_model_config.base_url).toBe(
+      "https://relay.example.com/v1",
+    )
+
+    state.form.ai_model_config.api_keys.push("backup-relay-key")
+    api.saveAiPromptConfig.mockResolvedValueOnce({ data: {} })
+    await state.saveConfig()
+
+    expect(api.saveAiPromptConfig).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ai_model_config: expect.objectContaining({
+          provider: "chatgpt",
+          model: "gpt-6.3-astra",
+          base_url: "https://relay.example.com/v1",
+          api_keys: ["relay-key", "backup-relay-key"],
+        }),
+      }),
+      "review",
+    )
+    wrapper.unmount()
+  })
+
+  it("rejects an invalid Base URL before saving", async () => {
+    api.fetchAiPromptConfig.mockResolvedValueOnce({
+      data: {
+        ai_model_config: {
+          value: {
+            provider: "chatgpt",
+            model: "gpt-6.3-astra",
+            base_url: "https://api.openai.com/v1",
+            reasoning_effort: "high",
+            extra_body: {},
+            api_keys: ["relay-key"],
+          },
+        },
+      },
+    })
+    const wrapper = mountView({ configScope: "review" })
+    await flushPromises()
+    const state = wrapper.vm.$.setupState
+    state.form.ai_model_config.base_url = "relay.example.com/v1"
+
+    await state.saveConfig()
+
+    expect(api.saveAiPromptConfig).not.toHaveBeenCalled()
+    expect(message.warning).toHaveBeenCalledWith(
+      "Base URL 必须是有效的 HTTP 或 HTTPS 地址",
+    )
     wrapper.unmount()
   })
 })

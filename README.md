@@ -18,6 +18,7 @@
 - 样本 ASIN 抓取、手工样本、Listing 缓存
 - AI Listing 异步任务、候选选择、冲突检测和配额
 - AI 配置（生成 Listing、审核 Listing）、Prompt 预览、违禁词与违禁品牌
+- 生成与审核模型独立保存，支持 DeepSeek、ChatGPT 及自定义 OpenAI 兼容 Base URL
 
 ## 目录
 

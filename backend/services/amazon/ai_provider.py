@@ -57,10 +57,11 @@ def call_ai_chat(
     timeout: int,
     usage_sink: list[dict] | None = None,
 ) -> str:
+    normalized_api_base = str(api_base or "").strip().rstrip("/")
     endpoint = (
-        api_base
-        if api_base.endswith("/chat/completions")
-        else f"{api_base}/chat/completions"
+        normalized_api_base
+        if normalized_api_base.endswith("/chat/completions")
+        else f"{normalized_api_base}/chat/completions"
     )
     payload = {
         "model": model,

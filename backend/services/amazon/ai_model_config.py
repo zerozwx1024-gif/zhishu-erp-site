@@ -1,9 +1,17 @@
 import json
 import re
 from threading import Lock
+from urllib.parse import urlparse
 
 
 AI_MODEL_CONFIG_KEY = "ai_model_config"
+AI_REVIEW_MODEL_CONFIG_KEY = "ai_review_model_config"
+AI_MODEL_CONFIG_SCOPES = {
+    "generate": AI_MODEL_CONFIG_KEY,
+    "review": AI_REVIEW_MODEL_CONFIG_KEY,
+}
+DEEPSEEK_API_BASE = "https://api.deepseek.com"
+CHATGPT_API_BASE = "https://api.openai.com/v1"
 AI_REASONING_EFFORT_OPTIONS = (
     {
         "value": "low",
@@ -29,7 +37,8 @@ AI_PROVIDER_CATALOG = (
     {
         "value": "deepseek",
         "label": "DeepSeek",
-        "api_base": "https://api.deepseek.com",
+        "api_base": DEEPSEEK_API_BASE,
+        "default_extra_body": {"thinking": {"type": "enabled"}},
         "models": (
             {
                 "value": "deepseek-flash",
@@ -41,13 +50,34 @@ AI_PROVIDER_CATALOG = (
             },
         ),
     },
+    {
+        "value": "chatgpt",
+        "label": "ChatGPT",
+        "api_base": CHATGPT_API_BASE,
+        "default_extra_body": {},
+        "models": (
+            {
+                "value": "gpt-6.3-astra",
+                "label": "gpt-6.3-astra",
+            },
+        ),
+    },
 )
 
 DEFAULT_AI_MODEL_CONFIG = {
     "provider": "deepseek",
     "model": "deepseek-flash",
+    "base_url": DEEPSEEK_API_BASE,
     "reasoning_effort": "high",
     "extra_body": {"thinking": {"type": "enabled"}},
+    "api_keys": [],
+}
+DEFAULT_AI_REVIEW_MODEL_CONFIG = {
+    "provider": "chatgpt",
+    "model": "gpt-6.3-astra",
+    "base_url": CHATGPT_API_BASE,
+    "reasoning_effort": "high",
+    "extra_body": {},
     "api_keys": [],
 }
 
@@ -84,7 +114,56 @@ def normalize_api_keys(value) -> list[str]:
     return keys
 
 
-def normalize_ai_model_config(value) -> dict:
+def normalize_ai_model_config_scope(value) -> str:
+    scope = str(value or "").strip().lower()
+    return scope if scope in AI_MODEL_CONFIG_SCOPES else "generate"
+
+
+def get_ai_model_config_storage_key(scope="generate") -> str:
+    return AI_MODEL_CONFIG_SCOPES[normalize_ai_model_config_scope(scope)]
+
+
+def get_default_ai_model_config(scope="generate") -> dict:
+    normalized_scope = normalize_ai_model_config_scope(scope)
+    source = (
+        DEFAULT_AI_REVIEW_MODEL_CONFIG
+        if normalized_scope == "review"
+        else DEFAULT_AI_MODEL_CONFIG
+    )
+    return {
+        **source,
+        "extra_body": json.loads(json.dumps(source["extra_body"])),
+        "api_keys": [],
+    }
+
+
+def normalize_ai_base_url(value) -> str:
+    raw_value = str(value or "").strip()
+    if not raw_value or any(character.isspace() for character in raw_value):
+        raise ValueError("请填写有效的 Base URL")
+    parsed = urlparse(raw_value)
+    if (
+        parsed.scheme.lower() not in {"http", "https"}
+        or not parsed.netloc
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError("Base URL 必须是有效的 HTTP 或 HTTPS 地址")
+    try:
+        parsed.port
+    except ValueError as exc:
+        raise ValueError("Base URL 端口无效") from exc
+    return raw_value.rstrip("/")
+
+
+def normalize_ai_model_config(
+    value,
+    scope="generate",
+    *,
+    strict_base_url: bool = False,
+) -> dict:
     if isinstance(value, str):
         try:
             value = json.loads(value) if value.strip() else {}
@@ -93,14 +172,41 @@ def normalize_ai_model_config(value) -> dict:
     if not isinstance(value, dict):
         value = {}
 
+    normalized_scope = normalize_ai_model_config_scope(scope)
+    defaults = get_default_ai_model_config(normalized_scope)
     providers = _provider_map()
     provider_key = str(value.get("provider") or "").strip()
-    provider = providers.get(provider_key) or AI_PROVIDER_CATALOG[0]
+    provider = (
+        providers.get(provider_key)
+        or providers.get(defaults["provider"])
+        or AI_PROVIDER_CATALOG[0]
+    )
     models = provider["models"]
     allowed_models = {item["value"] for item in models}
     model_value = str(value.get("model") or "").strip()
     if model_value not in allowed_models:
-        model_value = models[0]["value"]
+        default_model = (
+            defaults["model"]
+            if provider["value"] == defaults["provider"]
+            else ""
+        )
+        model_value = (
+            default_model
+            if default_model in allowed_models
+            else models[0]["value"]
+        )
+
+    raw_base_url = str(value.get("base_url") or "").strip()
+    if strict_base_url and not raw_base_url:
+        raise ValueError("请填写 Base URL")
+    try:
+        base_url = normalize_ai_base_url(
+            raw_base_url or provider["api_base"]
+        )
+    except ValueError:
+        if strict_base_url:
+            raise
+        base_url = normalize_ai_base_url(provider["api_base"])
 
     effort_values = {
         item["value"]
@@ -108,9 +214,11 @@ def normalize_ai_model_config(value) -> dict:
     }
     reasoning_effort = str(value.get("reasoning_effort") or "").strip()
     if reasoning_effort not in effort_values:
-        reasoning_effort = DEFAULT_AI_MODEL_CONFIG["reasoning_effort"]
+        reasoning_effort = defaults["reasoning_effort"]
     if "extra_body" not in value:
-        extra_body = {"thinking": {"type": "enabled"}}
+        extra_body = json.loads(
+            json.dumps(provider.get("default_extra_body") or {})
+        )
     else:
         extra_body = value.get("extra_body")
         if not isinstance(extra_body, dict):
@@ -119,6 +227,7 @@ def normalize_ai_model_config(value) -> dict:
     return {
         "provider": provider["value"],
         "model": model_value,
+        "base_url": base_url,
         "reasoning_effort": reasoning_effort,
         "extra_body": extra_body,
         "api_keys": normalize_api_keys(value.get("api_keys")),

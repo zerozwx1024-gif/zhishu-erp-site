@@ -72,8 +72,11 @@ try:
         AI_PROVIDER_CATALOG,
         AI_REASONING_EFFORT_OPTIONS,
         DEFAULT_AI_MODEL_CONFIG,
+        get_ai_model_config_storage_key,
+        get_default_ai_model_config,
         get_ai_provider,
         next_ai_api_key,
+        normalize_ai_model_config_scope,
         normalize_ai_model_config,
     )
     from .rpa_feedback_history import (
@@ -92,8 +95,11 @@ except ImportError:
         AI_PROVIDER_CATALOG,
         AI_REASONING_EFFORT_OPTIONS,
         DEFAULT_AI_MODEL_CONFIG,
+        get_ai_model_config_storage_key,
+        get_default_ai_model_config,
         get_ai_provider,
         next_ai_api_key,
+        normalize_ai_model_config_scope,
         normalize_ai_model_config,
     )
     from rpa_feedback_history import (
@@ -1972,10 +1978,12 @@ def normalize_prompt_config_text(value) -> str:
     )
 
 
-def get_prompt_config_values() -> dict:
+def get_prompt_config_values(scope="generate") -> dict:
+    scope = normalize_ai_model_config_scope(scope)
+    model_storage_key = get_ai_model_config_storage_key(scope)
     values = dict(PROMPT_CONFIG_DEFAULTS)
     values["listing_prompt_schema"] = PROMPT_SCHEMA_DEFAULT
-    values[AI_MODEL_CONFIG_KEY] = dict(DEFAULT_AI_MODEL_CONFIG)
+    values[AI_MODEL_CONFIG_KEY] = get_default_ai_model_config(scope)
     connection = connect_db()
     try:
         with connection.cursor() as cursor:
@@ -1985,9 +1993,9 @@ def get_prompt_config_values() -> dict:
                 SELECT config_key, config_value
                 FROM erp_ai_prompt_config
                 WHERE config_key IN
-                    ({placeholders}, 'listing_prompt_schema', 'ai_model_config')
+                    ({placeholders}, 'listing_prompt_schema', %s)
                 """,
-                PROMPT_CONFIG_KEYS,
+                (*PROMPT_CONFIG_KEYS, model_storage_key),
             )
             for row in cursor.fetchall():
                 config_key = row["config_key"]
@@ -1998,10 +2006,12 @@ def get_prompt_config_values() -> dict:
                         )
                     except (TypeError, ValueError):
                         values[config_key] = PROMPT_SCHEMA_DEFAULT
-                elif config_key == AI_MODEL_CONFIG_KEY:
+                elif config_key == model_storage_key:
                     values[config_key] = normalize_ai_model_config(
-                        row["config_value"]
+                        row["config_value"],
+                        scope,
                     )
+                    values[AI_MODEL_CONFIG_KEY] = values.pop(config_key)
                 else:
                     values[config_key] = normalize_prompt_config_text(
                         row["config_value"]
@@ -2012,7 +2022,8 @@ def get_prompt_config_values() -> dict:
         values["listing_prompt_schema"]
     )
     values[AI_MODEL_CONFIG_KEY] = normalize_ai_model_config(
-        values[AI_MODEL_CONFIG_KEY]
+        values[AI_MODEL_CONFIG_KEY],
+        scope,
     )
     return values
 
@@ -2693,7 +2704,9 @@ def build_ai_listing_export_xlsx(
     return output.getvalue()
 
 
-def get_prompt_config_snapshot() -> dict:
+def get_prompt_config_snapshot(scope="generate") -> dict:
+    scope = normalize_ai_model_config_scope(scope)
+    model_storage_key = get_ai_model_config_storage_key(scope)
     snapshot = {
         config_key: {
             "value": normalize_prompt_config_text(config_value),
@@ -2704,7 +2717,7 @@ def get_prompt_config_snapshot() -> dict:
         if config_key != AI_MODEL_CONFIG_KEY
     }
     snapshot[AI_MODEL_CONFIG_KEY] = {
-        "value": dict(DEFAULT_AI_MODEL_CONFIG),
+        "value": get_default_ai_model_config(scope),
         "updated_by": "",
         "updated_at": "",
     }
@@ -2722,9 +2735,9 @@ def get_prompt_config_snapshot() -> dict:
                 SELECT config_key, config_value, updated_by_name, updated_at
                 FROM erp_ai_prompt_config
                 WHERE config_key IN
-                    ({placeholders}, 'listing_prompt_schema', 'ai_model_config')
+                    ({placeholders}, 'listing_prompt_schema', %s)
                 """,
-                PROMPT_CONFIG_KEYS,
+                (*PROMPT_CONFIG_KEYS, model_storage_key),
             )
             for row in cursor.fetchall():
                 updated_at = row.get("updated_at")
@@ -2734,8 +2747,12 @@ def get_prompt_config_snapshot() -> dict:
                         value = migrate_prompt_schema(json.loads(row["config_value"]))
                     except (TypeError, ValueError):
                         value = PROMPT_SCHEMA_DEFAULT
-                elif config_key == AI_MODEL_CONFIG_KEY:
-                    value = normalize_ai_model_config(row["config_value"])
+                elif config_key == model_storage_key:
+                    value = normalize_ai_model_config(
+                        row["config_value"],
+                        scope,
+                    )
+                    config_key = AI_MODEL_CONFIG_KEY
                 else:
                     value = normalize_prompt_config_text(row["config_value"])
                 snapshot[config_key] = {
@@ -2756,7 +2773,10 @@ def save_prompt_config_values(
     payload: dict,
     operator: dict,
     audit_callback=None,
+    scope="generate",
 ) -> dict:
+    scope = normalize_ai_model_config_scope(scope)
+    model_storage_key = get_ai_model_config_storage_key(scope)
     updates = {}
     for config_key, label in PROMPT_CONFIG_LABELS.items():
         if config_key not in payload:
@@ -2774,8 +2794,12 @@ def save_prompt_config_values(
         updates["listing_prompt_schema"] = serialized_schema
 
     if AI_MODEL_CONFIG_KEY in payload:
-        model_config = normalize_ai_model_config(payload.get(AI_MODEL_CONFIG_KEY))
-        updates[AI_MODEL_CONFIG_KEY] = json.dumps(
+        model_config = normalize_ai_model_config(
+            payload.get(AI_MODEL_CONFIG_KEY),
+            scope,
+            strict_base_url=True,
+        )
+        updates[model_storage_key] = json.dumps(
             model_config,
             ensure_ascii=False,
         )
@@ -2809,11 +2833,11 @@ def save_prompt_config_values(
         raise
     finally:
         connection.close()
-    if AI_MODEL_CONFIG_KEY in updates:
+    if model_storage_key in updates:
         with AI_BALANCE_CACHE_LOCK:
             AI_BALANCE_CACHE["value"] = None
             AI_BALANCE_CACHE["expires_at"] = 0.0
-    return get_prompt_config_snapshot()
+    return get_prompt_config_snapshot(scope)
 
 
 def ensure_column(cursor, table_name: str, column_name: str, definition: str) -> None:
@@ -3341,18 +3365,20 @@ def check_ai_quota(account: dict) -> None:
         )
 
 
-def get_ai_runtime_config() -> dict:
+def get_ai_runtime_config(scope="generate") -> dict:
+    scope = normalize_ai_model_config_scope(scope)
     config = normalize_ai_model_config(
-        get_prompt_config_values().get(AI_MODEL_CONFIG_KEY)
+        get_prompt_config_values(scope).get(AI_MODEL_CONFIG_KEY),
+        scope,
     )
     provider = get_ai_provider(config["provider"])
     api_keys = list(config["api_keys"])
-    if not api_keys and AI_API_KEY:
+    if not api_keys and AI_API_KEY and scope == "generate":
         api_keys = [AI_API_KEY]
     return {
         **config,
         "provider_label": provider["label"],
-        "api_base": provider["api_base"],
+        "api_base": config["base_url"],
         "api_keys": api_keys,
     }
 
@@ -11569,8 +11595,10 @@ def build_prompt_preview(
     }
 
 
-def get_prompt_config_payload() -> dict:
-    payload = get_prompt_config_snapshot()
+def get_prompt_config_payload(scope="generate") -> dict:
+    scope = normalize_ai_model_config_scope(scope)
+    payload = get_prompt_config_snapshot(scope)
+    payload["config_scope"] = scope
     payload["ai_provider_catalog"] = list(AI_PROVIDER_CATALOG)
     payload["ai_reasoning_effort_options"] = list(
         AI_REASONING_EFFORT_OPTIONS
@@ -12573,7 +12601,13 @@ class Handler(BaseHTTPRequestHandler):
             product_view = query.get("view", [""])[0].strip()
             if path == "/api/ai-prompt-config/":
                 require_prompt_config_manager(self)
-                self._send_json(200, get_prompt_config_payload())
+                config_scope = normalize_ai_model_config_scope(
+                    query.get("scope", ["generate"])[0]
+                )
+                self._send_json(
+                    200,
+                    get_prompt_config_payload(config_scope),
+                )
                 return
             if path == "/api/amazon-listing/validation-config/":
                 require_permissions(
@@ -13114,6 +13148,12 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/ai-prompt-config/":
                 operator = require_prompt_config_manager(self)
                 payload = read_json_body(self, "未收到 Prompt 配置")
+                from urllib.parse import parse_qs, urlparse
+
+                query = parse_qs(urlparse(self.path).query)
+                config_scope = normalize_ai_model_config_scope(
+                    query.get("scope", ["generate"])[0]
+                )
                 save_prompt_config_values(
                     payload,
                     operator,
@@ -13124,8 +13164,12 @@ class Handler(BaseHTTPRequestHandler):
                         "prompt_config_update",
                         "ai_prompt_config",
                     ),
+                    scope=config_scope,
                 )
-                self._send_json(200, get_prompt_config_payload())
+                self._send_json(
+                    200,
+                    get_prompt_config_payload(config_scope),
+                )
                 return
 
             if path == "/api/ai-prompt-config/preview/":

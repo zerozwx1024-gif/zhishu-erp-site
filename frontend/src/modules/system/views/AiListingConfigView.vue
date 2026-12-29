@@ -8,6 +8,14 @@ import {
   saveAiPromptConfig,
 } from '../prompt-config.api'
 
+const props = defineProps({
+  configScope: {
+    type: String,
+    default: 'generate',
+    validator: (value) => ['generate', 'review'].includes(value),
+  },
+})
+
 const FALLBACK_STAGES = [
   { key: 'learning', label: '竞品学习', role: 'user' },
   { key: 'title', label: '标题生成', role: 'user' },
@@ -23,9 +31,20 @@ const FALLBACK_AI_PROVIDER_CATALOG = [
   {
     value: 'deepseek',
     label: 'DeepSeek',
+    api_base: 'https://api.deepseek.com',
+    default_extra_body: { thinking: { type: 'enabled' } },
     models: [
       { value: 'deepseek-flash', label: 'DeepSeek Flash' },
       { value: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro' },
+    ],
+  },
+  {
+    value: 'chatgpt',
+    label: 'ChatGPT',
+    api_base: 'https://api.openai.com/v1',
+    default_extra_body: {},
+    models: [
+      { value: 'gpt-6.3-astra', label: 'gpt-6.3-astra' },
     ],
   },
 ]
@@ -56,6 +75,7 @@ const FALLBACK_API_KEY_ROTATION_RULE =
 const DEFAULT_AI_MODEL_CONFIG = {
   provider: 'deepseek',
   model: 'deepseek-flash',
+  base_url: 'https://api.deepseek.com',
   reasoning_effort: 'high',
   extra_body: { thinking: { type: 'enabled' } },
   api_keys: [],
@@ -270,6 +290,9 @@ function normalizeAiModelConfig(value) {
   return {
     provider: provider?.value || DEFAULT_AI_MODEL_CONFIG.provider,
     model: model?.value || DEFAULT_AI_MODEL_CONFIG.model,
+    base_url: String(
+      source?.base_url || provider?.api_base || DEFAULT_AI_MODEL_CONFIG.base_url,
+    ).trim(),
     reasoning_effort: reasoningEffort,
     extra_body: extraBody,
     api_keys: apiKeys,
@@ -373,7 +396,7 @@ function applySnapshot(data) {
 async function loadConfig() {
   loading.value = true
   try {
-    const { data } = await fetchAiPromptConfig()
+    const { data } = await fetchAiPromptConfig(props.configScope)
     applySnapshot(data)
   } catch (error) {
     ElMessage.error(
@@ -411,6 +434,27 @@ function validateAiModelConfig() {
     ElMessage.warning('请选择思考强度')
     return false
   }
+  const baseUrl = String(form.ai_model_config.base_url || '').trim()
+  if (!baseUrl) {
+    ElMessage.warning('请填写 Base URL')
+    return false
+  }
+  try {
+    const parsed = new URL(baseUrl)
+    if (
+      !['http:', 'https:'].includes(parsed.protocol) ||
+      !parsed.hostname ||
+      parsed.username ||
+      parsed.password ||
+      parsed.search ||
+      parsed.hash
+    ) {
+      throw new Error('invalid base url')
+    }
+  } catch {
+    ElMessage.warning('Base URL 必须是有效的 HTTP 或 HTTPS 地址')
+    return false
+  }
   if (!cleanApiKeys().length) {
     ElMessage.warning('请至少填写一个 API Key')
     return false
@@ -434,7 +478,7 @@ async function saveConfig() {
         form[MARKETPLACE_PROHIBITED_CONTENT_KEY],
       listing_prompt_schema: form.listing_prompt_schema,
       ai_model_config: form.ai_model_config,
-    })
+    }, props.configScope)
     applySnapshot(data)
     ElMessage.success('AI 配置已保存')
   } catch (error) {
@@ -447,6 +491,15 @@ async function saveConfig() {
 }
 
 function onProviderChange() {
+  const provider = aiProviderCatalog.value.find(
+    (item) => item.value === form.ai_model_config.provider,
+  )
+  if (provider) {
+    form.ai_model_config.base_url = provider.api_base || ''
+    form.ai_model_config.extra_body = clone(
+      provider.default_extra_body || {},
+    )
+  }
   if (
     !availableModels.value.some(
       (item) => item.value === form.ai_model_config.model,
@@ -810,6 +863,24 @@ onMounted(loadConfig)
                   />
                 </el-select>
               </el-form-item>
+
+              <div class="model-base-url-row">
+                <label for="ai-model-base-url">Base URL</label>
+                <el-input
+                  id="ai-model-base-url"
+                  v-model="form.ai_model_config.base_url"
+                  class="model-full-control"
+                  type="url"
+                  clearable
+                  autocomplete="off"
+                  spellcheck="false"
+                  :disabled="!canEdit"
+                  :placeholder="selectedProvider?.api_base || 'https://api.openai.com/v1'"
+                />
+                <p class="model-base-url-hint">
+                  可填写官方地址，或中转平台提供的 OpenAI 兼容 Base URL。
+                </p>
+              </div>
 
               <el-form-item label="思考模式">
                 <el-radio-group
@@ -1432,6 +1503,28 @@ onMounted(loadConfig)
   font-size: 13px;
   font-weight: 600;
   line-height: 1.4;
+}
+
+.model-base-url-row {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+}
+
+.model-base-url-row > label {
+  display: block;
+  padding: 0 0 8px;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.model-base-url-hint {
+  margin: 6px 0 0;
+  color: #7a8699;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .model-full-control {
