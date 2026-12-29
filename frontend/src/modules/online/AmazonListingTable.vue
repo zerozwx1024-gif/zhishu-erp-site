@@ -2065,17 +2065,18 @@ async function applyListingSelection() {
               <div class="ai-candidate-card-actions">
                 <span
                   v-if="candidate.translationState === 'success'"
-                  class="ai-candidate-translation-status"
+                  class="ai-candidate-translation-status ai-dialog-translation-only"
                 >
                   freetrans 翻译
                 </span>
                 <span
                   v-else-if="candidate.translationState === 'error'"
-                  class="ai-candidate-translation-status is-error"
+                  class="ai-candidate-translation-status is-error ai-dialog-translation-only"
                 >
                   翻译失败
                 </span>
                 <el-button
+                  class="ai-dialog-translation-only"
                   link
                   type="primary"
                   :loading="candidate.translationState === 'loading'"
@@ -2132,7 +2133,7 @@ async function applyListingSelection() {
               </p>
               <p
                 v-if="candidate.chineseTitle"
-                class="ai-candidate-translation"
+                class="ai-candidate-translation ai-dialog-translation-only"
               >
                 {{ candidate.chineseTitle }}
               </p>
@@ -2174,7 +2175,7 @@ async function applyListingSelection() {
                     <p>{{ point }}</p>
                     <p
                       v-if="candidate.chineseBullets?.[pointIndex]"
-                      class="ai-candidate-translation"
+                      class="ai-candidate-translation ai-dialog-translation-only"
                     >
                       {{ candidate.chineseBullets[pointIndex] }}
                     </p>
@@ -2217,7 +2218,7 @@ async function applyListingSelection() {
                 </div>
                 <div
                   v-if="candidate.chineseKeywords?.length"
-                  class="ai-candidate-keywords ai-candidate-keywords-translation"
+                  class="ai-candidate-keywords ai-candidate-keywords-translation ai-dialog-translation-only"
                 >
                   <span class="ai-candidate-translation-label">中译</span>
                   <el-tag
@@ -2256,7 +2257,7 @@ async function applyListingSelection() {
               <p>{{ dialogComposedSelection.title || "未生成标题" }}</p>
               <p
                 v-if="dialogSelectionCandidates.title?.chineseTitle"
-                class="ai-candidate-translation"
+                class="ai-candidate-translation ai-dialog-translation-only"
               >
                 {{ dialogSelectionCandidates.title.chineseTitle }}
               </p>
@@ -2271,7 +2272,7 @@ async function applyListingSelection() {
                   {{ point }}
                   <span
                     v-if="dialogSelectionCandidates.bullets?.chineseBullets?.[pointIndex]"
-                    class="ai-mix-preview-translation"
+                    class="ai-mix-preview-translation ai-dialog-translation-only"
                   >
                     {{ dialogSelectionCandidates.bullets.chineseBullets[pointIndex] }}
                   </span>
@@ -3078,6 +3079,11 @@ async function applyListingSelection() {
   min-height: 0;
   flex: 1 1 auto;
   overflow: hidden;
+}
+
+/* 临时隐藏 Listing 候选弹窗翻译 UI；恢复时只需调整此规则。 */
+.ai-listing-dialog .ai-dialog-translation-only {
+  display: none !important;
 }
 
 .ai-listing-detail-popover.el-popover {
