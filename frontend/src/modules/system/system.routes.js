@@ -3,6 +3,7 @@ import {
   SYSTEM_AI_LISTING_GENERATE_PATH,
   SYSTEM_AI_LISTING_REVIEW_PATH,
   SYSTEM_PROXY_CONFIG_PATH,
+  SYSTEM_PROXY_CONFIG_ENABLED,
 } from './system.navigation'
 
 export default [
@@ -40,16 +41,20 @@ export default [
     path: '/system/ai-config',
     redirect: SYSTEM_AI_LISTING_GENERATE_PATH,
   },
-  {
-    path: SYSTEM_PROXY_CONFIG_PATH,
-    name: 'system-proxy-config',
-    component: () => import('./views/ProxyConfigView.vue'),
-    meta: {
-      title: '代理配置',
-      description: '管理 Mihomo 订阅链接、代理组和代理节点。',
-      permission: 'proxy.manage',
-    },
-  },
+  ...(SYSTEM_PROXY_CONFIG_ENABLED
+    ? [
+        {
+          path: SYSTEM_PROXY_CONFIG_PATH,
+          name: 'system-proxy-config',
+          component: () => import('./views/ProxyConfigView.vue'),
+          meta: {
+            title: '代理配置',
+            description: '管理 Mihomo 订阅链接、代理组和代理节点。',
+            permission: 'proxy.manage',
+          },
+        },
+      ]
+    : []),
   {
     path: '/system/audit',
     name: 'system-audit',

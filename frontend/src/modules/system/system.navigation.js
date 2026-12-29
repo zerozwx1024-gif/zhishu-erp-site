@@ -4,6 +4,7 @@ export const SYSTEM_AI_LISTING_GENERATE_PATH =
 export const SYSTEM_AI_LISTING_REVIEW_PATH =
   '/system/ai-config/review-listing'
 export const SYSTEM_PROXY_CONFIG_PATH = '/system/proxy-config'
+export const SYSTEM_PROXY_CONFIG_ENABLED = false
 
 const SYSTEM_NAVIGATION = [
   {
@@ -39,6 +40,7 @@ const SYSTEM_NAVIGATION = [
     label: '代理配置',
     icon: 'connection',
     permission: 'proxy.manage',
+    enabled: SYSTEM_PROXY_CONFIG_ENABLED,
   },
   {
     key: 'audit',
@@ -50,7 +52,10 @@ const SYSTEM_NAVIGATION = [
 ]
 
 function isVisible(item, hasPermission) {
-  return !item.permission || hasPermission(item.permission)
+  return (
+    item.enabled !== false &&
+    (!item.permission || hasPermission(item.permission))
+  )
 }
 
 export function buildSystemNavigation(hasPermission) {

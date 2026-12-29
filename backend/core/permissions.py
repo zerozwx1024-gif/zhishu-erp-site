@@ -245,13 +245,6 @@ ERP_PERMISSION_GROUPS = (
                 "fields": (),
             },
             {
-                "key": "system-proxy-config",
-                "label": "代理配置",
-                "visibility": "proxy.manage",
-                "actions": (),
-                "fields": (),
-            },
-            {
                 "key": "system-audit",
                 "label": "审计日志",
                 "visibility": "audit.view",

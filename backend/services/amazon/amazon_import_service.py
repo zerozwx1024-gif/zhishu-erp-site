@@ -854,6 +854,10 @@ PROMPT_CONFIG_MAX_LENGTH = 200000
 PROMPT_SCHEMA_MAX_LENGTH = 1000000
 PROMPT_RULE_MAX_LENGTH = 100000
 MIHOMO_SUBSCRIPTION_CONFIG_KEY = "mihomo_subscription_url"
+PROXY_CONFIG_API_ENABLED = (
+    os.getenv("ENABLE_PROXY_CONFIG_API")
+    or ENV.get("ENABLE_PROXY_CONFIG_API", "0")
+).strip().lower() in {"1", "true", "yes", "on"}
 LISTING_TITLE_LENGTH_RULE = (
     "12、字符限制：每份亚马逊“商品标题”必须包含 170 至 200 个字符"
     "（所有字母、数字、空格和任何标点符号均计为字符）。"
@@ -13170,6 +13174,8 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 return
             if path == "/api/proxy-config/":
+                if not PROXY_CONFIG_API_ENABLED:
+                    raise ImportValidationError("代理配置暂不可访问", 404)
                 require_proxy_config_manager(self)
                 self._send_json(200, get_proxy_config_payload())
                 return
@@ -13708,6 +13714,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             path = self.path.split("?", 1)[0]
             if path == "/api/proxy-config/":
+                if not PROXY_CONFIG_API_ENABLED:
+                    raise ImportValidationError("代理配置暂不可访问", 404)
                 operator = require_proxy_config_manager(self)
                 payload = read_json_body(
                     self,

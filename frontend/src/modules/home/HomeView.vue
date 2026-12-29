@@ -26,6 +26,7 @@ import { onlineTables } from '@/modules/online/online.config'
 import {
   SYSTEM_AI_LISTING_GENERATE_PATH,
   SYSTEM_AI_LISTING_REVIEW_PATH,
+  SYSTEM_PROXY_CONFIG_ENABLED,
   SYSTEM_PROXY_CONFIG_PATH,
 } from '@/modules/system/system.navigation'
 import { currentDateTime } from '@/shared/utils/date'
@@ -84,13 +85,17 @@ const systemShortcuts = [
     icon: Setting,
     permission: 'prompt.manage',
   },
-  {
-    title: '代理配置',
-    description: '管理 Mihomo 订阅、代理组与节点',
-    path: SYSTEM_PROXY_CONFIG_PATH,
-    icon: Connection,
-    permission: 'proxy.manage',
-  },
+  ...(SYSTEM_PROXY_CONFIG_ENABLED
+    ? [
+        {
+          title: '代理配置',
+          description: '管理 Mihomo 订阅、代理组与节点',
+          path: SYSTEM_PROXY_CONFIG_PATH,
+          icon: Connection,
+          permission: 'proxy.manage',
+        },
+      ]
+    : []),
   {
     title: '审计日志',
     description: '查看登录、权限与关键业务操作记录',

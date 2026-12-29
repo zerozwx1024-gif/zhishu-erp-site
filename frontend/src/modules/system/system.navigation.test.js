@@ -38,19 +38,20 @@ describe('system AI configuration navigation', () => {
     expect(navigation.map((item) => item.key)).toEqual(['dashboard'])
   })
 
-  it('shows proxy configuration as a second-level system item', () => {
+  it('keeps proxy configuration hidden even with its permission', () => {
     const navigation = buildSystemNavigation(
       (permission) => permission === 'proxy.manage',
     )
 
     expect(navigation).toEqual([
       expect.objectContaining({ key: 'dashboard' }),
-      expect.objectContaining({
-        key: 'proxy-config',
-        label: '代理配置',
-        path: '/system/proxy-config',
-      }),
     ])
+  })
+
+  it('does not register the retained proxy configuration route', () => {
+    expect(
+      systemRoutes.some((route) => route.path === '/system/proxy-config'),
+    ).toBe(false)
   })
 
   it('registers distinct named routes for generating and reviewing listings', () => {
