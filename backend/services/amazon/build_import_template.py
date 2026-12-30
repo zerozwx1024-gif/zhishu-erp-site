@@ -593,7 +593,7 @@ def build_formulas(row):
             f'),"")&'
             f'IF(AND({any_ad_open},$U{row}=""),'
             f'"{field_ref("U", "中文核心关键词")}不能为空 ","")&'
-            f'IF(AND($J{row}="开",$V{row}=""),'
+            f'IF(AND(OR($J{row}="开",$K{row}="开"),$V{row}=""),'
             f'"{field_ref("V", "英文核心关键词")}不能为空 ","")&'
             f'IF(AND(OR($J{row}="开",$K{row}="开"),$W{row}=""),'
             f'"{field_ref("W", "品牌")}不能为空 ","")&'

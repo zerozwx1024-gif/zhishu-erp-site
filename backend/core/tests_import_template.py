@@ -250,6 +250,11 @@ class ImportTemplateTests(SimpleTestCase):
         self.assertEqual(sheet["S5"].font.color.rgb, "FFFFFFFF")
         self.assertIn('$J5="开"', sheet["CD5"].value)
         self.assertIn('$K5="开"', sheet["CD5"].value)
+        self.assertIn(
+            'AND(OR($J5="开",$K5="开"),$V5="")',
+            sheet["CD5"].value,
+        )
+        self.assertIn("V列 英文核心关键词不能为空", sheet["CD5"].value)
         for column in ("N", "O", "P", "Q", "R"):
             self.assertIn(f'${column}5="开"', sheet["CD5"].value)
         self.assertNotIn('$M5="开"', sheet["CD5"].value)
