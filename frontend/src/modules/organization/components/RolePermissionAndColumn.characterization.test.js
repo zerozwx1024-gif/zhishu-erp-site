@@ -123,6 +123,7 @@ describe("RolePermissionEditor characterization", () => {
     expect(state.filteredGroups).toEqual([])
     wrapper.unmount()
   })
+
 })
 
 const columns = [
@@ -364,6 +365,65 @@ describe("OnlineColumnDialog characterization", () => {
         rightPinnedKeys: [],
         columnOrder: [],
       },
+    ])
+    wrapper.unmount()
+  })
+
+  it("opens the AI listing export drawer with all columns and applies its preset", async () => {
+    const exportColumns = [
+      { key: "other", label: "其他", group: "基础数据" },
+      { key: "result_preview", label: "结果预览", group: "运行反馈" },
+      { key: "result_selection", label: "结果选择", group: "运行反馈" },
+      { key: "store", label: "店铺", group: "基础数据" },
+      { key: "owner_name", label: "归属人", group: "基础数据" },
+      { key: "msku", label: "MSKU", group: "基础数据" },
+    ]
+    const wrapper = mountColumnDialog({
+      mode: "export",
+      columns: exportColumns,
+      hiddenKeys: ["msku", "store"],
+      exportHiddenKeys: ["msku", "store"],
+      defaultColumnOrder: exportColumns.map((column) => column.key),
+      templateKey: "temp-sheet",
+      exportDefaultAll: true,
+      exportPresets: [
+        {
+          id: "listing-result-confirm",
+          name: "listing结果确认",
+          keys: [
+            "msku",
+            "owner_name",
+            "store",
+            "result_selection",
+            "result_preview",
+          ],
+        },
+      ],
+    })
+    await wrapper.setProps({ modelValue: true })
+    await flushPromises()
+    const state = wrapper.vm.$.setupState
+
+    expect(state.selectedTemplateId).toBe("default")
+    expect(state.draftHiddenKeys).toEqual([])
+    expect(state.selectedColumns.map((column) => column.key)).toEqual([
+      "other",
+      "result_preview",
+      "result_selection",
+      "store",
+      "owner_name",
+      "msku",
+    ])
+
+    state.selectedTemplateId = "listing-result-confirm"
+    state.handleTemplateChange("listing-result-confirm")
+    expect(state.selectedTemplateId).toBe("listing-result-confirm")
+    expect(state.selectedColumns.map((column) => column.key)).toEqual([
+      "result_preview",
+      "result_selection",
+      "store",
+      "owner_name",
+      "msku",
     ])
     wrapper.unmount()
   })

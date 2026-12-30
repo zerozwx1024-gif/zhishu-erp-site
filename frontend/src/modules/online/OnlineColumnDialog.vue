@@ -85,6 +85,10 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  exportDefaultAll: {
+    type: Boolean,
+    default: false,
+  },
   totalRows: {
     type: Number,
     default: 0,
@@ -305,7 +309,7 @@ async function addTemplate() {
       props.mode === "export"
         ? "请输入模板名称，当前选择的导出字段会一起保存。"
         : "请输入模板名称，当前字段、顺序和固定方式会一起保存。",
-      props.mode === "export" ? "新增个人导出模板" : "新增列配置模板",
+      props.mode === "export" ? "新增个人导出模板" : "新增列显影设置模板",
       {
         confirmButtonText: "保存模板",
         cancelButtonText: "取消",
@@ -377,7 +381,7 @@ async function deleteTemplate(template) {
   try {
     await ElMessageBox.confirm(
       `确定删除模板“${template.name}”？删除后不可恢复。`,
-      "删除列配置模板",
+      "删除列显影设置模板",
       {
         confirmButtonText: "删除",
         cancelButtonText: "取消",
@@ -424,7 +428,14 @@ watch(
       props.mode === "columns" && props.templateKey
         ? matchingUserTemplate(currentConfig)
         : null
-    if (props.mode === "columns" && props.templateKey && !matchedTemplate) {
+    if (props.mode === "export" && props.exportDefaultAll) {
+      selectedTemplateId.value = "default"
+      restoreDefault()
+    } else if (
+      props.mode === "columns" &&
+      props.templateKey &&
+      !matchedTemplate
+    ) {
       selectedTemplateId.value = "default"
       restoreDefault()
     } else {
@@ -646,7 +657,7 @@ async function save() {
       try {
         await ElMessageBox.confirm(
           `模板“${selectedUserTemplate.value.name}”已修改，是否更新该模板并应用？`,
-          "更新列配置模板",
+          "更新列显影设置模板",
           {
             confirmButtonText: "更新并应用",
             cancelButtonText: "取消",
@@ -673,7 +684,7 @@ async function save() {
   <Teleport to=".app-main">
     <el-drawer
       v-model="visible"
-      :title="mode === 'export' ? '导出' : '列配置'"
+      :title="mode === 'export' ? '导出设置' : '列显影设置'"
       direction="rtl"
       size="40vw"
       class="online-column-dialog"

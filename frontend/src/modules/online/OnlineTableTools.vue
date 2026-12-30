@@ -33,6 +33,10 @@ const props = defineProps({
     type: Object,
     default: () => ({}),
   },
+  exportDefaultAll: {
+    type: Boolean,
+    default: false,
+  },
   rows: {
     type: Array,
     default: () => [],
@@ -284,6 +288,16 @@ async function exportExcel(hiddenKeys = props.exportHiddenKeys) {
 
 <template>
   <div class="online-table-tools">
+    <el-tooltip content="列显影设置" placement="top">
+      <el-button
+        circle
+        size="small"
+        :icon="Operation"
+        class="online-table-tools__button"
+        aria-label="列显影设置"
+        @click="columnDialogVisible = true"
+      />
+    </el-tooltip>
     <el-tooltip content="列宽设置" placement="top">
       <el-button
         circle
@@ -294,35 +308,25 @@ async function exportExcel(hiddenKeys = props.exportHiddenKeys) {
         @click="widthDialogVisible = true"
       />
     </el-tooltip>
-    <el-tooltip content="列配置" placement="top">
+    <el-tooltip content="查询数据设置" placement="top">
       <el-button
         circle
         size="small"
-        :icon="Operation"
+        :icon="Search"
         class="online-table-tools__button"
-        aria-label="列配置"
-        @click="columnDialogVisible = true"
+        aria-label="查询数据设置"
+        @click="controlDialogVisible = true"
       />
     </el-tooltip>
-    <el-tooltip content="自定义导出" placement="top">
+    <el-tooltip content="导出设置" placement="top">
       <el-button
         circle
         size="small"
         :icon="Download"
         :loading="exporting"
         class="online-table-tools__button"
-        aria-label="自定义导出"
+        aria-label="导出设置"
         @click="exportDialogVisible = true"
-      />
-    </el-tooltip>
-    <el-tooltip content="筛选与搜索设置" placement="top">
-      <el-button
-        circle
-        size="small"
-        :icon="Search"
-        class="online-table-tools__button"
-        aria-label="筛选与搜索设置"
-        @click="controlDialogVisible = true"
       />
     </el-tooltip>
 
@@ -369,6 +373,7 @@ async function exportExcel(hiddenKeys = props.exportHiddenKeys) {
       :default-column-order="defaultColumnOrder"
       :template-key="templateKey"
       :export-presets="exportPresets"
+      :export-default-all="exportDefaultAll"
       :total-rows="totalRows"
       @save="saveExportSettings"
     />

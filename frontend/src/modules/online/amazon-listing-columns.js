@@ -67,6 +67,20 @@ export const listingColumnOptions = [
   };
 });
 
+export const listingExportPresets = [
+  {
+    id: "listing-result-confirm",
+    name: "listing结果确认",
+    keys: [
+      "msku",
+      "owner_name",
+      "store",
+      "result_selection",
+      "result_preview",
+    ],
+  },
+];
+
 export const listingColumnWidthDefaults = {
   id: 45,
   date_time: 85,

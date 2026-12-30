@@ -385,7 +385,7 @@ watch(
   <Teleport to=".app-main">
     <el-drawer
       v-model="visible"
-      title="筛选与搜索设置"
+      title="查询数据设置"
       direction="rtl"
       size="42vw"
       class="online-column-control-dialog"

@@ -20,6 +20,7 @@ import OnlineTableTools from "./OnlineTableTools.vue";
 import {
   listingColumnOptions,
   listingColumnWidthDefaults,
+  listingExportPresets,
   productAttributeColumns,
 } from "./amazon-listing-columns";
 import {
@@ -1434,6 +1435,8 @@ async function applyListingSelection() {
             :default-column-order="listingDefaultColumnOrder"
             :default-column-widths="listingColumnWidthDefaults"
             :columns="listingColumnOptions"
+            :export-presets="listingExportPresets"
+            :export-default-all="true"
             :export-expansions="listingExportExpansions"
             :rows="tableRows"
             :total-rows="totalRows"
