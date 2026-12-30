@@ -135,8 +135,8 @@ GROUPS = [
         "U3:W3",
         "商品基础选填数据",
         "7C5B24",
-        "任一广告开关开启时中文核心关键词必填；AI写listing开启时英文核心关键词必填；"
-        "AI写listing或上传店铺任意一个开启时品牌必填。",
+        "任一广告开关开启时中文核心关键词必填；AI写listing或上传店铺任意一个开启时"
+        "英文核心关键词和品牌必填。",
     ),
     (
         "X3:AC3",
@@ -850,7 +850,7 @@ def rebuild_data_sheet(workbook):
     ai_enabled = f'$J{FIRST_ROW}="开"'
     upload_enabled = f'$K{FIRST_ROW}="开"'
     chinese_enabled = any_ad_open
-    english_enabled = ai_enabled
+    english_enabled = f'OR({ai_enabled},{upload_enabled})'
     brand_enabled = f'OR({ai_enabled},{upload_enabled})'
     attributes_enabled = ai_enabled
     manual_enabled = (
@@ -884,8 +884,8 @@ def rebuild_data_sheet(workbook):
         "custom",
         enabled_or_blank("V", english_enabled),
         f"V{FIRST_ROW}:V{MAX_ROW}",
-        "AI写listing关闭时英文核心关键词禁用",
-        prompt="AI写listing开启时必填；关闭时保持空白。",
+        "AI写listing和上传店铺均关闭时英文核心关键词禁用",
+        prompt="AI写listing或上传店铺开启时必填；两者均关闭时保持空白。",
     )
     for column in ["X", "Y", "Z", "AA", "AB", "AC"]:
         add_validation(
@@ -1280,7 +1280,7 @@ def rebuild_guide_sheet(workbook):
         ("固定必填", "MSKU、归属人、部门、组名、店铺、国家、新/老品必须填写。部门和组名按归属人自动带出，国家按店铺自动带出。"),
         ("流程开关", "AI写listing、上传店铺、发补货测试以及6个广告开关必须选择“开”或“关”；SB-视频暂不允许填写。"),
         ("AI写listing=开", "英文核心关键词和品牌必填；任一广告开启时中文核心关键词必填。样本来源必填，选择“样本ASIN处抓取”时至少填写1个样本ASIN；选择“直接提供样本数据”时，样本品牌、标题和5条五点必填。"),
-        ("上传店铺=开", "必须填写类目节点、售价、长宽高、重量和品牌；AI关闭时英文关键词禁用。新品第1张图片为主图；老品必须填写原链接ASIN和国家。"),
+        ("上传店铺=开", "必须填写英文核心关键词、类目节点、售价、长宽高、重量和品牌。新品第1张图片为主图；老品必须填写原链接ASIN和国家。"),
         ("AI关+上传开", "Listing数据标题、五点1-5和ST词全部必填。"),
         ("仅广告流程", "任一广告开关为“开”时，中文核心关键词和ASIN必填。发补货测试关闭时填写测试完成数据，测试开启时由流程回写。"),
         ("产品属性", "数量、颜色、容量、尺寸、产品重量、功率、其他仅在AI写listing开启时填写，均为选填。"),

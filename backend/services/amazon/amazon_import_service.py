@@ -4447,6 +4447,7 @@ def apply_field_exclusions(
     if template_mode:
         if ai_listing != "开":
             clear_fields(list(PRODUCT_ATTRIBUTE_FIELDS))
+        if ai_listing != "开" and upload_store != "开":
             clear_fields(["english_keyword"])
         if not any_ad_open:
             clear_fields(["chinese_keyword"])
@@ -4527,7 +4528,7 @@ def validate_row(
     listing_requirements = {
         "chinese_keyword": any_ad_open,
         "english_keyword": (
-            ai_listing == "开" or upload_video_open
+            ai_listing == "开" or upload_store == "开" or upload_video_open
         ),
         "brand": (
             ai_listing == "开" or upload_store == "开" or upload_video_open

@@ -270,7 +270,7 @@ describe("rpa product edit template groups", () => {
     ).toBe("dynamic-optional")
     expect(
       productEditRequirementKind("english_keyword", uploadManualForm()),
-    ).toBe("dynamic-optional")
+    ).toBe("dynamic-required")
     expect(
       productEditRequirementKind("english_keyword", adOnlyForm()),
     ).toBe("dynamic-optional")
@@ -565,8 +565,13 @@ describe("rpa product edit template groups", () => {
     expect(form.sample_point_5).toBe("五")
   })
 
-  it("requires Chinese keyword only when an ad flow is enabled", () => {
+  it("derives listing basics from the enabled flows", () => {
     expect(listingBasicRequired(aiAsinForm())).toEqual({
+      chinese_keyword: false,
+      english_keyword: true,
+      brand: true,
+    });
+    expect(listingBasicRequired(uploadManualForm())).toEqual({
       chinese_keyword: false,
       english_keyword: true,
       brand: true,
@@ -918,7 +923,11 @@ describe("rpa product edit validation", () => {
               ) {
                 expected.add("brand")
               }
-              if (aiListing === "开" || video === "开") {
+              if (
+                aiListing === "开" ||
+                uploadStore === "开" ||
+                video === "开"
+              ) {
                 expected.add("english_keyword")
               }
               if (adField) {

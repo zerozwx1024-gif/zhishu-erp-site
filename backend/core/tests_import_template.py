@@ -145,6 +145,21 @@ class ImportTemplateTests(SimpleTestCase):
                 if "U5:U1004" in str(validation.sqref)
             )
         )
+        english_validation = next(
+            validation
+            for validation in sheet.data_validations.dataValidation
+            if "V5:V1004" in str(validation.sqref)
+        )
+        self.assertIn('$J5="开"', english_validation.formula1)
+        self.assertIn('$K5="开"', english_validation.formula1)
+        self.assertIn("上传店铺", str(sheet["U3"].value))
+        guide = workbook["说明"]
+        upload_note = next(
+            guide[f"C{row}"].value
+            for row in range(4, guide.max_row + 1)
+            if guide[f"B{row}"].value == "上传店铺=开"
+        )
+        self.assertIn("英文核心关键词", str(upload_note))
         black_rules = [
             rule
             for rules in sheet.conditional_formatting._cf_rules.values()
@@ -336,6 +351,24 @@ class ImportTemplateTests(SimpleTestCase):
         row["chinese_keyword"] = "风扇"
         self.assertEqual(import_service.validate_row(row), [])
 
+    def test_upload_store_requires_english_core_keyword(self):
+        row = self.base_row(
+            upload_store="开",
+            english_keyword="",
+        )
+        errors = import_service.validate_row(row)
+        self.assertIn(
+            "英文核心关键词",
+            [field for field, _message in errors],
+        )
+
+        row["english_keyword"] = "cup"
+        errors = import_service.validate_row(row)
+        self.assertNotIn(
+            "英文核心关键词",
+            [field for field, _message in errors],
+        )
+
     def test_summary_edit_keeps_extra_data_without_template_exclusivity(self):
         row = self.base_row(
             ai_listing="关",
@@ -369,6 +402,7 @@ class ImportTemplateTests(SimpleTestCase):
             upload_store="开",
             restock_test="关",
             product_type="老品",
+            english_keyword="cup",
             brand="X spring",
             category_node="Home",
             price="10",
@@ -618,6 +652,7 @@ class ImportTemplateTests(SimpleTestCase):
             "P": "关",
             "Q": "关",
             "R": "关",
+            "V": "cup",
             "W": "X spring",
             "X": "Category",
             "Y": 10,

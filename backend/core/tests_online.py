@@ -3154,7 +3154,11 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
                                 or upload_video == "开"
                             ):
                                 expected.add("品牌")
-                            if ai_listing == "开" or upload_video == "开":
+                            if (
+                                ai_listing == "开"
+                                or upload_store == "开"
+                                or upload_video == "开"
+                            ):
                                 expected.add("英文核心关键词")
                             if ad_field:
                                 expected.add("中文核心关键词")

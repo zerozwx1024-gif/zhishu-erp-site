@@ -486,7 +486,7 @@ export function listingBasicRequired(form = {}) {
   const adOpen = anyAdSwitchOpen(form)
   return {
     chinese_keyword: adOpen,
-    english_keyword: aiEnabled || uploadVideoEnabled,
+    english_keyword: aiEnabled || uploadEnabled || uploadVideoEnabled,
     brand: aiEnabled || uploadEnabled || uploadVideoEnabled,
   }
 }
@@ -991,6 +991,7 @@ export function isProductEditFieldVisible(field, form = {}) {
   if (field === "english_keyword") {
     return (
       text(form.ai_listing) === "开" ||
+      text(form.upload_store) === "开" ||
       text(form.upload_video) === "开"
     )
   }
