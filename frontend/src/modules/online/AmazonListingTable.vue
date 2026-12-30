@@ -70,6 +70,7 @@ import {
   validateListingCandidate,
 } from "./listing-validation";
 import {
+  applySelectedListingToCandidates,
   composeListingMix,
   createListingMixSelection,
   listingMixSelectionLabel,
@@ -299,7 +300,7 @@ const visibleProductAttributeColumns = computed(() =>
 
 function enrichListingProduct(product) {
   const preview = samplePreview.value[product.id] || {};
-  return {
+  const row = {
     ...product,
     ...(localState.value[product.id] || {}),
     ...preview,
@@ -307,6 +308,14 @@ function enrichListingProduct(product) {
       preview.ai_listing_task_status ?? product.ai_listing_task_status,
     ai_listing_task_error:
       preview.ai_listing_task_error ?? product.ai_listing_task_error,
+  };
+  return {
+    ...row,
+    ai_listing_candidates: applySelectedListingToCandidates(
+      row.ai_listing_candidates,
+      row.ai_listing_selected,
+      row.ai_listing_selected_variant,
+    ),
   };
 }
 
@@ -1144,7 +1153,13 @@ function openListingDialog(row) {
   dialogReviewResult.value = row.ai_listing_review || null;
   dialogReviewError.value = "";
   editingCandidate.value = null;
-  dialogCandidates.value = normalizeCandidates(row.ai_listing_candidates);
+  dialogCandidates.value = normalizeCandidates(
+    applySelectedListingToCandidates(
+      row.ai_listing_candidates,
+      row.ai_listing_selected,
+      row.ai_listing_selected_variant,
+    ),
+  );
   Object.assign(
     dialogSelection,
     createListingMixSelection(
@@ -1309,6 +1324,11 @@ async function applyListingSelection() {
       ai_listing_selected: response.data.selected,
       ai_listing_selected_variant:
         response.data.selected?.component_sources?.title || variantIndex,
+      ai_listing_candidates: applySelectedListingToCandidates(
+        row.ai_listing_candidates,
+        response.data.selected,
+        response.data.selected?.component_sources?.title || variantIndex,
+      ),
     });
     dialogVisible.value = false;
     ElMessage.success("已写入混选 AI Listing 结果");

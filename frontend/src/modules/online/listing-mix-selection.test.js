@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  applySelectedListingToCandidates,
   composeListingMix,
   createListingMixSelection,
   listingMixSelectionLabel,
@@ -77,6 +78,55 @@ describe("listing mix selection", () => {
       bulletsIndex: 2,
       keywordsIndex: 1,
     })
+  })
+
+  it("applies adjusted selected components back to their source candidates", () => {
+    const selected = {
+      title: "Adjusted title one",
+      bullets: ["Two A", "Two B edited", "Two C", "Two D", "Two E"],
+      keywords: ["short keyword one", "short keyword two"],
+      component_sources: {
+        title: 1,
+        bullets: 2,
+        keywords: 2,
+      },
+    }
+
+    const hydrated = applySelectedListingToCandidates(candidates, selected, 1)
+
+    expect(hydrated).toEqual([
+      {
+        ...candidates[0],
+        title: "Adjusted title one",
+      },
+      {
+        ...candidates[1],
+        bullets: selected.bullets,
+        keywords: selected.keywords,
+      },
+    ])
+    expect(candidates[0].title).toBe("Title one")
+    expect(candidates[1].keywords).toEqual([
+      "two-keyword-a",
+      "two-keyword-b",
+    ])
+  })
+
+  it("uses the saved variant when an older adjusted selection has no explicit sources", () => {
+    const hydrated = applySelectedListingToCandidates(
+      candidates,
+      {
+        title: "Legacy adjusted title",
+        bullets: candidates[1].bullets,
+        keywords: ["legacy adjusted keyword"],
+      },
+      2,
+    )
+
+    expect(hydrated[0].title).toBe("Title one")
+    expect(hydrated[1].title).toBe("Legacy adjusted title")
+    expect(hydrated[1].bullets).toEqual(candidates[1].bullets)
+    expect(hydrated[1].keywords).toEqual(["legacy adjusted keyword"])
   })
 
   it("combines title, bullets and ST words from different candidates", () => {

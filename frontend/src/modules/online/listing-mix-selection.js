@@ -76,6 +76,49 @@ export function createListingMixSelection(
   return { titleIndex, bulletsIndex, keywordsIndex }
 }
 
+export function applySelectedListingToCandidates(
+  candidates = [],
+  selected = null,
+  fallbackIndex = null,
+) {
+  if (!Array.isArray(candidates)) return []
+  const sourceCandidates = candidates
+    .filter((candidate) => candidate && typeof candidate === "object")
+    .map((candidate) => ({
+      ...candidate,
+      bullets: Array.isArray(candidate.bullets)
+        ? [...candidate.bullets]
+        : candidate.bullets,
+      keywords: Array.isArray(candidate.keywords)
+        ? [...candidate.keywords]
+        : candidate.keywords,
+    }))
+  if (!selected || typeof selected !== "object") return sourceCandidates
+
+  const selection = createListingMixSelection(
+    sourceCandidates,
+    selected,
+    fallbackIndex,
+  )
+  const title = text(selected.title)
+  const bullets = normalizedList(selected.bullets).slice(0, 5)
+  const keywords = normalizedList(selected.keywords).slice(0, 100)
+
+  if (title) {
+    const candidate = candidateByIndex(sourceCandidates, selection.titleIndex)
+    if (candidate) candidate.title = title
+  }
+  if (bullets.length) {
+    const candidate = candidateByIndex(sourceCandidates, selection.bulletsIndex)
+    if (candidate) candidate.bullets = bullets
+  }
+  if (keywords.length) {
+    const candidate = candidateByIndex(sourceCandidates, selection.keywordsIndex)
+    if (candidate) candidate.keywords = keywords
+  }
+  return sourceCandidates
+}
+
 export function composeListingMix(candidates = [], selection = {}) {
   const titleCandidate = candidateByIndex(candidates, selection.titleIndex)
   const bulletsCandidate = candidateByIndex(candidates, selection.bulletsIndex)

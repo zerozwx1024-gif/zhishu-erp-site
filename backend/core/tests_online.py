@@ -593,8 +593,28 @@ class OnlineProductUpdateRuleTests(SimpleTestCase):
         self,
         connect_db,
     ):
+        source_candidates = [
+            {
+                "index": 1,
+                "title": "Original title one",
+                "bullets": ["one A", "one B", "one C", "one D", "one E"],
+                "keywords": ["one original"],
+            },
+            {
+                "index": 2,
+                "title": "Original title two",
+                "bullets": ["two A", "two B", "two C", "two D", "two E"],
+                "keywords": ["two original"],
+            },
+        ]
         cursor = MagicMock()
-        cursor.fetchone.return_value = {"id": 47}
+        cursor.fetchone.return_value = {
+            "id": 47,
+            "ai_listing_candidates_json": json.dumps(
+                source_candidates,
+                ensure_ascii=False,
+            ),
+        }
         connection = MagicMock()
         connection.cursor.return_value.__enter__.return_value = cursor
         connect_db.return_value = connection
@@ -609,14 +629,14 @@ class OnlineProductUpdateRuleTests(SimpleTestCase):
                 "component_sources": {
                     "title": 1,
                     "bullets": 2,
-                    "keywords": 1,
+                    "keywords": 2,
                 },
             },
         )
 
         self.assertEqual(
             selected["component_sources"],
-            {"title": 1, "bullets": 2, "keywords": 1},
+            {"title": 1, "bullets": 2, "keywords": 2},
         )
         update_call = next(
             call
@@ -626,12 +646,37 @@ class OnlineProductUpdateRuleTests(SimpleTestCase):
         stored = json.loads(update_call.args[1][0])
         self.assertEqual(
             stored["component_sources"],
-            {"title": 1, "bullets": 2, "keywords": 1},
+            {"title": 1, "bullets": 2, "keywords": 2},
         )
         self.assertEqual(stored["bullets"], ["A", "B", "C", "D", "E"])
         self.assertEqual(
             json.loads(update_call.args[1][2]),
             stored,
+        )
+        updated_candidates = json.loads(update_call.args[1][3])
+        self.assertEqual(
+            updated_candidates[0]["title"],
+            "Title from candidate one",
+        )
+        self.assertEqual(
+            updated_candidates[0]["bullets"],
+            source_candidates[0]["bullets"],
+        )
+        self.assertEqual(
+            updated_candidates[0]["keywords"],
+            source_candidates[0]["keywords"],
+        )
+        self.assertEqual(
+            updated_candidates[1]["title"],
+            source_candidates[1]["title"],
+        )
+        self.assertEqual(
+            updated_candidates[1]["bullets"],
+            ["A", "B", "C", "D", "E"],
+        )
+        self.assertEqual(
+            updated_candidates[1]["keywords"],
+            ["mixed keyword"],
         )
         connection.commit.assert_called_once()
 

@@ -9052,6 +9052,71 @@ def save_ai_listing_candidates(product_id: int, candidates: list[dict]) -> None:
         connection.close()
 
 
+def apply_ai_listing_selection_to_candidates(
+    candidates: list[dict],
+    selection: dict,
+) -> list[dict]:
+    if not isinstance(candidates, list) or not isinstance(selection, dict):
+        return candidates
+    updated = [
+        dict(candidate) if isinstance(candidate, dict) else candidate
+        for candidate in candidates
+    ]
+    raw_sources = selection.get("component_sources")
+    sources = raw_sources if isinstance(raw_sources, dict) else {}
+
+    def candidate_for(field: str):
+        try:
+            source_index = int(
+                sources.get(field) or selection.get("index") or 0
+            )
+        except (TypeError, ValueError):
+            source_index = 0
+        if source_index <= 0:
+            return None
+        for position, candidate in enumerate(updated, start=1):
+            if not isinstance(candidate, dict):
+                continue
+            try:
+                candidate_index = int(candidate.get("index") or position)
+            except (TypeError, ValueError):
+                candidate_index = position
+            if candidate_index == source_index:
+                return candidate
+        return None
+
+    title = str(selection.get("title") or "").strip()
+    if title:
+        candidate = candidate_for("title")
+        if candidate is not None:
+            candidate["title"] = title
+
+    bullets = selection.get("bullets")
+    if isinstance(bullets, list):
+        bullets = [
+            str(item).strip()
+            for item in bullets
+            if str(item).strip()
+        ][:5]
+        if bullets:
+            candidate = candidate_for("bullets")
+            if candidate is not None:
+                candidate["bullets"] = bullets
+
+    keywords = selection.get("keywords")
+    if isinstance(keywords, list):
+        keywords = [
+            str(item).strip()
+            for item in keywords
+            if str(item).strip()
+        ][:100]
+        if keywords:
+            candidate = candidate_for("keywords")
+            if candidate is not None:
+                candidate["keywords"] = keywords
+    return updated
+
+
 def save_ai_listing_selection(
     product_id: int,
     variant_index: int,
@@ -9101,17 +9166,37 @@ def save_ai_listing_selection(
     try:
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT id FROM erp_amazon_product WHERE id=%s FOR UPDATE",
+                """
+                SELECT id, ai_listing_candidates_json
+                FROM erp_amazon_product
+                WHERE id=%s
+                FOR UPDATE
+                """,
                 (product_id,),
             )
-            if not cursor.fetchone():
+            product = cursor.fetchone()
+            if not product:
                 raise ImportValidationError("商品不存在或已被删除", 404)
+            candidates_json = product.get("ai_listing_candidates_json")
+            try:
+                candidates = json.loads(candidates_json or "[]")
+            except (TypeError, ValueError):
+                candidates = None
+            if isinstance(candidates, list):
+                candidates_json = json.dumps(
+                    apply_ai_listing_selection_to_candidates(
+                        candidates,
+                        normalized,
+                    ),
+                    ensure_ascii=False,
+                )
             cursor.execute(
                 """
                 UPDATE erp_amazon_product
                 SET ai_listing_selected_json=%s,
                     ai_listing_selected_variant=%s,
                     upload_listing_json=%s,
+                    ai_listing_candidates_json=%s,
                     updated_at=%s
                 WHERE id=%s
                 """,
@@ -9119,6 +9204,7 @@ def save_ai_listing_selection(
                     json.dumps(normalized, ensure_ascii=False),
                     variant_index,
                     json.dumps(normalized, ensure_ascii=False),
+                    candidates_json,
                     now,
                     product_id,
                 ),
