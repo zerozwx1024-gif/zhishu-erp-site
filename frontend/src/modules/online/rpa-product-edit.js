@@ -479,6 +479,14 @@ function anyAdSwitchOpen(form = {}) {
   return AD_SWITCH_FIELDS.some((field) => text(form[field]) === "开")
 }
 
+function adReadyWithAsin(form = {}) {
+  const asin = text(form.restock_test_asin).toUpperCase()
+  return (
+    anyAdSwitchOpen(form) &&
+    /^B[0-9A-Z]{9}$/.test(asin)
+  )
+}
+
 export function listingBasicRequired(form = {}) {
   const aiEnabled = text(form.ai_listing) === "开"
   const uploadEnabled = text(form.upload_store) === "开"
@@ -1015,6 +1023,7 @@ export function applyProductEditCausality(form = {}) {
 
 export function buildProductEditPayload(form = {}) {
   const normalized = applyProductEditCausality({ ...form })
+  const adReady = adReadyWithAsin(normalized)
   const payload = {}
   for (const field of RPA_PRODUCT_EDIT_FIELDS) {
     if (
@@ -1027,6 +1036,13 @@ export function buildProductEditPayload(form = {}) {
       continue
     }
     const value = normalized[field]
+    if (
+      adReady &&
+      ["sample_brand", "sample_title"].includes(field) &&
+      !text(value)
+    ) {
+      continue
+    }
     if (NUMERIC_FIELDS.has(field)) {
       payload[field] =
         value === null || value === undefined || text(value) === ""
@@ -1040,9 +1056,12 @@ export function buildProductEditPayload(form = {}) {
   payload.manual_image_links = MANUAL_IMAGE_FIELDS.map((field) =>
     text(normalized[field]),
   )
-  payload.sample_points = SAMPLE_POINT_FIELDS.map((field) =>
+  const samplePoints = SAMPLE_POINT_FIELDS.map((field) =>
     text(normalized[field]),
   ).filter(Boolean)
+  if (!adReady || samplePoints.length) {
+    payload.sample_points = samplePoints
+  }
   payload.sample_asins = RPA_SAMPLE_ASIN_SLOTS.flatMap((slot) => {
     const asin = text(normalized[slot.field]).toUpperCase()
     return asin
@@ -1063,6 +1082,7 @@ export function validateProductEditForm(form = {}) {
   const uploadEnabled = normalized.upload_store === "开"
   const manualEnabled = manualListingEnabled(normalized)
   const adOpen = anyAdSwitchOpen(normalized)
+  const adReady = adReadyWithAsin(normalized)
 
   for (const field of FIXED_REQUIRED_FIELDS) {
     if (!text(normalized[field])) {
@@ -1118,7 +1138,7 @@ export function validateProductEditForm(form = {}) {
     }
   }
 
-  if (aiEnabled) {
+  if (aiEnabled && !adReady) {
     if (!text(normalized.sample_source)) {
       errors.sample_source = "样本来源不能为空"
     } else if (normalized.sample_source === "样本ASIN处抓取") {
@@ -1154,7 +1174,7 @@ export function validateProductEditForm(form = {}) {
     !text(normalized.restock_test_asin)
   ) {
     errors.restock_test_asin =
-      "广告流程开启且AI、上传、发补货均关闭时，ASIN不能为空"
+      "广告流程开启且发补货测试关闭时，ASIN不能为空"
   }
 
   for (const field of SWITCH_FIELDS) {
@@ -1207,6 +1227,7 @@ export function isProductEditFieldRequired(field, form = {}) {
   const normalized = applyProductEditCausality({ ...form })
   const aiEnabled = normalized.ai_listing === "开"
   const uploadEnabled = normalized.upload_store === "开"
+  const adReady = adReadyWithAsin(normalized)
 
   if (FIXED_REQUIRED_FIELDS.has(field)) return true
   if (listingBasicRequired(normalized)[field]) return true
@@ -1223,9 +1244,10 @@ export function isProductEditFieldRequired(field, form = {}) {
   ) {
     return true
   }
-  if (aiEnabled && field === "sample_source") return true
+  if (aiEnabled && !adReady && field === "sample_source") return true
   if (
     aiEnabled &&
+    !adReady &&
     normalized.sample_source === "直接提供样本数据" &&
     SAMPLE_CONTENT_FIELDS.includes(field)
   ) {

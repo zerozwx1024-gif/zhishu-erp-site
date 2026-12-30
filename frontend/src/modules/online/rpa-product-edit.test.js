@@ -716,6 +716,34 @@ describe("rpa product edit validation", () => {
     )
   })
 
+  it("allows an ad-ready product with a valid ASIN to skip AI sample fields", () => {
+    const form = aiDirectForm({
+      restock_test_asin: "B0HY6V8T12",
+      sp_auto_pick: "开",
+      sample_brand: "",
+      sample_title: "",
+      sample_point_1: "",
+      sample_point_2: "",
+      sample_point_3: "",
+      sample_point_4: "",
+      sample_point_5: "",
+    })
+
+    expect(validateProductEditForm(form)).toEqual({})
+    expect(productEditRequirementKind("sample_point_1", form)).toBe(
+      "dynamic-optional",
+    )
+    const payload = buildProductEditPayload(form)
+    expect(payload.sample_points).toBeUndefined()
+    expect(payload.sample_brand).toBeUndefined()
+    expect(payload.sample_title).toBeUndefined()
+
+    const withoutAsin = { ...form, restock_test_asin: "" }
+    expect(validateProductEditForm(withoutAsin).sample_point_1).toContain(
+      "不能为空",
+    )
+  })
+
   it("requires manual listing, upload data and the first new-product image", () => {
     const form = uploadManualForm()
     form.manual_listing_point_3 = ""

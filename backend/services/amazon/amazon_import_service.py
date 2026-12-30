@@ -4510,6 +4510,10 @@ def validate_row(
         row.get(field) == "开"
         for field in AD_SWITCH_FIELDS
     )
+    ad_ready_with_asin = (
+        any_ad_open
+        and is_valid_asin(normalize_cell(row.get("restock_test_asin")))
+    )
     restock_data_active = restock_test == "关" and any_ad_open
 
     for field, label in REQUIRED_FIELDS:
@@ -4555,7 +4559,7 @@ def validate_row(
     if row["sb_video"] and not summary_mode:
         add("SB-视频", "SB-视频暂不允许填写")
 
-    if ai_listing == "开":
+    if ai_listing == "开" and not (summary_mode and ad_ready_with_asin):
         if not source:
             add("样本来源", "AI写listing开启时，样本来源不能为空")
         elif source not in ALLOWED_SAMPLE_SOURCES:
@@ -10657,6 +10661,13 @@ def build_product_edit_row(product: dict, payload: dict) -> dict:
     row["upload_video"] = normalize_cell(
         payload.get("upload_video", product.get("upload_video") or "关")
     )
+    ad_ready_with_asin = (
+        any(
+            normalize_cell(row.get(field)) == "开"
+            for field in AD_SWITCH_FIELDS
+        )
+        and is_valid_asin(normalize_cell(row.get("restock_test_asin")))
+    )
     for field in (
         "restock_test_fnsku",
         "restock_test_storage_type",
@@ -10729,18 +10740,35 @@ def build_product_edit_row(product: dict, payload: dict) -> dict:
             if normalize_cell(item)
         ][:5]
     else:
-        if "sample_brand" not in payload:
+        if (
+            "sample_brand" not in payload
+            or (
+                ad_ready_with_asin
+                and not normalize_cell(payload.get("sample_brand"))
+            )
+        ):
             row["sample_brand"] = normalize_cell(manual_sample.get("brand"))
-        if "sample_title" not in payload:
+        if (
+            "sample_title" not in payload
+            or (
+                ad_ready_with_asin
+                and not normalize_cell(payload.get("sample_title"))
+            )
+        ):
             row["sample_title"] = normalize_cell(manual_sample.get("title"))
         if "sample_points" in payload:
             if not isinstance(payload.get("sample_points"), list):
                 raise ImportValidationError("样本五点格式错误")
-            sample_points = [
+            incoming_sample_points = [
                 normalize_cell(item)
                 for item in payload["sample_points"]
                 if normalize_cell(item)
             ][:5]
+            sample_points = (
+                existing_sample_points[:5]
+                if ad_ready_with_asin and not incoming_sample_points
+                else incoming_sample_points
+            )
         else:
             sample_points = [
                 normalize_cell(item)

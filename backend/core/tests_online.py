@@ -2996,6 +2996,37 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
         self.assertIn("样本品牌", messages)
         self.assertIn("样本五点5", messages)
 
+    def test_ad_ready_ai_listing_skips_sample_fields_with_valid_asin(self):
+        row = self.build_row(
+            ai_listing="开",
+            sample_source="直接提供样本数据",
+            chinese_keyword="风扇",
+            english_keyword="fan",
+            brand="Aputue",
+            sp_auto_pick="开",
+            restock_test_asin="B0HY6V8T12",
+        )
+
+        self.assertEqual(
+            validate_row(
+                row,
+                allow_external_restock_data=True,
+                summary_mode=True,
+            ),
+            [],
+        )
+
+        row["restock_test_asin"] = ""
+        messages = dict(
+            validate_row(
+                row,
+                allow_external_restock_data=True,
+                summary_mode=True,
+            )
+        )
+        self.assertIn("样本五点1", messages)
+        self.assertIn("ASIN", messages)
+
     def test_upload_store_new_and_old_product_rules(self):
         row = self.build_row(
             upload_store="开",
@@ -3112,6 +3143,61 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
         self.assertEqual(row["sample_brand"], "Sample Brand")
         self.assertEqual(row["sample_points"], ["1", "2", "3", "4", "5"])
         self.assertEqual(row["image_links"], [""] * 9)
+
+    def test_edit_preserves_sample_content_when_ad_ready_payload_is_blank(self):
+        sample_points = ["1", "2", "3", "4", "5"]
+        product = {
+            **self.build_row(
+                ai_listing="开",
+                sample_source="直接提供样本数据",
+                chinese_keyword="风扇",
+                english_keyword="fan",
+                brand="Aputue",
+                sp_auto_pick="开",
+            ),
+            "id": 881,
+            "excel_row": 9,
+            "sample_asins_json": "[]",
+            "sample_data_json": json.dumps(
+                [
+                    {
+                        "source_type": "manual",
+                        "brand": "Existing brand",
+                        "title": "Existing title",
+                        "points": sample_points,
+                    }
+                ],
+                ensure_ascii=False,
+            ),
+            "manual_listing_json": None,
+            "image_links_json": "[]",
+            "manual_image_links_json": "[]",
+            "raw_data_json": "{}",
+        }
+        payload = {
+            "ai_listing": "开",
+            "sample_source": "直接提供样本数据",
+            "sample_asins": [],
+            "sample_brand": "",
+            "sample_title": "",
+            "sample_points": [],
+            "sp_auto_pick": "开",
+            "restock_test_asin": "B0HY6V8T12",
+        }
+
+        row = build_product_edit_row(product, payload)
+
+        self.assertEqual(row["sample_brand"], "Existing brand")
+        self.assertEqual(row["sample_title"], "Existing title")
+        self.assertEqual(row["sample_points"], sample_points)
+        self.assertEqual(
+            validate_row(
+                row,
+                allow_external_restock_data=True,
+                summary_mode=True,
+            ),
+            [],
+        )
 
     def test_edit_preserves_worker_images_and_restock_shared_fields(self):
         product = {
