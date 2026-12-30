@@ -2996,7 +2996,7 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
         self.assertIn("样本品牌", messages)
         self.assertIn("样本五点5", messages)
 
-    def test_ad_ready_ai_listing_skips_sample_fields_with_valid_asin(self):
+    def test_enabled_ai_and_upload_switches_keep_required_data(self):
         row = self.build_row(
             ai_listing="开",
             sample_source="直接提供样本数据",
@@ -3007,6 +3007,20 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
             restock_test_asin="B0HY6V8T12",
         )
 
+        messages = dict(
+            validate_row(
+                row,
+                allow_external_restock_data=True,
+                summary_mode=True,
+            )
+        )
+        self.assertIn("样本五点1", messages)
+
+        row["sample_brand"] = "Sample"
+        row["sample_title"] = "Sample title"
+        row["sample_points"] = ["1", "2", "3", "4", "5"]
+        for index, point in enumerate(row["sample_points"], start=1):
+            row[f"sample_point_{index}"] = point
         self.assertEqual(
             validate_row(
                 row,
@@ -3016,7 +3030,7 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
             [],
         )
 
-        row["restock_test_asin"] = ""
+        row["upload_store"] = "开"
         messages = dict(
             validate_row(
                 row,
@@ -3024,8 +3038,29 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
                 summary_mode=True,
             )
         )
-        self.assertIn("样本五点1", messages)
-        self.assertIn("ASIN", messages)
+        self.assertIn("类目节点", messages)
+        self.assertIn("售价", messages)
+        self.assertIn("图片链接1", messages)
+
+        row.update(
+            {
+                "category_node": "家居",
+                "price": "10",
+                "length_cm": "10",
+                "width_cm": "10",
+                "height_cm": "10",
+                "weight_g": "200",
+                "image_links": ["https://example.com/main.jpg"],
+            }
+        )
+        self.assertEqual(
+            validate_row(
+                row,
+                allow_external_restock_data=True,
+                summary_mode=True,
+            ),
+            [],
+        )
 
     def test_upload_store_new_and_old_product_rules(self):
         row = self.build_row(

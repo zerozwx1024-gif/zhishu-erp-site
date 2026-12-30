@@ -4510,10 +4510,6 @@ def validate_row(
         row.get(field) == "开"
         for field in AD_SWITCH_FIELDS
     )
-    ad_ready_with_asin = (
-        any_ad_open
-        and is_valid_asin(normalize_cell(row.get("restock_test_asin")))
-    )
     restock_data_active = restock_test == "关" and any_ad_open
 
     for field, label in REQUIRED_FIELDS:
@@ -4559,7 +4555,7 @@ def validate_row(
     if row["sb_video"] and not summary_mode:
         add("SB-视频", "SB-视频暂不允许填写")
 
-    if ai_listing == "开" and not (summary_mode and ad_ready_with_asin):
+    if ai_listing == "开":
         if not source:
             add("样本来源", "AI写listing开启时，样本来源不能为空")
         elif source not in ALLOWED_SAMPLE_SOURCES:
@@ -10776,6 +10772,12 @@ def build_product_edit_row(product: dict, payload: dict) -> dict:
                 if normalize_cell(item)
             ][:5]
     row["sample_points"] = sample_points
+    for index in range(1, 6):
+        row[f"sample_point_{index}"] = (
+            sample_points[index - 1]
+            if index - 1 < len(sample_points)
+            else ""
+        )
 
     for payload_key, product_key in (
         ("image_links", "image_links_json"),

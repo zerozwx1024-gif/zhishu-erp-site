@@ -716,10 +716,13 @@ describe("rpa product edit validation", () => {
     )
   })
 
-  it("allows an ad-ready product with a valid ASIN to skip AI sample fields", () => {
-    const form = aiDirectForm({
+  it("validates the required data for every enabled switch together", () => {
+    const aiAndAd = aiDirectForm({
       restock_test_asin: "B0HY6V8T12",
       sp_auto_pick: "开",
+    })
+    const missingSample = {
+      ...aiAndAd,
       sample_brand: "",
       sample_title: "",
       sample_point_1: "",
@@ -727,21 +730,52 @@ describe("rpa product edit validation", () => {
       sample_point_3: "",
       sample_point_4: "",
       sample_point_5: "",
-    })
+    }
 
-    expect(validateProductEditForm(form)).toEqual({})
-    expect(productEditRequirementKind("sample_point_1", form)).toBe(
-      "dynamic-optional",
-    )
-    const payload = buildProductEditPayload(form)
-    expect(payload.sample_points).toBeUndefined()
-    expect(payload.sample_brand).toBeUndefined()
-    expect(payload.sample_title).toBeUndefined()
-
-    const withoutAsin = { ...form, restock_test_asin: "" }
-    expect(validateProductEditForm(withoutAsin).sample_point_1).toContain(
+    expect(validateProductEditForm(aiAndAd)).toEqual({})
+    expect(validateProductEditForm(missingSample).sample_point_1).toContain(
       "不能为空",
     )
+    expect(productEditRequirementKind("sample_point_1", aiAndAd)).toBe(
+      "dynamic-required",
+    )
+    expect(buildProductEditPayload(aiAndAd).sample_points).toEqual([
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+    ])
+
+    const aiUploadAndAd = aiDirectForm({
+      restock_test_asin: "B0HY6V8T12",
+      sp_auto_pick: "开",
+      upload_store: "开",
+      category_node: "",
+      price: null,
+      length_cm: null,
+      width_cm: null,
+      height_cm: null,
+      weight_g: null,
+      image_link_1: "",
+    })
+    const uploadErrors = validateProductEditForm(aiUploadAndAd)
+    expect(uploadErrors.category_node).toContain("不能为空")
+    expect(uploadErrors.price).toContain("不能为空")
+    expect(uploadErrors.image_link_1).toContain("主图")
+
+    expect(
+      validateProductEditForm({
+        ...aiUploadAndAd,
+        category_node: "家居",
+        price: 10,
+        length_cm: 10,
+        width_cm: 10,
+        height_cm: 10,
+        weight_g: 200,
+        image_link_1: "https://example.com/main.jpg",
+      }),
+    ).toEqual({})
   })
 
   it("requires manual listing, upload data and the first new-product image", () => {
@@ -983,6 +1017,13 @@ describe("rpa product edit form mapping", () => {
     expect(directForm.sample_title).toBe("手动标题")
     expect(directForm.sample_point_1).toBe("一")
     expect(directForm.sample_point_5).toBe("五")
+    expect(buildProductEditPayload(directForm).sample_points).toEqual([
+      "一",
+      "二",
+      "三",
+      "四",
+      "五",
+    ])
   })
 
   it("falls back to ASIN sample data when sample_asins is missing", () => {
