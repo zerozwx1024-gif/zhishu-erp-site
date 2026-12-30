@@ -13573,7 +13573,7 @@ class Handler(BaseHTTPRequestHandler):
                                    p.ai_listing_review_json
                             {product_from}
                             {product_where}
-                            ORDER BY p.id ASC
+                            ORDER BY p.id DESC
                             """,
                             product_params,
                         )
@@ -13617,7 +13617,7 @@ class Handler(BaseHTTPRequestHandler):
                                    g.last_error AS ai_listing_task_error
                             {product_from}
                             {product_where}
-                            ORDER BY p.id ASC
+                            ORDER BY p.id DESC
                             LIMIT %s OFFSET %s
                             """,
                             (*product_params, page_size, offset),
