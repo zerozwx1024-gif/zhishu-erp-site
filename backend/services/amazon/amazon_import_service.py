@@ -2726,6 +2726,19 @@ def build_ai_listing_export_xlsx(
                 candidates = []
         if not isinstance(candidates, list):
             candidates = []
+        selected = row.get("ai_listing_selected")
+        if selected is None:
+            selected = row.get("ai_listing_selected_json")
+        if isinstance(selected, str):
+            try:
+                selected = json.loads(selected) if selected else None
+            except (TypeError, ValueError):
+                selected = None
+        if isinstance(selected, dict):
+            candidates = apply_ai_listing_selection_to_candidates(
+                candidates,
+                selected,
+            )
         candidate_map = {}
         for index, candidate in enumerate(candidates):
             if not isinstance(candidate, dict):
@@ -6054,6 +6067,16 @@ def serialize_product(
             result[target] = json.loads(raw) if raw else None
         except (TypeError, ValueError):
             result[target] = None
+    if (
+        isinstance(result.get("ai_listing_candidates"), list)
+        and isinstance(result.get("ai_listing_selected"), dict)
+    ):
+        result["ai_listing_candidates"] = (
+            apply_ai_listing_selection_to_candidates(
+                result["ai_listing_candidates"],
+                result["ai_listing_selected"],
+            )
+        )
     if (
         include_raw_data
         and not include_sample

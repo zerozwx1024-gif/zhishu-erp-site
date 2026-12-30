@@ -680,6 +680,62 @@ class OnlineProductUpdateRuleTests(SimpleTestCase):
         )
         connection.commit.assert_called_once()
 
+    def test_product_serialization_overlays_adjusted_candidates(self):
+        serialized = serialize_product(
+            {
+                "id": 48,
+                "ai_listing_candidates_json": json.dumps(
+                    [
+                        {
+                            "index": 1,
+                            "title": "Generated title",
+                            "bullets": ["one"] * 5,
+                            "keywords": ["old keyword"],
+                        },
+                        {
+                            "index": 2,
+                            "title": "Other title",
+                            "bullets": ["two"] * 5,
+                            "keywords": ["old keyword two"],
+                        },
+                    ],
+                    ensure_ascii=False,
+                ),
+                "ai_listing_selected_json": json.dumps(
+                    {
+                        "index": 1,
+                        "title": "Generated title",
+                        "bullets": ["two"] * 5,
+                        "keywords": ["adjusted keyword"],
+                        "component_sources": {
+                            "title": 1,
+                            "bullets": 2,
+                            "keywords": 2,
+                        },
+                    },
+                    ensure_ascii=False,
+                ),
+            },
+            include_prompt=False,
+            include_sample=False,
+            include_listing=True,
+            include_listing_candidates=True,
+            include_raw_data=False,
+        )
+
+        self.assertEqual(
+            serialized["ai_listing_candidates"][0]["keywords"],
+            ["old keyword"],
+        )
+        self.assertEqual(
+            serialized["ai_listing_candidates"][1]["bullets"],
+            ["two"] * 5,
+        )
+        self.assertEqual(
+            serialized["ai_listing_candidates"][1]["keywords"],
+            ["adjusted keyword"],
+        )
+
     def test_product_serialization_can_omit_heavy_view_fields(self):
         serialized = serialize_product(
             {
@@ -1760,6 +1816,53 @@ class PromptTemplateTests(SimpleTestCase):
         self.assertTrue(
             all(worksheet.cell(3, column).value is None for column in range(1, 17))
         )
+
+    def test_ai_listing_export_uses_adjusted_selected_components(self):
+        rows = [
+            {
+                "ai_listing_candidates_json": json.dumps(
+                    [
+                        {
+                            "index": 1,
+                            "title": "Generated title one",
+                            "bullets": ["one"] * 5,
+                            "keywords": ["generated keyword one"],
+                        },
+                        {
+                            "index": 2,
+                            "title": "Generated title two",
+                            "bullets": ["two"] * 5,
+                            "keywords": ["old keyword one", "old keyword two"],
+                        },
+                    ],
+                    ensure_ascii=False,
+                ),
+                "ai_listing_selected_json": json.dumps(
+                    {
+                        "index": 1,
+                        "title": "Generated title one",
+                        "bullets": ["two", "two edited", "two", "two", "two"],
+                        "keywords": ["adjusted keyword"],
+                        "component_sources": {
+                            "title": 1,
+                            "bullets": 2,
+                            "keywords": 2,
+                        },
+                    },
+                    ensure_ascii=False,
+                ),
+            },
+        ]
+
+        worksheet = load_workbook(
+            BytesIO(build_ai_listing_export_xlsx(rows)),
+        )["AI Listing"]
+
+        self.assertEqual(
+            [worksheet.cell(2, column).value for column in range(11, 16)],
+            ["two", "two edited", "two", "two", "two"],
+        )
+        self.assertEqual(worksheet["P2"].value, "adjusted keyword")
 
     def test_amazon_export_query_reuses_list_filters(self):
         query = {
