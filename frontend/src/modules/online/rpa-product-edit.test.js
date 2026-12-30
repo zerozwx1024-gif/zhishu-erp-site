@@ -13,6 +13,7 @@ import {
   createProductEditForm,
   imageLinksEditorText,
   isProductEditFieldVisible,
+  isProductEditFieldRequired,
   listingBasicRequired,
   listingPointsEditorText,
   productEditFieldOrigin,
@@ -847,6 +848,143 @@ describe("rpa product edit validation", () => {
         adOnlyForm({ chinese_keyword: "风扇" }),
       ),
     ).toEqual({})
+  })
+
+  it("only reports requirements belonging to enabled switches", () => {
+    const adFields = [
+      "sp_auto_pick",
+      "sp_manual_asin",
+      "sp_manual_keyword",
+      "sd_asin",
+      "sd_audience",
+    ]
+    const sampleValues = {
+      sample_brand: "Sample brand",
+      sample_title: "Sample title",
+      sample_point_1: "1",
+      sample_point_2: "2",
+      sample_point_3: "3",
+      sample_point_4: "4",
+      sample_point_5: "5",
+    }
+    const uploadFields = [
+      "category_node",
+      "price",
+      "length_cm",
+      "width_cm",
+      "height_cm",
+      "weight_g",
+      "image_link_1",
+    ]
+    const manualValues = {
+      manual_listing_title: "Listing title",
+      manual_listing_point_1: "1",
+      manual_listing_point_2: "2",
+      manual_listing_point_3: "3",
+      manual_listing_point_4: "4",
+      manual_listing_point_5: "5",
+      manual_listing_keywords: "keyword",
+    }
+
+    for (const aiListing of ["关", "开"]) {
+      for (const uploadStore of ["关", "开"]) {
+        for (const restockTest of ["关", "开"]) {
+          for (const video of ["关", "开"]) {
+            for (const adField of [null, ...adFields]) {
+              const overrides = {
+                ai_listing: aiListing,
+                upload_store: uploadStore,
+                restock_test: restockTest,
+                upload_video: video,
+                sample_source: "直接提供样本数据",
+              }
+              if (adField) overrides[adField] = "开"
+              const expected = new Set()
+              if (aiListing === "开") {
+                Object.keys(sampleValues).forEach((field) => expected.add(field))
+              }
+              if (uploadStore === "开") {
+                uploadFields.forEach((field) => expected.add(field))
+                if (aiListing === "关") {
+                  Object.keys(manualValues).forEach((field) =>
+                    expected.add(field),
+                  )
+                }
+              }
+              if (
+                aiListing === "开" ||
+                uploadStore === "开" ||
+                video === "开"
+              ) {
+                expected.add("brand")
+              }
+              if (aiListing === "开" || video === "开") {
+                expected.add("english_keyword")
+              }
+              if (adField) {
+                expected.add("chinese_keyword")
+                if (restockTest === "关") {
+                  expected.add("restock_test_asin")
+                }
+              }
+
+              const incomplete = baseForm(overrides)
+              expect(
+                Object.keys(validateProductEditForm(incomplete)).sort(),
+                JSON.stringify(overrides),
+              ).toEqual([...expected].sort())
+              const flowFields = [
+                ...Object.keys(sampleValues),
+                ...uploadFields,
+                ...Object.keys(manualValues),
+                "brand",
+                "english_keyword",
+                "chinese_keyword",
+                "restock_test_asin",
+              ]
+              for (const field of flowFields) {
+                expect(
+                  isProductEditFieldRequired(field, incomplete),
+                  `${JSON.stringify(overrides)} required marker: ${field}`,
+                ).toBe(expected.has(field))
+              }
+
+              const complete = {
+                ...incomplete,
+                ...(aiListing === "开" ? sampleValues : {}),
+                ...(uploadStore === "开"
+                  ? {
+                      category_node: "家居",
+                      price: 10,
+                      length_cm: 10,
+                      width_cm: 10,
+                      height_cm: 10,
+                      weight_g: 200,
+                      image_link_1: "https://example.com/main.jpg",
+                      ...(aiListing === "关" ? manualValues : {}),
+                    }
+                  : {}),
+                ...(expected.has("brand") ? { brand: "Demo" } : {}),
+                ...(expected.has("english_keyword")
+                  ? { english_keyword: "cup" }
+                  : {}),
+                ...(expected.has("chinese_keyword")
+                  ? { chinese_keyword: "杯子" }
+                  : {}),
+                ...(expected.has("restock_test_asin")
+                  ? { restock_test_asin: "B0HY6V8T12" }
+                  : {}),
+              }
+
+              expect(
+                validateProductEditForm(complete),
+                JSON.stringify(overrides),
+              ).toEqual({})
+            }
+          }
+        }
+      }
+    }
   })
 
   it("rejects invalid ASINs but allows duplicate sample ASINs", () => {

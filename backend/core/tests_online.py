@@ -3062,6 +3062,158 @@ class AmazonImportManualWorkflowTests(SimpleTestCase):
             [],
         )
 
+    def test_switch_matrix_only_requires_data_for_enabled_flows(self):
+        ad_fields = (
+            "sp_auto_pick",
+            "sp_manual_asin",
+            "sp_manual_keyword",
+            "sd_asin",
+            "sd_audience",
+        )
+        sample_fields = {
+            "sample_brand": "Sample brand",
+            "sample_title": "Sample title",
+            "sample_point_1": "1",
+            "sample_point_2": "2",
+            "sample_point_3": "3",
+            "sample_point_4": "4",
+            "sample_point_5": "5",
+        }
+        upload_fields = {
+            "category_node": "家居",
+            "price": "10",
+            "length_cm": "10",
+            "width_cm": "10",
+            "height_cm": "10",
+            "weight_g": "200",
+        }
+        manual_fields = {
+            "manual_listing_title": "Listing title",
+            "manual_listing_point_1": "1",
+            "manual_listing_point_2": "2",
+            "manual_listing_point_3": "3",
+            "manual_listing_point_4": "4",
+            "manual_listing_point_5": "5",
+            "manual_listing_keywords": "keyword",
+        }
+
+        for ai_listing in ("关", "开"):
+            for upload_store in ("关", "开"):
+                for restock_test in ("关", "开"):
+                    for upload_video in ("关", "开"):
+                        for ad_field in (None, *ad_fields):
+                            row = self.build_row(
+                                ai_listing=ai_listing,
+                                upload_store=upload_store,
+                                restock_test=restock_test,
+                                upload_video=upload_video,
+                                sample_source="直接提供样本数据",
+                            )
+                            if ad_field:
+                                row[ad_field] = "开"
+                            expected = set()
+                            if ai_listing == "开":
+                                expected.update(
+                                    (
+                                        "样本品牌",
+                                        "样本标题",
+                                        "样本五点1",
+                                        "样本五点2",
+                                        "样本五点3",
+                                        "样本五点4",
+                                        "样本五点5",
+                                    )
+                                )
+                            if upload_store == "开":
+                                expected.update(
+                                    (
+                                        "类目节点",
+                                        "售价",
+                                        "长(cm)",
+                                        "宽(cm)",
+                                        "高(cm)",
+                                        "重量(g)",
+                                        "图片链接1",
+                                    )
+                                )
+                                if ai_listing == "关":
+                                    expected.update(
+                                        (
+                                            "Listing数据标题",
+                                            "Listing数据五点1",
+                                            "Listing数据五点2",
+                                            "Listing数据五点3",
+                                            "Listing数据五点4",
+                                            "Listing数据五点5",
+                                            "Listing数据ST词",
+                                        )
+                                    )
+                            if (
+                                ai_listing == "开"
+                                or upload_store == "开"
+                                or upload_video == "开"
+                            ):
+                                expected.add("品牌")
+                            if ai_listing == "开" or upload_video == "开":
+                                expected.add("英文核心关键词")
+                            if ad_field:
+                                expected.add("中文核心关键词")
+                                if restock_test == "关":
+                                    expected.add("ASIN")
+
+                            actual = {
+                                field
+                                for field, _message in validate_row(
+                                    row,
+                                    allow_external_restock_data=True,
+                                    summary_mode=True,
+                                )
+                            }
+                            context = (
+                                ai_listing,
+                                upload_store,
+                                restock_test,
+                                upload_video,
+                                ad_field,
+                            )
+                            self.assertEqual(actual, expected, context)
+
+                            complete = {**row}
+                            if ai_listing == "开":
+                                complete.update(sample_fields)
+                                complete["sample_points"] = [
+                                    "1",
+                                    "2",
+                                    "3",
+                                    "4",
+                                    "5",
+                                ]
+                            if upload_store == "开":
+                                complete.update(upload_fields)
+                                complete["image_links"] = [
+                                    "https://example.com/main.jpg"
+                                ]
+                                if ai_listing == "关":
+                                    complete.update(manual_fields)
+                            if "品牌" in expected:
+                                complete["brand"] = "Aputue"
+                            if "英文核心关键词" in expected:
+                                complete["english_keyword"] = "fan"
+                            if "中文核心关键词" in expected:
+                                complete["chinese_keyword"] = "风扇"
+                            if "ASIN" in expected:
+                                complete["restock_test_asin"] = "B0HY6V8T12"
+
+                            self.assertEqual(
+                                validate_row(
+                                    complete,
+                                    allow_external_restock_data=True,
+                                    summary_mode=True,
+                                ),
+                                [],
+                                context,
+                            )
+
     def test_upload_store_new_and_old_product_rules(self):
         row = self.build_row(
             upload_store="开",
