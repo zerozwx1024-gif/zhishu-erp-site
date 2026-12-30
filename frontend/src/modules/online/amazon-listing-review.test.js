@@ -44,6 +44,30 @@ describe("Amazon listing review state", () => {
     })
   })
 
+  it("marks a no-risk audit result as safe", () => {
+    const safeReview = {
+      candidates: [
+        {
+          index: 1,
+          status: "success",
+          text: "[无明显]｜该商品信息暂无风险内容",
+        },
+        {
+          index: 2,
+          status: "success",
+          text: "[无明显]｜暂无风险内容\n[高风险]｜仍需检查",
+        },
+      ],
+    }
+
+    expect(
+      listingReviewCandidateState("success", { index: 1 }, safeReview).state,
+    ).toBe("safe")
+    expect(
+      listingReviewCandidateState("success", { index: 2 }, safeReview).state,
+    ).toBe("result")
+  })
+
   it("distinguishes failed and legacy not-started reviews", () => {
     expect(
       listingReviewCandidateState("failed", { index: 1 }, null).state,

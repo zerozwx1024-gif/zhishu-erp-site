@@ -73,6 +73,7 @@ import {
   applySelectedListingToCandidates,
   composeListingMix,
   createListingMixSelection,
+  formatListingMixText,
   listingMixSelectionLabel,
   missingListingSelection,
 } from "./listing-mix-selection";
@@ -1261,6 +1262,51 @@ async function retryGeneration() {
   }
 }
 
+async function copyListingSelection() {
+  dialogCandidates.value.forEach((candidate) => {
+    syncCandidateKeywords(candidate);
+    syncCandidateBullets(candidate);
+  });
+  const missingSelection = missingListingSelection(dialogSelection);
+  if (missingSelection.length) {
+    ElMessage.warning(
+      `请先选择${missingSelection.join("、")}后再复制结果`,
+    );
+    return;
+  }
+  const selection = composeListingMix(
+    dialogCandidates.value,
+    dialogSelection,
+  );
+  if (
+    !selection.title ||
+    !selection.bullets.length ||
+    !selection.keywords.length
+  ) {
+    ElMessage.warning("当前组合缺少标题、五点描述或 ST 词");
+    return;
+  }
+  const content = formatListingMixText(selection);
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(content);
+    } else {
+      const textarea = document.createElement("textarea");
+      textarea.value = content;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      const copied = document.execCommand("copy");
+      textarea.remove();
+      if (!copied) throw new Error("浏览器不允许写入剪贴板");
+    }
+    ElMessage.success("已复制结果");
+  } catch {
+    ElMessage.warning("复制失败，请检查浏览器剪贴板权限");
+  }
+}
+
 async function applyListingSelection() {
   if (!canSelectListing.value) return;
   const row = dialogProduct.value;
@@ -2002,16 +2048,24 @@ async function applyListingSelection() {
             <strong>自由组合标题、五点和 ST 词</strong>
             <span>每个区块都可独立选择来源，例如第 1 份标题 + 第 2 份五点 + 第 1 份 ST 词。</span>
           </div>
-          <el-button
-            v-if="
-              canGenerateAi &&
-                ['success', 'failed'].includes(dialogProduct?.ai_listing_task_status)
-            "
-            :loading="dialogLoading"
-            @click="retryGeneration"
-          >
-            重新生成
-          </el-button>
+          <div class="ai-dialog-toolbar-actions">
+            <el-button
+              v-if="dialogCandidates.length"
+              @click="copyListingSelection"
+            >
+              复制结果
+            </el-button>
+            <el-button
+              v-if="
+                canGenerateAi &&
+                  ['success', 'failed'].includes(dialogProduct?.ai_listing_task_status)
+              "
+              :loading="dialogLoading"
+              @click="retryGeneration"
+            >
+              重新生成
+            </el-button>
+          </div>
         </div>
 
         <el-alert
@@ -2107,7 +2161,7 @@ async function applyListingSelection() {
                   {{ dialogReviewError }}
                 </span>
               </div>
-              <pre v-if="candidateReviewState(candidate).state === 'result'">{{
+              <pre v-if="['result', 'safe'].includes(candidateReviewState(candidate).state)">{{
                 candidateReviewState(candidate).text
               }}</pre>
               <p v-else>
@@ -2580,6 +2634,17 @@ async function applyListingSelection() {
   font-size: 12px;
 }
 
+.ai-dialog-toolbar .ai-dialog-toolbar-actions {
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.ai-dialog-toolbar-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+
 .ai-candidate-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2665,6 +2730,11 @@ async function applyListingSelection() {
   background: #fff8f7;
 }
 
+.ai-candidate-review.is-safe {
+  border-color: #d5dbe3;
+  background: #f3f4f6;
+}
+
 .ai-candidate-review.is-error {
   border-color: #fed7aa;
   background: #fffbeb;
@@ -2701,6 +2771,11 @@ async function applyListingSelection() {
 
 .ai-candidate-review.is-result pre {
   color: #8f2f26;
+  font-weight: 500;
+}
+
+.ai-candidate-review.is-safe pre {
+  color: #4b5563;
   font-weight: 500;
 }
 

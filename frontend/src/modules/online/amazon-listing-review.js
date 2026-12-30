@@ -3,6 +3,9 @@ export const LISTING_REVIEW_PENDING_STATUSES = new Set([
   "running",
 ])
 
+const SAFE_REVIEW_PATTERN = /\[无明显\]|暂无风险内容|未发现风险|无风险/
+const RISK_REVIEW_PATTERN = /\[(?:高|中|低)?风险\]|\[违禁词\]|\[违规/
+
 export function listingReviewCandidate(candidate, review) {
   const results = Array.isArray(review?.candidates)
     ? review.candidates
@@ -13,12 +16,21 @@ export function listingReviewCandidate(candidate, review) {
   )
 }
 
+export function listingReviewTextHasNoRisk(text) {
+  const value = String(text || "").trim()
+  return (
+    SAFE_REVIEW_PATTERN.test(value) &&
+    !RISK_REVIEW_PATTERN.test(value)
+  )
+}
+
 export function listingReviewCandidateState(status, candidate, review) {
   const result = listingReviewCandidate(candidate, review)
   if (result?.status === "success" && String(result.text || "").trim()) {
+    const text = String(result.text).trim()
     return {
-      state: "result",
-      text: String(result.text).trim(),
+      state: listingReviewTextHasNoRisk(text) ? "safe" : "result",
+      text,
       title: "审核 Listing 结果",
     }
   }

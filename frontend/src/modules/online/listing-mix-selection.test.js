@@ -4,6 +4,7 @@ import {
   applySelectedListingToCandidates,
   composeListingMix,
   createListingMixSelection,
+  formatListingMixText,
   listingMixSelectionLabel,
   missingListingSelection,
 } from "./listing-mix-selection"
@@ -153,5 +154,19 @@ describe("listing mix selection", () => {
         keywordsIndex: 1,
       }),
     ).toBe("标题第 1 份 · 五点第 2 份 · ST 词第 1 份")
+  })
+
+  it("formats copied listing sections with blank lines and item line breaks", () => {
+    expect(
+      formatListingMixText({
+        title: " Listing title ",
+        bullets: [" bullet one ", "bullet two"],
+        keywords: ["keyword one", " keyword two "],
+      }),
+    ).toBe(
+      "Listing title\n\n" +
+        "bullet one\nbullet two\n\n" +
+        "keyword one\nkeyword two",
+    )
   })
 })

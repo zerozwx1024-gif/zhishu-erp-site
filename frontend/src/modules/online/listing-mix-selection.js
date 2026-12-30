@@ -135,6 +135,15 @@ export function composeListingMix(candidates = [], selection = {}) {
   }
 }
 
+export function formatListingMixText(selection = {}) {
+  const title = text(selection.title)
+  const bullets = normalizedList(selection.bullets).slice(0, 5)
+  const keywords = normalizedList(selection.keywords).slice(0, 100)
+  return [title, bullets.join("\n"), keywords.join("\n")]
+    .filter(Boolean)
+    .join("\n\n")
+}
+
 export function listingMixSelectionLabel(selection = {}) {
   return [
     `标题第 ${selection.titleIndex || "-"} 份`,
